@@ -15,7 +15,8 @@
 //!         │          └──▶ stores (each tool's root, resolved once)
 //!         ├──▶ http   (request head parsing, responses)
 //!         └──▶ tls    (rustls from the tailscale cert)
-//! config, tailscale, pair (token + QR), service (launchd): used by run
+//! config, tailscale, pair (token + QR), service (launchd, through the
+//! launchd lifecycle seam): used by run
 //! push: phones + settings (written by api::devices), the event-spool
 //!       follower and matcher, on its own background thread
 //! ```
@@ -33,6 +34,7 @@ pub mod config;
 pub mod conn;
 pub mod error;
 pub mod http;
+pub mod launchd;
 pub mod pair;
 pub mod push;
 pub mod router;

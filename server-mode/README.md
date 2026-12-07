@@ -46,7 +46,9 @@ Ready — open Beagle on your phone
    says `optional = true`, which makes it a warning).
 2. **`beagle serve`** (unless `--no-serve` / `serve = false`): installs or
    starts its launchd agent `com.beagle.serve` and waits up to 30 seconds
-   for `GET /v1/health` to answer. `--new-pairing` first rotates the
+   for `GET /v1/health` to answer. The agent is then disabled at login
+   (`launchctl disable`): launchd still restarts it if it exits, but after
+   a reboot it stays down until the next `on`. `--new-pairing` first rotates the
    token and shows the QR code (`beagle serve pair --rotate`).
 3. **Awake**: `caffeinate -i -s` (no idle sleep, no system sleep on AC
    power; the display still sleeps). `-t <hours>` adds a timer that runs
@@ -65,8 +67,9 @@ Ready — open Beagle on your phone
 
 `off`, or the timer, stops caffeinate, the timer and the startup file (and
 everything it spawned), then stops `beagle serve` completely (`launchctl
-bootout`, so launchd doesn't restart it; its token, phones and settings are
-kept), then runs the `--on-stop` file and your `[[after]]` steps. If the
+bootout`, so launchd doesn't restart it, and left disabled at login, so a
+reboot doesn't start it either; its token, phones and settings are kept),
+then runs the `--on-stop` file and your `[[after]]` steps. If the
 end came while the Mac slept (or it restarted), the next `status` finishes
 the stop. On battery it still stays awake, and says to plug in. Closing the
 lid still sleeps the Mac unless it is on power with an external display.

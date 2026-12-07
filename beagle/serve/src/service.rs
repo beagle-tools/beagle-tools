@@ -1,6 +1,8 @@
 //! `beagle serve install|uninstall|status`: the server as a launchd agent
 //! (`~/Library/LaunchAgents/com.beagle.serve.plist`), started at login and
-//! restarted if it exits. macOS only: the server is for a Mac on a tailnet.
+//! restarted if it exits — or, under `beagle server-mode`, started only
+//! while server mode is on ([`crate::launchd`]). macOS only: the server is
+//! for a Mac on a tailnet.
 //!
 //! Every `launchctl` / `id` call is bounded by [`TOOL_TIMEOUT`].
 
@@ -11,6 +13,7 @@ use std::time::Duration;
 use beagle_utils::process::output_with_timeout;
 
 use crate::error::{Error, Result};
+use crate::launchd::{self, Launchctl, Out};
 
 /// The launchd label.
 pub const LABEL: &str = "com.beagle.serve";
@@ -119,6 +122,8 @@ pub enum Status {
     NotInstalled,
     /// A plist, but launchd has not loaded it.
     NotLoaded(PathBuf),
+    /// Not loaded and disabled at login: `beagle server-mode on` starts it.
+    ServerModeOnly(PathBuf),
     /// Loaded; `pid` when it is running right now.
     Loaded {
         /// The plist.
@@ -142,6 +147,10 @@ impl Status {
                 "beagle serve: installed ({}) but not loaded — run `beagle serve install` again",
                 plist.display()
             ),
+            Self::ServerModeOnly(_) => {
+                "beagle serve: off — runs only while server mode is on (`beagle server-mode on`)"
+                    .to_owned()
+            }
             Self::Loaded {
                 state,
                 pid: Some(pid),
@@ -205,26 +214,27 @@ fn tool(program: &str, args: &[&str]) -> Result<std::process::Output> {
         .map_err(|e| Error::Service(format!("`{program} {}`: {e}", args.join(" "))))
 }
 
-fn checked(program: &str, args: &[&str]) -> Result<()> {
-    let out = tool(program, args)?;
-    if out.status.success() {
-        return Ok(());
-    }
-    Err(Error::Service(format!(
-        "`{program} {}` failed: {}",
-        args.join(" "),
-        String::from_utf8_lossy(&out.stderr).trim()
-    )))
-}
+/// The real `launchctl`, each call bounded by [`TOOL_TIMEOUT`].
+struct System;
 
-/// `gui/<uid>`, the current user's launchd domain.
-fn domain() -> Result<String> {
-    let out = tool("id", &["-u"])?;
-    let uid = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    if !out.status.success() || uid.is_empty() {
-        return Err(Error::Service("could not determine the current uid".into()));
+impl Launchctl for System {
+    fn domain(&self) -> Result<String> {
+        let out = tool("id", &["-u"])?;
+        let uid = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        if !out.status.success() || uid.is_empty() {
+            return Err(Error::Service("could not determine the current uid".into()));
+        }
+        Ok(format!("gui/{uid}"))
     }
-    Ok(format!("gui/{uid}"))
+
+    fn run(&self, args: &[&str]) -> Result<Out> {
+        let out = tool("launchctl", args)?;
+        Ok(Out {
+            ok: out.status.success(),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        })
+    }
 }
 
 fn macos_only() -> Result<()> {
@@ -275,13 +285,7 @@ pub fn install() -> Result<String> {
     };
     let path = plist_path()?;
     write_plist(&path, &render_plist(&plist))?;
-    let domain = domain()?;
-    // Not loaded yet is the normal first-install case, not an error.
-    let _ = tool("launchctl", &["bootout", &format!("{domain}/{LABEL}")]);
-    checked(
-        "launchctl",
-        &["bootstrap", &domain, &path.to_string_lossy()],
-    )?;
+    launchd::load(&System, &path)?;
     Ok(format!(
         "installed launchd agent {LABEL}\n  plist: {}\n  logs:  {}\n  starts at login, restarts if it exits",
         path.display(),
@@ -303,7 +307,9 @@ fn write_plist(path: &Path, text: &str) -> Result<()> {
 pub fn uninstall() -> Result<String> {
     macos_only()?;
     // Already unloaded is fine: uninstall is idempotent.
-    let _ = tool("launchctl", &["bootout", &format!("{}/{LABEL}", domain()?)]);
+    if let Ok(domain) = System.domain() {
+        let _ = System.run(&["bootout", &format!("{domain}/{LABEL}")]);
+    }
     let path = plist_path()?;
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(format!("uninstalled launchd agent {LABEL}")),
@@ -320,20 +326,7 @@ pub fn uninstall() -> Result<String> {
 /// [`Error::Service`] off macOS or when `id` fails.
 pub fn status() -> Result<Status> {
     macos_only()?;
-    let plist = plist_path()?;
-    if !plist.is_file() {
-        return Ok(Status::NotInstalled);
-    }
-    let out = tool("launchctl", &["print", &format!("{}/{LABEL}", domain()?)])?;
-    if !out.status.success() {
-        return Ok(Status::NotLoaded(plist));
-    }
-    let (state, pid) = parse_print(&String::from_utf8_lossy(&out.stdout));
-    Ok(Status::Loaded {
-        plist,
-        state: state.unwrap_or_else(|| "unknown".to_owned()),
-        pid,
-    })
+    launchd::status(&System, &plist_path()?)
 }
 
 /// Restarts the loaded agent so it rereads `serve.toml` (after a token
@@ -345,45 +338,36 @@ pub fn restart_if_loaded() -> Result<bool> {
     if !matches!(status()?, Status::Loaded { .. }) {
         return Ok(false);
     }
-    checked(
-        "launchctl",
-        &["kickstart", "-k", &format!("{}/{LABEL}", domain()?)],
-    )?;
-    Ok(true)
+    let target = format!("{}/{LABEL}", System.domain()?);
+    let out = System.run(&["kickstart", "-k", &target])?;
+    if out.ok {
+        return Ok(true);
+    }
+    Err(Error::Service(format!(
+        "`launchctl kickstart -k {target}` failed: {}",
+        out.stderr.trim()
+    )))
 }
 
-/// Starts the server for `beagle server-mode on`: installs and loads the
-/// agent when it isn't loaded, starts a loaded one that isn't running, and
-/// leaves a running one alone. Returns what it did.
+/// Starts the server for `beagle server-mode on` and keeps it from
+/// starting at login on its own ([`launchd::start`]). Returns what it did.
 ///
 /// # Errors
-/// As [`install`] and [`status`]; [`Error::Service`] when `kickstart` fails.
+/// As [`install`] and [`status`].
 pub fn start() -> Result<String> {
-    match status()? {
-        Status::NotInstalled | Status::NotLoaded(_) => install(),
-        Status::Loaded { pid: Some(_), .. } => Ok("already running".to_owned()),
-        Status::Loaded { .. } => {
-            checked(
-                "launchctl",
-                &["kickstart", &format!("{}/{LABEL}", domain()?)],
-            )?;
-            Ok("started".to_owned())
-        }
-    }
+    macos_only()?;
+    launchd::start(&System, &plist_path()?, install)
 }
 
-/// Stops the server and unloads the agent (`bootout`, so launchd doesn't
-/// restart it), keeping its plist, token, phones and settings. `Ok(false)`
-/// when it wasn't loaded.
+/// Stops the server for `beagle server-mode off` ([`launchd::stop`]):
+/// unloaded and left disabled at login, plist, token, phones and settings
+/// kept. `Ok(false)` when it wasn't loaded.
 ///
 /// # Errors
-/// As [`status`]; [`Error::Service`] when `bootout` fails.
+/// As [`status`]; [`Error::Service`] when `disable` or `bootout` fails.
 pub fn stop() -> Result<bool> {
-    if !matches!(status()?, Status::Loaded { .. }) {
-        return Ok(false);
-    }
-    checked("launchctl", &["bootout", &format!("{}/{LABEL}", domain()?)])?;
-    Ok(true)
+    macos_only()?;
+    launchd::stop(&System, &plist_path()?)
 }
 
 #[cfg(test)]
