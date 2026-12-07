@@ -142,8 +142,12 @@ Output of every step goes to the session log, `beagle server-mode log`.
 One value per file in `$XDG_STATE_HOME/beagle/server-mode/` (default
 `~/.local/state/beagle/server-mode/`): `caffeinate.pid`, `timer.pid`,
 `startup.pid`, `since`, `until`, `file`, `serve` (on started beagle serve),
-`on_stop`, and `startup.log` (the session log). `off` removes all but the
-log.
+`on_stop`, `lid`, `checks` (the checklist `on` or `status` last printed),
+and `startup.log` (the session log). `off` removes all but the log.
+
+The Beagle iPhone app shows server mode on its home screen ("Server mode:
+on · 2h left") through `beagle serve`'s read-only `GET /v1/server-mode`
+(`docs/serve-api.md`), which reads these files and changes nothing.
 
 A session started by the older standalone `server-mode` script (state in
 `~/.local/state/server-mode/`) is still seen by `status` and `log`, stopped

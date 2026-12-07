@@ -33,7 +33,8 @@ Beagle/             the app target
                     (pairing) open PairView
   SettingsView.swift  BeagleUI's ServerSection, Notifications (BeagleUI's
                     NotificationSettingsSection) and the app version
-  Home/             Tool (one tool on the home screen) and HomeView (the list + Settings)
+  Home/             Tool (one tool on the home screen) and HomeView (BeagleUI's ServerModeSection,
+                    the list + Settings)
   Tools/Tools.swift every tool the home screen lists, in order
   Tools/Scout/      scout: ScoutTool (its home-screen entry and ScoutRoot, which declares
                     its routes), API/ (models + endpoints, `extension BeagleAPI`), the

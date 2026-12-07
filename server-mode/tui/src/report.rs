@@ -133,7 +133,11 @@ impl Ctx {
         // Only this tool's sessions start beagle serve.
         let serve = dir == &self.state && dir.read("serve").is_some();
         let lid = self.lid_line(dir.read("lid").is_some());
-        for line in lid.into_iter().chain(self.checks(serve)) {
+        let lines: Vec<Line> = lid.into_iter().chain(self.checks(serve)).collect();
+        if dir == &self.state {
+            crate::snapshot::save_checks(dir, &lines);
+        }
+        for line in &lines {
             writeln!(out, "  {line}").map_err(&w)?;
         }
         Ok(())

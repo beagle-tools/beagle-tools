@@ -44,7 +44,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "serve",
         about: beagle_serve::ABOUT,
-        run: beagle_serve::run,
+        run: serve,
     },
     Tool {
         name: "server-mode",
@@ -97,6 +97,12 @@ fn rca(args: Vec<OsString>) -> ExitCode {
 /// `--version` prints beagle's version.
 fn tandem(args: Vec<OsString>) -> ExitCode {
     tandem_cli::run_hosted("beagle tandem", env!("CARGO_PKG_VERSION"), args)
+}
+
+/// `beagle serve`, answering `GET /v1/server-mode` from server mode's
+/// state (server-mode depends on serve, so this binary links the two).
+fn serve(args: Vec<OsString>) -> ExitCode {
+    beagle_serve::run_with_server_mode(args, server_mode::snapshot)
 }
 
 /// The tool called `name`, if there is one.

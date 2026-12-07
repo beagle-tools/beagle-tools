@@ -5,6 +5,8 @@
 
 use std::sync::Arc;
 
+use time::OffsetDateTime;
+
 use crate::api;
 use crate::auth::Token;
 use crate::conn::Connections;
@@ -22,6 +24,7 @@ pub struct Ctx {
     devices: Option<Arc<DeviceStore>>,
     push: Option<SharedSender>,
     conns: Option<Connections>,
+    server_mode: Option<api::server_mode::Reader>,
 }
 
 impl Ctx {
@@ -35,6 +38,7 @@ impl Ctx {
             devices: None,
             push: None,
             conns: None,
+            server_mode: None,
         }
     }
 
@@ -56,6 +60,13 @@ impl Ctx {
     #[must_use]
     pub fn with_connections(mut self, conns: Connections) -> Self {
         self.conns = Some(conns);
+        self
+    }
+
+    /// The same context, answering `/v1/server-mode` through `reader`.
+    #[must_use]
+    pub fn with_server_mode(mut self, reader: api::server_mode::Reader) -> Self {
+        self.server_mode = Some(reader);
         self
     }
 }
@@ -104,6 +115,9 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
     }
     let result = match segments.as_slice() {
         ["v1", "version"] => Ok(api::version()),
+        ["v1", "server-mode"] => {
+            api::server_mode::get(ctx.server_mode, OffsetDateTime::now_utc().unix_timestamp())
+        }
         ["v1", rest @ ..] if devices => {
             let Some(store) = &ctx.devices else {
                 return api::ApiError::internal("no device store").into();

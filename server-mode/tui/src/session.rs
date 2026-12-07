@@ -199,6 +199,7 @@ impl Ctx {
             .map_err(&w)?;
         }
         lines.extend(self.checks(plan.serve));
+        crate::snapshot::save_checks(state, &lines);
         for line in &lines {
             writeln!(out, "  {line}").map_err(&w)?;
         }

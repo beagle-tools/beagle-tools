@@ -5,6 +5,7 @@ pub mod devices;
 pub mod rca;
 pub mod recap;
 pub mod scout;
+pub mod server_mode;
 pub mod standup;
 pub mod tandem;
 

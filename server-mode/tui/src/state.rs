@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 /// Every file a session writes besides `startup.log`. `off` removes them;
 /// the log stays for `log`.
-pub(crate) const SESSION_FILES: [&str; 9] = [
+pub(crate) const SESSION_FILES: [&str; 10] = [
     "caffeinate.pid",
     "timer.pid",
     "startup.pid",
@@ -19,6 +19,8 @@ pub(crate) const SESSION_FILES: [&str; 9] = [
     "on_stop",
     // `--lid` disabled lid sleep; `off` makes sure it is back.
     "lid",
+    // The checklist `on` or `status` last printed, for the phone app.
+    "checks",
 ];
 
 /// The startup file's output.

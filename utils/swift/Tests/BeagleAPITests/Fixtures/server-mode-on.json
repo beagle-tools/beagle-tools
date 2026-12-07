@@ -1,0 +1,1 @@
+{"on":true,"since":"2026-12-07T17:48:03Z","until":"2026-12-07T19:48:03Z","seconds_left":7110,"lid":false,"startup":{"file":"run.sh","running":true},"checks":{"checked_at":"2026-12-07T17:48:08Z","ok":3,"warnings":["certificate: 9 days left — renew it, then `beagle serve install`"],"failures":[]}}

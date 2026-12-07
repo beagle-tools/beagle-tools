@@ -21,6 +21,7 @@
 //!                              ├──▶ lid (--lid: pmset disablesleep, always undone)
 //!                              ├──▶ host (power, lock, serve, agentd; faked in tests)
 //!                              ├──▶ state (one value per file)
+//!                              ├──▶ snapshot (state → `beagle serve`'s `/v1/server-mode`)
 //!                              └──▶ procs (spawn detached, signal, stop)
 //! ```
 
@@ -41,6 +42,8 @@ mod procs;
 mod report;
 #[cfg(unix)]
 mod session;
+#[cfg(unix)]
+mod snapshot;
 #[cfg(unix)]
 mod state;
 #[cfg(unix)]
@@ -105,6 +108,23 @@ pub fn lid_warning() -> Option<String> {
     #[cfg(not(target_os = "macos"))]
     {
         None
+    }
+}
+
+/// For `beagle serve`'s `GET /v1/server-mode`: on/off, since, until, the
+/// lid flag, the startup file and the last checklist, read from the state
+/// files without changing anything. Always off where server mode can't run.
+///
+/// # Errors
+/// When there is no home directory to find the state in.
+pub fn snapshot() -> Result<beagle_serve::api::server_mode::ServerMode, String> {
+    #[cfg(unix)]
+    {
+        session::Ctx::system().map(|ctx| ctx.snapshot())
+    }
+    #[cfg(not(unix))]
+    {
+        Ok(beagle_serve::api::server_mode::ServerMode::default())
     }
 }
 
