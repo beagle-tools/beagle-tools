@@ -1,4 +1,5 @@
 import BeagleAPI
+import Foundation
 import Testing
 
 @testable import BeagleUI
@@ -8,6 +9,14 @@ struct ServerModeSectionTests {
   @Test func offSaysNothingMore() {
     #expect(ServerModeSection.details(ServerMode(on: false, lid: true)) == nil)
     #expect(ServerModeSection.details(ServerMode(on: true)) == nil)
+  }
+
+  @Test func aMacWithNothingListeningIsOff() {
+    #expect(ServerModeSection.meansOff(APIError.transport(URLError(.cannotConnectToHost))))
+    #expect(ServerModeSection.meansOff(APIError.transport(URLError(.timedOut))))
+    #expect(!ServerModeSection.meansOff(APIError.transport(URLError(.notConnectedToInternet))))
+    #expect(!ServerModeSection.meansOff(APIError.unauthorized))
+    #expect(!ServerModeSection.meansOff(CancellationError()))
   }
 
   @Test func onListsLidStartupAndChecks() {

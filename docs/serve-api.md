@@ -217,6 +217,10 @@ nothing is checked or changed by the request.
 
 `500 internal` when the server can't read server mode's state.
 
+Server mode stops `beagle serve` when it ends (`beagle server-mode off`),
+so usually nothing answers to say `"on": false`: the app reads a refused
+connection or a timeout as off.
+
 ## Scout
 
 Reads the store `beagle scout root` names (`$BEAGLE_SCOUT_ROOT` or `$SCOUT_ROOT`, else the

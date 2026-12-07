@@ -6,11 +6,13 @@ import SwiftUI
 /// (`Server mode: on · 2h left` or `Server mode: off`), with the Mac's last checklist.
 ///
 /// Reads the `Pairing` from the environment and shows nothing until paired. Refreshes every
-/// 30 seconds while the app is in the foreground.
+/// 30 seconds while the app is in the foreground. `beagle serve` runs only while server mode is
+/// on, so a Mac that refuses the connection or doesn't answer reads as off.
 public struct ServerModeSection: View {
   @Environment(Pairing.self) private var pairing
   @Environment(\.scenePhase) private var phase
   @State private var remote = Remote<ServerMode>()
+  @State private var unreachable = false
 
   /// The section.
   public init() {}
@@ -42,7 +44,7 @@ public struct ServerModeSection: View {
         }
         .foregroundStyle(mode.on ? Color.green : Color.secondary)
         .font(.headline)
-        if let details = Self.details(mode) {
+        if let details = unreachable ? Self.notAnswering : Self.details(mode) {
           Text(details).font(.footnote).foregroundStyle(.secondary)
             .accessibilityIdentifier("home.serverMode.details")
         }
@@ -65,6 +67,9 @@ public struct ServerModeSection: View {
     }
   }
 
+  /// The line under an off summary when the Mac didn't answer.
+  static let notAnswering = "Your Mac isn't answering: beagle serve runs only in server mode."
+
   /// The line under the summary: lid, startup file, checklist; nil when off or nothing to say.
   nonisolated static func details(_ mode: ServerMode) -> String? {
     guard mode.on else { return nil }
@@ -84,7 +89,23 @@ public struct ServerModeSection: View {
 
   private func load() async {
     guard let api = pairing.api else { return }
-    remote.apply(await Remote.fetch { try await api.serverMode() })
+    let result = await Remote.fetch { try await api.serverMode() }
+    if case .failure(let error) = result, Self.meansOff(error) {
+      unreachable = true
+      remote.apply(.success(ServerMode(on: false)))
+    } else {
+      if result != nil { unreachable = false }
+      remote.apply(result)
+    }
+  }
+
+  /// Whether `error` means beagle serve is down, so server mode is off.
+  ///
+  /// Nothing listening, or the Mac asleep. The phone being offline, a bad certificate or a
+  /// server error are still errors.
+  nonisolated static func meansOff(_ error: Error) -> Bool {
+    guard case APIError.transport(let e) = error else { return false }
+    return [.cannotConnectToHost, .timedOut].contains(e.code)
   }
 }
 
