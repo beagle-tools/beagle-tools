@@ -124,7 +124,9 @@ impl Host for System {
             match beagle_serve::service::status().map_err(|e| e.to_string())? {
                 Status::NotInstalled => Svc::NotInstalled,
                 Status::Loaded { pid: Some(_), .. } => Svc::Running,
-                Status::NotLoaded(_) | Status::Loaded { .. } => Svc::Stopped,
+                Status::NotLoaded(_) | Status::ServerModeOnly(_) | Status::Loaded { .. } => {
+                    Svc::Stopped
+                }
             },
         )
     }

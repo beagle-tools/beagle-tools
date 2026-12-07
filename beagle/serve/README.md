@@ -64,6 +64,11 @@ beagle serve install
 beagle serve status       # or `beagle doctor`
 ```
 
+That starts it at every login. If you use `beagle server-mode` instead, it
+runs the server only while server mode is on: `on` starts it, `off` (and a
+reboot) leave it stopped, and `beagle serve install` hands it back to
+starting at login.
+
 **4. Pair the phone.** Run `beagle serve pair` again (same token, same QR
 code) and scan it with the Beagle app
 ([`ios/README.md`](../../ios/README.md), "Pair it with your Mac"). It also
@@ -84,7 +89,7 @@ beagle serve [--addr <ip>] [--port <n>] [--cert <file>] [--key <file>] [--any-ad
                                      # run in the foreground (logs to stderr)
 beagle serve pair [--rotate] [--host <name>] [--port <n>]
                                      # the QR code; --rotate makes a new token (logs out every phone)
-beagle serve install                 # background launchd agent; run again to restart it
+beagle serve install                 # background launchd agent, started at login; run again to restart it
 beagle serve uninstall               # stop and remove it
 beagle serve status                  # running? url, token set?, phones registered, push state
 beagle serve push setup --key <AuthKey_….p8> --key-id <id> --team-id <id>
@@ -166,6 +171,7 @@ The service copies your shell's store variables (`BEAGLE_SCOUT_ROOT`,
 | It exits naming a `tailscale cert` command | The cert or key is missing: run that command. |
 | The phone can't connect | Tailscale on, on the phone too; `beagle serve status` shows "running"; `curl …/v1/health` from the Mac works. Port `8787` unless you changed it. |
 | TLS errors after ~90 days | `tailscale cert` certificates expire: re-run step 2, then `beagle serve install` to restart. |
+| `beagle serve status` says it runs only while server mode is on | `beagle server-mode` manages it: `on` starts it, `off` and a reboot leave it down. `beagle serve install` makes it start at login again instead. |
 | `beagle doctor` shows `✗ beagle serve: loaded but …` | Read `~/.local/state/beagle/serve/serve.err.log`; launchd retries every 30 s. |
 | The phone shows an empty or wrong store | The service reads the store variables from when you ran `install`: re-run it from a shell where `beagle scout root` is right. |
 | `… listens on every interface` / `--no-tls … only allowed on loopback` | On purpose: pass `--any-addr` if you mean it; plain HTTP is for `127.0.0.1` testing only. |

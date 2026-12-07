@@ -90,7 +90,8 @@ pub fn run() -> ExitCode {
 
 /// Prints whether the `beagle serve` background service is running (macOS
 /// only). Returns `false` only for a service that is installed but down:
-/// not installing it is a choice, not a problem.
+/// not installing it is a choice, not a problem, and so is one that runs
+/// only under `beagle server-mode` while server mode is off.
 fn report_serve() -> bool {
     if !cfg!(target_os = "macos") {
         return true;
@@ -140,7 +141,9 @@ pub fn push_line(status: &Result<String, String>) -> String {
 pub fn serve_line(status: &beagle_serve::service::Status) -> (String, bool) {
     use beagle_serve::service::Status;
     match status {
-        Status::NotInstalled => (format!("· {}", status.describe()), true),
+        Status::NotInstalled | Status::ServerModeOnly(_) => {
+            (format!("· {}", status.describe()), true)
+        }
         Status::Loaded { pid: Some(_), .. } => (format!("✓ {}", status.describe()), true),
         Status::Loaded { pid: None, .. } | Status::NotLoaded(_) => {
             (format!("✗ {}", status.describe()), false)

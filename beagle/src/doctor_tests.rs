@@ -105,6 +105,10 @@ fn the_serve_service_is_reported_and_only_a_down_one_fails() {
     };
     assert!(!serve_line(&down).1);
     assert!(!serve_line(&Status::NotLoaded(PathBuf::from("/p"))).1);
+    // Off because server mode is off: not a problem.
+    let (line, ok) = serve_line(&Status::ServerModeOnly(PathBuf::from("/p")));
+    assert!(ok);
+    assert!(line.starts_with("· "), "{line}");
 }
 
 #[test]
