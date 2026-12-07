@@ -104,7 +104,8 @@ impl Ctx {
             return self.off(out);
         }
         let Some(dir) = self.active() else {
-            return writeln!(out, "server mode: off").map_err(&w);
+            writeln!(out, "server mode: off").map_err(&w)?;
+            return self.lid_fix(true, out);
         };
         let since = dir.read_i64("since").unwrap_or(now);
         writeln!(out, "server mode: on (for {})", fmt_dur(now - since)).map_err(&w)?;
@@ -131,7 +132,8 @@ impl Ctx {
         }
         // Only this tool's sessions start beagle serve.
         let serve = dir == &self.state && dir.read("serve").is_some();
-        for line in self.checks(serve) {
+        let lid = self.lid_line(dir.read("lid").is_some());
+        for line in lid.into_iter().chain(self.checks(serve)) {
             writeln!(out, "  {line}").map_err(&w)?;
         }
         Ok(())

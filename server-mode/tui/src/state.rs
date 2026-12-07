@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 /// Every file a session writes besides `startup.log`. `off` removes them;
 /// the log stays for `log`.
-pub(crate) const SESSION_FILES: [&str; 8] = [
+pub(crate) const SESSION_FILES: [&str; 9] = [
     "caffeinate.pid",
     "timer.pid",
     "startup.pid",
@@ -17,6 +17,8 @@ pub(crate) const SESSION_FILES: [&str; 8] = [
     "serve",
     // The `--on-stop` file `off` runs.
     "on_stop",
+    // `--lid` disabled lid sleep; `off` makes sure it is back.
+    "lid",
 ];
 
 /// The startup file's output.

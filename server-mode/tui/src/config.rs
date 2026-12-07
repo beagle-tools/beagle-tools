@@ -5,6 +5,7 @@
 //! serve = true          # start beagle serve on `on`, stop it on `off`
 //! new_pairing = false   # rotate the pairing token on every `on`
 //! lock = true           # lock the screen once on
+//! lid = false           # stay awake with the lid closed (sudo; --lid)
 //! hours = 8             # default -t
 //! start_up = "~/bin/run.sh"   # default -f (runs for the whole session)
 //! on_stop = "~/bin/stop.sh"   # default --on-stop
@@ -37,6 +38,7 @@ pub(crate) struct Config {
     pub serve: Option<bool>,
     pub new_pairing: Option<bool>,
     pub lock: Option<bool>,
+    pub lid: Option<bool>,
     pub hours: Option<f64>,
     pub start_up: Option<PathBuf>,
     pub on_stop: Option<PathBuf>,
@@ -106,12 +108,14 @@ pub(crate) fn parse(text: &str) -> Result<Config, String> {
 
 /// What `on` does: the flags over the file over the defaults.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // one independent switch per config key
 pub(crate) struct Plan {
     pub hours: Option<String>,
     pub secs: Option<u64>,
     pub file: Option<PathBuf>,
     pub on_stop: Option<PathBuf>,
     pub lock: bool,
+    pub lid: bool,
     pub serve: bool,
     pub new_pairing: bool,
     pub before: Vec<Step>,
@@ -141,6 +145,7 @@ pub(crate) fn plan(opts: &OnOpts, config: &Config) -> Result<Plan, String> {
             .clone()
             .or_else(|| config.on_stop.as_ref().map(tilde)),
         lock: opts.lock.or(config.lock).unwrap_or(true),
+        lid: opts.lid.or(config.lid).unwrap_or(false),
         serve: opts.serve.or(config.serve).unwrap_or(true),
         new_pairing: opts.new_pairing.or(config.new_pairing).unwrap_or(false),
         before: config.before.clone(),

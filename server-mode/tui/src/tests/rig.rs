@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use crate::cli::parse;
 use crate::host::{Host, Svc};
-use crate::procs::Programs;
+use crate::procs::{alive, Programs, Target};
 use crate::session::Ctx;
 use crate::state::StateDir;
 
@@ -26,6 +26,16 @@ pub(super) struct FakeHost {
     pub cert_days: Cell<i64>,
     pub agentd: Cell<Svc>,
     pub exposure: RefCell<Vec<String>>,
+    /// `pmset -g`'s `SleepDisabled`.
+    pub sleep_disabled: Cell<Option<bool>>,
+    /// sudo with a prompt succeeds (the user is an admin, typed it right).
+    pub sudo_ok: Cell<bool>,
+    /// `sudo -n` succeeds (a cached sudo timestamp).
+    pub sudo_cached: Cell<bool>,
+    /// The `--lid` watchdog runs: lid sleep comes back once this pid is gone.
+    pub watchdog: Cell<Option<u32>>,
+    pub tty: Cell<bool>,
+    pub yes: Cell<bool>,
     /// Every call that changes something, in order.
     pub calls: RefCell<Vec<String>>,
 }
@@ -40,6 +50,12 @@ impl Default for FakeHost {
             cert_days: Cell::new(80),
             agentd: Cell::new(Svc::Running),
             exposure: RefCell::new(Vec::new()),
+            sleep_disabled: Cell::new(Some(false)),
+            sudo_ok: Cell::new(true),
+            sudo_cached: Cell::new(false),
+            watchdog: Cell::new(None),
+            tty: Cell::new(false),
+            yes: Cell::new(true),
             calls: RefCell::new(Vec::new()),
         }
     }
@@ -111,6 +127,49 @@ impl Host for FakeHost {
     fn exposure(&self) -> Vec<String> {
         self.exposure.borrow().clone()
     }
+    fn sleep_disabled(&self) -> Option<bool> {
+        // The watchdog restores lid sleep once the session's pid is gone.
+        if let Some(pid) = self.watchdog.get() {
+            if !alive(&Programs::system(), Target::Pid(pid)) {
+                self.watchdog.set(None);
+                self.sleep_disabled.set(Some(false));
+            }
+        }
+        self.sleep_disabled.get()
+    }
+    fn lid_disable_sleep(&self, watch: u32) -> Result<(), String> {
+        self.call("lid off (sudo)");
+        if !self.sudo_ok.get() {
+            return Err("sudo: a password is required".into());
+        }
+        self.sleep_disabled.set(Some(true));
+        self.watchdog.set(Some(watch));
+        Ok(())
+    }
+    fn lid_restore(&self, prompt: bool) -> Result<(), String> {
+        self.call(if prompt {
+            "lid restore (sudo)"
+        } else {
+            "lid restore (sudo -n)"
+        });
+        let ok = if prompt {
+            self.sudo_ok.get()
+        } else {
+            self.sudo_cached.get()
+        };
+        if !ok {
+            return Err("sudo refused".into());
+        }
+        self.sleep_disabled.set(Some(false));
+        Ok(())
+    }
+    fn interactive(&self) -> bool {
+        self.tty.get()
+    }
+    fn ask_yes(&self) -> bool {
+        self.call("ask");
+        self.yes.get()
+    }
 }
 
 pub(super) struct Rig {
@@ -138,11 +197,12 @@ impl Rig {
             &format!("{}\nexec sleep 30", log("caffeinate")),
         );
         // Never run by the fake host; fail loudly if anything does.
-        for name in ["osascript", "pmset", "sysadminctl"] {
+        for name in ["osascript", "pmset", "sysadminctl", "sudo"] {
             let fake = script(&bin.join(name), "exit 99");
             match name {
                 "osascript" => progs.osascript = fake,
                 "pmset" => progs.pmset = fake,
+                "sudo" => progs.sudo = fake,
                 _ => progs.sysadminctl = fake,
             }
         }
@@ -156,6 +216,7 @@ impl Rig {
             config: Some(tmp.path().join("server-mode.toml")),
             host: host.clone(),
             health_wait: Duration::from_millis(600),
+            lid_wait: Duration::from_secs(3),
         };
         Self { tmp, ctx, host }
     }

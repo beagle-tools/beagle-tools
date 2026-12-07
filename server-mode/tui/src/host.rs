@@ -50,10 +50,25 @@ pub(crate) trait Host: Debug {
     fn agentd_start(&self) -> Result<(), String>;
     /// `beagle doctor`'s exposure warnings.
     fn exposure(&self) -> Vec<String>;
+    /// `pmset -g`'s `SleepDisabled` (lid sleep off), if it can be read.
+    fn sleep_disabled(&self) -> Option<bool>;
+    /// `sudo` [`crate::lid::WATCHDOG`]: lid sleep off until `watch` exits.
+    /// Prompts for the password in the terminal.
+    fn lid_disable_sleep(&self, watch: u32) -> Result<(), String>;
+    /// `sudo pmset -a disablesleep 0`; `sudo -n` (never prompts) unless
+    /// `prompt`.
+    fn lid_restore(&self, prompt: bool) -> Result<(), String>;
+    /// Stdin is a terminal (someone can answer a prompt).
+    fn interactive(&self) -> bool;
+    /// Reads a yes/no answer from stdin; Enter means yes.
+    fn ask_yes(&self) -> bool;
 }
 
 /// agentd's launchd label.
 const AGENTD_LABEL: &str = "com.agentd.daemon";
+
+/// What runs as root: the system's own `pmset`, never one found on `PATH`.
+const ROOT_PMSET: &str = "/usr/bin/pmset";
 
 /// Bound on one health request.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
@@ -87,6 +102,19 @@ fn stdout_of(program: &str, args: &[&str]) -> Result<String, String> {
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// `sudo <args…>` with the terminal attached (for the password prompt).
+fn sudo(program: &std::path::Path, args: &[&str]) -> Result<(), String> {
+    let status = Command::new(program)
+        .args(args)
+        .status()
+        .map_err(|e| format!("`sudo`: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("`sudo {}` was refused or failed", args.join(" ")))
+    }
 }
 
 fn agentd_target() -> Result<String, String> {
@@ -217,6 +245,37 @@ impl Host for System {
 
     fn agentd_start(&self) -> Result<(), String> {
         stdout_of("launchctl", &["kickstart", &agentd_target()?]).map(|_| ())
+    }
+
+    fn sleep_disabled(&self) -> Option<bool> {
+        let o = output(&self.progs.pmset, &["-g"])?;
+        crate::lid::parse_sleep_disabled(&String::from_utf8_lossy(&o.stdout))
+    }
+
+    fn lid_disable_sleep(&self, watch: u32) -> Result<(), String> {
+        let pmset = ROOT_PMSET;
+        let (watch, every) = (watch.to_string(), crate::lid::WATCH_SECS.to_string());
+        let args = ["sh", "-c", crate::lid::WATCHDOG, "_", pmset, &watch, &every];
+        sudo(&self.progs.sudo, &args)
+    }
+
+    fn lid_restore(&self, prompt: bool) -> Result<(), String> {
+        let mut args = vec!["-n", ROOT_PMSET, "-a", "disablesleep", "0"];
+        if prompt {
+            args.remove(0);
+        }
+        sudo(&self.progs.sudo, &args)
+    }
+
+    fn interactive(&self) -> bool {
+        use std::io::IsTerminal as _;
+        std::io::stdin().is_terminal()
+    }
+
+    fn ask_yes(&self) -> bool {
+        let mut answer = String::new();
+        std::io::stdin().read_line(&mut answer).is_ok()
+            && matches!(answer.trim().to_lowercase().as_str(), "" | "y" | "yes")
     }
 
     fn exposure(&self) -> Vec<String> {

@@ -40,6 +40,8 @@ pub(crate) struct Ctx {
     pub host: Rc<dyn Host>,
     /// How long `on` waits for the server's health check.
     pub health_wait: Duration,
+    /// How long `off` waits for the `--lid` watchdog ([`crate::lid`]).
+    pub lid_wait: Duration,
 }
 
 pub(crate) type Res = Result<(), String>;
@@ -73,6 +75,7 @@ impl Ctx {
             exe,
             config: config::default_path(),
             health_wait: HEALTH_WAIT,
+            lid_wait: crate::lid::LID_WAIT,
         })
     }
 
@@ -128,6 +131,10 @@ impl Ctx {
         fs::File::create(state.path(LOG_FILE)).map_err(io_err("create the log"))?;
         let w = io_err("write");
         let mut lines = Vec::new();
+        if !plan.lid {
+            // A leftover from a reboot during a `--lid` session.
+            self.lid_fix(true, out)?;
+        }
 
         for step in &plan.before {
             match steps::run(&self.progs.sh, step, &state.path(LOG_FILE)) {
@@ -164,6 +171,9 @@ impl Ctx {
         let start = now();
         state.write("since", start).map_err(io_err("write state"))?;
         self.start_awake(start, plan.secs)?;
+        if let (true, Some(caf)) = (plan.lid, state.read_pid("caffeinate.pid")) {
+            lines.push(self.lid_on(caf, out)?);
+        }
         if let Some(file) = &file {
             self.start_file(file)?;
         }
@@ -278,13 +288,16 @@ impl Ctx {
         let was_on = self.active().is_some();
         let managed = self.state.read("serve").is_some();
         let on_stop = self.state.read("on_stop");
+        let lid = self.state.read("lid").is_some();
         for dir in self.dirs() {
             self.stop_session(dir);
         }
-        if !was_on && !managed && on_stop.is_none() {
-            return writeln!(out, "server mode was already off").map_err(&w);
+        if !was_on && !managed && on_stop.is_none() && !lid {
+            writeln!(out, "server mode was already off").map_err(&w)?;
+            return self.lid_off(false, out);
         }
         writeln!(out, "server mode off — the Mac can sleep again").map_err(&w)?;
+        self.lid_off(lid, out)?;
         if managed {
             match self.host.serve_stop() {
                 Ok(_) => writeln!(out, "  beagle serve stopped").map_err(&w)?,

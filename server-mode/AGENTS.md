@@ -15,12 +15,13 @@ src/lib.rs      ABOUT, run, the help text; non-macOS prints "macOS only"
 src/cli.rs      arguments → Cmd (pure); OnOpts fields are None when not given
 src/config.rs   server-mode.toml, [[before]]/[[after]] steps, plan (flags > file > defaults)
 src/steps.rs    one step: sh -c run, then wait retried, output to the log
-src/host.rs     the Host trait (power, lock, beagle serve, agentd, exposure) and System
+src/host.rs     the Host trait (power, lock, lid/sudo, beagle serve, agentd, exposure) and System
+src/lid.rs      --lid: the root watchdog script, restore on off, leftover detection
 src/session.rs  on / off and the checklist over a Ctx
 src/report.rs   status / log / lock, checklist lines, cert end-date parsing
 src/state.rs    the state dir (one value per file), fmt_dur, tail
 src/procs.rs    Programs, spawn_detached (own process group), alive, stop
-src/tests/      rig.rs (fake Host + fake caffeinate), session.rs, ready.rs
+src/tests/      rig.rs (fake Host + fake caffeinate), session.rs, ready.rs, lid.rs
 ```
 
 ## Rules
@@ -29,7 +30,14 @@ src/tests/      rig.rs (fake Host + fake caffeinate), session.rs, ready.rs
   use `FakeHost` (`tests/rig.rs`), so battery, screen lock, `beagle serve`
   (launchd), agentd and exposure are whatever the test sets, never this
   Mac's. `caffeinate` is a fake script and the state and config are temp
-  files. A test that starts processes stops them before it ends.
+  files. A test that starts processes stops them before it ends. `sudo`
+  and `pmset` are always the fake host's (the rig's `sudo`/`pmset` scripts
+  exit 99); the `--lid` watchdog script is tested as the user against a
+  fake `pmset`.
+- **`--lid` must always be undone.** Anything that can leave
+  `SleepDisabled 1` behind needs a path back to 0: the watchdog, `off`'s
+  check, and leftover detection in `on`/`status`/`beagle doctor`. Root
+  calls use `/usr/bin/sudo` and `/usr/bin/pmset`, never `PATH`.
 - **No VPN or SaaS in code.** Network setup is the user's `[[before]]`
   steps; examples in docs stay generic.
 - **No `unsafe`**: signals go through the `kill` program, process groups
