@@ -37,6 +37,8 @@ pub(crate) struct OnOpts {
     pub serve: Option<bool>,
     /// `--new-pairing`: rotate the pairing token first.
     pub new_pairing: Option<bool>,
+    /// `--lid` / `--no-lid`: stay awake with the lid closed.
+    pub lid: Option<bool>,
 }
 
 const SEE_HELP: &str = "(see beagle server-mode --help)";
@@ -88,6 +90,8 @@ fn parse_on(args: &[String]) -> Result<Cmd, String> {
             "--serve" if inline.is_none() => opts.serve = Some(true),
             "--no-serve" if inline.is_none() => opts.serve = Some(false),
             "--new-pairing" if inline.is_none() => opts.new_pairing = Some(true),
+            "--lid" if inline.is_none() => opts.lid = Some(true),
+            "--no-lid" if inline.is_none() => opts.lid = Some(false),
             "-h" | "--help" if inline.is_none() => return Ok(Cmd::Help),
             _ => return Err(format!("unknown option: {arg} {SEE_HELP}")),
         }

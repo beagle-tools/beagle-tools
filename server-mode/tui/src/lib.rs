@@ -18,6 +18,7 @@
 //! ```text
 //! run ──▶ cli (parse) ──▶ session (on/off) · report (status/log/lock)
 //!                              ├──▶ config (server-mode.toml) · steps (sh -c)
+//!                              ├──▶ lid (--lid: pmset disablesleep, always undone)
 //!                              ├──▶ host (power, lock, serve, agentd; faked in tests)
 //!                              ├──▶ state (one value per file)
 //!                              └──▶ procs (spawn detached, signal, stop)
@@ -32,6 +33,8 @@ mod cli;
 mod config;
 #[cfg(unix)]
 mod host;
+#[cfg(unix)]
+mod lid;
 #[cfg(unix)]
 mod procs;
 #[cfg(unix)]
@@ -63,6 +66,7 @@ beagle server-mode — get this Mac ready to serve the Beagle phone app.
   beagle server-mode on --new-pairing           rotate the pairing token, show the QR code
   beagle server-mode on --no-serve              don't start or stop beagle serve
   beagle server-mode on --no-lock               don't lock the screen now
+  beagle server-mode on --lid                   stay awake with the lid closed (sudo)
   beagle server-mode off                        let it sleep again, stop beagle serve
   beagle server-mode status                     on/off, time left, the checklist
   beagle server-mode log                        the steps' and startup file's output
@@ -77,13 +81,32 @@ file and everything it spawned, then runs --on-stop and the [[after]] steps.
 
 Awake is `caffeinate -i -s`: no idle sleep (and no system sleep on AC), but
 the display still sleeps and the screen locks. Closing the lid still sleeps
-the Mac unless it is on power with an external display. Flags override
-server-mode.toml (keys: serve, new_pairing, lock, hours, start_up, on_stop,
+the Mac unless it is on power with an external display, or `--lid` (or
+`lid = true`) is given: that runs `sudo pmset -a disablesleep 1`, and a root
+watchdog sets it back to 0 as soon as server mode stops (`off`, the timer,
+a crash). After a reboot, `on`, `status` and `beagle doctor` flag a
+leftover and offer to fix it. Flags override
+server-mode.toml (keys: serve, new_pairing, lock, lid, hours, start_up, on_stop,
 [[before]], [[after]]; see server-mode/README.md). macOS only.
 ";
 
 /// Prefix for every error line.
 const PROGRAM: &str = "beagle server-mode";
+
+/// For `beagle doctor`: a warning when lid sleep is disabled (`pmset`
+/// `SleepDisabled 1`) while server mode is off, so the Mac never sleeps.
+/// `None` when all is well, or off macOS.
+#[must_use]
+pub fn lid_warning() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        session::Ctx::system().ok()?.lid_warning()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
 
 /// Runs `beagle server-mode` with the arguments after `server-mode`.
 pub fn run(args: Vec<OsString>) -> ExitCode {

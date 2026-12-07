@@ -88,7 +88,9 @@ tool may be named after one:
   password logins, TCP listeners beyond loopback and Tailscale, firewall
   stealth off, Screen Sharing / Remote Management, a pairing token older
   than 90 days by `serve.toml`'s `token_created`). `beagle server-mode`
-  shows the same warnings (`beagle_utils::exposure::gather`). The push
+  shows the same warnings (`beagle_utils::exposure::gather`). It also
+  warns when lid sleep is disabled (`pmset` `SleepDisabled 1`) while
+  server mode is off (`beagle_server_mode::lid_warning`). The push
   check reads the Keychain non-interactively
   (`beagle_serve::secrets::Keychain::non_interactive`), so doctor never
   hangs on a Keychain dialog.

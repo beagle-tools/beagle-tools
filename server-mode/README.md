@@ -19,6 +19,7 @@ beagle server-mode on --on-stop stop.sh     # run stop.sh when server mode ends
 beagle server-mode on --new-pairing         # rotate the pairing token, show the QR code
 beagle server-mode on --no-serve            # don't start or stop beagle serve
 beagle server-mode on --no-lock             # don't lock the screen now
+beagle server-mode on --lid                 # stay awake with the lid closed (sudo; see below)
 beagle server-mode status                   # on/off, time left, the checklist
 beagle server-mode log                      # the steps' and startup file's output
 beagle server-mode lock                     # lock the screen now
@@ -72,7 +73,33 @@ reboot doesn't start it either; its token, phones and settings are kept),
 then runs the `--on-stop` file and your `[[after]]` steps. If the
 end came while the Mac slept (or it restarted), the next `status` finishes
 the stop. On battery it still stays awake, and says to plug in. Closing the
-lid still sleeps the Mac unless it is on power with an external display.
+lid still sleeps the Mac unless it is on power with an external display, or
+you pass `--lid`.
+
+## `--lid`: awake with the lid closed
+
+`--lid` (or `lid = true` in the config; `--no-lid` overrides it) runs
+`sudo pmset -a disablesleep 1` once `caffeinate` is up; sudo asks for your
+password in the terminal, and nothing is stored. Left on, that setting
+stops the Mac from *ever* sleeping (a closed laptop in a bag drains and
+gets hot), so it is always undone:
+
+- The same sudo call leaves a root watchdog that checks the session's
+  `caffeinate` every 5 seconds and runs `pmset -a disablesleep 0` as soon
+  as it is gone: after `off`, the timer, `caffeinate -t`'s backstop or a
+  crash, with no second password.
+- `off` checks that lid sleep came back, and restores it itself if not
+  (`sudo -n`, then sudo with a prompt in a terminal). If it can't, it says
+  so with the command to run.
+- A reboot ends the watchdog but keeps the setting. The next `on` and
+  `status` see a leftover `SleepDisabled 1` while server mode is off, warn,
+  and offer to restore it; `beagle doctor` warns too.
+
+If sudo is refused (not an admin, a managed Mac whose policy blocks
+`pmset`, no terminal), `on` warns and carries on without `--lid`: the Mac
+stays awake with the lid open, and sleeps when you close it. On battery,
+`--lid` adds a warning to plug in. Check it with `pmset -g | grep
+SleepDisabled`.
 
 ## Config: `~/.config/beagle/server-mode.toml`
 
@@ -83,6 +110,7 @@ override the file.
 serve = true            # start beagle serve on `on`, stop it on `off`
 new_pairing = false     # rotate the pairing token on every `on`
 lock = true             # lock the screen once on
+lid = false             # stay awake with the lid closed (--lid, needs sudo)
 hours = 8               # default -t
 start_up = "~/bin/run.sh"   # default -f (runs for the whole session)
 on_stop = "~/bin/stop.sh"   # default --on-stop

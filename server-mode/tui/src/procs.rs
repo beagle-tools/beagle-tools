@@ -16,13 +16,14 @@ use beagle_utils::process::{command, output_with_timeout, which};
 pub(crate) const HELPER_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The programs server mode runs. Tests point the system-changing ones
-/// (`caffeinate`, `osascript`, `pmset`, `sysadminctl`) at fakes.
+/// (`caffeinate`, `osascript`, `pmset`, `sysadminctl`, `sudo`) at fakes.
 #[derive(Debug, Clone)]
 pub(crate) struct Programs {
     pub caffeinate: PathBuf,
     pub osascript: PathBuf,
     pub pmset: PathBuf,
     pub sysadminctl: PathBuf,
+    pub sudo: PathBuf,
     pub nohup: PathBuf,
     pub kill: PathBuf,
     pub sh: PathBuf,
@@ -39,6 +40,8 @@ impl Programs {
             osascript: find("osascript"),
             pmset: find("pmset"),
             sysadminctl: find("sysadminctl"),
+            // Never a `sudo` found on PATH.
+            sudo: PathBuf::from("/usr/bin/sudo"),
             nohup: find("nohup"),
             kill: find("kill"),
             sh: find("sh"),

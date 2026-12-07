@@ -73,6 +73,10 @@ pub fn run() -> ExitCode {
     for line in exposure_lines(&beagle_utils::exposure::gather(serve_token_created())) {
         println!("{line}");
     }
+    // A `--lid` session's setting outliving it (a reboot): the Mac never sleeps.
+    if let Some(warning) = server_mode::lid_warning() {
+        println!("⚠ server mode: {warning}");
+    }
     if findings.is_empty() {
         println!("✓ no old standalone binaries on PATH — `beagle` is the only one");
         return if serve_ok {
