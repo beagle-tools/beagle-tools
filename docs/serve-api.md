@@ -180,6 +180,47 @@ other client is being turned away; the server log says why.
 
 `api` changes only on a breaking change to this document.
 
+### `GET /v1/server-mode`
+
+Whether `beagle server-mode` is keeping this Mac awake as a server. Read
+from server mode's state files (`$XDG_STATE_HOME/beagle/server-mode/`);
+nothing is checked or changed by the request.
+
+```json
+{
+  "on": true,
+  "since": "2026-11-25T18:00:00Z",
+  "until": "2026-11-25T22:00:00Z",
+  "seconds_left": 7140,
+  "lid": false,
+  "startup": { "file": "run.sh", "running": true },
+  "checks": {
+    "checked_at": "2026-11-25T18:00:05Z",
+    "ok": 4,
+    "warnings": ["certificate: 9 days left — renew it, then `beagle serve install`"],
+    "failures": []
+  }
+}
+```
+
+- `on`: a session is running. When it is `false`, every other field is
+  `null` (`lid` is `false`).
+- `until` and `seconds_left` are `null` when it runs until `beagle
+  server-mode off`. `seconds_left` is counted on the Mac (never negative),
+  so the phone needn't trust its own clock.
+- `lid`: started with `--lid` (stays awake with the lid closed).
+- `startup`: the `--start-up` file's name (never its path) and whether it
+  is still running; `null` without one.
+- `checks`: the checklist as `on` or `beagle server-mode status` last
+  printed it (`checked_at`): how many lines passed, and the text of each
+  `⚠` and `✗` line. `null` until one ran.
+
+`500 internal` when the server can't read server mode's state.
+
+Server mode stops `beagle serve` when it ends (`beagle server-mode off`),
+so usually nothing answers to say `"on": false`: the app reads a refused
+connection or a timeout as off.
+
 ## Scout
 
 Reads the store `beagle scout root` names (`$BEAGLE_SCOUT_ROOT` or `$SCOUT_ROOT`, else the

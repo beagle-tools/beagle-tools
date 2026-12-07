@@ -54,5 +54,15 @@ pub const ABOUT: &str = "serve every tool's data read-only over HTTPS, for the p
 /// Runs `beagle serve` with the arguments after `serve` (`--help` prints
 /// the usage). Returns 2 on a usage error, 1 when the command fails.
 pub fn run(args: Vec<std::ffi::OsString>) -> std::process::ExitCode {
-    run::main(args)
+    run::main(args, None)
+}
+
+/// [`run`], answering `GET /v1/server-mode` through `server_mode` (the
+/// `beagle` binary passes `server_mode::snapshot`; that crate depends on
+/// this one, so it can't be called from here).
+pub fn run_with_server_mode(
+    args: Vec<std::ffi::OsString>,
+    server_mode: api::server_mode::Reader,
+) -> std::process::ExitCode {
+    run::main(args, Some(server_mode))
 }

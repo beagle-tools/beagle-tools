@@ -1,0 +1,30 @@
+import BeagleAPI
+import Foundation
+import Testing
+
+@testable import BeagleUI
+
+/// The line under the home screen's server-mode summary.
+struct ServerModeSectionTests {
+  @Test func offSaysNothingMore() {
+    #expect(ServerModeSection.details(ServerMode(on: false, lid: true)) == nil)
+    #expect(ServerModeSection.details(ServerMode(on: true)) == nil)
+  }
+
+  @Test func aMacWithNothingListeningIsOff() {
+    #expect(ServerModeSection.meansOff(APIError.transport(URLError(.cannotConnectToHost))))
+    #expect(ServerModeSection.meansOff(APIError.transport(URLError(.timedOut))))
+    #expect(!ServerModeSection.meansOff(APIError.transport(URLError(.notConnectedToInternet))))
+    #expect(!ServerModeSection.meansOff(APIError.unauthorized))
+    #expect(!ServerModeSection.meansOff(CancellationError()))
+  }
+
+  @Test func onListsLidStartupAndChecks() {
+    let mode = ServerMode(
+      on: true, secondsLeft: 60, lid: true,
+      startup: .init(file: "run.sh", running: false),
+      checks: .init(checkedAt: "2026-11-25T18:00:05Z", ok: 3, warnings: ["w"], failures: []))
+    #expect(
+      ServerModeSection.details(mode) == "lid closed ok · run.sh exited · checks: 3 ok, 1 ⚠")
+  }
+}

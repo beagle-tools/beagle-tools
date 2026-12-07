@@ -1,9 +1,10 @@
 // Tests fail loudly on setup errors; unwrap/expect is the clearest way.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::*;
+use crate::api::server_mode::{Checks, ServerMode, Startup};
 
 pub(crate) const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -82,4 +83,80 @@ fn an_unresolved_store_is_500_with_the_reason() {
         r.body["error"]["message"],
         "scout store unavailable: none in tests"
     );
+}
+
+#[test]
+fn server_mode_needs_the_token_and_a_reader() {
+    #[allow(clippy::unnecessary_wraps)] // a Reader returns a Result
+    fn on() -> Result<ServerMode, String> {
+        Ok(ServerMode {
+            on: true,
+            since: Some(1_800_000_000),
+            until: Some(4_000_000_000),
+            lid: true,
+            startup: Some(Startup {
+                file: "run.sh".into(),
+                running: true,
+            }),
+            checks: Some(Checks {
+                checked_at: 1_800_000_060,
+                ok: 3,
+                warnings: vec!["certificate: 9 days left".into()],
+                failures: vec![],
+            }),
+        })
+    }
+    fn broken() -> Result<ServerMode, String> {
+        Err("no home directory".into())
+    }
+    let path = "/v1/server-mode";
+    assert_eq!(handle(&ctx(), &Request::get(path, None)).status, 401);
+    let r = handle(&ctx(), &Request::get(path, Some(&bearer())));
+    assert_eq!(r.status, 500, "no reader wired");
+
+    let r = handle(
+        &ctx().with_server_mode(on),
+        &Request::get(path, Some(&bearer())),
+    );
+    assert_eq!(r.status, 200);
+    assert_eq!(r.body["on"], true);
+    assert_eq!(r.body["since"], "2027-01-15T08:00:00Z");
+    assert!(r.body["seconds_left"].as_i64().unwrap() > 0);
+    assert_eq!(r.body["lid"], true);
+    assert_eq!(
+        r.body["startup"],
+        json!({"file": "run.sh", "running": true})
+    );
+    assert_eq!(r.body["checks"]["ok"], 3);
+    assert_eq!(r.body["checks"]["warnings"][0], "certificate: 9 days left");
+
+    let r = handle(
+        &ctx().with_server_mode(broken),
+        &Request::get(path, Some(&bearer())),
+    );
+    assert_eq!(r.status, 500);
+    assert_eq!(r.body["error"]["message"], "server mode: no home directory");
+}
+
+#[test]
+fn server_mode_off_and_past_its_end() {
+    let off = ServerMode::default().to_json(100);
+    assert_eq!(
+        off,
+        json!({"on": false, "since": null, "until": null, "seconds_left": null,
+               "lid": false, "startup": null, "checks": null})
+    );
+    let mode = ServerMode {
+        on: true,
+        since: Some(0),
+        until: Some(50),
+        ..ServerMode::default()
+    };
+    assert_eq!(mode.to_json(100)["seconds_left"], 0, "never negative");
+    let forever = ServerMode {
+        on: true,
+        since: Some(0),
+        ..ServerMode::default()
+    };
+    assert_eq!(forever.to_json(100)["seconds_left"], Value::Null);
 }

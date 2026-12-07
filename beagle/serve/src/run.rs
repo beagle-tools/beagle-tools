@@ -5,6 +5,7 @@ use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use crate::api::server_mode::Reader;
 use crate::auth::Token;
 use crate::cli::{self, Command, PairOptions, PushCommand, SecretsCommand, ServeOptions};
 use crate::config;
@@ -16,7 +17,7 @@ use crate::stores::Stores;
 use crate::{pair, push, server, service, tailscale, tls};
 
 /// Entry point behind [`crate::run`].
-pub(crate) fn main(args: Vec<OsString>) -> ExitCode {
+pub(crate) fn main(args: Vec<OsString>, server_mode: Option<Reader>) -> ExitCode {
     let command = match cli::parse(args) {
         Ok(command) => command,
         Err(message) => {
@@ -29,7 +30,7 @@ pub(crate) fn main(args: Vec<OsString>) -> ExitCode {
             print!("{}", cli::USAGE);
             Ok(())
         }
-        Command::Serve(opts) => serve(&opts),
+        Command::Serve(opts) => serve(&opts, server_mode),
         Command::Pair(opts) => pair_command(&opts),
         Command::Install => service::install().map(|done| println!("{done}")),
         Command::Uninstall => service::uninstall().map(|done| println!("{done}")),
@@ -152,7 +153,7 @@ fn status() -> Result<()> {
 }
 
 /// `beagle serve [options]`: runs until killed.
-fn serve(opts: &ServeOptions) -> Result<()> {
+fn serve(opts: &ServeOptions, server_mode: Option<Reader>) -> Result<()> {
     let (path, config) = load_config()?;
     let token = config.token.as_deref().ok_or(Error::NoToken)?;
     let token = Token::parse(token).ok_or_else(|| Error::BadToken(path.clone()))?;
@@ -235,10 +236,13 @@ fn serve(opts: &ServeOptions) -> Result<()> {
     }
     let limits = Limits::default();
     let conns = Connections::new(limits.max);
-    let ctx = Ctx::new(token, stores)
+    let mut ctx = Ctx::new(token, stores)
         .with_devices(devices)
         .with_push(sender)
         .with_connections(conns.clone());
+    if let Some(reader) = server_mode {
+        ctx = ctx.with_server_mode(reader);
+    }
     server::serve(&listener, &Arc::new(ctx), tls.as_ref(), &conns, limits);
     Ok(())
 }

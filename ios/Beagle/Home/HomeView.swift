@@ -1,4 +1,5 @@
 import BeaglePairing
+import BeagleUI
 import SwiftUI
 
 /// Where the home screen navigates: a tool's screens, or Settings (and its Notifications screen).
@@ -8,7 +9,8 @@ enum HomeRoute: Hashable {
   case notifications
 }
 
-/// The home screen: every beagle tool, each opening its own screens, and Settings.
+/// The home screen: the Mac's server mode (BeagleUI's ServerModeSection, once paired), every
+/// beagle tool, each opening its own screens, and Settings.
 struct HomeView: View {
   @Environment(Pairing.self) private var pairing
   @Binding var path: NavigationPath
@@ -27,6 +29,7 @@ struct HomeView: View {
           .accessibilityIdentifier("home.notPaired")
         }
       }
+      ServerModeSection()
       Section("Tools") {
         ForEach(Tools.all) { tool in
           if tool.isAvailable {

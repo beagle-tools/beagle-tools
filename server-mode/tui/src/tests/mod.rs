@@ -6,6 +6,7 @@ mod lid;
 mod ready;
 mod rig;
 mod session;
+mod snapshot;
 
 use std::path::PathBuf;
 
