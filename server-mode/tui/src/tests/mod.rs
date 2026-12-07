@@ -186,3 +186,21 @@ fn help_and_usage_errors_exit_like_every_beagle_tool() {
     assert_eq!(run(&["nap"]), ExitCode::from(2));
     assert_eq!(run(&["on", "-t", "0"]), ExitCode::from(2));
 }
+
+#[test]
+fn the_health_check_reaches_serve_where_it_listens() {
+    use crate::host::listen_ip;
+    use std::net::{IpAddr, Ipv4Addr};
+    let configured: IpAddr = "100.64.0.1".parse().unwrap();
+    let tailscale = Ipv4Addr::new(100, 79, 77, 32);
+
+    assert_eq!(
+        listen_ip(Some(configured), || panic!("not looked up when configured")),
+        Some(configured)
+    );
+    assert_eq!(
+        listen_ip(None, || Some(tailscale)),
+        Some(IpAddr::V4(tailscale))
+    );
+    assert_eq!(listen_ip(None, || None), None, "falls back to DNS");
+}
