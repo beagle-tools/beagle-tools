@@ -4,6 +4,7 @@
 //! screen-lock settings or its running services.
 
 use std::fmt::Debug;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
@@ -77,6 +78,16 @@ const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
 /// access for the terminal; without it `lock` falls back to display sleep.
 const LOCK_SCRIPT: &str =
     r#"tell application "System Events" to keystroke "q" using {control down, command down}"#;
+
+/// The address beagle serve binds, chosen the way serve chooses it: the
+/// configured `addr`, else this Mac's Tailscale IPv4 (only looked up when
+/// nothing is configured). `None` falls back to resolving the name.
+pub(crate) fn listen_ip(
+    configured: Option<IpAddr>,
+    tailscale: impl FnOnce() -> Option<Ipv4Addr>,
+) -> Option<IpAddr> {
+    configured.or_else(|| tailscale().map(IpAddr::V4))
+}
 
 /// This Mac.
 #[derive(Debug, Clone)]
@@ -168,13 +179,21 @@ impl Host for System {
     }
 
     fn serve_health(&self) -> Result<(), String> {
-        let url = self
-            .serve_url()
+        let config = serve_config().map_err(|_| "not paired yet — run `beagle serve pair`")?;
+        let host = config
+            .host
+            .as_deref()
             .ok_or("not paired yet — run `beagle serve pair`")?;
-        let client = reqwest::blocking::Client::builder()
-            .timeout(HEALTH_TIMEOUT)
-            .build()
-            .map_err(|e| e.to_string())?;
+        let port = config.port();
+        let url = beagle_serve::pair::server_url(host, port);
+        let mut builder = reqwest::blocking::Client::builder().timeout(HEALTH_TIMEOUT);
+        // Reach serve where it listens instead of looking its name up: a Mac
+        // with Tailscale's DNS off can't resolve its own tailnet name, though
+        // the phone can. TLS still checks the certificate against `host`.
+        if let Some(ip) = listen_ip(config.addr, || beagle_serve::tailscale::ipv4().ok()) {
+            builder = builder.resolve(host, SocketAddr::new(ip, port));
+        }
+        let client = builder.build().map_err(|e| e.to_string())?;
         let resp = client
             .get(format!("{url}/v1/health"))
             .send()
