@@ -175,7 +175,7 @@ other client is being turned away; the server log says why.
 ### `GET /v1/version`
 
 ```json
-{ "beagle": "0.3.2", "api": 1, "tools": ["scout", "rca", "recap", "standup", "tandem"] }
+{ "beagle": "0.3.2", "api": 1, "tools": ["scout", "rca", "recap", "standup", "tandem", "rex"] }
 ```
 
 `api` changes only on a breaking change to this document.
@@ -655,6 +655,24 @@ nested), as the TUI's Summary and Comments tabs show them.
 `info` | `suggestion` | `issue` | `blocker`. `status`: `open` | `accepted` |
 `rejected` | `resolved` | `archived`. Replies have the same keys (their own
 `replies` is always `[]`). A PR with no store yet is `404`.
+
+## Rex
+
+The events a Rex hook wrote with `beagle events emit --tool rex`, read
+from `~/.local/state/beagle/events/rex.jsonl` and its rotated
+`rex.jsonl.1` ([`serve-push.md`](serve-push.md#rex)).
+
+### `GET /v1/rex/events?session=<id>`
+
+```json
+{ "events": [ { "id": "0b6c1a52-…", "time": "2026-12-08T10:00:00Z", "kind": "blocked",
+    "session": "session:01a251ad-…", "session_name": "api", "tab": "tests",
+    "title": "Rex · api", "subtitle": "■ Needs you: tests", "body": "Allow edit to src/lib.rs?" } ] }
+```
+
+Newest first, at most 50. `session` (optional, percent-encoded or not)
+keeps only that session's events, exact match. `tab` is `""` when the
+event named none. No spool yet is an empty list, not an error.
 
 ## Devices (push notifications)
 

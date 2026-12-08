@@ -40,8 +40,11 @@ Beagle/             the app target
                     its routes), API/ (models + endpoints, `extension BeagleAPI`), the
                     screens ProjectListView → ProjectView (Tasks · Project · Log) →
                     TaskView (Task · Outcome), StatusViews (the TUI's glyphs and colours)
+  Tools/Rex/        rex: RexTool (beagle://rex/sessions/<id> → that session; any other rex
+                    link → the event list), API/ (GET /v1/rex/events), RexEventListView
   Demo/DemoServer.swift   Debug only: an in-app fake beagle serve (`-demo-server`)
   Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token
+  Demo/DemoRex.swift      its /v1/rex/events
   Assets.xcassets/  AppIcon: the desktop app's beagle, full-bleed (source and how to redo it:
                     README.md "App icon")
 BeagleTests/        unit tests (Swift Testing), hosted by the app; BeagleTestSupport's

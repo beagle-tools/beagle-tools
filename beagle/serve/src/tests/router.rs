@@ -20,6 +20,7 @@ pub(crate) fn unavailable() -> Stores {
         recap: Err("none in tests".into()),
         standup: Err("none in tests".into()),
         tandem: Err("none in tests".into()),
+        rex: Err("none in tests".into()),
     }
 }
 

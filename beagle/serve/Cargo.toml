@@ -13,7 +13,7 @@ beagle-recap.workspace = true
 beagle-scout.workspace = true
 beagle-standup.workspace = true
 beagle-tui.workspace = true
-beagle-utils.workspace = true
+beagle-utils = { workspace = true, features = ["events"] }
 # The APNs provider-token JWT and the .p8 key are base64 (PEM and base64url).
 base64.workspace = true
 # rustls (ring provider) is already in this workspace's lockfile through

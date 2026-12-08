@@ -6,7 +6,7 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use beagle_scout::events::{spool, Record};
+use beagle_utils::events::{rotated, spool, Record};
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
@@ -90,7 +90,7 @@ impl Follower {
                 }
             } else {
                 // Rotated: finish the old file if it is the one we were in.
-                let old = path.with_extension("jsonl.1");
+                let old = rotated(&path);
                 if identity_of(&old) == Some(cursor.file) {
                     read_lines(&old, cursor.offset, &mut lines);
                 }
