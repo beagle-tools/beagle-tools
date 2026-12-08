@@ -15,7 +15,7 @@ use beagle_utils::process::output_with_timeout;
 use chrono::{Duration, Utc};
 use tracing::{info, warn};
 
-use crate::{notify, tmux};
+use crate::{notify, push, tmux};
 
 mod notes;
 use notes::{record_announcement, record_repos};
@@ -84,6 +84,7 @@ impl Monitor {
             record_repos(store, run);
             info!(run = %run.id, agent = %run.agent, "run finished: timedout");
             notify::run_finished(spec.as_ref(), run, RunState::TimedOut, &self.notify);
+            push::run_finished(spec.as_ref(), run, RunState::TimedOut, None);
             cleanup_worktree(store, run, spec.as_ref())?;
             return Ok(());
         }
@@ -99,6 +100,7 @@ impl Monitor {
             record_repos(store, run);
             info!(run = %run.id, agent = %run.agent, exit_code, "run finished: {state}");
             notify::run_finished(spec.as_ref(), run, state, &self.notify);
+            push::run_finished(spec.as_ref(), run, state, exit_code);
             cleanup_worktree(store, run, spec.as_ref())?;
         }
         Ok(())

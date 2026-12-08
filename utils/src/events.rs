@@ -1,6 +1,6 @@
 //! The event spools: one JSON line per event in
 //! `$XDG_STATE_HOME/beagle/events/<tool>.jsonl`, written by each tool that
-//! sends phone notifications (scout, and Rex through `beagle events emit`)
+//! sends phone notifications (scout, agentd, and Rex through `beagle events emit`)
 //! and followed by `beagle serve` (`docs/serve-push.md` at the repo root is
 //! the contract).
 //!
@@ -29,18 +29,21 @@ pub struct Record {
     pub id: String,
     /// When it happened, RFC 3339 UTC.
     pub time: String,
-    /// The tool (`scout`, `rex`); also the spool's file name.
+    /// The tool (`scout`, `rex`, `agent`); also the spool's file name.
     pub tool: String,
     /// The event kind, one of the tool's catalog.
     pub kind: String,
-    /// The project id (scout's project; Rex's session id). Notifications
+    /// The project id (scout's project; Rex's session id; agentd's
+    /// project). Notifications
     /// thread per `<tool>-<project>`.
     pub project: String,
     /// The project title (Rex: the session name).
     pub project_title: String,
-    /// The task id (`NN-slug`); `None` for project events and Rex.
+    /// The task id (`NN-slug`; agentd: the run id); `None` for project
+    /// events and Rex.
     pub task: Option<String>,
-    /// The task title (Rex: the tab name); `None` when there is none.
+    /// The task title (Rex: the tab name; agentd: the agent); `None` when
+    /// there is none.
     pub task_title: Option<String>,
     /// The banner's bold line.
     pub title: String,

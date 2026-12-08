@@ -196,6 +196,7 @@ fn fail_run(
     store.insert_event(&run.id, "state", Some("failed"))?;
     info!(run = %run.id, reason = %reason, "run finished: failed (never spawned)");
     crate::notify::run_finished(None, run, RunState::Failed, notify_cfg);
+    crate::push::run_finished(None, run, RunState::Failed, None);
     // Finalized, not started: it took no slot.
     Ok(false)
 }

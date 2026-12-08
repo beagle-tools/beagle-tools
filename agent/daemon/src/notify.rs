@@ -72,7 +72,7 @@ pub fn run_finished(spec: Option<&AgentSpec>, run: &Run, state: RunState, cfg: &
 }
 
 /// The run's self-authored announcement, if it wrote one.
-fn custom_message(run: &Run) -> Option<String> {
+pub(crate) fn custom_message(run: &Run) -> Option<String> {
     let dir = paths::data_dir().ok()?;
     let text = std::fs::read_to_string(dir.join(&run.id).join("notify.txt")).ok()?;
     let trimmed = text.trim();

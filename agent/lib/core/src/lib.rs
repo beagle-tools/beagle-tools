@@ -35,6 +35,7 @@ pub mod paths;
 pub mod pipelines;
 mod prune;
 pub mod purpose;
+pub mod push;
 pub mod repotrace;
 pub mod resume;
 mod schema;

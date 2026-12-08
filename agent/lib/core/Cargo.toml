@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-beagle-utils = { workspace = true }
+beagle-utils = { workspace = true, features = ["events"] }
 chrono = { workspace = true }
 cron = { workspace = true }
 rusqlite = { workspace = true }
@@ -16,6 +16,9 @@ serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

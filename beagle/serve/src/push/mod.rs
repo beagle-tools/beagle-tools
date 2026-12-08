@@ -338,3 +338,7 @@ pub fn status() -> std::result::Result<String, String> {
 #[cfg(test)]
 #[path = "../tests/push.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/push_agent.rs"]
+mod agent_tests;
