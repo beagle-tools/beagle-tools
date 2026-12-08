@@ -5,61 +5,94 @@ import Testing
 
 @testable import Beagle
 
-/// The rex endpoint (Beagle/Tools/Rex/API/RexAPI.swift) against the shape docs/serve-api.md gives
-/// for `GET /v1/rex/events`.
+/// The rex endpoints (Beagle/Tools/Rex/API/RexAPI.swift) against the shapes docs/serve-api.md
+/// gives for `GET /v1/rex/sessions` and `POST /v1/rex/sessions/<id>/open`.
 ///
 /// Transport, auth and errors are tested in BeagleKit.
 struct RexAPITests {
   let stub = StubServer()
+  let session = "session:01a251ad-b1ef-7c3c-80b1-efb0837c514b"
 
-  static let events = Data(
+  static let sessions = Data(
     #"""
-    {"events":[
-      {"id":"01JF2","time":"2026-12-08T14:05:00Z","kind":"blocked",
-       "session":"session:01a251ad-b1ef-7c3c-80b1-efb0837c514b","session_name":"widgets-api",
-       "tab":"agent","title":"Claude needs your permission","subtitle":"",
-       "body":"Claude wants to run:\n  cargo test"},
-      {"id":"01JF1","time":"2026-12-08T13:40:00Z","kind":"done",
-       "session":"session:01a251ad-c2f0-7d4d-91c2-f0c1948d625c","session_name":"docs-site",
-       "tab":"","title":"Claude is done","subtitle":"widgets","body":"Fixed two links."},
-      {"id":"01JF0","time":"2026-12-08T13:00:00Z","kind":"idle_prompt",
-       "session":"session:x","session_name":"x","tab":"","title":"","subtitle":"","body":""}
+    {"sessions":[
+      {"session":"session:01a251ad-b1ef-7c3c-80b1-efb0837c514b","session_name":"widgets-api",
+       "tab":"agent","state":"blocked","time":"2026-12-08T14:05:00Z",
+       "title":"Claude needs your permission","subtitle":"",
+       "body":"Claude wants to run:\n  cargo test\n"},
+      {"session":"session:01a251ad-c2f0-7d4d-91c2-f0c1948d625c","session_name":"docs-site",
+       "tab":"","state":"done","time":"2026-12-08T13:40:00Z","title":"Claude is done",
+       "subtitle":"widgets","body":"Fixed two links."},
+      {"session":"session:x","session_name":"","tab":"","state":"idle_prompt",
+       "time":"2026-12-08T13:00:00Z","title":"","subtitle":"","body":"  "}
     ]}
     """#.utf8)
 
-  @Test func decodesTheEventsNewestFirst() async throws {
-    stub.serve(["/v1/rex/events": Self.events])
-    let list = try await stub.api().rexEvents()
+  @Test func decodesTheSessionsNewestFirst() async throws {
+    stub.serve(["/v1/rex/sessions": Self.sessions])
+    let list = try await stub.api().rexSessions()
 
-    #expect(list.events.map(\.id) == ["01JF2", "01JF1", "01JF0"])
-    let first = list.events[0]
-    #expect(first.kind == .blocked)
-    #expect(first.session == "session:01a251ad-b1ef-7c3c-80b1-efb0837c514b")
+    #expect(
+      list.sessions.map(\.id) == [
+        session, "session:01a251ad-c2f0-7d4d-91c2-f0c1948d625c", "session:x",
+      ])
+    let first = list.sessions[0]
+    #expect(first.state == .blocked)
     #expect(first.sessionName == "widgets-api")
+    #expect(first.displayName == "widgets-api")
     #expect(first.tab == "agent")
-    #expect(first.body == "Claude wants to run:\n  cargo test")
+    #expect(first.lastMessage == "Claude wants to run:\n  cargo test")
     #expect(Timestamp.date(first.time) != nil)
-    #expect(list.events[1].kind == .done)
-    #expect(list.events[1].tab.isEmpty)
-    // A kind from a newer server doesn't fail the list.
-    #expect(list.events[2].kind == .unknown)
+    #expect(list.sessions[1].state == .done)
+    #expect(list.sessions[1].tab.isEmpty)
+    // A state from a newer server doesn't fail the list; a nameless session shows its id.
+    let last = list.sessions[2]
+    #expect(last.state == .unknown)
+    #expect(last.displayName == "session:x")
+    #expect(last.lastMessage == nil)
   }
 
-  @Test func filtersBySessionOnTheServer() async throws {
-    stub.route { request in
-      #expect(request.url?.path() == "/v1/rex/events")
-      let query = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
-      #expect(query?.queryItems == [URLQueryItem(name: "session", value: "session:01a2")])
-      return .init(status: 200, body: Data(#"{"events":[]}"#.utf8))
-    }
-    #expect(try await stub.api().rexEvents(session: "session:01a2").events.isEmpty)
+  @Test func decodesNoSessions() async throws {
+    stub.serve(["/v1/rex/sessions": Data(#"{"sessions":[]}"#.utf8)])
+    #expect(try await stub.api().rexSessions().sessions.isEmpty)
   }
 
-  @Test func sendsNoQueryWithoutASession() async throws {
+  @Test func opensASessionWithAnAuthorizedPost() async throws {
     stub.route { request in
+      #expect(request.httpMethod == "POST")
+      #expect(request.url?.path(percentEncoded: false) == "/v1/rex/sessions/\(session)/open")
       #expect(request.url?.query() == nil)
-      return .init(status: 200, body: Data(#"{"events":[]}"#.utf8))
+      #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(StubServer.token)")
+      #expect(request.httpBody == nil && request.httpBodyStream == nil)
+      return .init(status: 202, body: Data(#"{"queued":true}"#.utf8))
     }
-    #expect(try await stub.api().rexEvents().events.isEmpty)
+    #expect(try await stub.api().openRexSession(session).queued)
+  }
+
+  @Test func percentEncodesTheSessionId() async throws {
+    stub.route { request in
+      // One path segment however odd the id; the server decodes it.
+      #expect(request.url?.path() == "/v1/rex/sessions/a%20b%3Fc%25/open")
+      return .init(status: 202, body: Data(#"{"queued":true}"#.utf8))
+    }
+    try await stub.api().openRexSession("a b?c%")
+  }
+
+  @Test func askAnswersFalseWhenTheMacRefuses() async {
+    stub.route { _ in
+      .init(
+        status: 404,
+        body: Data(#"{"error":{"code":"not_found","message":"no rex session"}}"#.utf8))
+    }
+    #expect(await RexOpener.ask(stub.api(), toOpen: session) == false)
+  }
+
+  @Test func askAnswersTrueWhenTheMacQueuesIt() async {
+    stub.route { _ in .init(status: 202, body: Data(#"{"queued":true}"#.utf8)) }
+    #expect(await RexOpener.ask(stub.api(), toOpen: session))
+  }
+
+  @Test func theRexAppURLLaunchesRex() {
+    #expect(RexOpener.app.absoluteString == "rex://")
   }
 }

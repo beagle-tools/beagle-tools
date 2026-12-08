@@ -105,7 +105,7 @@ struct RexLinkTests {
     #expect(path == expected)
   }
 
-  @Test func anyOtherRexLinkOpensTheEventListNotThePairSheet() throws {
+  @Test func anyOtherRexLinkOpensTheSessionListNotThePairSheet() throws {
     #expect(RexTool.links([])?.isEmpty == true)
     #expect(RexTool.links(["sessions"])?.isEmpty == true)
     #expect(RexTool.links(["sessions", ""])?.isEmpty == true)

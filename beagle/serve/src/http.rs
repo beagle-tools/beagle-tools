@@ -28,7 +28,7 @@ pub enum Method {
     Put,
     /// `DELETE` (device API only).
     Delete,
-    /// `POST` (device API only).
+    /// `POST` (device API and `/v1/rex/sessions/{id}/open` only).
     Post,
     /// Anything else (answered `405`).
     Other(String),
@@ -254,6 +254,16 @@ impl Response {
         }
     }
 
+    /// `202` with `body`: taken, finished in the background.
+    #[must_use]
+    pub fn accepted(body: Value) -> Self {
+        Self {
+            status: 202,
+            body,
+            headers: Vec::new(),
+        }
+    }
+
     /// `204`: done, nothing to say.
     #[must_use]
     pub fn no_content() -> Self {
@@ -327,6 +337,7 @@ fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
         201 => "Created",
+        202 => "Accepted",
         400 => "Bad Request",
         401 => "Unauthorized",
         404 => "Not Found",

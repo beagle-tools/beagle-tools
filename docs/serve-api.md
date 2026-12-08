@@ -9,8 +9,10 @@ the terminal sees.
 Nothing here writes to a tool's store. Posting comments, approving PRs and
 changing statuses stay on the Mac in v1. The one exception is the
 [device API](#devices-push-notifications): phones register for push
-notifications and keep their settings on the Mac. Push is specified in
-[`serve-push.md`](serve-push.md).
+notifications and keep their settings on the Mac, and
+[`POST /v1/rex/sessions/{session}/open`](#post-v1rexsessionssessionopen)
+asks the Rex iOS app to show a session (it writes no store). Push is
+specified in [`serve-push.md`](serve-push.md).
 
 ## Transport
 
@@ -119,7 +121,8 @@ store each tool resolved to.
 ## Conventions
 
 - Only `GET` (and `HEAD`) exist, except under `/v1/devices/` (`PUT`,
-  `DELETE`, `POST`). Anything else is `405`, with `Allow`.
+  `DELETE`, `POST`) and `POST /v1/rex/sessions/{session}/open`. Anything
+  else is `405`, with `Allow`.
 - Request bodies (device API only) are JSON (`Content-Type:
   application/json`) with `Content-Length`, at most 16 KiB; chunked bodies
   are refused.
@@ -159,6 +162,7 @@ Every non-2xx response has this body:
 | 415 | `unsupported_media_type` | A device API body that isn't JSON |
 | 500 | `internal` | A store failed to read; `message` says which file |
 | 502 | `push_failed` | APNs didn't take a test push; `message` says why |
+| 502 | `rex_unavailable` | `rex ls` failed while opening a Rex session; `message` says why |
 | 503 | `push_not_configured` | A test push while `[push]` isn't set up |
 
 ## Server
@@ -675,6 +679,45 @@ from `~/.local/state/beagle/events/rex.jsonl` and its rotated
 Newest first, at most 50. `session` (optional, percent-encoded or not)
 keeps only that session's events, exact match. `tab` is `""` when the
 event named none. No spool yet is an empty list, not an error.
+
+### `GET /v1/rex/sessions`
+
+Each session's current state, for sessions that are done or need you:
+
+```json
+{ "sessions": [ { "session": "session:01a251ad-…", "session_name": "api", "tab": "tests",
+    "state": "blocked", "time": "2026-12-08T10:00:00Z", "title": "Rex · api",
+    "subtitle": "■ Needs you: tests", "body": "Allow edit to src/lib.rs?" } ] }
+```
+
+- A session's state is its newest `done`, `blocked` or `working` event
+  (`notification` is ignored). Only sessions whose state is `done` or
+  `blocked` are listed: one that went back to work (`working`) drops off.
+- Newest first. A session whose state is more than 24 hours old is left
+  out (likely closed or forgotten).
+- Every field is a string, never `null` (`""` when absent); `state` is
+  `done` or `blocked`; the text fields are that event's.
+- No spool yet is an empty list.
+
+### `POST /v1/rex/sessions/{session}/open`
+
+Asks the Rex iOS app to show a session; the phone calls it just before it
+switches to Rex. `{session}` is the session id, percent-encoded or not
+(`session%3A01a251ad-…`). No body. The only write outside `/v1/devices`;
+it needs the bearer token like every `/v1` route.
+
+- `202 {"queued": true}` at once. In the background, `beagle serve` polls
+  `rex client ls --json` every 500 ms for up to 15 s for a connected client
+  with `info.platform` `ios` (the newest, if several), then runs
+  `rex -C <client_id> do session.select session_id=<session>`. The outcome
+  is logged to stderr (`beagle serve: rex: open <session>: …`); the phone
+  is not told.
+- `400` when the id isn't `session:` followed by 1–64 hex digits and
+  dashes; `404` when `rex ls --json` doesn't list it; `502 rex_unavailable`
+  when `rex ls` fails (no Rex server running).
+- `rex` is found on `PATH` (plus `/opt/homebrew/bin`, `/usr/local/bin` and
+  the login shell's `PATH`), else in the Rex Mac app's bundle. It is run
+  with `--autostart=false` and separate arguments, never through a shell.
 
 ## Agent
 

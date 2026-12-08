@@ -8,6 +8,10 @@ use super::*;
 use crate::push::emit::{self, Emit};
 
 fn write(dir: &Path, session: &str, kind: &str, body: &str) -> Record {
+    write_at(dir, session, kind, body, OffsetDateTime::UNIX_EPOCH)
+}
+
+fn write_at(dir: &Path, session: &str, kind: &str, body: &str, at: OffsetDateTime) -> Record {
     let r = emit::record(
         Emit {
             tool: "rex".into(),
@@ -18,7 +22,7 @@ fn write(dir: &Path, session: &str, kind: &str, body: &str) -> Record {
             body: body.into(),
             ..Emit::default()
         },
-        OffsetDateTime::UNIX_EPOCH,
+        at,
     )
     .unwrap();
     append(dir, &r).unwrap();
@@ -106,4 +110,53 @@ fn unknown_paths_are_not_found() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(get(dir.path(), "/v1/rex/nope").unwrap_err().status, 404);
     assert_eq!(percent_decode("a%3Ab%zz%4"), "a:b%zz%4");
+}
+
+#[test]
+fn sessions_show_the_latest_done_or_blocked_state_newest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = OffsetDateTime::UNIX_EPOCH + Duration::days(30);
+    let at = |m: i64| t + Duration::minutes(m);
+    write_at(dir.path(), "session:a", "done", "a done", at(1));
+    write_at(dir.path(), "session:c", "done", "c done", at(2));
+    write_at(dir.path(), "session:b", "blocked", "b asks", at(3));
+    write_at(dir.path(), "session:c", "working", "", at(4));
+    write_at(dir.path(), "session:a", "notification", "noise", at(5));
+    write_at(dir.path(), "session:d", "notification", "only noise", at(6));
+    let body = sessions(dir.path(), at(10)).unwrap();
+    assert_eq!(
+        body,
+        json!({"sessions": [
+            {"session": "session:b", "session_name": "api", "tab": "tests", "state": "blocked",
+             "time": "1970-01-31T00:03:00Z", "title": "Rex · api",
+             "subtitle": "■ Needs you: tests", "body": "b asks"},
+            {"session": "session:a", "session_name": "api", "tab": "tests", "state": "done",
+             "time": "1970-01-31T00:01:00Z", "title": "Rex · api",
+             "subtitle": "✔ Done: tests", "body": "a done"},
+        ]})
+    );
+    write_at(dir.path(), "session:c", "done", "c again", at(11));
+    let body = sessions(dir.path(), at(12)).unwrap();
+    assert_eq!(body["sessions"][0]["session"], "session:c");
+    assert_eq!(body["sessions"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn stale_sessions_drop_off_and_no_spool_is_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = OffsetDateTime::UNIX_EPOCH + Duration::days(30);
+    write_at(dir.path(), "session:old", "blocked", "", t);
+    write_at(
+        dir.path(),
+        "session:new",
+        "done",
+        "",
+        t + Duration::hours(2),
+    );
+    let body = sessions(dir.path(), t + MAX_SESSION_AGE + Duration::hours(1)).unwrap();
+    let listed = body["sessions"].as_array().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0]["session"], "session:new");
+    let missing = get(&dir.path().join("missing"), "/v1/rex/sessions").unwrap();
+    assert_eq!(missing, json!({"sessions": []}));
 }

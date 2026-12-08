@@ -18,6 +18,10 @@ pub struct ToolCatalog {
     pub name: &'static str,
     /// Its event kinds, from the tool's crate.
     pub kinds: &'static [Kind],
+    /// Kinds the tool may record that never push and have no switch
+    /// (Rex's `working`): accepted by `beagle events emit`, left out of
+    /// [`catalog_json`], refused by [`allows`].
+    pub state_kinds: &'static [&'static str],
 }
 
 /// Every tool that sends events. A tool joins by writing its spool and
@@ -27,16 +31,19 @@ pub const CATALOG: [ToolCatalog; 3] = [
         tool: beagle_scout::events::TOOL,
         name: "Scout",
         kinds: &beagle_scout::events::CATALOG,
+        state_kinds: &[],
     },
     ToolCatalog {
         tool: super::rex::TOOL,
         name: "Rex",
         kinds: &super::rex::CATALOG,
+        state_kinds: &super::rex::STATE_KINDS,
     },
     ToolCatalog {
         tool: agent_core::push::TOOL,
         name: "Agent",
         kinds: &agent_core::push::CATALOG,
+        state_kinds: &[],
     },
 ];
 

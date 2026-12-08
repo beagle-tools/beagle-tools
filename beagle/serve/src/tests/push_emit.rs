@@ -69,7 +69,7 @@ fn unknown_tools_kinds_and_misplaced_details_are_refused() {
     let err = record(rex("nope"), OffsetDateTime::UNIX_EPOCH).unwrap_err();
     assert_eq!(
         err,
-        r#"unknown rex kind "nope" (one of: blocked, done, notification)"#
+        r#"unknown rex kind "nope" (one of: blocked, done, notification, working)"#
     );
     let e = Emit {
         tool: "rca".into(),

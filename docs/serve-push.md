@@ -256,6 +256,7 @@ responses harder to test.)
 | `apns-priority` | `10` for `blocked`, `5` otherwise |
 | `apns-expiration` | now + 24 h for `blocked`, now + 1 h otherwise |
 | `apns-id` | the event's `id` |
+| `apns-collapse-id` | Rex only: `rex-<session id>` (`rex-<FNV-1a hash>` past 64 bytes), so Notification Center keeps only a session's latest push |
 
 ```json
 { "aps": { "alert": { "title": "Scout · rate-limit-the-api",
@@ -360,13 +361,25 @@ repo. Until Rex sends its own notifications, a Claude Code hook in a Rex
 session runs `beagle events emit` when the agent finishes or needs you, and
 the phone gets a push. It is a stopgap: small, and easy to remove.
 
-**Kinds** (the app's Rex section; thread-id `rex-<session id>`):
+**Kinds** (the app's Rex section; thread-id and `apns-collapse-id`
+`rex-<session id>`, so a session's newer push replaces its older one in
+Notification Center):
 
 | Kind | Label | Default | Sound | Priority |
 |---|---|---|---|---|
 | `blocked` | An agent needs you | on | yes | 10, kept 24 h |
 | `done` | An agent finished | on | no | 5 |
 | `notification` | Every other agent notification (noisy) | off | no | 5 |
+
+`working` (the agent went back to work: emit it from the prompt-submit
+hook) is a **state-only** kind: `beagle events emit` accepts it and writes
+it to the spool, but it never pushes. It is not in the catalog
+(`ToolCatalog::state_kinds`, `push::rex::STATE_KINDS`), so
+`GET /v1/devices/{id}/notifications` has no switch for it, a settings `PUT`
+naming it is `400`, and `settings::allows` always says no. Its only effect
+is on `GET /v1/rex/sessions` ([`serve-api.md`](serve-api.md#rex)): a
+session whose latest `done`/`blocked`/`working` event is `working` drops
+off the list.
 
 Phones registered before Rex existed get these defaults: stored settings
 are completed against the catalog whenever they are read.
@@ -406,11 +419,11 @@ tail -n 20 "$output" | beagle events emit --tool rex --kind blocked \
 
 | Flag | Default |
 |---|---|
-| `--tool`, `--kind`, `--project` | required; tool and kind must be in the push catalog |
+| `--tool`, `--kind`, `--project` | required; tool and kind must be in the push catalog (or Rex's `working`) |
 | `--project-title` | empty (the title then shows the session id) |
 | `--task-title` | none |
 | `--title` | `Rex · <session name>` |
-| `--subtitle` | `■ Needs you` / `✔ Done` / `● Notification`, then `: <tab>` when there is one |
+| `--subtitle` | `■ Needs you` / `✔ Done` / `● Working` / `● Notification`, then `: <tab>` when there is one |
 | `--body <text>` or `--body -` (stdin) | empty |
 | `--link` | `beagle://rex/sessions/<session id, percent-encoded>` |
 | `--rex-block-id`, `--rex-host` | left out |
@@ -419,8 +432,12 @@ tail -n 20 "$output" | beagle events emit --tool rex --kind blocked \
 fresh UUID, the time RFC 3339 UTC, and the line is one `O_APPEND` write
 through the same code scout uses (`beagle_utils::events`).
 
-**In the app.** `beagle://rex/sessions/<id>` opens that session's events,
-which the app reads from `GET /v1/rex/events?session=<id>`
+**In the app.** The Rex screen lists each session's current state from
+`GET /v1/rex/sessions` (only sessions that are done or need you). Tapping
+one calls `POST /v1/rex/sessions/<id>/open`, which waits for the Rex iOS
+app to connect and selects that session in it, then the phone switches to
+Rex. `beagle://rex/sessions/<id>` opens that session's events, which the
+app reads from `GET /v1/rex/events?session=<id>`
 ([`serve-api.md`](serve-api.md#rex)): newest first, at most 50, from
 `rex.jsonl` and `rex.jsonl.1`.
 

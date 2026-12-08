@@ -113,6 +113,54 @@ fn done_is_silent_and_notification_is_off_by_default() {
 }
 
 #[test]
+fn working_is_recorded_but_never_pushed_or_listed() {
+    let r = rex("working");
+    assert_eq!(r.subtitle, "● Working: tests");
+    let mut all_on = settings::defaults();
+    let entry = all_on.get_mut("rex").unwrap();
+    entry.events.insert("working".into(), true);
+    assert!(!settings::allows(&all_on, "rex", "working"));
+    assert_eq!(route(&r, &phones(all_on)).len(), 0);
+    assert!(
+        settings::parse(&json!({"rex": {"enabled": true, "events": {"working": true}}})).is_err()
+    );
+    let served = settings::catalog_json();
+    let kinds: Vec<&str> = served[1]["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["blocked", "done", "notification"]);
+    assert!(!settings::defaults()["rex"].events.contains_key("working"));
+}
+
+#[test]
+fn rex_pushes_collapse_per_session_and_scout_does_not() {
+    let sent = route(&rex("done"), &phones(settings::defaults()));
+    let headers = apns::headers(&sent[0], 0);
+    assert!(headers.contains(&("apns-collapse-id", "rex-session:01a251ad".into())));
+    let long = format!("session:{}", "f".repeat(80));
+    let id = apns::collapse_id(&long);
+    assert!(id.len() <= apns::MAX_COLLAPSE_ID, "{id}");
+    assert!(id.starts_with("rex-"));
+    assert_eq!(id, apns::collapse_id(&long), "stable");
+    assert_ne!(id, apns::collapse_id(&format!("{long}0")));
+    let real = "session:01a251ad-b1ef-7c3c-80b1-efb0837c514b";
+    assert_eq!(apns::collapse_id(real), format!("rex-{real}"));
+
+    let mut scout = rex("done");
+    scout.tool = "scout".into();
+    let pending = crate::push::Pending {
+        record: scout,
+        ..sent[0].clone()
+    };
+    assert!(apns::headers(&pending, 0)
+        .iter()
+        .all(|(name, _)| *name != "apns-collapse-id"));
+}
+
+#[test]
 fn links_encode_the_session_and_subtitles_follow_the_kind() {
     assert_eq!(link("session:a b"), "beagle://rex/sessions/session%3Aa%20b");
     assert_eq!(subtitle("blocked", ""), "■ Needs you");

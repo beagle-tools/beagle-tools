@@ -32,6 +32,12 @@ pub const CATALOG: [Kind; 3] = [
     },
 ];
 
+/// Kinds a Rex hook may emit that only record a session's state and never
+/// push: `working` (the agent went back to work) clears a session from
+/// `GET /v1/rex/sessions`. Not in [`CATALOG`], so the app shows no switch
+/// for them and no phone's settings can allow them.
+pub const STATE_KINDS: [&str; 1] = ["working"];
+
 /// The app link for a session: `beagle://rex/sessions/<id>`, the id
 /// percent-encoded (`session:…` has a colon).
 #[must_use]
@@ -49,6 +55,7 @@ pub fn subtitle(kind: &str, tab: &str) -> String {
     let what = match kind {
         "blocked" => "■ Needs you",
         "done" => "✔ Done",
+        "working" => "● Working",
         _ => "● Notification",
     };
     if tab.is_empty() {
