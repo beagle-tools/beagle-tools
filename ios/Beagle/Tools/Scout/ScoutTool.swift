@@ -4,9 +4,9 @@ import SwiftUI
 /// Scout on the home screen: the project list, and the routes its screens push.
 enum ScoutTool {
   static let tool = Tool(
-    id: "scout", name: "Scout",
+    id: ToolIcon.scout.id, name: ToolIcon.scout.name,
     summary: "Watch agent work as projects of small, ordered tasks",
-    systemImage: "binoculars",
+    systemImage: ToolIcon.scout.systemImage,
     screen: { api in AnyView(ScoutRoot(api: api)) },
     routes: links)
 

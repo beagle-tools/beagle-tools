@@ -150,12 +150,18 @@
       content.title = "Beagle demo"
       content.body = link
       content.userInfo = ["beagle": ["link": link]]
+      // `-demo-tool <id>`: "from" that tool, drawn as the notification service extension does.
+      var shown: UNNotificationContent = content
+      if let tool = arguments.firstIndex(of: "-demo-tool"), tool + 1 < arguments.count {
+        content.userInfo = ["beagle": ["link": link, "tool": arguments[tool + 1]]]
+        shown = ToolNotification.updating(content)
+      }
       let background = NotificationCenter.default.notifications(
         named: UIApplication.didEnterBackgroundNotification)
       for await _ in background { break }
       let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
       try? await center.add(
-        UNNotificationRequest(identifier: "demo", content: content, trigger: trigger))
+        UNNotificationRequest(identifier: "demo", content: shown, trigger: trigger))
     }
   }
 #endif

@@ -1,0 +1,50 @@
+import Intents
+import UserNotifications
+
+/// Turns a push into a communication notification "from" its tool (docs/serve-push.md).
+///
+/// iOS then draws the tool's icon as the big picture on the left, with a small Beagle badge.
+/// Anything it can't do (no `beagle.tool`, a tool it doesn't know, a symbol that won't draw,
+/// Intents refusing the update) leaves the push as it came.
+nonisolated enum ToolNotification {
+  /// The tool a push names in its `beagle.tool`; nil when there is none or the app doesn't know it.
+  static func tool(in userInfo: [AnyHashable: Any]) -> ToolIcon? {
+    guard let beagle = userInfo["beagle"] as? [String: Any], let id = beagle["tool"] as? String
+    else { return nil }
+    return ToolIcon.named(id)
+  }
+
+  /// The message intent whose sender is `tool`, with its icon as the sender's picture.
+  ///
+  /// - Parameters:
+  ///   - tool: the tool the push is from.
+  ///   - conversation: groups the tool's pushes into one conversation (the push's `thread-id`,
+  ///     or the tool's id when it has none).
+  /// - Returns: the intent, or nil if the icon won't draw.
+  static func intent(from tool: ToolIcon, conversation: String) -> INSendMessageIntent? {
+    guard let png = tool.png() else { return nil }
+    let sender = INPerson(
+      personHandle: INPersonHandle(value: "beagle-\(tool.id)", type: .unknown),
+      nameComponents: nil, displayName: tool.name, image: INImage(imageData: png),
+      contactIdentifier: nil, customIdentifier: "beagle-\(tool.id)")
+    let intent = INSendMessageIntent(
+      recipients: nil, outgoingMessageType: .outgoingMessageText, content: nil,
+      speakableGroupName: nil, conversationIdentifier: conversation, serviceName: nil,
+      sender: sender, attachments: nil)
+    intent.setImage(INImage(imageData: png), forParameterNamed: \.sender)
+    return intent
+  }
+
+  /// `content` as a communication notification from its tool, or `content` unchanged.
+  ///
+  /// Donates the interaction (incoming) so iOS shows it as a message from the tool.
+  static func updating(_ content: UNNotificationContent) -> UNNotificationContent {
+    guard let tool = tool(in: content.userInfo) else { return content }
+    let conversation = content.threadIdentifier.isEmpty ? tool.id : content.threadIdentifier
+    guard let intent = intent(from: tool, conversation: conversation) else { return content }
+    let interaction = INInteraction(intent: intent, response: nil)
+    interaction.direction = .incoming
+    interaction.donate(completion: nil)
+    return (try? content.updating(from: intent)) ?? content
+  }
+}

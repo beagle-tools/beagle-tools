@@ -4,9 +4,9 @@ import SwiftUI
 /// Agent on the home screen: agentd's jobs as workflows, their runs, and each run's log.
 enum AgentTool {
   static let tool = Tool(
-    id: "agent", name: "Agent",
+    id: ToolIcon.agent.id, name: ToolIcon.agent.name,
     summary: "Scheduled and on-demand coding agents: jobs, runs and logs",
-    systemImage: "cpu",
+    systemImage: ToolIcon.agent.systemImage,
     screen: { api in AnyView(AgentRoot(api: api)) },
     routes: links)
 
