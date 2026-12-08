@@ -2,6 +2,8 @@
   import BeaglePairing
   import BeaglePush
   import Foundation
+  import UIKit
+  import UserNotifications
 
   /// Push for the demo server: permission is granted when asked and the "APNs token" is fake, so
   /// UI tests reach the settings screen without the system prompt or Apple.
@@ -129,6 +131,31 @@
         data.append(buffer, count: read)
       }
       return data
+    }
+  }
+
+  /// `-demo-notification <link>`: a real local notification carrying `link` as its `beagle.link`
+  /// (as a push from the Mac does), shown a second after the app first goes to the background,
+  /// so UI tests can tap its banner and go through the same delegate as a push.
+  enum DemoNotification {
+    static func postIfAsked() async {
+      let arguments = CommandLine.arguments
+      guard let flag = arguments.firstIndex(of: "-demo-notification"),
+        flag + 1 < arguments.count
+      else { return }
+      let link = arguments[flag + 1]
+      let center = UNUserNotificationCenter.current()
+      guard (try? await center.requestAuthorization(options: [.alert])) == true else { return }
+      let content = UNMutableNotificationContent()
+      content.title = "Beagle demo"
+      content.body = link
+      content.userInfo = ["beagle": ["link": link]]
+      let background = NotificationCenter.default.notifications(
+        named: UIApplication.didEnterBackgroundNotification)
+      for await _ in background { break }
+      let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+      try? await center.add(
+        UNNotificationRequest(identifier: "demo", content: content, trigger: trigger))
     }
   }
 #endif

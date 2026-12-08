@@ -48,7 +48,8 @@ Beagle/             the app target
                     RunDetailView (facts, the chain as a tree, write-up, events) → RunLogView;
                     Workflow.swift holds the pure tree/grouping helpers the tests cover
   Demo/DemoServer.swift   Debug only: an in-app fake beagle serve (`-demo-server`)
-  Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token
+  Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token;
+                          `-demo-notification <link>` posts a real banner for UI tests to tap
   Demo/DemoRex.swift      its /v1/rex/events
   Demo/DemoAgent.swift    its /v1/agent routes (`-demo-agentd-stopped` adds the daemon-down banner)
   Assets.xcassets/  AppIcon: the desktop app's beagle, full-bleed (source and how to redo it:
