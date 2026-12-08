@@ -2,12 +2,13 @@ import SwiftUI
 
 /// Every tool the home screen lists, in order.
 ///
-/// A tool with screens is a folder here (`Scout/`, `Rex/`) with an entry point like
+/// A tool with screens is a folder here (`Scout/`, `Rex/`, `Agent/`) with an entry point like
 /// ``ScoutTool``; the rest show as coming soon.
 enum Tools {
   static let all: [Tool] = [
     ScoutTool.tool,
     RexTool.tool,
+    AgentTool.tool,
     .comingSoon(
       "recap", name: "Recap",
       summary: "PR recaps: the diff plus a plain-language write-up of what it fixes and why",
@@ -24,10 +25,6 @@ enum Tools {
       "tandem", name: "Tandem",
       summary: "Review PRs as a queue, with local agent reviews",
       systemImage: "arrow.triangle.pull"),
-    .comingSoon(
-      "agent", name: "Agent",
-      summary: "Scheduled and on-demand coding agents: jobs, runs and logs",
-      systemImage: "cpu"),
   ]
 
   /// The tool with this id, if the app knows it.

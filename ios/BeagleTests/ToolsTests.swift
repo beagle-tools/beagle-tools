@@ -27,9 +27,14 @@ struct ToolsTests {
   }
 
   @Test func toolsWithoutScreensAreComingSoon() {
-    for tool in Tools.all where !["scout", "rex"].contains(tool.id) {
+    for tool in Tools.all where !["scout", "rex", "agent"].contains(tool.id) {
       #expect(!tool.isAvailable, "\(tool.id)")
     }
+  }
+
+  @Test func agentHasScreens() {
+    #expect(Tools.named("agent")?.name == "Agent")
+    #expect(Tools.named("agent")?.isAvailable == true)
   }
 
   @Test func findsAToolByName() {
@@ -109,5 +114,32 @@ struct RexLinkTests {
     for text in ["beagle://rex", "beagle://rex/", "beagle://rex/whatever/else"] {
       #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
     }
+  }
+}
+
+/// Where an agent link goes: `beagle://agent/runs/<id>[/log]`.
+@MainActor
+struct AgentLinkTests {
+  let run = "implement-20261208190703-a1b2a1b2"
+
+  @Test func aRunLinkOpensThatRun() {
+    #expect(
+      AgentTool.links(["runs", run]).map { $0.map { $0 as? RunRoute } } == [
+        RunRoute(id: run, title: run)
+      ])
+  }
+
+  @Test func aLogLinkOpensTheRunThenItsLog() throws {
+    let routes = try #require(AgentTool.links(["runs", run, "log"]))
+    #expect(routes.count == 2)
+    #expect(routes[1] as? RunLogRoute == RunLogRoute(id: run))
+  }
+
+  @Test func otherAgentLinksOpenTheJobsOrEveryRun() throws {
+    #expect(AgentTool.links([])?.isEmpty == true)
+    #expect(AgentTool.links(["jobs", "x"])?.isEmpty == true)
+    #expect(AgentTool.links(["runs"]).map { $0.map { $0 as? AllRunsRoute } } == [AllRunsRoute()])
+    let link = try #require(URL(string: "beagle://agent/runs/\(run)/log"))
+    #expect(Tools.path(for: link)?.count == 3)
   }
 }

@@ -9,7 +9,7 @@ the contract, and the app never reads a tool's store directly.
 
 One SwiftUI app (iOS 17+, Swift 6, main-actor by default) for every beagle
 tool, read-only. It opens on a home screen of tools; each tool with screens
-shows its data the way its TUI does (Scout today), the rest are listed as
+shows its data the way its TUI does (Scout, Rex, Agent), the rest are listed as
 "coming soon". No third-party dependencies. It lives at the repo root, not in
 a tool folder: it is the app for every tool (`docs/LAYOUT.md`, rule 9).
 
@@ -42,9 +42,15 @@ Beagle/             the app target
                     TaskView (Task · Outcome), StatusViews (the TUI's glyphs and colours)
   Tools/Rex/        rex: RexTool (beagle://rex/sessions/<id> → that session; any other rex
                     link → the event list), API/ (GET /v1/rex/events), RexEventListView
+  Tools/Agent/      agent (agentd): AgentTool (beagle://agent/runs/<id>[/log]), API/ (GET /v1/agent…),
+                    JobListView (daemon banner; jobs by project, each drawn as its workflow tree)
+                    → JobRunsView (workflow runs grouped by parent_run_id) / AllRunsView →
+                    RunDetailView (facts, the chain as a tree, write-up, events) → RunLogView;
+                    Workflow.swift holds the pure tree/grouping helpers the tests cover
   Demo/DemoServer.swift   Debug only: an in-app fake beagle serve (`-demo-server`)
   Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token
   Demo/DemoRex.swift      its /v1/rex/events
+  Demo/DemoAgent.swift    its /v1/agent routes (`-demo-agentd-stopped` adds the daemon-down banner)
   Assets.xcassets/  AppIcon: the desktop app's beagle, full-bleed (source and how to redo it:
                     README.md "App icon")
 BeagleTests/        unit tests (Swift Testing), hosted by the app; BeagleTestSupport's

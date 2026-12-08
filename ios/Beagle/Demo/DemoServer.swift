@@ -40,7 +40,7 @@
           request.httpMethod ?? "GET", path, request.bodyData)
         {
           answer
-        } else if let body = DemoData.routes[path] {
+        } else if let body = DemoData.routes[path] ?? DemoAgent.routes[path] {
           (200, body)
         } else {
           (404, DemoData.error("not_found", "no route \(path)"))
@@ -105,7 +105,7 @@
       let base = "/v1/scout/projects"
       return [
         "/v1/health": ["ok": true],
-        "/v1/version": ["beagle": "0.0.0-demo", "api": 1, "tools": ["scout"]],
+        "/v1/version": ["beagle": "0.0.0-demo", "api": 1, "tools": ["scout", "agent"]],
         "/v1/server-mode": serverMode,
         "/v1/rex/events": DemoRex.events,
         base: ["projects": [rateLimitRow, queueRow, tidyRow], "warnings": []],
