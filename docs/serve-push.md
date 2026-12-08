@@ -342,13 +342,13 @@ Push isn't scout-specific. A tool joins by:
    `NotifyEvents`.
 
 Rex joined this way (below), writing its spool through `beagle events
-emit` since it has no crate here. Likely next:
+emit` since it has no crate here. agentd joined from its crate
+([agentd](#agentd): failed and timed-out runs). Likely next:
 
 - rca: an RCA reaches `final-review`, or its agent opened a PR.
 - recap: a recap is ready.
 - standup: today's report is written.
 - tandem: a queued review finished.
-- agent: a run failed.
 
 The app needs no list change: the catalog drives the settings screen, and
 the tool's module handles its `link`.
@@ -427,6 +427,60 @@ which the app reads from `GET /v1/rex/events?session=<id>`
 **Limits.** Pushes go out only while the Mac is awake and `beagle serve`
 runs. An event more than 10 minutes old when serve reads it is dropped
 (section 1), so a Mac that slept doesn't send it late.
+
+## agentd
+
+agentd (`beagle agent`) pushes when a run ends `failed` or `timedout`, so
+a broken job reaches the phone without opening the app. The record and the
+catalog live in `agent_core::push`; the daemon writes it
+(`agent/daemon/src/push.rs`) right after the run's final state is
+committed, at the same three places as the macOS banner: the monitor's
+timeout, the monitor seeing the session end, and the spawner failing a run
+that never started.
+
+**Kinds** (the app's Agent section; thread-id `agent-<project>`):
+
+| Kind | Label | Default | Sound | Priority |
+|---|---|---|---|---|
+| `run_failed` | A run failed or timed out | on | yes | 5 |
+
+**Fields.** The shared record, in `events/agent.jsonl`:
+
+```json
+{"v":1,"id":"6a1f…","time":"2026-12-08T10:00:00Z","tool":"agent","kind":"run_failed",
+ "project":"ops","project_title":"ops",
+ "task":"triage-20261208095700-0a1b2c3d","task_title":"triage",
+ "title":"Agent · ops/triage","subtitle":"✖ Failed after 3m",
+ "body":"Exited with code 1.",
+ "link":"beagle://agent/runs/triage-20261208095700-0a1b2c3d"}
+```
+
+- `project` / `project_title` are the agent's project, `task` the run id,
+  `task_title` the agent's name.
+- `subtitle` is `✖ Failed after <duration>`, `⏱ Timed out after
+  <duration>`, or `✖ Failed to start` for a run that never spawned.
+- `body` is the run's own announcement (`$AGENTD_DATA_DIR/notify.txt`,
+  the macOS banner's text, cut to 240 characters) when it wrote one, else
+  a fixed line: `Exited with code N.`, `Stopped at its time limit.`, `It
+  never started; the run's log says why.` or `Its session ended without an
+  exit code.` Never log lines, params, the environment or setup errors.
+- `link` opens the run's detail in the app (`beagle://agent/runs/<id>`).
+
+**When it's written.**
+
+- Every failed or timed-out run, whatever the daemon-wide `--notify`
+  policy says: that switches the Mac's banners, and the phone has its own
+  settings. An agent whose manifest says `notify: off` stays silent on the
+  phone too.
+- A noop poller (`noop_retention_minutes`) that times out without writing
+  `notify.txt` is skipped, as for the banner: almost always a
+  slept-through poll that the next tick retries.
+- **Once per run.** Before appending, agentd checks `agent.jsonl` and
+  `agent.jsonl.1` for a record naming the run, so a run finalized again
+  (a daemon restart in the middle) doesn't push twice. serve's cursor
+  sends each line once.
+- Best effort: the write never fails or delays the run, and
+  `BEAGLE_EVENTS=0` turns it off.
 
 ## One-time Apple setup (each developer)
 

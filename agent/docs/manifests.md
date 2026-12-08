@@ -58,7 +58,7 @@ Only `kind`, `name`, `runner` and `workdir` are required.
 | `entrypoint` | bool | inferred | Force "this is a job" (`true`) or "this is a step" (`false`); see below. |
 | `triggers` | list of agent names | — | The agents (same project) this one may start. Drawn by the views; not enforced. |
 | `noop_retention_minutes` | integer | — | Delete runs that succeeded without announcing anything this long after they finish (quiet poller ticks). The newest run is kept. |
-| `notify` | `all` \| `failures` \| `off` | daemon's `--notify` (`all`) | macOS notifications for finished runs. |
+| `notify` | `all` \| `failures` \| `off` | daemon's `--notify` (`all`) | macOS notifications for finished runs. `off` also stops the phone push for its failed runs (`docs/serve-push.md`, "agentd"). |
 | `notify_icon`, `notify_icon_failure` | path | stock icons | Notification images (need `terminal-notifier`). |
 | `allow_github_writes` | bool | `false` | Lift the GitHub write guard for this agent ([configuration.md](configuration.md#safety-rails)). |
 
