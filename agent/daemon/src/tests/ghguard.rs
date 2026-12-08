@@ -84,3 +84,43 @@ fn reads_reach_the_real_gh() {
         assert!(out.starts_with("REAL gh "), "{args}: {out}");
     }
 }
+
+/// A `gh` wrapper that, like many dotfiles wrappers, execs "the first gh on
+/// PATH that is not me". It gives up after a few hops so a loop fails the
+/// test instead of hanging it.
+const WRAPPER: &str = r#"#!/bin/sh
+n=$((${WRAP_DEPTH:-0} + 1)); export WRAP_DEPTH=$n
+[ "$n" -gt 3 ] && { echo "LOOP after $n hops" >&2; exit 99; }
+self=$(cd "$(dirname "$0")" && pwd)
+IFS=:
+for d in $PATH; do
+  [ "$d" = "$self" ] && continue
+  [ -x "$d/gh" ] && exec "$d/gh" "$@"
+done
+exit 127
+"#;
+
+#[test]
+fn a_wrapper_behind_the_shim_reaches_the_real_gh() {
+    let root = setup("wrapper");
+    std::fs::create_dir_all(root.join("wrap")).unwrap();
+    write_exec(&root.join("wrap/gh"), WRAPPER).unwrap();
+    // As a run sees it: the shim first, then the user's wrapper, then gh.
+    let path = format!(
+        "{}:{}:{}:{}",
+        root.join("shim").display(),
+        root.join("wrap").display(),
+        root.join("real").display(),
+        std::env::var("PATH").unwrap()
+    );
+    let out = Command::new("sh")
+        .arg("-c")
+        .arg("gh auth token")
+        .env("PATH", path)
+        .env_remove("WRAP_DEPTH")
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "REAL gh auth token\n");
+}

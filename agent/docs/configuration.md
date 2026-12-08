@@ -100,7 +100,10 @@ their own. Every run also gets agentd's `gh` shim first on `PATH`
 `gh pr review --approve` and any `gh api` call that is not a read (a
 `-X`/`--method` other than GET, a request body via
 `-f`/`-F`/`--field`/`--raw-field`/`--input`, or a GraphQL mutation) with
-`agentd: BLOCKED gh …`. Claude runs also get the matching
+`agentd: BLOCKED gh …`. Everything else goes on to the next `gh` on `PATH`
+with the shim's own directory taken off `PATH`, so a `gh` wrapper of your
+own (one that runs "the next `gh` on `PATH`") works behind it instead of
+calling the shim back. Claude runs also get the matching
 `--disallowedTools` rules ahead of the manifest's own. A job that really
 must write sets `allow_github_writes: true` in its manifest; there is no
 environment switch.

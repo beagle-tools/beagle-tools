@@ -62,13 +62,19 @@ case "$cmd" in
     fi ;;
 esac
 
-# The real gh: the first one on PATH that is not this shim.
+# The real gh: the first one on PATH that is not this shim. It runs with this
+# shim's directory taken off PATH: a gh wrapper further down (one that execs
+# "the first gh on PATH that is not me") would otherwise find this shim again,
+# and the two would hand the call back and forth forever.
 real=""
+rest=""
 IFS=:
 for d in $PATH; do
   [ "$d" = "$self_dir" ] && continue
-  [ -x "$d/gh" ] && { real="$d/gh"; break; }
+  rest="${rest:+$rest:}$d"
+  [ -z "$real" ] && [ -x "$d/gh" ] && real="$d/gh"
 done
 unset IFS
 [ -n "$real" ] || { echo "agentd gh shim: no real gh on PATH" >&2; exit 127; }
+export PATH="$rest"
 exec "$real" "$@"
