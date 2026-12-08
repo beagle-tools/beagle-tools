@@ -108,9 +108,12 @@ final class NotificationsTests: XCTestCase {
     let app = tapNotification(
       "beagle://rex/sessions/session%3A01a251ad-b1ef-7c3c-80b1-efb0837c514b")
 
-    // The app comes back (it used to crash) on home → Rex → the session.
-    XCTAssertTrue(app.navigationBars["widgets-api"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.descendants(matching: .any)["rex.event.1"].exists)
+    // The app comes back (it used to crash) on home → Rex → the list with that session
+    // highlighted.
+    let row = app.descendants(matching: .any)[
+      "rex.session.session:01a251ad-b1ef-7c3c-80b1-efb0837c514b"]
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    XCTAssertTrue(row.isSelected)
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(app.navigationBars["Rex"].waitForExistence(timeout: 5))
   }
