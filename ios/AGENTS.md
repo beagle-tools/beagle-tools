@@ -40,8 +40,10 @@ Beagle/             the app target
                     its routes), API/ (models + endpoints, `extension BeagleAPI`), the
                     screens ProjectListView → ProjectView (Tasks · Project · Log) →
                     TaskView (Task · Outcome), StatusViews (the TUI's glyphs and colours)
-  Tools/Rex/        rex: RexTool (beagle://rex/sessions/<id> → that session; any other rex
-                    link → the event list), API/ (GET /v1/rex/events), RexEventListView
+  Tools/Rex/        rex: RexTool (beagle://rex/sessions/<id> → the list with that session
+                    highlighted; any other rex link → the list), API/ (GET /v1/rex/sessions,
+                    POST …/<id>/open), RexSessionListView (one row per session that is done or
+                    needs you), RexOpener (a tap: ask the Mac, then open rex://)
   Tools/Agent/      agent (agentd): AgentTool (beagle://agent/runs/<id>[/log]), API/ (GET /v1/agent…),
                     JobListView (daemon banner; jobs by project, each drawn as its workflow tree)
                     → JobRunsView (workflow runs grouped by parent_run_id) / AllRunsView →
@@ -50,7 +52,7 @@ Beagle/             the app target
   Demo/DemoServer.swift   Debug only: an in-app fake beagle serve (`-demo-server`)
   Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token;
                           `-demo-notification <link>` posts a real banner for UI tests to tap
-  Demo/DemoRex.swift      its /v1/rex/events
+  Demo/DemoRex.swift      its /v1/rex/sessions routes
   Demo/DemoAgent.swift    its /v1/agent routes (`-demo-agentd-stopped` adds the daemon-down banner)
   Assets.xcassets/  AppIcon: the desktop app's beagle, full-bleed (source and how to redo it:
                     README.md "App icon")

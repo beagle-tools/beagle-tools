@@ -14,7 +14,7 @@ use super::{rex, settings};
 pub struct Emit {
     /// The tool (`rex`).
     pub tool: String,
-    /// One of the tool's catalog kinds.
+    /// One of the tool's catalog kinds (or state-only kinds).
     pub kind: String,
     /// The project id (Rex: the session id, `session:…`).
     pub project: String,
@@ -50,8 +50,10 @@ pub fn record(e: Emit, now: OffsetDateTime) -> Result<Record, String> {
             known.join(", ")
         ));
     };
-    if settings::kind(&e.tool, &e.kind).is_none() {
-        let known: Vec<&str> = tool.kinds.iter().map(|k| k.kind).collect();
+    if settings::kind(&e.tool, &e.kind).is_none() && !tool.state_kinds.contains(&e.kind.as_str()) {
+        let known: Vec<&str> = (tool.kinds.iter().map(|k| k.kind))
+            .chain(tool.state_kinds.iter().copied())
+            .collect();
         return Err(format!(
             "unknown {} kind {:?} (one of: {})",
             e.tool,

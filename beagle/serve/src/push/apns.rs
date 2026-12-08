@@ -69,13 +69,35 @@ pub fn payload(p: &Pending) -> Vec<u8> {
 pub fn headers(p: &Pending, now: u64) -> Vec<(&'static str, String)> {
     let urgent = p.record.kind == "blocked" || p.record.kind == "test";
     let lifetime = if urgent { 24 * 3600 } else { 3600 };
-    vec![
+    let mut headers = vec![
         ("apns-topic", p.topic.clone()),
         ("apns-push-type", "alert".to_owned()),
         ("apns-priority", if urgent { "10" } else { "5" }.to_owned()),
         ("apns-expiration", (now + lifetime).to_string()),
         ("apns-id", p.record.id.clone()),
-    ]
+    ];
+    if p.record.tool == super::rex::TOOL {
+        headers.push(("apns-collapse-id", collapse_id(&p.record.project)));
+    }
+    headers
+}
+
+/// APNs' limit on `apns-collapse-id`.
+pub const MAX_COLLAPSE_ID: usize = 64;
+
+/// The `apns-collapse-id` for a Rex session: `rex-<session>`, so
+/// Notification Center keeps only the latest push per session. An id that
+/// would pass [`MAX_COLLAPSE_ID`] bytes becomes `rex-<FNV-1a hash>`.
+#[must_use]
+pub fn collapse_id(session: &str) -> String {
+    let id = format!("{}-{session}", super::rex::TOOL);
+    if id.len() <= MAX_COLLAPSE_ID {
+        return id;
+    }
+    let hash = session.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{}-{hash:016x}", super::rex::TOOL)
 }
 
 /// What to do after an APNs answer.

@@ -22,7 +22,8 @@ Usage:
 
 Options:
   --tool <tool>            the tool (rex)
-  --kind <kind>            one of the tool's kinds (rex: blocked, done, notification)
+  --kind <kind>            one of the tool's kinds (rex: blocked, done, notification;
+                           working records state only and never pushes)
   --project <id>           the project id (rex: the session id, `session:…`)
   --project-title <name>   the project's name (rex: the session name)
   --task-title <name>      the task's name (rex: the tab or window name)
