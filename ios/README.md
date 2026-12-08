@@ -2,9 +2,10 @@
 
 Your beagle tools, off the leash: one read-only iPhone app for every beagle
 tool, live from your Mac. It opens on a home screen of tools:
-[Scout](../scout/README.md) (your projects, their tasks and the project log)
-today; recap, standup, rca, tandem and agent show as "coming soon" until
-they get screens. The app never reads files itself; it asks
+[Scout](../scout/README.md) (your projects, their tasks and the project log),
+Rex (agent pushes from terminal sessions) and Agent (agentd's jobs drawn as
+workflows, their runs, each run's step chain, write-up and log); recap,
+standup, rca and tandem show as "coming soon" until they get screens. The app never reads files itself; it asks
 [`beagle serve`](../beagle/serve/README.md) on your Mac over HTTPS
 ([`docs/serve-api.md`](../docs/serve-api.md)).
 
