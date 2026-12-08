@@ -263,6 +263,7 @@ responses harder to test.)
                       "subtitle": "■ Needs you: 03-open-pr · Open the PR",
                       "body": "Push branch fix-retry and open a PR?" },
            "thread-id": "scout-rate-limit-the-api",
+           "mutable-content": 1,
            "sound": "default" },
   "beagle": { "tool": "scout", "kind": "blocked",
               "link": "beagle://scout/projects/rate-limit-the-api/tasks/03-open-pr" } }
@@ -271,6 +272,9 @@ responses harder to test.)
 - Title, subtitle and body are the macOS banner's, as in the spool.
 - `thread-id` groups a project's notifications on the lock screen, as the
   banner's `group` does on the Mac.
+- `mutable-content` hands every push to the app's notification service
+  extension first, which shows it with the sending tool's icon
+  (`beagle.tool`). An app without the extension shows the push unchanged.
 - `sound` is present only for `blocked`, the same rule as the Mac's.
   `interruption-level` is left at its default. Time-sensitive alerts need
   an extra entitlement, which is not worth it in v1.
