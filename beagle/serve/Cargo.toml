@@ -8,12 +8,17 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+# `beagle agent`'s store: read through agentd's own types, store and DAG
+# helpers so the phone sees the jobs agenttop draws.
+agent-core.workspace = true
 beagle-rca.workspace = true
 beagle-recap.workspace = true
 beagle-scout.workspace = true
 beagle-standup.workspace = true
 beagle-tui.workspace = true
 beagle-utils = { workspace = true, features = ["events"] }
+# agent-core's timestamps are chrono's.
+chrono.workspace = true
 # The APNs provider-token JWT and the .p8 key are base64 (PEM and base64url).
 base64.workspace = true
 # rustls (ring provider) is already in this workspace's lockfile through

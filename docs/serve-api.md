@@ -1,9 +1,10 @@
 # `beagle serve` API (v1)
 
 `beagle serve` answers read-only JSON over HTTPS so a phone app can show what
-the beagle TUIs show: scout projects, RCAs, PR recaps, standups and Tandem
-reviews. It reads each store through that tool's own crate, the same way
-`beagle <tool>` does, so the phone sees exactly what the terminal sees.
+the beagle TUIs show: scout projects, RCAs, PR recaps, standups, Tandem
+reviews and agentd's jobs and runs. It reads each store through that tool's
+own crate, the same way `beagle <tool>` does, so the phone sees exactly what
+the terminal sees.
 
 Nothing here writes to a tool's store. Posting comments, approving PRs and
 changing statuses stay on the Mac in v1. The one exception is the
@@ -131,10 +132,11 @@ store each tool resolved to.
   codes stripped (render it monospaced, unwrapped), `ansi` is the raw file
   with its SGR colour codes for clients that can colour it.
 - Path segments are validated by each tool's own id type (scout slugs, RCA
-  ids, recap ids, `YYYY-MM-DD` dates, `owner/repo` slugs). An invalid id is
-  `400`, an unknown one `404`.
+  ids, recap ids, `YYYY-MM-DD` dates, `owner/repo` slugs, agentd run ids).
+  An invalid id is `400`, an unknown one `404`.
 - Large text is capped: a diff past 2 MiB is cut and `truncated` is `true`;
-  log tails return at most `?lines=` lines (default 200, max 2000).
+  log tails return at most `?lines=` lines (default 200, max 2000; agent
+  run logs max 500 entries).
 - Each request is logged on one line to stderr: time, client address,
   method, path (never the query or headers), status, milliseconds.
 
@@ -175,7 +177,7 @@ other client is being turned away; the server log says why.
 ### `GET /v1/version`
 
 ```json
-{ "beagle": "0.3.2", "api": 1, "tools": ["scout", "rca", "recap", "standup", "tandem", "rex"] }
+{ "beagle": "0.3.2", "api": 1, "tools": ["scout", "rca", "recap", "standup", "tandem", "rex", "agent"] }
 ```
 
 `api` changes only on a breaking change to this document.
@@ -673,6 +675,252 @@ from `~/.local/state/beagle/events/rex.jsonl` and its rotated
 Newest first, at most 50. `session` (optional, percent-encoded or not)
 keeps only that session's events, exact match. `tab` is `""` when the
 event named none. No spool yet is an empty list, not an error.
+
+## Agent
+
+Reads agentd's state dir (`beagle agent`: `$AGENTD_STATE_DIR`, else
+`$XDG_STATE_HOME/agentd`, else `~/.local/state/agentd`): `state.db` opened
+read-only per request (never created, migrated or written), the
+`agentd.heartbeat` file, and the write-ups runs leave on disk. Investigation
+write-ups come from the `investigations_dir` in agentd's `ui.yaml`, read once
+at startup. Starting, killing and resuming runs stay on the Mac.
+
+**Workflows.** A *job* is an entry agent (scheduled, declared
+`entrypoint`, or one that has started a chain) plus the *steps* it fans out
+to. The job's shape is a DAG: the edges its manifests declare (`triggers:`)
+unioned with every agent-to-agent edge its runs have shown. A *run* of a
+job is a tree of step runs: each step run's `parent_run_id` is the run that
+triggered it. `GET /v1/agent` gives each job's shape; `GET
+/v1/agent/runs/{id}` gives the run tree (the *chain*) a run belongs to.
+These are the same shapes agenttop draws.
+
+Every run, wherever it appears, has these keys (the **run** object):
+
+```json
+{
+  "id": "implement-20261208190703-a1b2a1b2",
+  "project": "acme",
+  "agent": "implement",
+  "state": "failed",
+  "trigger": "manual",
+  "parent_run_id": "context-20261208190650-c3d4c3d4",
+  "model": "sonnet",
+  "cost_usd": 0.42,
+  "num_turns": 31,
+  "exit_code": 1,
+  "created_at": "2026-12-08T19:07:03Z",
+  "started_at": "2026-12-08T19:07:05Z",
+  "finished_at": "2026-12-08T19:12:40Z",
+  "duration_seconds": 335
+}
+```
+
+`state`: `pending` | `running` | `succeeded` | `failed` | `timedout` |
+`killed` (`pending` and `running` are live). `trigger`: `cron` | `manual`
+(a step started by another run is `manual`, with `parent_run_id` set).
+`parent_run_id` is `null` for a chain's first run, and may name a run that
+retention has since deleted. `model` is the run's override, `null` for the
+agent's default. `cost_usd` and `num_turns` are what the runner reported,
+`null` until it does (and always for script runs). `duration_seconds` is
+`null` until the run finishes; for a live run, count from `started_at`
+(else `created_at`). Run params, environment, paths and token usage are not
+in the run object.
+
+### `GET /v1/agent`
+
+The daemon, every job with its shape, and every agent.
+
+```json
+{
+  "daemon": {
+    "state": "running",
+    "running": true,
+    "last_heartbeat": "2026-12-08T19:20:00Z",
+    "heartbeat_age_seconds": 3,
+    "tick_seconds": 5,
+    "message": null
+  },
+  "jobs": [
+    {
+      "key": "acme/ticket",
+      "project": "acme",
+      "entry": "ticket",
+      "schedule": null,
+      "enabled": true,
+      "running": true,
+      "active_steps": ["implement"],
+      "active_run_ids": ["implement-20261208190703-a1b2a1b2"],
+      "last_run": { "id": "ticket-20261208190640-e5f6e5f6", "…": "a run object" },
+      "steps": ["ticket", "context", "implement", "investigate", "report"],
+      "edges": [
+        { "from": "ticket", "to": "context" },
+        { "from": "context", "to": "implement" },
+        { "from": "context", "to": "investigate" },
+        { "from": "implement", "to": "report" },
+        { "from": "investigate", "to": "report" }
+      ],
+      "tree": [
+        { "agent": "ticket", "depth": 0 },
+        { "agent": "context", "depth": 1 },
+        { "agent": "implement", "depth": 2 },
+        { "agent": "report", "depth": 3 },
+        { "agent": "investigate", "depth": 2 },
+        { "agent": "report", "depth": 3 }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "project": "acme",
+      "name": "implement",
+      "runner": "claude",
+      "model": "sonnet",
+      "schedule": null,
+      "timezone": "utc",
+      "enabled": true,
+      "entrypoint": false,
+      "triggers": ["report"],
+      "timeout_minutes": 30,
+      "max_concurrent": null,
+      "running": 1,
+      "pending": 0,
+      "last_run": { "id": "implement-20261208190703-a1b2a1b2", "…": "a run object" }
+    }
+  ]
+}
+```
+
+- `daemon.state`: `running` (ticking) | `stalled` (process alive, no tick
+  for three ticks or a minute) | `stopped` (no process, or no heartbeat
+  file: nothing is scheduled and queued runs won't start). `running` is
+  `state == "running"`. `last_heartbeat`, `heartbeat_age_seconds` and
+  `tick_seconds` are `null` with no heartbeat file. `message` is agenttop's
+  banner (`"agentd STOPPED (last seen 2h ago) — nothing scheduled, nothing
+  starts"`), `null` while running. Show it whenever it isn't `null`.
+- `jobs`: newest activity first. `running` is whether any run anywhere in
+  the job is live; `active_steps` names the steps those runs are on (a set,
+  sorted: two runs of one job can be at different steps), and
+  `active_run_ids` the live runs. `last_run` is the newest run of the entry
+  agent (`null` if it has never run).
+- A job's shape: `steps` is every agent in it once, entry first, in
+  depth-first order; `edges` is every `from → to` once. Draw the DAG from
+  these two. `tree` is the same graph as agenttop prints it, depth-first
+  from the entry, siblings by name: a step reachable two ways appears under
+  each parent. Cycles are cut (a step is not repeated below itself) and the
+  depth stops at 12. A job that has never run and declares no `triggers` is
+  just its entry.
+- `agents`: every agent agentd has loaded, steps included, by project then
+  name. `entrypoint` is whether it is a job's entry. `triggers` are the
+  steps its manifest says it starts. `running` / `pending` count its live
+  runs. Prompts, commands, environment and paths are not served.
+- No state dir or no `state.db` yet: `jobs` and `agents` are `[]` (and the
+  daemon is reported from its heartbeat as usual).
+
+### `GET /v1/agent/runs?project=&agent=&state=&limit=50`
+
+```json
+{ "runs": [ { "id": "implement-20261208190703-a1b2a1b2", "…": "a run object" } ] }
+```
+
+Newest first. Every filter is optional: `project` and `agent` are names
+(letters, digits, `-`, `_`, `.`), `state` one run state, `limit` a number
+clamped to 1..=500 (default 50). Anything else is `400`. No store yet is
+`{ "runs": [] }`.
+
+### `GET /v1/agent/runs/{id}`
+
+One run, the chain it belongs to, and what it wrote.
+
+```json
+{
+  "run": {
+    "id": "implement-20261208190703-a1b2a1b2",
+    "…": "the run object's keys, plus:",
+    "live": false,
+    "params": { "ticket": "ABC-123" },
+    "workdir": "/Users/me/src/widgets"
+  },
+  "headline": "Tests failed in the retry path",
+  "writeup": {
+    "kind": "step",
+    "markdown": "# Implement\n\n…",
+    "truncated": false
+  },
+  "children": [ { "id": "report-20261208191300-0f9e0f9e", "…": "a run object" } ],
+  "chain": {
+    "root_run_id": "ticket-20261208190640-e5f6e5f6",
+    "cost_usd": { "total": 1.37, "partial": false },
+    "runs": [
+      { "id": "ticket-20261208190640-e5f6e5f6", "…": "a run object", "depth": 0 },
+      { "id": "context-20261208190650-c3d4c3d4", "…": "a run object", "depth": 1 },
+      { "id": "implement-20261208190703-a1b2a1b2", "…": "a run object", "depth": 2 },
+      { "id": "report-20261208191300-0f9e0f9e", "…": "a run object", "depth": 3 }
+    ]
+  },
+  "events": [
+    { "ts": "2026-12-08T19:12:39Z", "tag": "error", "source": "test", "body": "3 failed" }
+  ]
+}
+```
+
+- `run`: the run object plus `live` (pending or running), `params` (the
+  `-p key=value` params it was started with, as agenttop's run pane shows
+  them; `{}` for none) and `workdir` (`null` until it starts).
+- `headline`: the one line the run wrote for its notification
+  (`data/<id>/notify.txt`), `null` if none or pruned.
+- `writeup`: the write-up agenttop's `w` opens for this step, raw Markdown,
+  most specific first: `kind` `investigation` (`<investigations_dir>/<id>/OUTPUT.md`),
+  `step` (the step's own `data/<id>/summary.md`), `run`
+  (`summaries/<id>.md`), then `chain` (the chain root's
+  `summaries/<root>.md`). `null` when there is none; most steps write none,
+  and retention sweeps them (data dir with the logs, summaries after a day).
+  Cut at 256 KiB, with `truncated` `true`.
+- `children`: the runs this one triggered directly, oldest first.
+- `chain`: the whole run tree this run is in, walked up `parent_run_id` to
+  the oldest run still stored (`root_run_id`) and then down to every run
+  below it, depth-first, children oldest first; `depth` 0 is the root. At
+  most 200 runs. `cost_usd.total` sums every reported cost in the tree;
+  `partial` is `true` when some run has not reported one yet (live, or a
+  runner that reports no price), so the total is a floor.
+- `events`: the last 20 entries of the run's feed, as in the log below.
+- Unknown run: `404`; an id with characters other than letters, digits,
+  `-`, `_`, `.`: `400`.
+
+### `GET /v1/agent/runs/{id}/log?lines=200`
+
+The end of the run's feed, as agenttop's log view shows it: the runner's
+stream-json turned into readable entries (thinking, tool calls, results, the
+final answer), or a script's lines with their level and source.
+
+```json
+{
+  "run_id": "implement-20261208190703-a1b2a1b2",
+  "state": "failed",
+  "live": false,
+  "pruned": false,
+  "truncated": true,
+  "entries": [
+    { "ts": "2026-12-08T19:12:38Z", "tag": "tool", "source": null, "body": "Bash: cargo test" },
+    { "ts": "2026-12-08T19:12:39Z", "tag": "error", "source": "test", "body": "3 failed" }
+  ]
+}
+```
+
+- `lines` is how many entries, clamped to 1..=500 (default 200); not a
+  number is `400`. `truncated` is `true` when older entries were left out.
+- `tag` is the entry's kind: for model runs `init`, `thinking`, `text`,
+  `tool`, `tool_result`, `result`, `denied`, `hook`; for script runs the
+  level `debug` | `info` | `step` | `ok` | `warn` | `error` | `out`, with
+  `source` the script's `source:` prefix (`null` otherwise); `state` and
+  `note` are the daemon's own entries, `clipped` an entry too large to
+  store. Treat unknown tags as plain text. `body` is sanitised, may span
+  lines, and is capped at 1,200 characters.
+- `pruned` is `true` when the run's log file is gone: retention deletes it
+  (and most of the feed) 4 hours after the run ends. A pruned run is still
+  listed; its feed keeps only the evidence of how it ended (`state`, `note`,
+  `result` and `ERROR` lines) for a week, then nothing, so `entries` may be
+  short or `[]`. A live run is never pruned.
+- Poll a live run (`live: true`) for more; there is no streaming.
 
 ## Devices (push notifications)
 

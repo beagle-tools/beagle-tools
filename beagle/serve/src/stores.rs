@@ -25,6 +25,10 @@ pub struct Stores {
     pub tandem: Source,
     /// The event spools' directory (Rex's events are read from there).
     pub rex: Source,
+    /// `beagle agent`'s state dir (holding `state.db`).
+    pub agent: Source,
+    /// agentd's investigations dir (`ui.yaml`), when one is set.
+    pub agent_investigations: Option<PathBuf>,
 }
 
 impl Stores {
@@ -38,6 +42,8 @@ impl Stores {
             standup: ::standup::config::root_for(None).map_err(|e| e.to_string()),
             tandem: tandem_tui::read::store_path().map_err(|e| e.to_string()),
             rex: beagle_utils::events::dir().ok_or_else(|| "no home directory".to_owned()),
+            agent: agent_core::paths::state_dir().map_err(|e| e.to_string()),
+            agent_investigations: agent_core::ui::UiConfig::load().investigations_dir(),
         }
     }
 
@@ -51,6 +57,7 @@ impl Stores {
             ("standup", &self.standup),
             ("tandem", &self.tandem),
             ("rex", &self.rex),
+            ("agent", &self.agent),
         ]
         .into_iter()
         .map(|(tool, source)| match source {

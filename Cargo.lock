@@ -273,6 +273,7 @@ dependencies = [
 name = "beagle-serve"
 version = "0.1.0"
 dependencies = [
+ "agent-core",
  "base64 0.22.1",
  "beagle",
  "beagle-recap",
@@ -281,6 +282,7 @@ dependencies = [
  "beagle-tui",
  "beagle-utils",
  "bytes",
+ "chrono",
  "h2",
  "http",
  "qrcode",

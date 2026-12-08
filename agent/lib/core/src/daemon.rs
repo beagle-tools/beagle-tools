@@ -17,7 +17,7 @@
 //! With no heartbeat file (a daemon from before it existed), a running
 //! `agentd` process (or `beagle agent daemon run`) still counts as running.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -180,6 +180,17 @@ pub fn status() -> DaemonStatus {
     classify(beat, alive, Utc::now())
 }
 
+/// The daemon's status from the heartbeat file at `path`, with the beat
+/// itself. Unlike [`status`] there is no process-table fallback: with no
+/// heartbeat the daemon counts as stopped. For readers that are handed a
+/// state dir rather than resolving one (`beagle serve`).
+#[must_use]
+pub fn status_at(path: &Path, now: DateTime<Utc>) -> (Option<Beat>, DaemonStatus) {
+    let beat = std::fs::read_to_string(path).ok().and_then(|t| parse(&t));
+    let alive = beat.is_some_and(|b| pid_alive(b.pid));
+    (beat, classify(beat, alive, now))
+}
+
 #[cfg(test)]
 // Tests should fail loudly on a broken fixture; unwrapping is the clearest way.
 #[allow(clippy::unwrap_used)]
@@ -236,5 +247,27 @@ mod tests {
             .unwrap()
             .contains("STOPPED"));
         assert_eq!(DaemonStatus::Running.banner(now), None);
+    }
+
+    #[test]
+    fn status_at_reads_a_given_heartbeat_and_never_guesses_without_one() {
+        let dir = std::env::temp_dir().join(format!("agent-core-beat-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("agentd.heartbeat");
+        let now = Utc::now();
+        assert_eq!(
+            status_at(&path, now),
+            (None, DaemonStatus::Stopped { last: None })
+        );
+        // This test's own process stands in for a live daemon.
+        std::fs::write(
+            &path,
+            format!("{} 5 {}\n", std::process::id(), now.timestamp()),
+        )
+        .unwrap();
+        let (beat, status) = status_at(&path, now);
+        assert_eq!(beat.unwrap().tick_seconds, 5);
+        assert_eq!(status, DaemonStatus::Running);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -140,6 +140,13 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
         ["v1", "tandem", rest @ ..] => {
             api::root("tandem", &ctx.stores.tandem).and_then(|db| api::tandem::route(db, rest, req))
         }
+        ["v1", "agent", rest @ ..] => api::root("agent", &ctx.stores.agent).and_then(|state| {
+            let dirs = api::agent::Dirs {
+                state,
+                investigations: ctx.stores.agent_investigations.as_deref(),
+            };
+            api::agent::route(&dirs, rest, req)
+        }),
         _ => Err(api::ApiError::not_found(format!(
             "no endpoint {}",
             req.path
