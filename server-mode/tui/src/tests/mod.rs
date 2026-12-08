@@ -203,4 +203,9 @@ fn the_health_check_reaches_serve_where_it_listens() {
         Some(IpAddr::V4(tailscale))
     );
     assert_eq!(listen_ip(None, || None), None, "falls back to DNS");
+    assert_eq!(
+        listen_ip(Some(IpAddr::V4(Ipv4Addr::UNSPECIFIED)), || None),
+        Some(IpAddr::V4(Ipv4Addr::LOCALHOST)),
+        "every interface is reached on loopback"
+    );
 }

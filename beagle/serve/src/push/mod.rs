@@ -22,6 +22,7 @@ pub mod follow;
 pub mod jwt;
 pub mod settings;
 pub mod source;
+pub mod startup;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

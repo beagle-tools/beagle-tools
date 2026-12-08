@@ -4,7 +4,7 @@
 //! screen-lock settings or its running services.
 
 use std::fmt::Debug;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
@@ -45,6 +45,9 @@ pub(crate) trait Host: Debug {
     fn new_pairing(&self) -> Result<(), String>;
     /// Days until the server's TLS certificate expires.
     fn cert_days_left(&self) -> Result<i64, String>;
+    /// Push's key, read without a Keychain dialog: its summary, or what to
+    /// do (not set up, or the Keychain needs approval).
+    fn push(&self) -> Result<String, String>;
     /// agentd's launchd agent.
     fn agentd(&self) -> Result<Svc, String>;
     /// Starts a loaded agentd that isn't running.
@@ -81,12 +84,18 @@ const LOCK_SCRIPT: &str =
 
 /// The address beagle serve binds, chosen the way serve chooses it: the
 /// configured `addr`, else this Mac's Tailscale IPv4 (only looked up when
-/// nothing is configured). `None` falls back to resolving the name.
+/// nothing is configured). Every interface (`0.0.0.0`, `::`) is reached
+/// on loopback. `None` falls back to resolving the name.
 pub(crate) fn listen_ip(
     configured: Option<IpAddr>,
     tailscale: impl FnOnce() -> Option<Ipv4Addr>,
 ) -> Option<IpAddr> {
-    configured.or_else(|| tailscale().map(IpAddr::V4))
+    match configured {
+        Some(IpAddr::V4(ip)) if ip.is_unspecified() => Some(IpAddr::V4(Ipv4Addr::LOCALHOST)),
+        Some(IpAddr::V6(ip)) if ip.is_unspecified() => Some(IpAddr::V6(Ipv6Addr::LOCALHOST)),
+        Some(ip) => Some(ip),
+        None => tailscale().map(IpAddr::V4),
+    }
 }
 
 /// This Mac.
@@ -209,6 +218,10 @@ impl Host for System {
         let config = serve_config().ok()?;
         let host = config.host.as_deref()?;
         Some(beagle_serve::pair::server_url(host, config.port()))
+    }
+
+    fn push(&self) -> Result<String, String> {
+        beagle_serve::push::status()
     }
 
     fn new_pairing(&self) -> Result<(), String> {

@@ -408,6 +408,10 @@ as `[secrets] command` in `serve.toml`, and restarts the service. Then:
   Keychain without ever showing a dialog: when macOS wants approval (often
   after an update), they say "Keychain access needs approval — run
   `beagle serve secrets sync`" instead of waiting for a click.
+- `beagle serve` itself reads it the same way: it answers at once with
+  push held, loads the key in the background, and turns push on when it
+  loads. If the Keychain needs approval, push stays off, the log says so,
+  and `beagle server-mode on` shows it as a ⚠ (serve still answers).
 
 **Where the key comes from**, first match wins:
 

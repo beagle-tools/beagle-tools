@@ -365,6 +365,12 @@ impl Ctx {
                 Ok(d) => Line::ok(format!("certificate: {d} days left")),
                 Err(e) => Line::fail(format!("certificate: {e}")),
             });
+            // Push off (not set up, or a Keychain needing approval) is a
+            // warning: serve still answers the phone without it.
+            lines.push(match host.push() {
+                Ok(summary) => Line::ok(format!("push: {summary}")),
+                Err(why) => Line::warn(format!("push: {why}")),
+            });
         }
         lines.push(crate::report::agentd_line(host.as_ref()));
         lines.extend(crate::report::exposure_lines(&host.exposure()));
