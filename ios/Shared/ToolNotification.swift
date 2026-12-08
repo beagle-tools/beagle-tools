@@ -14,37 +14,89 @@ nonisolated enum ToolNotification {
     return ToolIcon.named(id)
   }
 
+  /// The conversation's name, the banner's bold line: the push's title without a leading
+  /// "<tool name> · " ("Scout · rate-limit-the-api" → "rate-limit-the-api").
+  ///
+  /// - Parameters:
+  ///   - title: the push's title.
+  ///   - tool: the tool the push is from.
+  /// - Returns: the name, or nil when nothing is left of the title.
+  static func groupName(title: String, tool: ToolIcon) -> String? {
+    let prefix = "\(tool.name) · "
+    let name = title.hasPrefix(prefix) ? String(title.dropFirst(prefix.count)) : title
+    let trimmed = name.trimmingCharacters(in: .whitespaces)
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
+  /// The message text: iOS drops a group message's subtitle, so it leads the body.
+  ///
+  /// - Parameters:
+  ///   - subtitle: the push's subtitle, e.g. "Blocked".
+  ///   - body: the push's body.
+  /// - Returns: "<subtitle>\n<body>", or whichever of them isn't empty.
+  static func text(subtitle: String, body: String) -> String {
+    [subtitle, body].filter { !$0.isEmpty }.joined(separator: "\n")
+  }
+
   /// The message intent whose sender is `tool`, with its icon as the sender's picture.
   ///
   /// - Parameters:
   ///   - tool: the tool the push is from.
   ///   - conversation: groups the tool's pushes into one conversation (the push's `thread-id`,
   ///     or the tool's id when it has none).
+  ///   - group: the conversation's name (``groupName(title:tool:)``); nil makes it a direct
+  ///     message, titled with the tool's name.
   /// - Returns: the intent, or nil if the icon won't draw.
-  static func intent(from tool: ToolIcon, conversation: String) -> INSendMessageIntent? {
+  static func intent(from tool: ToolIcon, conversation: String, group: String? = nil)
+    -> INSendMessageIntent?
+  {
     guard let png = tool.png() else { return nil }
     let sender = INPerson(
       personHandle: INPersonHandle(value: "beagle-\(tool.id)", type: .unknown),
       nameComponents: nil, displayName: tool.name, image: INImage(imageData: png),
       contactIdentifier: nil, customIdentifier: "beagle-\(tool.id)")
+    // iOS shows a group (named, with the message's sender) only with two or more recipients:
+    // the phone's owner and the tool.
+    let me = INPerson(
+      personHandle: INPersonHandle(value: "beagle-me", type: .unknown), nameComponents: nil,
+      displayName: nil, image: nil, contactIdentifier: nil, customIdentifier: "beagle-me",
+      isMe: true, suggestionType: .none)
     let intent = INSendMessageIntent(
-      recipients: nil, outgoingMessageType: .outgoingMessageText, content: nil,
-      speakableGroupName: nil, conversationIdentifier: conversation, serviceName: nil,
+      recipients: group == nil ? nil : [me, sender], outgoingMessageType: .outgoingMessageText,
+      content: nil,
+      speakableGroupName: group.map { INSpeakableString(spokenPhrase: $0) },
+      conversationIdentifier: conversation, serviceName: nil,
       sender: sender, attachments: nil)
     intent.setImage(INImage(imageData: png), forParameterNamed: \.sender)
+    // A group's picture is the group image, not the sender's: keep it the tool's icon.
+    if group != nil {
+      intent.setImage(INImage(imageData: png), forParameterNamed: \.speakableGroupName)
+    }
     return intent
   }
 
   /// `content` as a communication notification from its tool, or `content` unchanged.
   ///
-  /// Donates the interaction (incoming) so iOS shows it as a message from the tool.
+  /// A group conversation named after the push's title (the project or session), from the
+  /// tool. Donates the interaction (incoming) so iOS shows it as a message from the tool.
   static func updating(_ content: UNNotificationContent) -> UNNotificationContent {
     guard let tool = tool(in: content.userInfo) else { return content }
     let conversation = content.threadIdentifier.isEmpty ? tool.id : content.threadIdentifier
-    guard let intent = intent(from: tool, conversation: conversation) else { return content }
+    let group = groupName(title: content.title, tool: tool)
+    guard let intent = intent(from: tool, conversation: conversation, group: group) else {
+      return content
+    }
     let interaction = INInteraction(intent: intent, response: nil)
     interaction.direction = .incoming
     interaction.donate(completion: nil)
-    return (try? content.updating(from: intent)) ?? content
+    var message = content
+    if group != nil, !content.subtitle.isEmpty,
+      let copy = content.mutableCopy() as? UNMutableNotificationContent
+    {
+      copy.body = text(subtitle: content.subtitle, body: content.body)
+      copy.subtitle = ""
+      message = copy
+    }
+    return (try? message.updating(from: intent)) ?? content
   }
 }

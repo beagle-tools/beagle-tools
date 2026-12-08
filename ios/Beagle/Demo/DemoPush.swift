@@ -153,7 +153,11 @@
       // `-demo-tool <id>`: "from" that tool, drawn as the notification service extension does.
       var shown: UNNotificationContent = content
       if let tool = arguments.firstIndex(of: "-demo-tool"), tool + 1 < arguments.count {
-        content.userInfo = ["beagle": ["link": link, "tool": arguments[tool + 1]]]
+        let id = arguments[tool + 1]
+        content.title = "\(ToolIcon.named(id)?.name ?? id) · rate-limit-the-api"
+        content.subtitle = "Blocked"
+        content.body = "03-pr needs you: which limit should the free tier get?"
+        content.userInfo = ["beagle": ["link": link, "tool": id]]
         shown = ToolNotification.updating(content)
       }
       let background = NotificationCenter.default.notifications(

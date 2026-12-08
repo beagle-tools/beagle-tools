@@ -75,3 +75,41 @@ struct ToolIconTests {
     }
   }
 }
+
+/// The banner's bold line is the push's title minus a leading tool-name prefix.
+struct GroupNameTests {
+  @Test func dropsTheToolPrefix() {
+    #expect(
+      ToolNotification.groupName(title: "Scout · rate-limit-the-api", tool: .scout)
+        == "rate-limit-the-api")
+    #expect(ToolNotification.groupName(title: "Rex · Dotfiles", tool: .rex) == "Dotfiles")
+  }
+
+  @Test func keepsATitleWithoutThePrefix() {
+    #expect(
+      ToolNotification.groupName(title: "rate-limit-the-api", tool: .scout)
+        == "rate-limit-the-api")
+    #expect(ToolNotification.groupName(title: "Rex · Dotfiles", tool: .scout) == "Rex · Dotfiles")
+  }
+
+  @Test func anEmptyTitleHasNoGroup() {
+    #expect(ToolNotification.groupName(title: "", tool: .scout) == nil)
+    #expect(ToolNotification.groupName(title: "Scout · ", tool: .scout) == nil)
+  }
+
+  @Test func theSubtitleLeadsTheBody() {
+    #expect(
+      ToolNotification.text(subtitle: "Blocked", body: "03-pr needs you")
+        == "Blocked\n03-pr needs you")
+    #expect(ToolNotification.text(subtitle: "", body: "03-pr needs you") == "03-pr needs you")
+    #expect(ToolNotification.text(subtitle: "Blocked", body: "") == "Blocked")
+  }
+
+  @Test func theIntentIsAGroupNamedForTheProject() throws {
+    let intent = try #require(
+      ToolNotification.intent(from: .scout, conversation: "s", group: "rate-limit-the-api"))
+    #expect(intent.speakableGroupName?.spokenPhrase == "rate-limit-the-api")
+    #expect(intent.sender?.displayName == "Scout")
+    #expect(intent.sender?.image != nil)
+  }
+}
