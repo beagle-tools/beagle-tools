@@ -166,3 +166,53 @@ fn links_encode_the_session_and_subtitles_follow_the_kind() {
     assert_eq!(subtitle("blocked", ""), "■ Needs you");
     assert_eq!(subtitle("notification", "build"), "● Notification: build");
 }
+
+#[test]
+fn a_summary_is_the_first_line_that_says_something() {
+    let message = "## Rex v2 is **ready** and in review as PR #107\n\n- tests pass\n";
+    assert_eq!(summary(message), "Rex v2 is ready and in review as PR #107");
+    assert_eq!(summary("- `cargo test` passes"), "cargo test passes");
+    assert_eq!(summary("1. Merge it"), "Merge it");
+    assert_eq!(summary("\x1b[32mok\x1b[0m\r\n"), "ok");
+    assert_eq!(summary(""), "");
+    assert_eq!(summary("\n\n   \n"), "");
+}
+
+#[test]
+fn a_summary_skips_tables_rules_and_fences() {
+    let table = "| # | Task |\n| --- | --- |\n| 22 | Fleet app |\n\nTwo tasks are left.";
+    assert_eq!(summary(table), "Two tasks are left.");
+    assert_eq!(summary("```sh\nbrew upgrade\n```"), "brew upgrade");
+    assert_eq!(summary("---\nDone."), "Done.");
+    assert_eq!(summary("…\nthe tail"), "the tail");
+}
+
+#[test]
+fn a_long_summary_is_cut_on_a_word() {
+    let long = "word ".repeat(100);
+    let s = summary(&long);
+    assert!(s.chars().count() <= SUMMARY_CHARS, "{s}");
+    assert!(s.ends_with("word…"), "{s}");
+    assert!(!s.contains('\n'));
+
+    let wide = "é".repeat(500);
+    let s = summary(&wide);
+    assert_eq!(s.chars().count(), SUMMARY_CHARS);
+    assert!(s.ends_with('…'));
+}
+
+#[test]
+fn a_rex_record_carries_only_the_summary() {
+    let r = emit::record(
+        Emit {
+            tool: TOOL.into(),
+            kind: "done".into(),
+            project: "session:1".into(),
+            body: format!("All green, merged.\n\n{}", "detail line\n".repeat(200)),
+            ..Emit::default()
+        },
+        datetime!(2026-12-08 10:00 UTC),
+    )
+    .unwrap();
+    assert_eq!(r.body, "All green, merged.");
+}

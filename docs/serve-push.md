@@ -424,7 +424,7 @@ tail -n 20 "$output" | beagle events emit --tool rex --kind blocked \
 | `--task-title` | none |
 | `--title` | `Rex · <session name>` |
 | `--subtitle` | `■ Needs you` / `✔ Done` / `● Working` / `● Notification`, then `: <tab>` when there is one |
-| `--body <text>` or `--body -` (stdin) | empty |
+| `--body <text>` or `--body -` (stdin) | empty; for Rex, cut to one line of at most 120 characters (the first line that says something, without Markdown marks), since tapping the push opens Rex |
 | `--link` | `beagle://rex/sessions/<session id, percent-encoded>` |
 | `--rex-block-id`, `--rex-host` | left out |
 
