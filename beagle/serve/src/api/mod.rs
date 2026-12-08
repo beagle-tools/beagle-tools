@@ -1,6 +1,7 @@
 //! The endpoints, one module per tool. Each reads its store through the
 //! tool's own crate and returns JSON shaped as `docs/serve-api.md` says.
 
+pub mod agent;
 pub mod devices;
 pub mod rca;
 pub mod recap;
@@ -21,7 +22,7 @@ use crate::http::Response;
 use crate::stores::Source;
 
 /// The tools the API serves, for `/v1/version`.
-pub const TOOLS: [&str; 6] = ["scout", "rca", "recap", "standup", "tandem", "rex"];
+pub const TOOLS: [&str; 7] = ["scout", "rca", "recap", "standup", "tandem", "rex", "agent"];
 
 /// The API's version: bumped only on a breaking change to the documented
 /// contract.

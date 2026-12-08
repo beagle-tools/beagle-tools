@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use chrono::Utc;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OpenFlags};
 
 use crate::ids::new_run_id;
 use crate::store_rows::{collect_runs, run_from_row};
@@ -44,6 +44,26 @@ impl Store {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         crate::schema::create_and_migrate(&conn)?;
         Ok(Self { conn })
+    }
+
+    /// Open an existing store **read-only**, for readers outside the agentd
+    /// stack (`beagle serve`): no directory or file is created, no
+    /// migration runs, and any write fails. `None` when there is no store
+    /// at `path` yet.
+    ///
+    /// The daemon keeps the store in WAL mode; a read-only connection reads
+    /// it as long as the `-shm` file exists or can be made beside it, which
+    /// is the case whenever the state dir is the reader's own.
+    pub fn open_read_only(path: &Path) -> Result<Option<Self>, CoreError> {
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.pragma_update(None, "busy_timeout", "5000")?;
+        Ok(Some(Self { conn }))
     }
 
     /// Open the store at the default state path (see [`crate::paths::db_path`]).
@@ -261,6 +281,18 @@ impl Store {
             Some(row) => Ok(Some(row?)),
             None => Ok(None),
         }
+    }
+
+    /// The runs `parent` triggered directly (the DAG's child edges), oldest
+    /// first.
+    pub fn child_runs(&self, parent: &str) -> Result<Vec<Run>, CoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, project, agent, state, trigger, parent_run_id, params, tmux_session,
+                    log_path, workdir, created_at, started_at, finished_at, exit_code, model, cost_usd, num_turns, usage_json
+             FROM runs WHERE parent_run_id = ?1 ORDER BY created_at",
+        )?;
+        let rows = stmt.query_map(params![parent], run_from_row)?;
+        collect_runs(rows)
     }
 
     /// The most recent run for an agent, if any.

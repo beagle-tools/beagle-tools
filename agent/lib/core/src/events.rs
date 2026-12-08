@@ -55,6 +55,19 @@ impl Store {
         Ok(count)
     }
 
+    /// The last `limit` events of one run, oldest first — the end of its
+    /// feed, as a log view shows it.
+    pub fn last_events(&self, run_id: &str, limit: u32) -> Result<Vec<Event>, CoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, run_id, ts, kind, payload FROM (
+                 SELECT id, run_id, ts, kind, payload FROM events
+                 WHERE run_id = ?1 ORDER BY id DESC LIMIT ?2
+             ) ORDER BY id",
+        )?;
+        let rows = stmt.query_map(params![run_id, limit], event_from_row)?;
+        collect_events(rows)
+    }
+
     /// Most recent events across all runs, newest first.
     pub fn recent_events(&self, limit: u32) -> Result<Vec<Event>, CoreError> {
         let mut stmt = self.conn.prepare(

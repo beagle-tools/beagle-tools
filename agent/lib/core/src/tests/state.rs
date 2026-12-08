@@ -153,3 +153,58 @@ fn run_model_override_round_trips() {
         .unwrap();
     assert_eq!(store.get_run(&plain.id).unwrap().unwrap().model, None);
 }
+
+#[test]
+fn read_only_open_reads_without_creating_or_writing() {
+    let dir = std::env::temp_dir().join(format!("agent-core-ro-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join("state.db");
+    // No store yet: nothing is created, not even the directory.
+    assert!(Store::open_read_only(&path).unwrap().is_none());
+    assert!(!dir.exists());
+    let id = {
+        let store = Store::open(&path).unwrap();
+        store
+            .create_pending_run("p", "a", Trigger::Manual, None, None, None)
+            .unwrap()
+            .id
+    };
+    // The writer has closed, so its WAL is checkpointed and gone: the
+    // read-only reader still sees everything.
+    let ro = Store::open_read_only(&path).unwrap().unwrap();
+    assert_eq!(ro.get_run(&id).unwrap().unwrap().agent, "a");
+    // ...and while a writer holds it open.
+    let writer = Store::open(&path).unwrap();
+    writer.set_meta("k", "v").unwrap();
+    assert_eq!(ro.get_meta("k").unwrap().as_deref(), Some("v"));
+    assert!(ro.set_meta("k", "w").is_err());
+    drop((ro, writer));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn child_runs_and_last_events() {
+    let store = mem_store();
+    let root = store
+        .create_pending_run("p", "a", Trigger::Manual, None, None, None)
+        .unwrap();
+    let child = store
+        .create_pending_run("p", "b", Trigger::Manual, Some(&root.id), None, None)
+        .unwrap();
+    let kids = store.child_runs(&root.id).unwrap();
+    assert_eq!(kids.len(), 1);
+    assert_eq!(kids[0].id, child.id);
+    assert_eq!(store.child_runs(&child.id).unwrap().len(), 0);
+    for n in 0..5 {
+        store
+            .insert_event(&root.id, "note", Some(&n.to_string()))
+            .unwrap();
+    }
+    let last: Vec<_> = store
+        .last_events(&root.id, 2)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.payload.unwrap())
+        .collect();
+    assert_eq!(last, ["3", "4"]);
+}
