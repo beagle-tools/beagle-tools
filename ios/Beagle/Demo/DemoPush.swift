@@ -33,7 +33,7 @@
   }
 
   /// The demo server's `/v1/devices` routes (docs/serve-api.md, Devices): phones and their
-  /// settings in memory, with scout's catalog and defaults.
+  /// settings in memory, with scout's and rex's catalog and defaults.
   nonisolated enum DemoDevices {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var settings: [String: Any] = [:]
@@ -50,7 +50,15 @@
             event("task_started", "Every task an agent picks up (noisy)", false),
             event("task_paused", "A working task went quiet", true),
           ],
-        ]
+        ],
+        [
+          "tool": "rex", "name": "Rex",
+          "events": [
+            event("blocked", "An agent needs you", true, sound: true),
+            event("done", "An agent finished", true),
+            event("notification", "Every other agent notification (noisy)", false),
+          ],
+        ],
       ]
     }
 
@@ -63,7 +71,12 @@
     static var defaults: [String: Any] {
       let events = ["blocked", "project_started", "project_done", "task_paused"]
         .reduce(into: ["task_done": false, "task_started": false]) { $0[$1] = true }
-      return ["scout": ["enabled": true, "events": events]]
+      return [
+        "scout": ["enabled": true, "events": events],
+        "rex": [
+          "enabled": true, "events": ["blocked": true, "done": true, "notification": false],
+        ],
+      ]
     }
 
     /// Answers `method path` with `body`, or nil when it isn't a device route.

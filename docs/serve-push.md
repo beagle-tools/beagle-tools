@@ -2,7 +2,8 @@
 
 > **Status: approved; being built** in the order in [Build order](#build-order).
 > Steps 1 to 3 are in: the event spool, phones and settings, the
-> follower (`scout/tui/src/events.rs`, `beagle/serve/src/push/`), the
+> follower (`utils/src/events.rs`, `scout/tui/src/events.rs`,
+> `beagle/serve/src/push/`), the
 > APNs sender with `push setup` / `push test` (`push/apns.rs`, `jwt.rs`,
 > `cmd.rs`), and the app (`utils/swift/Sources/BeaglePush`,
 > `NotificationSettingsSection`, `ios/Beagle/AppDelegate.swift`). Without
@@ -340,7 +341,8 @@ Push isn't scout-specific. A tool joins by:
    kinds play a sound) from its crate, as scout's comes from
    `NotifyEvents`.
 
-Likely first ones:
+Rex joined this way (below), writing its spool through `beagle events
+emit` since it has no crate here. Likely next:
 
 - rca: an RCA reaches `final-review`, or its agent opened a PR.
 - recap: a recap is ready.
@@ -350,6 +352,81 @@ Likely first ones:
 
 The app needs no list change: the catalog drives the settings screen, and
 the tool's module handles its `link`.
+
+## Rex
+
+Rex (a terminal multiplexer) is the first tool that joins from outside the
+repo. Until Rex sends its own notifications, a Claude Code hook in a Rex
+session runs `beagle events emit` when the agent finishes or needs you, and
+the phone gets a push. It is a stopgap: small, and easy to remove.
+
+**Kinds** (the app's Rex section; thread-id `rex-<session id>`):
+
+| Kind | Label | Default | Sound | Priority |
+|---|---|---|---|---|
+| `blocked` | An agent needs you | on | yes | 10, kept 24 h |
+| `done` | An agent finished | on | no | 5 |
+| `notification` | Every other agent notification (noisy) | off | no | 5 |
+
+Phones registered before Rex existed get these defaults: stored settings
+are completed against the catalog whenever they are read.
+
+**Fields.** The same record as scout's (section 1), plus an optional `rex`
+object that older readers ignore and other tools never write:
+
+```json
+{"v":1,"id":"0b6c1a52-…","time":"2026-12-08T10:00:00Z","tool":"rex","kind":"blocked",
+ "project":"session:01a251ad-…","project_title":"api",
+ "task":null,"task_title":"tests",
+ "title":"Rex · api","subtitle":"■ Needs you: tests",
+ "body":"Allow edit to src/lib.rs?",
+ "link":"beagle://rex/sessions/session%3A01a251ad-…",
+ "rex":{"block":"block:01a2…","host":"laptop"}}
+```
+
+- `project` is the Rex session id, `project_title` the session name,
+  `task_title` the tab or window name (`null` when there is none); `task`
+  is always `null`.
+- `body` is the last lines of the pane's output: escape sequences and
+  control characters are stripped and only the last 1,000 characters are
+  kept (marked with a leading `…`).
+- `rex.block` (the output block) and `rex.host` (which machine) are each
+  left out when not given; `rex` is left out when neither is.
+
+**Writing one.** `beagle events emit` (exit 2 on a usage error, including
+an unknown tool or kind; 1 if the spool can't be written):
+
+```sh
+# In the hook: $session, $name, $tab and $block come from Rex; the pane's
+# last lines arrive on stdin.
+tail -n 20 "$output" | beagle events emit --tool rex --kind blocked \
+  --project "$session" --project-title "$name" --task-title "$tab" \
+  --rex-block-id "$block" --body -
+```
+
+| Flag | Default |
+|---|---|
+| `--tool`, `--kind`, `--project` | required; tool and kind must be in the push catalog |
+| `--project-title` | empty (the title then shows the session id) |
+| `--task-title` | none |
+| `--title` | `Rex · <session name>` |
+| `--subtitle` | `■ Needs you` / `✔ Done` / `● Notification`, then `: <tab>` when there is one |
+| `--body <text>` or `--body -` (stdin) | empty |
+| `--link` | `beagle://rex/sessions/<session id, percent-encoded>` |
+| `--rex-block-id`, `--rex-host` | left out |
+
+`BEAGLE_EVENTS=0` checks the arguments and writes nothing. The id is a
+fresh UUID, the time RFC 3339 UTC, and the line is one `O_APPEND` write
+through the same code scout uses (`beagle_utils::events`).
+
+**In the app.** `beagle://rex/sessions/<id>` opens that session's events,
+which the app reads from `GET /v1/rex/events?session=<id>`
+([`serve-api.md`](serve-api.md#rex)): newest first, at most 50, from
+`rex.jsonl` and `rex.jsonl.1`.
+
+**Limits.** Pushes go out only while the Mac is awake and `beagle serve`
+runs. An event more than 10 minutes old when serve reads it is dropped
+(section 1), so a Mac that slept doesn't send it late.
 
 ## One-time Apple setup (each developer)
 

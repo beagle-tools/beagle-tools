@@ -13,7 +13,7 @@ final class ScoutScreensTests: XCTestCase {
     app.launchArguments = ["-demo-server"]
     app.launch()
 
-    // Home: every tool, Scout available, the rest coming soon.
+    // Home: every tool, Scout and Rex available, the rest coming soon.
     XCTAssertTrue(app.navigationBars["Beagle"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["home.notPaired"].exists)
     // The Mac's server mode, from /v1/server-mode.
@@ -21,10 +21,15 @@ final class ScoutScreensTests: XCTestCase {
     XCTAssertTrue(serverMode.waitForExistence(timeout: 10))
     XCTAssertEqual(serverMode.label, "Server mode: on · 2h left")
     XCTAssertTrue(app.staticTexts["home.serverMode.details"].exists)
-    for tool in ["recap", "standup", "rca", "tandem", "agent"] {
-      XCTAssertTrue(app.descendants(matching: .any)["tool.\(tool)"].exists, tool)
-    }
+    XCTAssertTrue(app.buttons["tool.rex"].exists)
     snapshot(app, "home")
+    // The last rows may sit below the fold on a small phone.
+    for tool in ["recap", "standup", "rca", "tandem", "agent"] {
+      let row = app.descendants(matching: .any)["tool.\(tool)"]
+      if !row.exists { app.swipeUp() }
+      XCTAssertTrue(row.exists, tool)
+    }
+    if !app.buttons["tool.scout"].isHittable { app.swipeDown() }
     app.buttons["tool.scout"].tap()
 
     // Projects: open and closed sections, the working project first.

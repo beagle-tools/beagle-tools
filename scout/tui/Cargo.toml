@@ -8,7 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-beagle-utils.workspace = true
+beagle-utils = { workspace = true, features = ["events"] }
 beagle-tui.workspace = true
 crossterm.workspace = true
 notify.workspace = true

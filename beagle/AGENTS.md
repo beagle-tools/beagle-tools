@@ -94,6 +94,11 @@ tool may be named after one:
   check reads the Keychain non-interactively
   (`beagle_serve::secrets::Keychain::non_interactive`), so doctor never
   hangs on a Keychain dialog.
+- `events emit` (`events.rs`): writes one event to
+  `events/<tool>.jsonl` for `beagle serve` to push, for a tool with no
+  crate here (Rex, from a Claude Code hook). The record shape and append
+  are `beagle_utils::events`; the tool/kind check and default text are
+  `beagle_serve::push::emit` (`../docs/serve-push.md`, "Rex").
 
 **Tools never update themselves under `beagle`.** One tool's download
 would replace every other tool in the binary, so under `beagle` a tool has

@@ -24,7 +24,7 @@ beagle-serve.workspace = true
 beagle-server-mode.workspace = true
 beagle-standup.workspace = true
 beagle-tui.workspace = true
-beagle-utils = { workspace = true, features = ["update"] }
+beagle-utils = { workspace = true, features = ["events", "update"] }
 tandem-cli.workspace = true
 
 [dev-dependencies]

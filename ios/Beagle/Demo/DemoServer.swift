@@ -107,6 +107,7 @@
         "/v1/health": ["ok": true],
         "/v1/version": ["beagle": "0.0.0-demo", "api": 1, "tools": ["scout"]],
         "/v1/server-mode": serverMode,
+        "/v1/rex/events": DemoRex.events,
         base: ["projects": [rateLimitRow, queueRow, tidyRow], "warnings": []],
         "\(base)/\(queue)": queueDetail,
         "\(base)/\(queue)/tasks/02-open-the-pr": queueTask,

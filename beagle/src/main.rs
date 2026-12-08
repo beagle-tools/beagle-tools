@@ -4,9 +4,10 @@
 //! tool's name to that tool's own `run`, so each tool keeps its own
 //! commands, flags and TUI exactly as it would standalone. The few
 //! commands about the binary itself — `update`, `version`, `doctor`,
-//! `help` — are answered here, before any tool.
+//! `help`, `setup`, `events` — are answered here, before any tool.
 
 mod doctor;
+mod events;
 mod health;
 mod selfupdate;
 mod setup;
@@ -46,6 +47,7 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         Some("setup") => setup::run(&rest),
+        Some("events") => events::run(&rest),
         Some(name) => match tools::find(name) {
             // `help` and `version` mean the same in every tool.
             Some(tool) => match shared::shared(&rest) {
@@ -86,4 +88,5 @@ fn print_help() {
         "  setup [--yes]        run every tool's one-time install steps (skills, hooks, store)"
     );
     println!("  doctor               check the setup, and find old binaries this one replaces");
+    println!("  events emit …        write a phone-notification event (e.g. from a Rex hook)");
 }

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Beagle
@@ -13,14 +14,20 @@ struct ToolsTests {
   }
 
   @Test func listsEveryBeagleToolOnce() {
-    // The `beagle` subcommands that are tools (beagle/src/tools.rs, without serve).
+    // The `beagle` subcommands that are tools (beagle/src/tools.rs, without serve), plus rex,
+    // which `beagle serve` pushes for (docs/serve-push.md) without a subcommand of its own.
     let ids = Tools.all.map(\.id)
-    #expect(Set(ids) == ["scout", "recap", "standup", "rca", "tandem", "agent"])
+    #expect(Set(ids) == ["scout", "rex", "recap", "standup", "rca", "tandem", "agent"])
     #expect(Set(ids).count == ids.count)
   }
 
+  @Test func rexHasScreens() {
+    #expect(Tools.named("rex")?.name == "Rex")
+    #expect(Tools.named("rex")?.isAvailable == true)
+  }
+
   @Test func toolsWithoutScreensAreComingSoon() {
-    for tool in Tools.all where tool.id != "scout" {
+    for tool in Tools.all where !["scout", "rex"].contains(tool.id) {
       #expect(!tool.isAvailable, "\(tool.id)")
     }
   }
@@ -67,5 +74,40 @@ struct LinkTests {
     #expect(Tools.path(for: try #require(URL(string: "beagle://pair?server=x&token=y"))) == nil)
     #expect(Tools.path(for: try #require(URL(string: "beagle://recap/x"))) == nil)
     #expect(Tools.path(for: try #require(URL(string: "https://scout/projects/p"))) == nil)
+  }
+}
+
+/// Where a tapped rex notification's link goes: `beagle://rex/sessions/<percent-encoded id>`.
+@MainActor
+struct RexLinkTests {
+  let session = "session:01a251ad-b1ef-7c3c-80b1-efb0837c514b"
+
+  @Test func aSessionLinkOpensThatSession() throws {
+    #expect(
+      RexTool.links(["sessions", session]).map { $0.map { $0 as? RexSessionRoute } } == [
+        RexSessionRoute(id: session)
+      ])
+  }
+
+  @Test func theRegistryDecodesThePercentEncodedId() throws {
+    let link = try #require(
+      URL(string: "beagle://rex/sessions/session%3A01a251ad-b1ef-7c3c-80b1-efb0837c514b"))
+    let path = try #require(Tools.path(for: link))
+    #expect(path.count == 2)
+    var expected = NavigationPath()
+    expected.append(HomeRoute.tool("rex"))
+    expected.append(RexSessionRoute(id: session))
+    #expect(path == expected)
+  }
+
+  @Test func anyOtherRexLinkOpensTheEventListNotThePairSheet() throws {
+    #expect(RexTool.links([])?.isEmpty == true)
+    #expect(RexTool.links(["sessions"])?.isEmpty == true)
+    #expect(RexTool.links(["sessions", ""])?.isEmpty == true)
+    #expect(RexTool.links(["sessions", "a", "b"])?.isEmpty == true)
+    #expect(RexTool.links(["tabs", "x"])?.isEmpty == true)
+    for text in ["beagle://rex", "beagle://rex/", "beagle://rex/whatever/else"] {
+      #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
+    }
   }
 }

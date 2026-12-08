@@ -23,6 +23,8 @@ pub struct Stores {
     pub standup: Source,
     /// The Tandem review TUI's store: the SQLite file itself.
     pub tandem: Source,
+    /// The event spools' directory (Rex's events are read from there).
+    pub rex: Source,
 }
 
 impl Stores {
@@ -35,6 +37,7 @@ impl Stores {
             recap: ::recap::config::root_for(None).map_err(|e| e.to_string()),
             standup: ::standup::config::root_for(None).map_err(|e| e.to_string()),
             tandem: tandem_tui::read::store_path().map_err(|e| e.to_string()),
+            rex: beagle_utils::events::dir().ok_or_else(|| "no home directory".to_owned()),
         }
     }
 
@@ -47,6 +50,7 @@ impl Stores {
             ("recap", &self.recap),
             ("standup", &self.standup),
             ("tandem", &self.tandem),
+            ("rex", &self.rex),
         ]
         .into_iter()
         .map(|(tool, source)| match source {

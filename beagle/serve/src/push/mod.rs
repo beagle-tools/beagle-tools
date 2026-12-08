@@ -18,8 +18,10 @@
 pub mod apns;
 pub mod cmd;
 pub mod devices;
+pub mod emit;
 pub mod follow;
 pub mod jwt;
+pub mod rex;
 pub mod settings;
 pub mod source;
 pub mod startup;
@@ -28,7 +30,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use beagle_scout::events::Record;
+use beagle_utils::events::Record;
 use time::OffsetDateTime;
 
 use crate::config::{self, Config};
@@ -237,7 +239,7 @@ pub fn test_pending(id: &str, device: &Device) -> Option<Pending> {
         environment: device.environment,
         topic: device.topic.clone(),
         record: Record {
-            v: beagle_scout::events::VERSION,
+            v: beagle_utils::events::VERSION,
             id: random_uuid(),
             time: OffsetDateTime::now_utc()
                 .format(&time::format_description::well_known::Rfc3339)
@@ -252,6 +254,7 @@ pub fn test_pending(id: &str, device: &Device) -> Option<Pending> {
             subtitle: format!("To {}", device.name),
             body: "Push notifications from your Mac work.".into(),
             link: "beagle://".into(),
+            rex: None,
         },
     })
 }
@@ -266,7 +269,7 @@ pub fn send_test(sender: &SharedSender, id: &str, device: &Device) -> Outcome {
 }
 
 /// A random UUID v4 (lowercase), the shape `apns-id` takes.
-fn random_uuid() -> String {
+pub(crate) fn random_uuid() -> String {
     use ring::rand::SecureRandom as _;
     let mut b = [0u8; 16];
     // A failing system RNG leaves zeros: still a valid, if unlucky, id.
@@ -294,7 +297,7 @@ fn random_uuid() -> String {
 /// # Errors
 /// [`Error::NoConfigDir`] without a home directory, or the thread's error.
 pub fn spawn(store: Arc<DeviceStore>, sender: SharedSender) -> Result<()> {
-    let events = beagle_scout::events::dir().ok_or(Error::NoConfigDir)?;
+    let events = beagle_utils::events::dir().ok_or(Error::NoConfigDir)?;
     let cursor = state_dir()?.join("push-cursor.json");
     let tools = settings::CATALOG
         .iter()
