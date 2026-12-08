@@ -58,7 +58,8 @@ fn on_status_log_off_round_trip() {
         format!(
             "server mode on — awake for 2h\n  running {} (log: beagle server-mode log)\n  \
              ✓ beagle serve: answering at https://mac.example.net:8443\n  \
-             ✓ certificate: 80 days left\n  ✓ agentd: running\n  \
+             ✓ certificate: 80 days left\n  ✓ push: configured from the Keychain\n  \
+             ✓ agentd: running\n  \
              ✓ exposure: nothing found answering beyond this Mac\n  screen locked\n\
              Ready — open Beagle on your phone\n",
             file.display()

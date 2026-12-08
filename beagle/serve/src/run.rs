@@ -195,30 +195,25 @@ fn serve(opts: &ServeOptions, server_mode: Option<Reader>) -> Result<()> {
         eprintln!("beagle serve:   {line}");
     }
     let devices = Arc::new(DeviceStore::new(push::devices_path()?));
-    // A broken push config turns push off with a log line; it never stops
-    // serving. The line names the source and ids, never the key.
-    let loaded = push::load(&config).unwrap_or_else(|why| {
-        eprintln!("beagle serve:   push: off: {why}");
-        None
-    });
-    let summary = loaded.as_ref().map(push::source::Loaded::summary);
-    let sender = push::sender_from(loaded, Arc::clone(&devices)).unwrap_or_else(|why| {
-        eprintln!("beagle serve:   push: off: {why}");
-        Box::new(push::HeldSender)
-    });
-    eprintln!(
-        "beagle serve:   push: {}; phones in {}",
-        match (&summary, sender.configured()) {
-            (Some(summary), true) => format!("on (APNs), {summary}"),
-            _ => "not configured, events are only logged".to_owned(),
-        },
-        devices.path().display()
-    );
-    let sender: push::SharedSender = Arc::new(std::sync::Mutex::new(sender));
+    // Push starts held. Its key loads in the background once serving has
+    // started, read without a Keychain dialog: a prompt nobody can see must
+    // never hang the phone. A missing or unapproved key leaves push off
+    // with a log line saying what to do; it never stops serving.
+    let sender: push::SharedSender = Arc::new(std::sync::Mutex::new(Box::new(push::HeldSender)));
     push::spawn(Arc::clone(&devices), Arc::clone(&sender))?;
-    // The saved secrets command runs in the background: serving starts now
-    // with what the Keychain has, and push reloads once the sync lands. A
-    // failed sync keeps the Keychain's values; it never stops serving.
+    let limits = Limits::default();
+    let conns = Connections::new(limits.max);
+    let mut ctx = Ctx::new(token, stores)
+        .with_devices(Arc::clone(&devices))
+        .with_push(Arc::clone(&sender))
+        .with_connections(conns.clone());
+    if let Some(reader) = server_mode {
+        ctx = ctx.with_server_mode(reader);
+    }
+    load_push("push", &config, &devices, &sender);
+    // The saved secrets command runs in the background too, and push
+    // reloads once the sync lands. A failed sync keeps the Keychain's
+    // values; it never stops serving.
     if let Some(secrets) = &config.secrets {
         let (config, devices, sender) = (config.clone(), Arc::clone(&devices), Arc::clone(&sender));
         let spawned = crate::secrets::spawn_startup_sync(
@@ -226,7 +221,7 @@ fn serve(opts: &ServeOptions, server_mode: Option<Reader>) -> Result<()> {
             crate::secrets::Keychain::default(),
             move |result| {
                 if result.is_ok() {
-                    reload_push(&config, devices, &sender);
+                    load_push("push reload", &config, &devices, &sender);
                 }
             },
         );
@@ -234,34 +229,27 @@ fn serve(opts: &ServeOptions, server_mode: Option<Reader>) -> Result<()> {
             eprintln!("beagle serve:   secrets: could not start the sync: {e}");
         }
     }
-    let limits = Limits::default();
-    let conns = Connections::new(limits.max);
-    let mut ctx = Ctx::new(token, stores)
-        .with_devices(devices)
-        .with_push(sender)
-        .with_connections(conns.clone());
-    if let Some(reader) = server_mode {
-        ctx = ctx.with_server_mode(reader);
-    }
     server::serve(&listener, &Arc::new(ctx), tls.as_ref(), &conns, limits);
     Ok(())
 }
 
-/// Swaps in the push sender `config` now loads (after a secrets sync).
-fn reload_push(config: &config::Config, devices: Arc<DeviceStore>, sender: &push::SharedSender) {
-    let fresh = push::load(config).and_then(|loaded| {
-        let summary = loaded.as_ref().map(push::source::Loaded::summary);
-        push::sender_from(loaded, devices).map(|s| (s, summary))
-    });
-    match fresh {
-        Ok((fresh, Some(summary))) if fresh.configured() => {
-            if let Ok(mut held) = sender.lock() {
-                *held = fresh;
-                eprintln!("beagle serve:   push: reloaded, on (APNs), {summary}");
-            }
-        }
-        Ok(_) => {}
-        Err(why) => eprintln!("beagle serve:   push: reload failed, unchanged: {why}"),
+/// Loads the push key on its own thread, without a Keychain dialog
+/// ([`push::startup::spawn`]); returns at once.
+fn load_push(
+    what: &'static str,
+    config: &config::Config,
+    devices: &Arc<DeviceStore>,
+    sender: &push::SharedSender,
+) {
+    let spawned = push::startup::spawn(
+        what,
+        config.clone(),
+        crate::secrets::Keychain::non_interactive(),
+        Arc::clone(devices),
+        Arc::clone(sender),
+    );
+    if let Err(e) = spawned {
+        eprintln!("beagle serve:   {what}: off: could not start loading the key: {e}");
     }
 }
 

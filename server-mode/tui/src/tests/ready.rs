@@ -185,6 +185,25 @@ fn a_server_that_never_answers_is_not_ready() {
 }
 
 #[test]
+fn a_keychain_needing_approval_is_a_push_warning_not_a_failure() {
+    let rig = Rig::new();
+    *rig.host.push.borrow_mut() = Err(format!(
+        "APNS_KEY: {}",
+        beagle_serve::secrets::NEEDS_APPROVAL
+    ));
+    let out = rig.run(&["on", "--no-lock"]).unwrap();
+    assert!(out.contains(
+        "  ⚠ push: APNS_KEY: Keychain access needs approval — run `beagle serve secrets sync`\n"
+    ));
+    assert!(!out.contains('✗'), "{out}");
+    assert!(
+        out.ends_with("Ready — open Beagle on your phone\n"),
+        "{out}"
+    );
+    rig.run(&["off"]).unwrap();
+}
+
+#[test]
 fn status_starts_a_stopped_agentd_and_shows_the_checklist() {
     let rig = Rig::new();
     rig.run(&["on", "--no-lock"]).unwrap();

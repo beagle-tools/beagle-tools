@@ -24,6 +24,8 @@ pub(super) struct FakeHost {
     pub serve: Cell<Svc>,
     pub healthy: Cell<bool>,
     pub cert_days: Cell<i64>,
+    /// `beagle serve`'s push key: its summary, or why it is off.
+    pub push: RefCell<Result<String, String>>,
     pub agentd: Cell<Svc>,
     pub exposure: RefCell<Vec<String>>,
     /// `pmset -g`'s `SleepDisabled`.
@@ -48,6 +50,7 @@ impl Default for FakeHost {
             serve: Cell::new(Svc::Stopped),
             healthy: Cell::new(true),
             cert_days: Cell::new(80),
+            push: RefCell::new(Ok("configured from the Keychain".into())),
             agentd: Cell::new(Svc::Running),
             exposure: RefCell::new(Vec::new()),
             sleep_disabled: Cell::new(Some(false)),
@@ -115,6 +118,9 @@ impl Host for FakeHost {
     }
     fn cert_days_left(&self) -> Result<i64, String> {
         Ok(self.cert_days.get())
+    }
+    fn push(&self) -> Result<String, String> {
+        self.push.borrow().clone()
     }
     fn agentd(&self) -> Result<Svc, String> {
         Ok(self.agentd.get())

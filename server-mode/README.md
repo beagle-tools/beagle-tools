@@ -33,6 +33,7 @@ server mode on — awake for 4h
   ✓ step network
   ✓ beagle serve: answering at https://mac.example-tailnet.ts.net:8443
   ✓ certificate: 80 days left
+  ✓ push: configured from the Keychain (key KEY1234567, team ABC123DEFG)
   ✓ agentd: running
   ✓ exposure: nothing found answering beyond this Mac
   screen locked
@@ -57,7 +58,8 @@ Ready — open Beagle on your phone
    `-f <file>` runs the startup file in the background, in its own process
    group.
 4. **Checks**: the server answers, its TLS certificate's days left (a
-   warning under 14), agentd running (started if it is installed but down),
+   warning under 14), push's key (a warning when it is not set up or the
+   Keychain needs approval; read without a dialog), agentd running (started if it is installed but down),
    and `beagle doctor`'s exposure warnings.
 5. **Lock**: Ctrl-Cmd-Q through `osascript`. That needs Accessibility
    access for your terminal (System Settings → Privacy & Security →
