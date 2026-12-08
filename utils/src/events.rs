@@ -173,7 +173,8 @@ pub fn terminal_tail(raw: &str) -> String {
 
 /// `raw` without ANSI/VT escape sequences (CSI, OSC, DCS and the short
 /// ones) or control characters other than newlines; tabs become spaces.
-fn strip_terminal(raw: &str) -> String {
+#[must_use]
+pub fn strip_terminal(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {

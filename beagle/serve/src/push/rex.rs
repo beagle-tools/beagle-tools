@@ -5,7 +5,7 @@
 //! session id, `project_title` its name, `task_title` the tab, and
 //! `rex` the block id and host (`docs/serve-push.md`, "Rex").
 
-use beagle_utils::events::Kind;
+use beagle_utils::events::{strip_terminal, Kind};
 
 /// The tool name in records and the spool's file name.
 pub const TOOL: &str = "rex";
@@ -63,6 +63,60 @@ pub fn subtitle(kind: &str, tab: &str) -> String {
     } else {
         format!("{what}: {tab}")
     }
+}
+
+/// How long a Rex push's body may be, in characters.
+pub const SUMMARY_CHARS: usize = 120;
+
+/// The body for a Rex push: one short line, not the agent's whole
+/// message. The first line that says something (headings, list and quote
+/// markers, bold and code marks removed; tables, rules and code fences
+/// skipped), cut to [`SUMMARY_CHARS`] on a word with `…`. Tapping the push
+/// opens Rex, where the rest is.
+#[must_use]
+pub fn summary(raw: &str) -> String {
+    let plain = strip_terminal(raw);
+    let line = plain.lines().map(clean).find(|l| !l.is_empty());
+    cut(&line.unwrap_or_default(), SUMMARY_CHARS)
+}
+
+/// One line without Markdown's markers, or empty when it is only markup.
+fn clean(line: &str) -> String {
+    let line = line.trim();
+    if line.starts_with('|')
+        || line.starts_with("```")
+        || line.chars().all(|c| "-*_=~… ".contains(c))
+    {
+        return String::new();
+    }
+    let mut rest = line.trim_start_matches('#').trim_start();
+    for marker in ["- ", "* ", "+ ", "> "] {
+        rest = rest.strip_prefix(marker).unwrap_or(rest);
+    }
+    if let Some((n, after)) = rest.split_once(". ") {
+        if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) {
+            rest = after;
+        }
+    }
+    rest.replace("**", "")
+        .replace("__", "")
+        .replace('`', "")
+        .trim()
+        .to_owned()
+}
+
+/// `text` cut to `max` characters, on a word when one ends in the second
+/// half, with `…` in place of the rest.
+fn cut(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_owned();
+    }
+    let head: String = text.chars().take(max - 1).collect();
+    let head = match head.rfind(' ') {
+        Some(i) if head[..i].chars().count() >= max / 2 => &head[..i],
+        _ => head.as_str(),
+    };
+    format!("{}…", head.trim_end_matches([' ', ',', ';', ':']))
 }
 
 #[cfg(test)]

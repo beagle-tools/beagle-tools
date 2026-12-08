@@ -26,6 +26,8 @@ pub const RETRY_AFTER: [Duration; 3] = [
 
 /// The JSON payload for `p`: the banner's text, threaded per project, a
 /// sound only where the tool's catalog says, and the app link.
+/// `mutable-content` lets the app's notification service extension show
+/// the sending tool's icon (`beagle.tool`) before the banner appears.
 #[must_use]
 pub fn payload(p: &Pending) -> Vec<u8> {
     let r = &p.record;
@@ -35,6 +37,7 @@ pub fn payload(p: &Pending) -> Vec<u8> {
         let mut aps = json!({
             "alert": { "title": r.title, "subtitle": r.subtitle, "body": body },
             "thread-id": format!("{}-{}", r.tool, r.project),
+            "mutable-content": 1,
         });
         if sound {
             aps["sound"] = json!("default");

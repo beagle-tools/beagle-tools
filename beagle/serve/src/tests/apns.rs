@@ -186,6 +186,8 @@ fn payload_and_headers_follow_the_design() {
     assert_eq!(blocked["aps"]["alert"]["body"], "Need you");
     assert_eq!(blocked["aps"]["thread-id"], "scout-rate-limit-the-api");
     assert_eq!(blocked["aps"]["sound"], "default");
+    assert_eq!(blocked["aps"]["mutable-content"], 1);
+    assert_eq!(blocked["beagle"]["tool"], "scout");
     assert_eq!(
         blocked["beagle"]["link"],
         "beagle://scout/projects/rate-limit-the-api"

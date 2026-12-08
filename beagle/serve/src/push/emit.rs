@@ -26,7 +26,8 @@ pub struct Emit {
     pub title: Option<String>,
     /// The second line; default per kind.
     pub subtitle: Option<String>,
-    /// The body, raw terminal output welcome (cleaned and cut to its tail).
+    /// The body, raw terminal output welcome (cleaned and cut to its tail;
+    /// for Rex, to one short line: [`rex::summary`]).
     pub body: String,
     /// The app link; default the tool's link for the project.
     pub link: Option<String>,
@@ -108,7 +109,11 @@ pub fn record(e: Emit, now: OffsetDateTime) -> Result<Record, String> {
         task_title: tab,
         title,
         subtitle,
-        body: terminal_tail(&e.body),
+        body: if is_rex {
+            rex::summary(&e.body)
+        } else {
+            terminal_tail(&e.body)
+        },
         link,
         rex: (is_rex && extras != Rex::default()).then_some(extras),
         tool: e.tool,
