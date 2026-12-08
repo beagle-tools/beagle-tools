@@ -1,7 +1,7 @@
 import XCTest
 
-/// Settings → Notifications and notification links, against the in-app demo server
-/// (`-demo-server`: permission is granted when asked and the APNs token is fake).
+/// Settings → Notifications and notification links (opened, and tapped as banners), against the
+/// in-app demo server (`-demo-server`: permission is granted when asked and the APNs token is fake).
 final class NotificationsTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -82,5 +82,45 @@ final class NotificationsTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["02 · Add the allowlist"].waitForExistence(timeout: 10))
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(app.navigationBars["Rate-limit the public API"].waitForExistence(timeout: 5))
+  }
+
+  /// Taps a real notification banner carrying `link` (`-demo-notification`), with the app in the
+  /// background, as a push from the Mac arrives.
+  @MainActor
+  private func tapNotification(_ link: String) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo-server", "-demo-notification", link]
+    app.launch()
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    // The system asks for permission the first time only.
+    let allow = springboard.alerts.buttons["Allow"]
+    if allow.waitForExistence(timeout: 5) { allow.tap() }
+    XCTAssertTrue(app.navigationBars["Beagle"].waitForExistence(timeout: 10))
+    XCUIDevice.shared.press(.home)
+    let banner = springboard.descendants(matching: .any)["NotificationShortLookView"]
+    XCTAssertTrue(banner.waitForExistence(timeout: 15))
+    banner.tap()
+    return app
+  }
+
+  @MainActor
+  func testTappingARexNotificationOpensTheSession() {
+    let app = tapNotification(
+      "beagle://rex/sessions/session%3A01a251ad-b1ef-7c3c-80b1-efb0837c514b")
+
+    // The app comes back (it used to crash) on home → Rex → the session.
+    XCTAssertTrue(app.navigationBars["widgets-api"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.descendants(matching: .any)["rex.event.1"].exists)
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(app.navigationBars["Rex"].waitForExistence(timeout: 5))
+  }
+
+  @MainActor
+  func testTappingAScoutNotificationOpensTheProject() {
+    let app = tapNotification("beagle://scout/projects/rate-limit-the-api")
+
+    XCTAssertTrue(app.navigationBars["Rate-limit the public API"].waitForExistence(timeout: 10))
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(app.navigationBars["Scout"].waitForExistence(timeout: 5))
   }
 }

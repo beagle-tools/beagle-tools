@@ -73,6 +73,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   ) -> Bool {
     UNUserNotificationCenter.current().delegate = self
     Task { await push.start() }
+    #if DEBUG
+      Task { await DemoNotification.postIfAsked() }
+    #endif
     return true
   }
 
@@ -96,12 +99,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   }
 
   /// A tap opens the notification's `beagle.link`, the same way a `beagle://` link does.
-  nonisolated func userNotificationCenter(
+  ///
+  /// Main-actor, not `nonisolated`: the async form's generated completion handler runs wherever
+  /// this method finishes, and UIKit aborts the app when it runs off the main thread (a tap
+  /// from the background crashed straight back to the home screen).
+  func userNotificationCenter(
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
   ) async {
     let beagle = response.notification.request.content.userInfo["beagle"] as? [String: Any]
     guard let link = beagle?["link"] as? String, let url = URL(string: link) else { return }
-    await links.open(url)
+    links.open(url)
   }
 }
 
