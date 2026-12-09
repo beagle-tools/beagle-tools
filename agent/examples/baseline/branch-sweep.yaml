@@ -1,0 +1,10 @@
+kind: Agent
+name: branch-sweep
+# Lists your old remote branches that no open PR uses; never deletes.
+runner: script
+workdir: ~
+command: sh ~/.config/agentd/manifests/baseline/scripts/branch-sweep.sh
+schedule: "0 9 * * 1"
+timezone: local
+timeout_minutes: 15
+notify: failures

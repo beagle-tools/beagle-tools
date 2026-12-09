@@ -1,0 +1,10 @@
+kind: Agent
+name: daemon-version-check
+# Restarts agentd onto a newer installed binary (jobs/daemon-version-check/job-purpose.md).
+runner: script
+workdir: ~
+command: sh ~/.config/agentd/manifests/baseline/scripts/daemon-version-check.sh
+schedule: "*/30 * * * *"
+timeout_minutes: 3
+noop_retention_minutes: 60
+notify: failures
