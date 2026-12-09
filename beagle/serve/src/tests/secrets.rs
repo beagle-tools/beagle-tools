@@ -77,6 +77,75 @@ fn sync_of_a_bad_key_stores_nothing() {
     assert!(store.0.borrow().is_empty());
 }
 
+/// Records every call, and fails `set` for one name.
+#[derive(Debug, Default)]
+struct LogStore {
+    calls: std::cell::RefCell<Vec<String>>,
+    fail_set: Option<&'static str>,
+}
+
+impl SecretStore for LogStore {
+    fn get(&self, _: &str) -> std::result::Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn set(&self, name: &str, _: &str) -> std::result::Result<(), String> {
+        self.calls.borrow_mut().push(format!("set {name}"));
+        if self.fail_set == Some(name) {
+            return Err("Keychain: denied".to_owned());
+        }
+        Ok(())
+    }
+    fn delete(&self, name: &str) -> std::result::Result<bool, String> {
+        self.calls.borrow_mut().push(format!("delete {name}"));
+        Ok(true)
+    }
+}
+
+/// An item updated in place stays bound to the binary that made it, so a
+/// sync after `brew upgrade` left push broken: each item is deleted and
+/// created again instead.
+#[test]
+fn sync_deletes_each_item_before_creating_it() {
+    let store = LogStore::default();
+    sync_output(&store, &json_output(&p8())).unwrap();
+    let expected: Vec<String> = ENV_VARS
+        .iter()
+        .flat_map(|n| [format!("delete {n}"), format!("set {n}")])
+        .collect();
+    assert_eq!(*store.calls.borrow(), expected);
+}
+
+#[test]
+fn sync_of_a_bad_key_deletes_nothing() {
+    let store = LogStore::default();
+    let output = json_output("-----BEGIN PRIVATE KEY-----\nbroken\n-----END PRIVATE KEY-----");
+    assert!(sync_output(&store, &output).is_err());
+    assert!(store.calls.borrow().is_empty());
+}
+
+#[test]
+fn a_failed_set_names_the_item_and_what_was_rewritten() {
+    let store = LogStore {
+        fail_set: Some(ENV_KEY_ID),
+        ..LogStore::default()
+    };
+    let why = sync_output(&store, &json_output(&p8())).unwrap_err();
+    assert!(
+        why.starts_with(&format!("{ENV_KEY_ID}: Keychain: denied")),
+        "{why}"
+    );
+    assert!(why.contains(&format!("{ENV_KEY} rewritten")), "{why}");
+    assert!(why.contains("beagle serve secrets sync"), "{why}");
+    assert!(
+        !store
+            .calls
+            .borrow()
+            .iter()
+            .any(|c| c.ends_with(ENV_TEAM_ID)),
+        "stopped at the failure"
+    );
+}
+
 #[test]
 fn sync_without_any_name_says_so() {
     let why = sync_output(&MemoryStore::default(), "OTHER=1\n").unwrap_err();

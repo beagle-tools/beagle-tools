@@ -74,11 +74,14 @@ pub fn run_command(command: &str, timeout: Duration) -> std::result::Result<Stri
 }
 
 /// Stores the `BEAGLE_APNS_*` values in `output` into `store`, after
-/// checking they make a working key. Returns the names stored.
+/// checking they make a working key: each item is deleted and created
+/// again, so the binary running the sync owns it. Returns the names
+/// stored.
 ///
 /// # Errors
 /// Output that doesn't parse, lacks a name, or holds a bad key or id —
-/// nothing is stored then. Never contains a value.
+/// nothing is touched then. A store error part way names the item it
+/// stopped at and those already rewritten. Never contains a value.
 pub fn sync_output(
     store: &dyn SecretStore,
     output: &str,
@@ -95,12 +98,37 @@ pub fn sync_output(
         ));
     }
     source::from_values(&values, source::Source::Keychain)?;
+    let mut written: Vec<&'static str> = Vec::new();
     for (name, value) in ENV_VARS.iter().zip(&values) {
         if let Some(value) = value {
-            store.set(name, value)?;
+            recreate(store, name, value).map_err(|why| partial(name, &written, &why))?;
+            written.push(name);
         }
     }
-    Ok(ENV_VARS.to_vec())
+    Ok(written)
+}
+
+/// Deletes `name`, then stores `value` as a new item. Updating in place
+/// would keep the item's access list bound to the binary that first made
+/// it; `beagle` is ad-hoc signed, so after an upgrade macOS treats the new
+/// binary as a stranger and every read fails. A fresh item belongs to the
+/// binary running the sync.
+fn recreate(store: &dyn SecretStore, name: &str, value: &str) -> std::result::Result<(), String> {
+    store.delete(name)?;
+    store.set(name, value)
+}
+
+/// A sync that stopped at `name`: what was rewritten, and that `name` may
+/// now be gone.
+fn partial(name: &str, written: &[&str], why: &str) -> String {
+    let done = if written.is_empty() {
+        "nothing was rewritten".to_owned()
+    } else {
+        format!("{} rewritten", written.join(", "))
+    };
+    format!(
+        "{name}: {why} ({done}; {name} may be missing until a sync succeeds — rerun `beagle serve secrets sync`)"
+    )
 }
 
 /// Which of the names `store` holds (never their values).
