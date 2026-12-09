@@ -542,8 +542,9 @@ beagle serve secrets sync --from "doppler secrets download --project <project> -
 
 `secrets sync` runs the command with `sh -c` (30 s timeout), keeps only the
 three names (everything else it prints is dropped), checks they make a
-working key, stores each as a generic-password item in the login Keychain
-(service `dev.beagletools.serve`, account = the name), saves the command
+working key, then deletes and re-creates each as a generic-password item
+in the login Keychain (service `dev.beagletools.serve`, account = the
+name), so the binary running the sync owns it, saves the command
 as `[secrets] command` in `serve.toml`, and restarts the service. Then:
 
 - `beagle serve secrets sync` (no `--from`) reruns the saved command, e.g.
@@ -587,9 +588,17 @@ the next, so you never push with a key you didn't mean to use.
 - The command is run, not stored output: let the secret manager inject or
   print secrets for the pipe, and don't paste `secrets get` output into
   shells, logs or issues.
-- After `brew upgrade beagle`, macOS may ask whether the new binary may
-  read the items: choose **Always Allow** (or run `beagle serve secrets
-  sync` again, which re-creates them).
+- After `brew upgrade beagle`, the new binary can't read the items:
+  `beagle` is ad-hoc signed, so each build is a new app to the Keychain,
+  and an item answers only the build that created it. The serve log says
+  "Keychain access needs approval — run `beagle serve secrets sync`" (the
+  Keychain's own words are "The user name or passphrase you entered is not
+  correct"). Run `beagle serve secrets sync`: it deletes the items and
+  creates them again from the current binary. If a sync stops part way it
+  names the item it stopped at; run it again. If the Keychain refuses the
+  delete, remove the items by hand with `security delete-generic-password
+  -s dev.beagletools.serve -a <name>` for each of the three names, then
+  sync.
 - Off macOS there is no Keychain: use the environment or `[push]`.
 
 ## Build order

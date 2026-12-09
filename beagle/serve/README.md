@@ -127,7 +127,9 @@ push service directly with your own APNs key: no relay, no third party.
    to the macOS Keychain, not a file
    ([`docs/serve-push.md`](../../docs/serve-push.md), "Keeping the key in a
    secret manager"). The key is taken from the environment first, then the
-   Keychain, then `[push]`.
+   Keychain, then `[push]`. After `brew upgrade beagle`, run
+   `beagle serve secrets sync` again: the Keychain items answer only the
+   build that created them, and the sync re-creates them for the new one.
 3. `beagle serve push test` sends "Beagle · test push" to every registered
    phone and prints Apple's answer.
 

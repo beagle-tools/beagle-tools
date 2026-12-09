@@ -11,6 +11,12 @@
 //! typically after an update changed the binary) fails at once with
 //! [`NEEDS_APPROVAL`] instead of waiting for a click. `beagle doctor`,
 //! `beagle serve status` and `beagle server-mode` read it this way.
+//!
+//! `beagle` is ad-hoc signed, so each upgraded binary is a new app to the
+//! Keychain, and an item stays bound to the binary that created it: reads
+//! then fail with `errSecInteractionNotAllowed` or `errSecAuthFailed`.
+//! Both mean the same fix, `beagle serve secrets sync`, which deletes and
+//! re-creates the items so the current binary owns them.
 
 use super::SecretStore;
 
@@ -63,6 +69,9 @@ mod imp {
     const NOT_FOUND: i32 = -25300;
     /// `errSecInteractionNotAllowed`: the read would have shown a dialog.
     const INTERACTION_NOT_ALLOWED: i32 = -25308;
+    /// `errSecAuthFailed` ("The user name or passphrase you entered is not
+    /// correct"): the item belongs to an older build of the binary.
+    const AUTH_FAILED: i32 = -25293;
 
     #[allow(clippy::needless_pass_by_value)]
     fn describe(e: security_framework::base::Error) -> String {
@@ -82,7 +91,9 @@ mod imp {
                 .map(Some)
                 .map_err(|_| format!("Keychain item {name} is not UTF-8")),
             Err(e) if e.code() == NOT_FOUND => Ok(None),
-            Err(e) if e.code() == INTERACTION_NOT_ALLOWED => Err(super::NEEDS_APPROVAL.to_owned()),
+            Err(e) if e.code() == INTERACTION_NOT_ALLOWED || e.code() == AUTH_FAILED => {
+                Err(super::NEEDS_APPROVAL.to_owned())
+            }
             Err(e) => Err(describe(e)),
         }
     }
@@ -95,6 +106,10 @@ mod imp {
         match passwords::delete_generic_password(service, name) {
             Ok(()) => Ok(true),
             Err(e) if e.code() == NOT_FOUND => Ok(false),
+            Err(e) if e.code() == AUTH_FAILED => Err(format!(
+                "Keychain refused to delete {name} (made by another build of beagle): \
+                 run `security delete-generic-password -s {service} -a {name}`, then sync again"
+            )),
             Err(e) => Err(describe(e)),
         }
     }
