@@ -243,6 +243,10 @@ The context names the program that claimed it (`beagle tandem` or
 `tandem-cli`) in the `ingest` line it tells the agent to run. Nothing in
 this loop writes to GitHub.
 
+A loaded review and a failed one each push to the phone through `beagle
+serve` (kinds `review_ready` and `review_failed`; the repo's
+`docs/serve-push.md`, "Tandem"). `BEAGLE_EVENTS=0` turns that off.
+
 ## Staying current
 
 ```bash
