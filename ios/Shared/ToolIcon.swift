@@ -23,9 +23,22 @@ nonisolated struct ToolIcon: Equatable, Sendable {
     id: "agent", name: "Agent", systemImage: "cpu", tint: [0.55, 0.33, 0.89])
   static let beagle = ToolIcon(
     id: "beagle", name: "Beagle", systemImage: "pawprint.fill", tint: [0.86, 0.47, 0.18])
+  static let rca = ToolIcon(
+    id: "rca", name: "RCA", systemImage: "stethoscope", tint: [0.85, 0.22, 0.27])
+  static let tandem = ToolIcon(
+    id: "tandem", name: "Tandem", systemImage: "arrow.triangle.pull", tint: [0.07, 0.60, 0.68])
+  static let recap = ToolIcon(
+    id: "recap", name: "Recap", systemImage: "doc.text.magnifyingglass",
+    tint: [0.80, 0.62, 0.10])
+  static let standup = ToolIcon(
+    id: "standup", name: "Standup", systemImage: "person.3", tint: [0.88, 0.30, 0.58])
+  static let serverMode = ToolIcon(
+    id: "server-mode", name: "Server mode", systemImage: "server.rack", tint: [0.40, 0.45, 0.53])
 
   /// Every tool a push can name.
-  static let all: [ToolIcon] = [scout, rex, agent, beagle]
+  static let all: [ToolIcon] = [
+    scout, rex, agent, rca, tandem, recap, standup, serverMode, beagle,
+  ]
 
   /// The tool a push's `beagle.tool` names; nil for one the app doesn't know.
   static func named(_ id: String) -> ToolIcon? { all.first { $0.id == id } }

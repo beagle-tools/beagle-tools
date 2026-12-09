@@ -10,21 +10,17 @@ enum Tools {
     RexTool.tool,
     AgentTool.tool,
     .comingSoon(
-      "recap", name: "Recap",
-      summary: "PR recaps: the diff plus a plain-language write-up of what it fixes and why",
-      systemImage: "doc.text.magnifyingglass"),
+      .recap,
+      summary: "PR recaps: the diff plus a plain-language write-up of what it fixes and why"),
     .comingSoon(
-      "standup", name: "Standup",
-      summary: "Standup reports: one overview, then a short write-up per ticket",
-      systemImage: "person.3"),
+      .standup,
+      summary: "Standup reports: one overview, then a short write-up per ticket"),
     .comingSoon(
-      "rca", name: "RCA",
-      summary: "Root-cause analysis workspaces: what broke, why, and how to fix it",
-      systemImage: "stethoscope"),
+      .rca,
+      summary: "Root-cause analysis workspaces: what broke, why, and how to fix it"),
     .comingSoon(
-      "tandem", name: "Tandem",
-      summary: "Review PRs as a queue, with local agent reviews",
-      systemImage: "arrow.triangle.pull"),
+      .tandem,
+      summary: "Review PRs as a queue, with local agent reviews"),
   ]
 
   /// The tool with this id, if the app knows it.
