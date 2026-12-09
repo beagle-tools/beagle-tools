@@ -438,9 +438,8 @@ through the same code scout uses (`beagle_utils::events`).
 
 **In the app.** The Rex screen lists each session's current state from
 `GET /v1/rex/sessions` (only sessions that are done or need you). Tapping
-one calls `POST /v1/rex/sessions/<id>/open`, which waits for the Rex iOS
-app to connect and selects that session in it, then the phone switches to
-Rex. `beagle://rex/sessions/<id>` opens that session's events, which the
+one switches to the Rex iOS app; the Mac isn't called.
+`beagle://rex/sessions/<id>` opens that session's events, which the
 app reads from `GET /v1/rex/events?session=<id>`
 ([`serve-api.md`](serve-api.md#rex)): newest first, at most 50, from
 `rex.jsonl` and `rex.jsonl.1`.

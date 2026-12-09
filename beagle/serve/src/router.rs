@@ -25,7 +25,6 @@ pub struct Ctx {
     push: Option<SharedSender>,
     conns: Option<Connections>,
     server_mode: Option<api::server_mode::Reader>,
-    rex: api::rex_open::Shared,
 }
 
 impl Ctx {
@@ -40,7 +39,6 @@ impl Ctx {
             push: None,
             conns: None,
             server_mode: None,
-            rex: Arc::new(api::rex_open::Cli),
         }
     }
 
@@ -65,13 +63,6 @@ impl Ctx {
         self
     }
 
-    /// The same context, running `rex` through `rex` (tests use a fake).
-    #[must_use]
-    pub fn with_rex(mut self, rex: api::rex_open::Shared) -> Self {
-        self.rex = rex;
-        self
-    }
-
     /// The same context, answering `/v1/server-mode` through `reader`.
     #[must_use]
     pub fn with_server_mode(mut self, reader: api::server_mode::Reader) -> Self {
@@ -85,15 +76,14 @@ impl Ctx {
 /// Order matters: the method is checked first, then `/v1/health` is
 /// answered without a token, then everything else needs the token, so an
 /// unauthenticated caller learns nothing about which paths exist. Only
-/// `/v1/devices/…` and `POST /v1/rex/sessions/{id}/open` take methods that
-/// write.
+/// `/v1/devices/…` takes methods that write.
 #[must_use]
 pub fn handle(ctx: &Ctx, req: &Request) -> Response {
     if let Method::Other(method) = &req.method {
         return Response::error(
             405,
             "method_not_allowed",
-            format!("{method} is not supported (GET, HEAD; PUT, DELETE, POST on /v1/devices; POST on /v1/rex/sessions/{{id}}/open)"),
+            format!("{method} is not supported (GET, HEAD; PUT, DELETE, POST on /v1/devices)"),
         );
     }
     let segments: Vec<&str> = req
@@ -103,9 +93,7 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
         .collect();
     let writes = matches!(req.method, Method::Put | Method::Delete | Method::Post);
     let devices = segments.get(1) == Some(&"devices") && segments.first() == Some(&"v1");
-    let rex_open = req.method == Method::Post
-        && matches!(segments.as_slice(), ["v1", "rex", "sessions", _, "open"]);
-    if writes && !devices && !rex_open {
+    if writes && !devices {
         return Response::error(
             405,
             "method_not_allowed",
@@ -146,9 +134,6 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
             .and_then(|root| api::recap::route(root, rest, req)),
         ["v1", "standup", rest @ ..] => api::root("standup", &ctx.stores.standup)
             .and_then(|root| api::standup::route(root, rest, req)),
-        ["v1", "rex", "sessions", id, "open"] if rex_open => {
-            return api::rex_open::open(&ctx.rex, id).map_or_else(Into::into, Response::accepted);
-        }
         ["v1", "rex", rest @ ..] => {
             api::root("rex", &ctx.stores.rex).and_then(|dir| api::rex::route(dir, rest, req))
         }
