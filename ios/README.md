@@ -18,9 +18,10 @@ tool ([`docs/LAYOUT.md`](../docs/LAYOUT.md), rule 9).
 
 ## What you need
 
-- A Mac with Xcode 16 or newer, and an Apple developer account (a free
-  personal team works for running on your own phone; push notifications
-  need a paid one).
+- A Mac with Xcode 16 or newer, and a paid Apple Developer Program team.
+  The committed `Beagle.entitlements` turns on Push Notifications and
+  Communication Notifications, and as far as we know a free personal team
+  can't sign either, so it can't build the app as committed.
 - An iPhone on iOS 17 or newer.
 - [Tailscale](https://tailscale.com) on the Mac and the phone, signed in to
   the same tailnet, with MagicDNS and HTTPS Certificates on.
@@ -34,10 +35,15 @@ own phone with your Apple developer account.
 
 1. Open `ios/Beagle.xcodeproj` in Xcode. It links BeagleKit from
    `../utils/swift` as a local package, so open it from a full checkout.
-2. Select the **Beagle** target → **Signing & Capabilities** → pick your
-   **Team**. Signing is automatic; the repo never stores a team ID, so Xcode
-   keeps your choice locally. If the bundle ID `dev.beagletools.beagle` is taken
-   for your team, change it there too (and don't commit it).
+2. Pick your **Team** on *both* targets: select **Beagle** →
+   **Signing & Capabilities** → **Team**, then the same for
+   **BeagleNotificationService** (the extension that shows each push with
+   its tool's icon, embedded in the app). Signing is automatic; the repo
+   never stores a team ID, so Xcode keeps your choice locally. If the bundle
+   ID `dev.beagletools.beagle` is taken for your team, change it on both
+   targets, keeping the extension's as the app's plus `.NotificationService`
+   (for example `com.example.beagle` and
+   `com.example.beagle.NotificationService`). Don't commit either.
 3. Plug in the phone (or pair it over Wi-Fi), pick it as the run destination,
    and press Run. The first time, turn on Developer Mode if iOS asks, and
    trust the developer profile on the phone (Settings → General → VPN &
@@ -76,14 +82,15 @@ afterwards.
 
 ## Push notifications
 
-Push is half built. The Mac side is in: once you give `beagle serve` an
-APNs key (`beagle serve push setup …`,
+Push works end to end. Give `beagle serve` an APNs key on the Mac
+(`beagle serve push setup …` or `beagle serve secrets sync`,
 [`beagle/serve/README.md`](../beagle/serve/README.md#push-notifications)),
-it follows scout's events and sends to every registered phone. The app
-side (the Push capability, asking permission, registering with the Mac,
-per-tool notification settings, tap to open the task) is not built yet,
-so today no phone registers and nothing arrives. The plan is
-[`docs/serve-push.md`](../docs/serve-push.md), section 4 "The app".
+then in the app: the gear → **Notifications** → **Turn on notifications**.
+The app registers with the Mac, and each tool that pushes (scout, Rex,
+agent, rca, server mode, and more as they join) gets its own switches per
+kind of event. **Send a test notification** checks the whole path. Tapping
+a push opens its screen. The design is
+[`docs/serve-push.md`](../docs/serve-push.md).
 
 ## Opening Rex from the Rex screen
 
@@ -110,7 +117,7 @@ The app's own error messages say what to check; the common ones:
 | "The Mac's HTTPS certificate isn't trusted or has expired…" | Certificates from `tailscale cert` last 90 days: make a new one and re-run `beagle serve install` ([`beagle/serve/README.md`](../beagle/serve/README.md#troubleshooting)). |
 | "Your Mac rejected this phone's token…" | The token was rotated: `beagle serve pair` on the Mac, then pair again. |
 | "The server address must start with https://." | Type the `https://` URL `beagle serve pair` prints, not an IP. |
-| Xcode: signing or provisioning errors | Pick your Team under Signing & Capabilities; change the bundle ID locally if it's taken. Never commit either. |
+| Xcode: signing or provisioning errors | Pick a paid Team under Signing & Capabilities on both targets (Beagle and BeagleNotificationService); change both bundle IDs locally if they're taken. Never commit either. |
 
 ## App icon
 

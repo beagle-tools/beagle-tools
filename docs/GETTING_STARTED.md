@@ -102,9 +102,15 @@ beagle agent              # the live dashboard
 `beagle serve` exposes every tool's data read-only over HTTPS on your
 Tailscale address, and the Beagle iPhone app reads it. Set up the server with
 [`beagle/serve/README.md`](../beagle/serve/README.md), then build the app and
-pair it with [`ios/README.md`](../ios/README.md). Push notifications work on
-the Mac side (`beagle serve push setup`), but the app doesn't register for
-them yet ([`docs/serve-push.md`](serve-push.md)).
+pair it with [`ios/README.md`](../ios/README.md). For push notifications,
+give the Mac an APNs key (`beagle serve push setup`) and turn notifications
+on in the app ([`docs/serve-push.md`](serve-push.md)).
+
+### Next: the power-user guide
+
+[`POWER_USER.md`](POWER_USER.md) is the daily-driver tour: every command and
+key, where your data lives, serving to the phone, push notifications, the
+Rex hook, recipes and troubleshooting.
 
 ### Keeping up to date
 

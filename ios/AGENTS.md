@@ -42,8 +42,8 @@ Beagle/             the app target
                     screens ProjectListView → ProjectView (Tasks · Project · Log) →
                     TaskView (Task · Outcome), StatusViews (the TUI's glyphs and colours)
   Tools/Rex/        rex: RexTool (beagle://rex/sessions/<id> → the list with that session
-                    highlighted; any other rex link → the list), API/ (GET /v1/rex/sessions,
-                    POST …/<id>/open), RexSessionListView (one row per session that is done or
+                    highlighted; any other rex link → the list), API/ (GET /v1/rex/sessions),
+                    RexSessionListView (one row per session that is done or
                     needs you), RexOpener (a tap runs the "Open Rex" shortcut;
                     Beagle can't open rex:// itself)
   Tools/Agent/      agent (agentd): AgentTool (beagle://agent/runs/<id>[/log]), API/ (GET /v1/agent…),

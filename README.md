@@ -40,11 +40,11 @@ o'')}____//     beagle setup     # skills, hooks and stores, all in one go
 | <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[scout](scout/README.md)** | Your agent plans a goal as small, ordered tasks, and you watch it work through them live | CLI/TUI, iPhone |
 | <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[rca](rca/README.md)** | An agent investigates an incident and writes the root-cause analysis while you watch. Hand it off and a daemon opens the fix PR | CLI/TUI, desktop, daemon, static site |
 | <img src="docs/assets/tandem-logo.svg" alt="" width="28"> | **[tandem](tandem/README.md)** | Review GitHub PRs with Claude or Codex riding along. Agent comments stay local until you post them | Desktop (macOS, Linux, Windows), TUI |
-| <img src="docs/assets/agentdesk-logo.svg" alt="" width="28"> | **[agent](agent/README.md)** (agentd) | Schedule coding agents from YAML. Each run gets its own tmux session and is recorded in SQLite | CLI/TUI, daemon, macOS desktop |
+| <img src="docs/assets/agentdesk-logo.svg" alt="" width="28"> | **[agent](agent/README.md)** (agentd) | Schedule coding agents from YAML. Each run gets its own tmux session and is recorded in SQLite | CLI/TUI, daemon, macOS desktop, iPhone |
 | <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[recap](recap/README.md)** | A PR's diff next to a plain-language write-up of what it fixes and why | CLI/TUI |
 | <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[standup](standup/README.md)** | Your standup, written for you: one overview, then a short write-up per ticket | CLI/TUI |
-| <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[server-mode](server-mode/README.md)** | Get a Mac ready to serve the phone app in one command: your own setup steps, beagle serve up and checked, awake and locked | CLI (macOS) |
-| <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[Beagle for iPhone](ios/README.md)** | Every tool in your pocket, read-only, served from your Mac by `beagle serve` | iOS |
+| <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[server-mode](server-mode/README.md)** | Get a Mac ready to serve the phone app in one command: your own setup steps, beagle serve up and checked, awake and locked | CLI (macOS), iPhone |
+| <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[Beagle for iPhone](ios/README.md)** | Scout, Agent, Rex sessions and server mode in your pocket, read-only, served from your Mac by `beagle serve`, with push notifications when an agent needs you | iOS |
 
 Every terminal tool and daemon lives in **one binary, `beagle`**
 ([`beagle/`](beagle/README.md)). Only the desktop apps and the iPhone app
@@ -71,7 +71,9 @@ brew install --cask beagle-tools/tap/beagle-agentdesk    # Agentdesk, agentd's d
 **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)** covers the full
 setup: prerequisites, every tool's first run, the phone app, building from
 source, and notes for coding agents setting up a machine. It also covers
-tarballs, cargo, Linux and Windows.
+tarballs, cargo, Linux and Windows. Once you're set up,
+**[docs/POWER_USER.md](docs/POWER_USER.md)** is the daily-driver guide:
+every command and key, the phone, push notifications and recipes.
 
 <details>
 <summary><b>Coming from the standalone tools?</b></summary>
@@ -140,6 +142,11 @@ flowchart LR
     pr -- "you open it in" --> tandem
     tandem -- "explicit click: post / approve" --> gh
     scout -. "read-only" .-> phone
+    agentd -. "runs, read-only" .-> phone
+    servermode["beagle server-mode<br/>awake, locked, serving"]
+    rex["Rex<br/>terminal sessions"]
+    servermode -. "status, time left" .-> phone
+    rex -. "hook pushes: done, needs you" .-> phone
 ```
 
 Each tool stands on its own. Together they cover the loop: agentd starts the
@@ -177,7 +184,7 @@ Shared by every tool:
 
 | Folder | What's in it |
 | --- | --- |
-| [`ios/`](ios/README.md) | The Beagle iPhone app: a home screen of every tool (Scout first), read-only through `beagle serve` |
+| [`ios/`](ios/README.md) | The Beagle iPhone app: a home screen of every tool (Scout, Agent, Rex and server mode today), read-only through `beagle serve`, with push notifications |
 | [`utils/`](utils/README.md) | `beagle-utils` and `beagle-tui`, the Rust helpers two or more tools share. Also `swift/` BeagleKit, the Swift package the iPhone app builds on |
 | [`skills/`](skills/README.md) | Agent skills: `/beagle`, `/beagle-review`, `/beagle-create-issue`, `/beagle-complete-issue` |
 | [`standards/`](standards/) | Shared lint and compiler config that every tool uses unchanged |
@@ -197,6 +204,7 @@ make check                # exactly what CI runs (or make check-<app>)
 | Doc | What's in it |
 | --- | --- |
 | [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) | Zero to running: install or build every tool, first runs, notes for agents |
+| [`docs/POWER_USER.md`](docs/POWER_USER.md) | The daily-driver guide: commands, keys, data on disk, the phone, pushes, Rex, recipes |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Machine setup, starting each app, browser mode with mocked IPC |
 | [`docs/TESTING.md`](docs/TESTING.md) | What tests a change needs, and how CI selects them |
 | [`docs/CODING_STANDARDS.md`](docs/CODING_STANDARDS.md) | The one set of rules every app follows |
