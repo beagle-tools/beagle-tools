@@ -7,10 +7,4 @@ extension BeagleAPI {
   nonisolated func rexSessions() async throws -> RexSessionList {
     try await get(["v1", "rex", "sessions"])
   }
-
-  /// Asks the Mac to switch the phone's Rex app to `session` when it next connects.
-  @discardableResult
-  nonisolated func openRexSession(_ session: String) async throws -> RexOpenResult {
-    try await send("POST", ["v1", "rex", "sessions", session, "open"])
-  }
 }

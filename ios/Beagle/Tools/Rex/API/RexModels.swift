@@ -40,9 +40,3 @@ nonisolated struct RexSession: Decodable, Equatable, Sendable, Identifiable {
 
   var id: String { session }
 }
-
-/// `POST /v1/rex/sessions/<id>/open`: the Mac will switch the phone's Rex app to the session once
-/// it connects.
-nonisolated struct RexOpenResult: Decodable, Equatable, Sendable {
-  let queued: Bool
-}
