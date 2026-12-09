@@ -1,12 +1,12 @@
 //! Keypress → state transition. Bindings follow the standard beagle TUI
 //! keymap (`docs/CODING_STANDARDS.md` "Terminal UIs"): `j`/`k` move, `enter`
 //! opens, `b`/esc go back, `tab`/`1`–`5` switch tabs, `F` follows, `E`
-//! edits, `r` reloads, `w` resizes the list, `?` helps, `q`/`Q`/ctrl-c
+//! edits, `i` copies the id, `r` reloads, `w` resizes the list, `?` helps, `q`/`Q`/ctrl-c
 //! quit.
 
 use std::path::PathBuf;
 
-use beagle_tui::pane_resize;
+use beagle_tui::{clipboard, pane_resize};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{App, Focus, Screen, Tab};
@@ -44,6 +44,10 @@ pub(super) const HELP: &[(&str, &str)] = &[
         "follow: keep the content pinned to its bottom (tail -f)",
     ),
     ("E", "open the shown file in $VISUAL / $EDITOR"),
+    (
+        "i",
+        "copy the id: the project, or `<project> <task>` on a task",
+    ),
     ("r", "reload from disk (it also reloads on its own)"),
     pane_resize::HELP,
     ("?", "this help"),
@@ -80,6 +84,7 @@ impl App {
             KeyCode::Char('q' | 'Q') => return Flow::Quit,
             KeyCode::Char('?') => self.help = true,
             KeyCode::Char('w') => self.side.start(),
+            KeyCode::Char('i') => self.copy_id(),
             KeyCode::Char('r') => {
                 self.status = Some(self.reload().unwrap_or_else(|| "reloaded".to_owned()));
             }
@@ -174,6 +179,28 @@ impl App {
             KeyCode::Esc | KeyCode::Char('b' | 'h') => self.focus = Focus::List,
             _ => {}
         }
+    }
+
+    /// What `i` copies: the selected project's id on the Projects screen;
+    /// on the Tasks screen `<project> <task>`, ready to paste after
+    /// `/scout-build` or `beagle scout task start`.
+    pub(super) fn id_to_copy(&self) -> Option<String> {
+        let project = self.selected_project()?;
+        match (self.screen, self.selected_task()) {
+            (Screen::Tasks, Some(task)) => Some(format!("{} {}", project.id, task.id)),
+            _ => Some(project.id.to_string()),
+        }
+    }
+
+    fn copy_id(&mut self) {
+        let Some(text) = self.id_to_copy() else {
+            self.status = Some("nothing selected to copy".to_owned());
+            return;
+        };
+        self.status = Some(match clipboard::copy(&text) {
+            Ok(_) => format!("copied {text}"),
+            Err(e) => e.to_string(),
+        });
     }
 
     /// Scrolls the content by `delta` rendered lines. Scrolling up ends

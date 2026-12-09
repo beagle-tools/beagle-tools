@@ -108,13 +108,18 @@ waiting tasks under the progress bar; `beagle scout list` prints
 Beagle's bindings: `j`/`k` move · `g`/`G` first/last · `enter`/`l` open a
 project, then read a task · `b`/`esc` back · `tab`/`]`, `shift-tab`/`[`,
 `←`/`→` or `1`–`5` switch the Task · Outcome · Session · Project · Log tabs · `space`/`pgdn`,
-`pgup`, `ctrl-d`/`ctrl-u` page · `F` follow (tail the content) · `w` resize the left list (←/→, `0` default,
+`pgup`, `ctrl-d`/`ctrl-u` page · `F` follow (tail the content) · `i` copy the id (the project, or `<project> <task>` on a task) · `w` resize the left list (←/→, `0` default,
 `Esc` done) · `E` open the
 shown file in `$VISUAL`/`$EDITOR` · `r` reload · `?` help · `q`/`Q`/`ctrl-c` quit.
 
 The view reloads by itself whenever a file under the store changes. A task
 being worked shows Beagle's spinner and how long since its files last changed
 (`active 2m ago`, turning yellow `quiet 12m` after ten silent minutes).
+
+A project that has been `done` for 24 hours (since its frontmatter's
+`updated` stamp) is **archived**: the TUI hides it and counts it in the list
+title (`Projects (3 · 2 archived)`). Nothing on disk changes, and
+`beagle scout list` / `show` still include it.
 
 ## Watch an agent's commands
 

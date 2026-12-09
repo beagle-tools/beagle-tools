@@ -102,11 +102,19 @@ fn task_color(status: TaskStatus) -> Color {
 // ── left pane ───────────────────────────────────────────────────────────
 
 fn draw_project_list(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let block = pane_block(format!(" Projects ({}) ", app.projects.len()), true);
+    let title = match app.archived {
+        0 => format!(" Projects ({}) ", app.projects.len()),
+        n => format!(" Projects ({} · {n} archived) ", app.projects.len()),
+    };
+    let block = pane_block(title, true);
     if app.projects.is_empty() {
         let hint = Text::from(vec![
             Line::styled(
-                "No projects yet.",
+                if app.archived == 0 {
+                    "No projects yet."
+                } else {
+                    "No open projects."
+                },
                 Style::default().add_modifier(Modifier::BOLD),
             ),
             Line::default(),
@@ -262,10 +270,10 @@ fn render_list(
 fn draw_status_bar(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let hints = match (app.screen, app.focus) {
         (Screen::Projects, _) => {
-            "j/k select · enter open · ctrl-d/u scroll · E edit · w resize · ? help · q quit"
+            "j/k select · enter open · ctrl-d/u scroll · i copy id · E edit · w resize · ? help · q quit"
         }
         (Screen::Tasks, Focus::List) => {
-            "j/k select · enter read · tab/1-5 tabs · b back · F follow · E edit · w resize · ? help · q quit"
+            "j/k select · enter read · tab/1-5 tabs · b back · F follow · i copy id · E edit · w resize · ? help · q quit"
         }
         (Screen::Tasks, Focus::Content) => {
             "j/k scroll · space page · g/G top/bottom · tab/1-5 tabs · b back · F follow · E edit · ? help"

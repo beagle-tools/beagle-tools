@@ -39,6 +39,14 @@ fn opening_a_project_lands_on_the_working_task() {
 }
 
 #[test]
+fn copy_id_names_the_project_then_project_and_task() {
+    let (_dir, mut app) = app_with_project();
+    assert_eq!(app.id_to_copy().as_deref(), Some("p"));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.id_to_copy().as_deref(), Some("p 02-b"));
+}
+
+#[test]
 fn back_peels_one_layer_at_a_time() {
     let (_dir, mut app) = app_with_project();
     press(&mut app, KeyCode::Enter);
