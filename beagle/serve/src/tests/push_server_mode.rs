@@ -266,3 +266,36 @@ fn the_record_rounds_minutes_up() {
     assert_eq!(r.body, "Mac sleeps at 17:15 — tap to give it more time");
     assert_eq!(r.time, "2026-12-08T17:00:30Z");
 }
+
+#[test]
+fn stopped_and_not_ready_are_in_the_catalog_on_by_default() {
+    let stopped = settings::kind("server-mode", STOPPED).unwrap();
+    assert_eq!(stopped.label, "Server mode stopped");
+    assert!(stopped.default && !stopped.sound, "stopped is quiet");
+    let not_ready = settings::kind("server-mode", NOT_READY).unwrap();
+    assert_eq!(not_ready.label, "Server mode started with problems");
+    assert!(not_ready.default && not_ready.sound);
+    for kind in [STOPPED, NOT_READY] {
+        assert!(settings::allows(&settings::defaults(), TOOL, kind));
+    }
+}
+
+#[test]
+fn stopped_and_not_ready_share_the_ending_soon_record() {
+    let now = datetime!(2026-12-08 17:00:30 UTC);
+    let s = stopped(now, "8h00m");
+    assert_eq!((s.tool.as_str(), s.kind.as_str()), (TOOL, STOPPED));
+    assert_eq!(s.title, "Server mode · stopped");
+    assert_eq!(s.body, "Ran for 8h00m — the Mac can sleep again");
+    assert_eq!(s.link, "beagle://server-mode");
+    let n = not_ready(now, "beagle serve: stopped");
+    assert_eq!(n.kind, NOT_READY);
+    assert_eq!(n.title, "Server mode · not ready");
+    assert_eq!(n.body, "beagle serve: stopped");
+    let ending = record(now, now.unix_timestamp() + 600, "17:10");
+    for r in [&s, &n] {
+        assert_eq!(r.project, ending.project);
+        assert_eq!(r.project_title, ending.project_title);
+        assert_eq!(r.time, ending.time);
+    }
+}

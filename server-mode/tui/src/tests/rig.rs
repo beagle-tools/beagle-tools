@@ -10,6 +10,8 @@ use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use beagle_utils::events::Record;
+
 use crate::cli::parse;
 use crate::host::{Host, Svc};
 use crate::procs::{alive, Programs, Target};
@@ -41,6 +43,9 @@ pub(super) struct FakeHost {
     pub yes: Cell<bool>,
     /// Every call that changes something, in order.
     pub calls: RefCell<Vec<String>>,
+    /// The push records written (never the real spool), each with
+    /// `beagle serve`'s state when it was.
+    pub spooled: RefCell<Vec<(Record, Svc)>>,
 }
 
 impl Default for FakeHost {
@@ -61,6 +66,7 @@ impl Default for FakeHost {
             tty: Cell::new(false),
             yes: Cell::new(true),
             calls: RefCell::new(Vec::new()),
+            spooled: RefCell::new(Vec::new()),
         }
     }
 }
@@ -179,6 +185,12 @@ impl Host for FakeHost {
         self.call("ask");
         self.yes.get()
     }
+    fn spool(&self, record: &Record) -> Result<bool, String> {
+        self.spooled
+            .borrow_mut()
+            .push((record.clone(), self.serve.get()));
+        Ok(true)
+    }
 }
 
 pub(super) struct Rig {
@@ -226,6 +238,7 @@ impl Rig {
             host: host.clone(),
             health_wait: Duration::from_millis(600),
             lid_wait: Duration::from_secs(3),
+            push_wait: Duration::ZERO,
         };
         Self { tmp, ctx, host }
     }

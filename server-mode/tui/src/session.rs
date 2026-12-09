@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::cli::{Cmd, OnOpts};
 use crate::config::{self, Step};
-use crate::host::{Host, Svc};
+use crate::host::Host;
 use crate::procs::{alive, spawn_detached, stop, Programs, Target};
 use crate::report::{Line, Mark};
 use crate::state::{StateDir, LOG_FILE};
@@ -42,6 +42,8 @@ pub(crate) struct Ctx {
     pub health_wait: Duration,
     /// How long `off` waits for the `--lid` watchdog ([`crate::lid`]).
     pub lid_wait: Duration,
+    /// How long `off` gives serve to send `stopped` ([`crate::notify`]).
+    pub push_wait: Duration,
 }
 
 pub(crate) type Res = Result<(), String>;
@@ -76,6 +78,7 @@ impl Ctx {
             config: config::default_path(),
             health_wait: HEALTH_WAIT,
             lid_wait: crate::lid::LID_WAIT,
+            push_wait: crate::notify::PUSH_WAIT,
         })
     }
 
@@ -212,6 +215,7 @@ impl Ctx {
         } else {
             "Ready — open Beagle on your phone"
         };
+        self.push_not_ready(&lines);
         writeln!(out, "{ready}").map_err(&w)
     }
 
@@ -297,7 +301,10 @@ impl Ctx {
     /// then runs the `--on-stop` file and the `[[after]]` steps.
     pub(crate) fn off(&self, out: &mut dyn Write) -> Res {
         let w = io_err("write");
-        let was_on = self.active().is_some();
+        let since = self
+            .active()
+            .map(|d| d.read_i64("since").unwrap_or_else(now));
+        let was_on = since.is_some();
         let managed = self.state.read("serve").is_some();
         let on_stop = self.state.read("on_stop");
         let lid = self.state.read("lid").is_some();
@@ -309,8 +316,10 @@ impl Ctx {
             return self.lid_off(false, out);
         }
         writeln!(out, "server mode off — the Mac can sleep again").map_err(&w)?;
+        let pushed = since.and_then(|s| self.push_stopped(s));
         self.lid_off(lid, out)?;
         if managed {
+            self.let_serve_send(pushed);
             match self.host.serve_stop() {
                 Ok(_) => writeln!(out, "  beagle serve stopped").map_err(&w)?,
                 Err(e) => writeln!(out, "  ✗ beagle serve: couldn't stop: {e}").map_err(&w)?,
@@ -349,43 +358,6 @@ impl Ctx {
             stop(&self.progs, Target::Pid(cp));
         }
         dir.clear();
-    }
-
-    /// The checklist: `beagle serve` (when server mode runs it), its
-    /// certificate, agentd (started when it is loaded but down), exposure.
-    pub(crate) fn checks(&self, serve: bool) -> Vec<Line> {
-        let host = &self.host;
-        let mut lines = Vec::new();
-        if serve {
-            let url = host.serve_url().unwrap_or_else(|| "?".into());
-            lines.push(match (host.serve(), host.serve_health()) {
-                (Ok(Svc::Running), Ok(())) => Line::ok(format!("beagle serve: answering at {url}")),
-                (Ok(Svc::Running), Err(e)) => Line::fail(format!(
-                    "beagle serve: running but {url}/v1/health fails ({e}) — see `beagle serve status`"
-                )),
-                (Ok(_), _) => Line::fail("beagle serve: stopped — `beagle server-mode on` starts it"),
-                (Err(e), _) => Line::fail(format!("beagle serve: {e}")),
-            });
-            lines.push(match host.cert_days_left() {
-                Ok(d) if d < 0 => {
-                    Line::fail("certificate: expired — renew it, then `beagle serve install`")
-                }
-                Ok(d) if d < 14 => Line::warn(format!(
-                    "certificate: {d} days left — renew it, then `beagle serve install`"
-                )),
-                Ok(d) => Line::ok(format!("certificate: {d} days left")),
-                Err(e) => Line::fail(format!("certificate: {e}")),
-            });
-            // Push off (not set up, or a Keychain needing approval) is a
-            // warning: serve still answers the phone without it.
-            lines.push(match host.push() {
-                Ok(summary) => Line::ok(format!("push: {summary}")),
-                Err(why) => Line::warn(format!("push: {why}")),
-            });
-        }
-        lines.push(crate::report::agentd_line(host.as_ref()));
-        lines.extend(crate::report::exposure_lines(&host.exposure()));
-        lines
     }
 }
 

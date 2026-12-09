@@ -17,12 +17,13 @@ src/config.rs   server-mode.toml, [[before]]/[[after]] steps, plan (flags > file
 src/steps.rs    one step: sh -c run, then wait retried, output to the log
 src/host.rs     the Host trait (power, lock, lid/sudo, beagle serve, agentd, exposure) and System
 src/lid.rs      --lid: the root watchdog script, restore on off, leftover detection
-src/session.rs  on / off and the checklist over a Ctx
+src/session.rs  on / off over a Ctx
+src/notify.rs   the stopped / not_ready pushes (records from beagle-serve)
 src/extend.rs   extend: new caffeinate + timer, then stop the old (serve's POST too)
-src/report.rs   status / log / lock, checklist lines, cert end-date parsing
+src/report.rs   status / log / lock, the checklist, cert end-date parsing
 src/state.rs    the state dir (one value per file), fmt_dur, tail
 src/procs.rs    Programs, spawn_detached (own process group), alive, stop
-src/tests/      rig.rs (fake Host + fake caffeinate), session.rs, ready.rs, lid.rs, extend.rs
+src/tests/      rig.rs (fake Host + fake caffeinate), session.rs, ready.rs, lid.rs, extend.rs, push.rs
 ```
 
 ## Rules

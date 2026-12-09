@@ -40,6 +40,8 @@ mod host;
 #[cfg(unix)]
 mod lid;
 #[cfg(unix)]
+mod notify;
+#[cfg(unix)]
 mod procs;
 #[cfg(unix)]
 mod report;

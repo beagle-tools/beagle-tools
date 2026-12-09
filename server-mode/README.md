@@ -67,10 +67,12 @@ Ready — open Beagle on your phone
    Accessibility); without it the display sleeps instead, which locks
    after the screen-lock delay.
 6. **One summary**: "Ready — open Beagle on your phone", or "Not ready"
-   with the ✗ lines above it.
+   with the ✗ lines above it. Not ready also pushes "Server mode · not
+   ready" with the first ✗ line to the phone.
 
 `off`, or the timer, stops caffeinate, the timer and the startup file (and
-everything it spawned), then stops `beagle serve` completely (`launchctl
+everything it spawned), pushes "Server mode · stopped" to the phone and
+gives `beagle serve` 5 seconds to send it, then stops `beagle serve` completely (`launchctl
 bootout`, so launchd doesn't restart it, and left disabled at login, so a
 reboot doesn't start it either; its token, phones and settings are kept),
 then runs the `--on-stop` file and your `[[after]]` steps. If the

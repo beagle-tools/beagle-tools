@@ -350,13 +350,13 @@ Rex joined this way (below), writing its spool through `beagle events
 emit` since it has no crate here. agentd joined from its crate
 ([agentd](#agentd): failed and timed-out runs), and so did the RCA agent
 ([RCA](#rca): a fix PR opened, or the agent gave up). Server mode's spool
-is written by `beagle serve` itself ([Server mode](#server-mode): about to
-end), Tandem's review queue's from its crate ([Tandem](#tandem): a queued
-review is ready, or failed), and Standup's by `beagle standup done`
+is written by `beagle serve` itself (about to end) and by `beagle
+server-mode` ([Server mode](#server-mode): stopped, not ready),
+Tandem's review queue's from its crate ([Tandem](#tandem): a queued review
+is ready, or failed), and Standup's by `beagle standup done`
 ([Standup](#standup): a report is ready). Likely next:
 
 - recap: a PR merged or closed, new comments, or a write-up is ready.
-- server-mode: stopped, or not ready.
 
 The app needs no list change: the catalog drives the settings screen, and
 the tool's module handles its `link`.
@@ -557,7 +557,8 @@ the orchestrator (`rca/lib/agent/src/orchestrator/mod.rs`) writes it.
 `beagle server-mode on -t <hours>` ends on a timer, and when it ends the
 Mac sleeps and the phone loses it. So 15 minutes before, the phone gets a
 push it can act on: tapping it opens the extend sheet, which calls `POST
-/v1/server-mode/extend` (`docs/serve-api.md`).
+/v1/server-mode/extend` (`docs/serve-api.md`). It also hears when server
+mode stops, and when `on` finished with problems.
 
 **Kinds** (the app's Server mode section, catalog `tool` `server-mode`,
 `name` `Server mode`; thread-id `server-mode-session`):
@@ -565,6 +566,8 @@ push it can act on: tapping it opens the extend sheet, which calls `POST
 | Kind | Label | Default | Sound | Priority |
 |---|---|---|---|---|
 | `ending_soon` | Server mode is about to end | on | yes | 10, kept 15 min |
+| `stopped` | Server mode stopped | on | no | 10, kept 15 min |
+| `not_ready` | Server mode started with problems | on | yes | 10, kept 15 min |
 
 **Fields.** The shared record, in `events/server-mode.jsonl`:
 
@@ -586,8 +589,26 @@ push it can act on: tapping it opens the extend sheet, which calls `POST
 - The APNs payload carries `"beagle": {"tool": "server-mode", "kind":
   "ending_soon", "link": "beagle://server-mode/extend"}` like every push,
   so the notification service extension can draw server mode's icon.
+- `stopped` and `not_ready` are the same record, built by the same code
+  (`beagle_serve::push::server_mode::{stopped, not_ready}`), with `link`
+  `beagle://server-mode` (the server-mode card, no sheet):
+  - `stopped`: title `Server mode · stopped`, body `Ran for 8h00m — the
+    Mac can sleep again` (how long the session ran).
+  - `not_ready`: title `Server mode · not ready`, body the first ✗ line of
+    `on`'s checklist, for example `beagle serve: stopped — …`.
 
-**Who writes it.** Server mode has no process that could, so `beagle serve`
+**Who writes them.** `beagle server-mode` writes its own two, to the same
+spool:
+
+- `stopped`: `off` (by hand, or the timer at the end) writes it when a
+  session was on, before it stops `beagle serve`, then waits 5 seconds
+  (more than serve's 2-second spool poll) so serve sends it first. When
+  server mode didn't start serve, serve keeps running and there's no wait.
+- `not_ready`: `on` writes it when its checklist has a ✗ line.
+- A spool that can't be written only costs the push (said on stderr);
+  `BEAGLE_EVENTS=0` writes nothing and skips the wait.
+
+`ending_soon` has no process that could write it, so `beagle serve`
 does, on its push thread: every 30 seconds it reads server mode through the
 same reader as `GET /v1/server-mode`. When a timed session has 15 minutes
 or less left (and more than 0), it appends the record to the spool, and the

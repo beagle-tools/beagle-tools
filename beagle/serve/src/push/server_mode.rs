@@ -1,6 +1,8 @@
 //! Server mode as a push source: "server mode ends in 15 min", so the
 //! phone can extend it (`POST /v1/server-mode/extend`) before the Mac
-//! sleeps (`docs/serve-push.md`, "Server mode").
+//! sleeps (`docs/serve-push.md`, "Server mode"). `beagle server-mode`
+//! itself writes the other two kinds, [`stopped`] and [`not_ready`], with
+//! the builders here.
 //!
 //! Server mode has no process of its own that could send it, so serve
 //! does: every [`CHECK_EVERY`] the push thread reads server mode through
@@ -30,13 +32,34 @@ use crate::error::{Error, Result};
 /// The tool name in records and the spool's file name.
 pub const TOOL: &str = "server-mode";
 
-/// Server mode's one event.
-pub const CATALOG: [Kind; 1] = [Kind {
-    kind: "ending_soon",
-    label: "Server mode is about to end",
-    default: true,
-    sound: true,
-}];
+/// Server mode's events: `ending_soon` (written by serve), `stopped` and
+/// `not_ready` (written by `beagle server-mode`).
+pub const CATALOG: [Kind; 3] = [
+    Kind {
+        kind: "ending_soon",
+        label: "Server mode is about to end",
+        default: true,
+        sound: true,
+    },
+    Kind {
+        kind: STOPPED,
+        label: "Server mode stopped",
+        default: true,
+        sound: false,
+    },
+    Kind {
+        kind: NOT_READY,
+        label: "Server mode started with problems",
+        default: true,
+        sound: true,
+    },
+];
+
+/// `beagle server-mode off` ran (by hand or the timer).
+pub const STOPPED: &str = "stopped";
+
+/// `beagle server-mode on` finished with ✗ lines.
+pub const NOT_READY: &str = "not_ready";
 
 /// How long before the end the push goes out, in seconds.
 pub const WARN_BEFORE: i64 = 15 * 60;
@@ -47,6 +70,9 @@ pub const CHECK_EVERY: Duration = Duration::from_secs(30);
 /// Where tapping the push goes: the app's server-mode card, with its
 /// extend sheet open.
 pub const LINK: &str = "beagle://server-mode/extend";
+
+/// Where tapping [`stopped`] and [`not_ready`] goes: the server-mode card.
+pub const CARD_LINK: &str = "beagle://server-mode";
 
 /// The record's `project` (one thread on the phone).
 pub const PROJECT: &str = "session";
@@ -164,6 +190,35 @@ impl Alert {
 pub fn record(now: OffsetDateTime, until: i64, clock: &str) -> Record {
     let left = (until - now.unix_timestamp()).max(1);
     let minutes = (left + 59) / 60;
+    build(
+        now,
+        CATALOG[0].kind,
+        &format!("ends in {minutes} min"),
+        format!("Mac sleeps at {clock} — tap to give it more time"),
+        LINK,
+    )
+}
+
+/// [`STOPPED`] at `now`, for a session that ran for `ran` (`8h00m`).
+#[must_use]
+pub fn stopped(now: OffsetDateTime, ran: &str) -> Record {
+    build(
+        now,
+        STOPPED,
+        "stopped",
+        format!("Ran for {ran} — the Mac can sleep again"),
+        CARD_LINK,
+    )
+}
+
+/// [`NOT_READY`] at `now`; `problem` is the first ✗ line of `on`.
+#[must_use]
+pub fn not_ready(now: OffsetDateTime, problem: &str) -> Record {
+    build(now, NOT_READY, "not ready", problem.to_owned(), CARD_LINK)
+}
+
+/// Every server-mode record: titled `Server mode · <what>`, one thread.
+fn build(now: OffsetDateTime, kind: &str, what: &str, body: String, link: &str) -> Record {
     Record {
         v: VERSION,
         id: super::random_uuid(),
@@ -173,15 +228,15 @@ pub fn record(now: OffsetDateTime, until: i64, clock: &str) -> Record {
             .and_then(|t| t.format(&Rfc3339).ok())
             .unwrap_or_default(),
         tool: TOOL.into(),
-        kind: CATALOG[0].kind.into(),
+        kind: kind.into(),
         project: PROJECT.into(),
         project_title: "Server mode".into(),
         task: None,
         task_title: None,
-        title: format!("Server mode · ends in {minutes} min"),
+        title: format!("Server mode · {what}"),
         subtitle: String::new(),
-        body: format!("Mac sleeps at {clock} — tap to give it more time"),
-        link: LINK.into(),
+        body,
+        link: link.into(),
         rex: None,
     }
 }
