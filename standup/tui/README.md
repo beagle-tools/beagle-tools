@@ -45,11 +45,18 @@ beagle standup new [DATE] [--since DATE] [--title TEXT]
 beagle standup ticket ABC-123 --title "…" [--date DATE] --url … --state "In Review" \
   [--system api-gateway]... [--pr URL]... [--update]
                                # --update rewrites ticket.toml (pass every field); keeps summary.md
+beagle standup done [DATE]     # mark it written: pushes "your standup is ready"
 beagle standup list [--json]   # reports, newest first
 beagle standup show [DATE]     # the whole report as one markdown document
 beagle standup last            # newest report date
 beagle standup path [DATE]     # where it lives
 ```
+
+`beagle standup done` (default today) is the agent's last step: it checks
+the report exists and appends one `ready` record to
+`~/.local/state/beagle/events/standup.jsonl`, which `beagle serve` pushes to
+the Beagle app on your phone (`../../docs/serve-push.md`, "Standup").
+`BEAGLE_EVENTS=0` turns that off.
 
 ## Where reports live
 

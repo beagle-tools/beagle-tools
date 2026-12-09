@@ -8,7 +8,8 @@ use std::process::ExitCode;
 use crate::cli::{self, Command, USAGE};
 use crate::model::{ReportDate, ReportManifest, TicketManifest};
 use crate::store::{self, Store};
-use crate::{config, today, ui, Error};
+use crate::{config, push, today, ui, Error};
+use beagle_utils::events;
 
 pub(crate) fn main(args: Vec<OsString>) -> ExitCode {
     let args = match cli::parse_os(args) {
@@ -106,6 +107,15 @@ fn run(args: cli::Args) -> Result<(), Error> {
             };
             let dir = store.upsert_ticket(date, &manifest, update)?;
             println!("{}", dir.display());
+            Ok(())
+        }
+        Command::Done { date } => {
+            let date = date
+                .as_deref()
+                .map_or_else(|| Ok(today::today()), ReportDate::parse)?;
+            let now = time::OffsetDateTime::now_utc();
+            let record = push::done(&store, date, events::dir().as_deref(), now)?;
+            println!("{date} ready: {}", record.body);
             Ok(())
         }
         Command::List { json } => list(&store, json),

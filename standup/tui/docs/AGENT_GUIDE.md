@@ -39,6 +39,7 @@ beagle standup path [DATE]            # the report folder (no DATE: the standups
 beagle standup new [DATE] [--since DATE] [--title TEXT]
 beagle standup ticket <ID> --title TEXT [--date DATE] [--url URL] [--state STATE]
                      [--system NAME]... [--pr URL]... [--update]
+beagle standup done [DATE]            # mark it written (default today): pushes to the phone
 beagle standup [--date DATE]          # the TUI
 ```
 
@@ -154,6 +155,9 @@ is. Short beats complete.
 5. **Write the overview first** (the reader may be watching live), then each
    ticket's `summary.md`.
 6. **Add diagrams** (see §6), then **check your work** (§7).
+7. **Mark it done.** `beagle standup done [DATE]` tells the reader's phone
+   the report is ready. Run it once, last; run it again only after a
+   refresh worth a new push.
 
 On a busy day, group the work into 3–5 **threads** in the overview and give
 a ticket section only to the ones that moved most; name the rest inside the

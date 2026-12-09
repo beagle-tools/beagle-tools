@@ -11,6 +11,7 @@
 //!
 //! ```text
 //! run ──▶ cli
+//!  ├──▶ push ──▶ store, beagle_utils::events
 //!  └──▶ ui ──▶ store ──▶ model
 //!        └──▶ beagle_tui (markdown, ansi, wrap, DocView, widgets)
 //! ```
@@ -19,6 +20,7 @@ pub mod cli;
 pub mod config;
 pub mod error;
 pub mod model;
+pub mod push;
 mod run;
 pub mod store;
 pub mod today;

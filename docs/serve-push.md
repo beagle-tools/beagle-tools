@@ -351,13 +351,12 @@ emit` since it has no crate here. agentd joined from its crate
 ([agentd](#agentd): failed and timed-out runs), and so did the RCA agent
 ([RCA](#rca): a fix PR opened, or the agent gave up). Server mode's spool
 is written by `beagle serve` itself ([Server mode](#server-mode): about to
-end). Likely next:
-([RCA](#rca): a fix PR opened, or the agent gave up) and Tandem's review
-queue ([Tandem](#tandem): a queued review is ready, or failed). Likely next:
+end), Tandem's review queue's from its crate ([Tandem](#tandem): a queued
+review is ready, or failed), and Standup's by `beagle standup done`
+([Standup](#standup): a report is ready). Likely next:
 
 - recap: a PR merged or closed, new comments, or a write-up is ready.
-- standup: today's report is written.
-- server-mode: 10 minutes left, stopped, or not ready.
+- server-mode: stopped, or not ready.
 
 The app needs no list change: the catalog drives the settings screen, and
 the tool's module handles its `link`.
@@ -656,6 +655,45 @@ CLI queue pushes: the Tandem desktop app's own reviews do not.
   fails itself (the PR could not be fetched) pushes nothing.
 - Best effort: the write never fails or delays the command, and
   `BEAGLE_EVENTS=0` turns it off.
+
+## Standup
+
+An agent writes a standup report as plain files, so nothing in code knows
+when it's finished. `beagle standup done [DATE]` (default today) is that
+moment: the agent runs it last, and the phone hears the report is ready.
+The record and the catalog live in `standup::push`
+(`standup/tui/src/push.rs`).
+
+**Kinds** (the app's Standup section; thread-id `standup-<date>`):
+
+| Kind | Label | Default | Sound | Priority |
+|---|---|---|---|---|
+| `ready` | Your standup is ready | on | no | 5 |
+
+**Fields.** The shared record, in `events/standup.jsonl`:
+
+```json
+{"v":1,"id":"5c0e…","time":"2026-10-27T15:30:05Z","tool":"standup","kind":"ready",
+ "project":"2026-10-27","project_title":"Gateway fix in review",
+ "task":null,"task_title":null,
+ "title":"Standup · 2026-10-27","subtitle":"Gateway fix in review",
+ "body":"The gateway fix is in review.",
+ "link":"beagle://standup/2026-10-27"}
+```
+
+- `project` is the report's date; `project_title` and `subtitle` are its
+  headline (`report.toml`'s `title`): without one, `project_title` is the
+  date and `subtitle` is empty. `task` and `task_title` are always `null`.
+- `body` is the overview's first line of prose (headings, code fences and
+  the scaffold's placeholder skipped), cut to 240 characters; with none,
+  the ticket count (`3 tickets`). Never a ticket's write-up.
+- `link` is `beagle://standup/<date>`. The app has no standup screens yet,
+  so a tap opens its home screen.
+
+**When it's written.** Each `beagle standup done` writes one record, so
+refreshing a report and running it again pushes again. A date with no
+report fails (exit 1) and writes nothing. `BEAGLE_EVENTS=0` turns the
+write off; the command still succeeds.
 
 ## One-time Apple setup (each developer)
 
