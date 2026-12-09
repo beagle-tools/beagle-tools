@@ -1,7 +1,6 @@
 //! `/v1/rex/…`: the Rex events `beagle events emit` wrote, read straight
 //! from the spool (`events/rex.jsonl` and its rotated `rex.jsonl.1`), so
 //! the app can show what a push was about and which sessions wait on you.
-//! `POST /v1/rex/sessions/<id>/open` lives in [`super::rex_open`].
 
 use std::collections::HashMap;
 use std::path::Path;

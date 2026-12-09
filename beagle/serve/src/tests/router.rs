@@ -165,23 +165,20 @@ fn server_mode_off_and_past_its_end() {
 }
 
 #[test]
-fn only_rex_open_takes_a_post_outside_devices() {
-    let fake = Arc::new(crate::api::rex_open::tests::Fake::default());
-    let ctx = ctx().with_rex(fake.clone());
+fn only_devices_takes_writes() {
     let open = "/v1/rex/sessions/session%3A01a251ad-b1ef-7c3c-80b1-efb0837c514b/open";
-    let post = |path: &str, auth: Option<&str>| {
-        handle(&ctx, &Request::new(Method::Post, path, auth, None))
-    };
-    assert_eq!(post(open, None).status, 401);
-    assert_eq!(post("/v1/rex/sessions", Some(&bearer())).status, 405);
-    assert_eq!(
-        post("/v1/rex/sessions/x/close", Some(&bearer())).status,
-        405
-    );
-    let r = post(open, Some(&bearer()));
-    assert_eq!((r.status, r.body.clone()), (202, json!({"queued": true})));
-    let bad = post("/v1/rex/sessions/nope/open", Some(&bearer()));
-    assert_eq!(bad.status, 400);
-    let get = handle(&ctx, &Request::get(open, Some(&bearer())));
+    for method in [Method::Post, Method::Put, Method::Delete] {
+        for path in [open, "/v1/rex/sessions", "/v1/scout/projects"] {
+            for auth in [None, Some(bearer())] {
+                let r = handle(
+                    &ctx(),
+                    &Request::new(method.clone(), path, auth.as_deref(), None),
+                );
+                assert_eq!(r.status, 405, "{} {path}", method.as_str());
+                assert_eq!(r.body["error"]["code"], "method_not_allowed");
+            }
+        }
+    }
+    let get = handle(&ctx(), &Request::get(open, Some(&bearer())));
     assert_eq!(get.status, 500, "a GET goes to the read-only rex store");
 }
