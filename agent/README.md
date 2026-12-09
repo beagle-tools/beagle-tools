@@ -150,6 +150,23 @@ The demo's jobs:
 | `fanout` | A script records `df -h /`, then starts a Claude step and a Codex step in parallel that each explain it in one sentence. | a little; needs `claude` and `codex` |
 | `review-queue` | Claims a PR queued with `beagle tandem` and hands it to a Claude reviewer. | needs `beagle tandem` set up |
 
+[`examples/baseline/`](examples/baseline/) is upkeep worth running on any
+machine: scheduled scripts, no model, quiet unless something needs you.
+Copy it the same way (`cp -R agent/examples/baseline
+~/.config/agentd/manifests/`). Each job's `jobs/<job>/job-purpose.md` says
+what it reads and how to tune it.
+
+| Job | When | What it does |
+|---|---|---|
+| `agentd-watchdog` | every 15 min | Says so when a job fails its last 3 runs, once, and again when it recovers. |
+| `daemon-version-check` | every 30 min | Restarts agentd when the installed binary is newer than the running daemon (`DAEMON_AUTO_RESTART=0` only reports). |
+| `doctor-nightly` | daily, 09:00 | Runs `beagle doctor`; speaks up only when its warnings change. |
+| `worktree-vacuum` | hourly | Removes worktrees whose PR is merged or closed, only when nothing in them would be lost (`-p dry_run=true` to preview). |
+| `branch-sweep` | Mondays, 09:00 | Lists your remote branches older than 14 days with no open PR. Never deletes. |
+
+The git jobs look for checkouts under `BASELINE_REPOS` (default `~/GitHub`);
+set it, like the other knobs, with `env:` in the manifest.
+
 ## Your first job
 
 Start with the free one:
@@ -318,6 +335,7 @@ rails in full: **[docs/configuration.md](docs/configuration.md)**.
 | [`desktop/`](desktop/README.md) | Agentdesk, the macOS app |
 | [`lib/core/`](lib/core/) | agent-core: types, manifests, the SQLite store |
 | [`examples/demo/`](examples/demo/) | An example project of manifests |
+| [`examples/baseline/`](examples/baseline/) | Upkeep jobs for any machine: watchdog, version check, doctor, worktree and branch cleanup |
 | [`docs/`](docs/) | Manifest and configuration reference |
 
 Also here: `deploy/` (the launchd plist template), `assets/notify/`

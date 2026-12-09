@@ -1,0 +1,12 @@
+kind: Agent
+name: doctor-nightly
+# `beagle doctor` once a day; speaks up only when its problems change.
+runner: script
+workdir: ~
+command: sh ~/.config/agentd/manifests/baseline/scripts/doctor-nightly.sh
+schedule: "0 9 * * *"
+timezone: local
+# Holds the last set of problems, to compare against.
+database: true
+timeout_minutes: 3
+notify: failures

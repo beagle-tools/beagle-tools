@@ -1,0 +1,12 @@
+kind: Agent
+name: agentd-watchdog
+# Says so when a job keeps failing (jobs/agentd-watchdog/job-purpose.md).
+runner: script
+workdir: ~
+command: sh ~/.config/agentd/manifests/baseline/scripts/agentd-watchdog.sh
+schedule: "*/15 * * * *"
+# Remembers which broken jobs it already announced.
+database: true
+timeout_minutes: 2
+noop_retention_minutes: 60
+notify: failures
