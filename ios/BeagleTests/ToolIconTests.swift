@@ -10,7 +10,9 @@ struct ToolIconTests {
   @Test func eachPushingToolHasItsNameAndSymbol() throws {
     let expected = [
       ("scout", "Scout", "binoculars"), ("agent", "Agent", "cpu"), ("rex", "Rex", "terminal"),
-      ("beagle", "Beagle", "pawprint.fill"),
+      ("rca", "RCA", "stethoscope"), ("tandem", "Tandem", "arrow.triangle.pull"),
+      ("recap", "Recap", "doc.text.magnifyingglass"), ("standup", "Standup", "person.3"),
+      ("server-mode", "Server mode", "server.rack"), ("beagle", "Beagle", "pawprint.fill"),
     ]
     for (id, name, symbol) in expected {
       let icon = try #require(ToolIcon.named(id), "\(id)")
@@ -21,7 +23,7 @@ struct ToolIconTests {
   }
 
   @Test func anUnknownToolHasNoIcon() {
-    #expect(ToolIcon.named("recap") == nil)
+    #expect(ToolIcon.named("made-up-tool") == nil)
     #expect(ToolIcon.named("") == nil)
     #expect(ToolIcon.named("Scout") == nil)
   }
@@ -31,7 +33,7 @@ struct ToolIconTests {
   }
 
   @Test @MainActor func theHomeScreenUsesTheSameSymbols() throws {
-    for id in ["scout", "rex", "agent"] {
+    for id in ["scout", "rex", "agent", "recap", "standup", "rca", "tandem"] {
       let tool = try #require(Tools.named(id))
       #expect(tool.systemImage == ToolIcon.named(id)?.systemImage)
       #expect(tool.name == ToolIcon.named(id)?.name)
@@ -49,7 +51,8 @@ struct ToolIconTests {
   @Test func readsTheToolFromThePush() {
     #expect(ToolNotification.tool(in: ["beagle": ["tool": "scout", "kind": "blocked"]]) == .scout)
     #expect(ToolNotification.tool(in: ["beagle": ["tool": "beagle"]]) == .beagle)
-    #expect(ToolNotification.tool(in: ["beagle": ["tool": "tandem"]]) == nil)
+    #expect(ToolNotification.tool(in: ["beagle": ["tool": "tandem"]]) == .tandem)
+    #expect(ToolNotification.tool(in: ["beagle": ["tool": "made-up-tool"]]) == nil)
     #expect(ToolNotification.tool(in: ["beagle": ["kind": "blocked"]]) == nil)
     #expect(ToolNotification.tool(in: ["beagle": ["tool": 1]]) == nil)
     #expect(ToolNotification.tool(in: [:]) == nil)
@@ -65,7 +68,7 @@ struct ToolIconTests {
 
   @Test func anUnknownOrMissingToolLeavesThePushAsItCame() {
     for userInfo: [AnyHashable: Any] in [
-      ["beagle": ["tool": "tandem"]], ["beagle": ["link": "beagle://scout"]], [:],
+      ["beagle": ["tool": "made-up-tool"]], ["beagle": ["link": "beagle://scout"]], [:],
     ] {
       let content = UNMutableNotificationContent()
       content.title = "Blocked"

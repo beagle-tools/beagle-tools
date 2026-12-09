@@ -23,8 +23,10 @@ struct Tool: Identifiable {
   /// Whether the tool has screens in this version of the app.
   var isAvailable: Bool { screen != nil }
 
-  /// A tool the app has no screens for yet.
-  static func comingSoon(_ id: String, name: String, summary: String, systemImage: String) -> Tool {
-    Tool(id: id, name: name, summary: summary, systemImage: systemImage, screen: nil, routes: nil)
+  /// A tool the app has no screens for yet, named and drawn as its pushes are (``ToolIcon``).
+  static func comingSoon(_ icon: ToolIcon, summary: String) -> Tool {
+    Tool(
+      id: icon.id, name: icon.name, summary: summary, systemImage: icon.systemImage, screen: nil,
+      routes: nil)
   }
 }
