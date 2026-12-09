@@ -13,7 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 beagle-tui.workspace = true
-beagle-utils.workspace = true
+beagle-utils = { workspace = true, features = ["events"] }
 crossterm.workspace = true
 notify.workspace = true
 ratatui.workspace = true
@@ -22,6 +22,7 @@ serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
 time = { version = "0.3", features = ["formatting", "local-offset", "macros", "parsing"] }
 toml.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

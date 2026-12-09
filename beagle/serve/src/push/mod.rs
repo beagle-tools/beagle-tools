@@ -359,3 +359,7 @@ mod rca_tests;
 #[cfg(test)]
 #[path = "../tests/push_tandem.rs"]
 mod tandem_tests;
+
+#[cfg(test)]
+#[path = "../tests/push_standup.rs"]
+mod standup_tests;

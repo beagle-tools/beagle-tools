@@ -54,6 +54,14 @@ fn errors_are_reported_not_ignored() {
     assert!(p(&["ticket"]).is_err());
     assert!(p(&["show", "a", "b"]).is_err());
     assert!(p(&["list", "--update"]).is_err());
+    assert!(p(&["done", "a", "b"]).is_err());
+    assert_eq!(p(&["done"]).unwrap().command, Command::Done { date: None });
+    assert_eq!(
+        p(&["done", "2026-10-27"]).unwrap().command,
+        Command::Done {
+            date: Some("2026-10-27".to_owned())
+        }
+    );
     assert_eq!(
         p(&["list", "--json"]).unwrap().command,
         Command::List { json: true }

@@ -13,6 +13,8 @@ USAGE
                  [--system NAME]... [--pr URL]... [--update]
                                        scaffold a ticket in a report (default:
                                        newest); --update rewrites ticket.toml only
+  beagle standup done [YYYY-MM-DD]     mark a report written (default: today):
+                                       pushes 'your standup is ready' to the phone
   beagle standup list [--json]         list reports, newest first
   beagle standup show [YYYY-MM-DD]     print a whole report as markdown (agents)
   beagle standup last                  print the newest report's date
@@ -72,6 +74,11 @@ pub enum Command {
         prs: Vec<String>,
         /// Rewrite an existing ticket's manifest.
         update: bool,
+    },
+    /// Mark a report written: push `ready` to the phone.
+    Done {
+        /// Report date (default today).
+        date: Option<String>,
     },
     /// List reports.
     List {
@@ -188,6 +195,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Args, String> {
                 update,
             }
         }
+        Some("done") => Command::Done { date: pos.next() },
         Some("list") => Command::List {
             json: remove_switch(&mut flags, "--json"),
         },
