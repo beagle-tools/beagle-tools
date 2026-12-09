@@ -206,7 +206,9 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "toml",
+ "uuid",
 ]
 
 [[package]]
@@ -277,6 +279,7 @@ dependencies = [
  "agent-core",
  "base64 0.22.1",
  "beagle",
+ "beagle-agent",
  "beagle-recap",
  "beagle-scout",
  "beagle-standup",

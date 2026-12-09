@@ -11,6 +11,8 @@ publish = false
 # `beagle agent`'s store: read through agentd's own types, store and DAG
 # helpers so the phone sees the jobs agenttop draws.
 agent-core.workspace = true
+# rca's agent engine: the RCA agent's push catalog (`beagle_agent::push`).
+beagle-agent.workspace = true
 beagle-rca.workspace = true
 beagle-recap.workspace = true
 beagle-scout.workspace = true

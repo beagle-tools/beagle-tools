@@ -72,12 +72,12 @@ fn unknown_tools_kinds_and_misplaced_details_are_refused() {
         r#"unknown rex kind "nope" (one of: blocked, done, notification, working)"#
     );
     let e = Emit {
-        tool: "rca".into(),
+        tool: "widgets".into(),
         ..rex("done")
     };
     assert!(record(e, OffsetDateTime::UNIX_EPOCH)
         .unwrap_err()
-        .starts_with("unknown tool \"rca\""));
+        .starts_with("unknown tool \"widgets\""));
     let e = Emit {
         project: " ".into(),
         ..rex("done")

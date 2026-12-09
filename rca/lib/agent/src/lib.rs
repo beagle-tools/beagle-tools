@@ -14,6 +14,7 @@ pub mod control;
 pub mod orchestrator;
 pub mod poller;
 pub mod protocol;
+pub mod push;
 pub mod runner;
 pub mod store;
 pub mod worktree;

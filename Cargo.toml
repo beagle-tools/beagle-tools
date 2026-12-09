@@ -53,6 +53,8 @@ beagle-standup = { path = "standup/tui" }
 beagle-rca = { package = "beagle", path = "rca/tui" }
 # rca's daemon, run as `beagle rca agentd run`.
 beagle-agentd = { path = "rca/daemon" }
+# rca's agent engine; serve reads its push catalog.
+beagle-agent = { path = "rca/lib/agent" }
 tandem-core = { path = "tandem/lib/core" }
 tandem-github = { path = "tandem/lib/github" }
 tandem-cache = { path = "tandem/lib/cache" }

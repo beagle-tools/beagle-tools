@@ -11,7 +11,8 @@
 //! failure never leaks a checkout; every job runs inside `catch_unwind`, so a
 //! panic in one job is isolated, logged as a failure, and never takes the
 //! daemon down. Failures below the retry cap return the job to `pending`;
-//! at the cap they are marked `failed`.
+//! at the cap they are marked `failed`. An opened PR and a job given up on
+//! each push to the phone ([`crate::push`]).
 
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -22,6 +23,7 @@ use beagle::model::{RcaId, Status};
 use beagle::store::Store as RcaStore;
 
 use crate::poller::Poller;
+use crate::push;
 use crate::runner::{Runner, SessionSpec};
 use crate::store::{Actionable, Store as JobStore};
 use crate::worktree::{Manager as Worktrees, Worktree};
@@ -107,6 +109,8 @@ pub struct Orchestrator {
     runner: Runner,
     publisher: Box<dyn Publisher>,
     precheck: Box<dyn Fn() -> Option<String> + Send + Sync>,
+    /// The event spools' directory, for phone pushes; `None` writes none.
+    events: Option<PathBuf>,
 }
 
 // Manual: the publisher and precheck are trait objects with no Debug bound.
@@ -118,6 +122,7 @@ impl std::fmt::Debug for Orchestrator {
             .field("jobs", &self.jobs)
             .field("worktrees", &self.worktrees)
             .field("runner", &self.runner)
+            .field("events", &self.events)
             .finish_non_exhaustive()
     }
 }
@@ -143,7 +148,16 @@ impl Orchestrator {
             runner,
             publisher,
             precheck,
+            events: beagle_utils::events::dir(),
         }
+    }
+
+    /// Writes phone pushes to the spools in `dir` instead of the user's
+    /// (`$XDG_STATE_HOME/beagle/events`).
+    #[must_use]
+    pub fn with_events_dir(mut self, dir: PathBuf) -> Self {
+        self.events = Some(dir);
+        self
     }
 
     /// Runs one tick: precheck, enqueue triggered RCAs, then process a bounded
@@ -221,9 +235,9 @@ impl Orchestrator {
 
         let processed = panic::catch_unwind(AssertUnwindSafe(|| self.process_job(job)));
         let outcome = match processed {
-            Ok(Ok(pr_url)) => self.on_success(&job.id, pr_url),
-            Ok(Err(reason)) => self.on_failure(&job.id, attempts, reason),
-            Err(_) => self.on_failure(&job.id, attempts, "agent run panicked".to_string()),
+            Ok(Ok(pr_url)) => self.on_success(job, pr_url),
+            Ok(Err(reason)) => self.on_failure(job, attempts, reason),
+            Err(_) => self.on_failure(job, attempts, "agent run panicked".to_string()),
         };
         JobResult {
             id: job.id.clone(),
@@ -233,10 +247,11 @@ impl Orchestrator {
 
     /// The happy path: attach the PR and advance the RCA (best-effort — a
     /// post-publish error is a warning, not a failure, since the PR is open),
-    /// then mark the job done.
-    fn on_success(&self, id: &str, pr_url: String) -> JobOutcome {
-        let warning = self.record_success(id, &pr_url).err();
-        let _ = guard(&self.jobs).mark_done(id, Some(&pr_url));
+    /// then mark the job done and push it to the phone.
+    fn on_success(&self, job: &Actionable, pr_url: String) -> JobOutcome {
+        let warning = self.record_success(&job.id, &pr_url).err();
+        let _ = guard(&self.jobs).mark_done(&job.id, Some(&pr_url));
+        self.push(job, push::Outcome::FixPrOpened { pr_url: &pr_url });
         JobOutcome::Published { pr_url, warning }
     }
 
@@ -252,15 +267,25 @@ impl Orchestrator {
         Ok(())
     }
 
-    /// The failure path: retry below the cap, give up at it.
-    fn on_failure(&self, id: &str, attempts: u32, reason: String) -> JobOutcome {
+    /// The failure path: retry below the cap, give up at it (and push that
+    /// to the phone).
+    fn on_failure(&self, job: &Actionable, attempts: u32, reason: String) -> JobOutcome {
         if attempts < self.policy.max_attempts {
-            let _ = guard(&self.jobs).mark_pending(id);
+            let _ = guard(&self.jobs).mark_pending(&job.id);
             JobOutcome::WillRetry { reason }
         } else {
-            let _ = guard(&self.jobs).mark_failed(id, "run", &reason);
+            let _ = guard(&self.jobs).mark_failed(&job.id, "run", &reason);
+            let error = &reason;
+            self.push(job, push::Outcome::GaveUp { attempts, error });
             JobOutcome::GaveUp { reason }
         }
+    }
+
+    /// Writes the phone push for `job` ending in `outcome` (best effort).
+    fn push(&self, job: &Actionable, outcome: push::Outcome<'_>) {
+        let now = time::OffsetDateTime::now_utc();
+        let record = push::record(&job.id, job.title.as_deref(), outcome, now);
+        push::emit(self.events.as_deref(), &record);
     }
 
     /// Creates a worktree, runs the session in it, and always tears it down.
