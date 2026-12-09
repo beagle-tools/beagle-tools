@@ -44,7 +44,8 @@ Beagle/             the app target
   Tools/Rex/        rex: RexTool (beagle://rex/sessions/<id> → the list with that session
                     highlighted; any other rex link → the list), API/ (GET /v1/rex/sessions,
                     POST …/<id>/open), RexSessionListView (one row per session that is done or
-                    needs you), RexOpener (a tap: ask the Mac, then open rex://)
+                    needs you), RexOpener (a tap: ask the Mac to switch Rex;
+                    Beagle can't launch Rex itself)
   Tools/Agent/      agent (agentd): AgentTool (beagle://agent/runs/<id>[/log]), API/ (GET /v1/agent…),
                     JobListView (daemon banner; jobs by project, each drawn as its workflow tree)
                     → JobRunsView (workflow runs grouped by parent_run_id) / AllRunsView →

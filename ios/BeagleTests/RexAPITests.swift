@@ -91,8 +91,4 @@ struct RexAPITests {
     stub.route { _ in .init(status: 202, body: Data(#"{"queued":true}"#.utf8)) }
     #expect(await RexOpener.ask(stub.api(), toOpen: session))
   }
-
-  @Test func theRexAppURLLaunchesRex() {
-    #expect(RexOpener.app.absoluteString == "rex://")
-  }
 }

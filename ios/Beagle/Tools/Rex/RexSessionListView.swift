@@ -14,9 +14,13 @@ struct RexSessionListView: View {
   @State private var remote = Remote<RexSessionList>()
   /// The session whose open request is in flight.
   @State private var opening: String?
-  /// Why the last tap didn't reach Rex, shown as an alert.
-  @State private var missingRex: String?
-  @Environment(\.openURL) private var openURL
+  /// What the last tap did, shown as an alert.
+  @State private var outcome: Outcome?
+
+  struct Outcome {
+    let title: String
+    let message: String
+  }
 
   var body: some View {
     RemoteContent(remote: remote, retry: load) { list in
@@ -41,12 +45,12 @@ struct RexSessionListView: View {
     .navigationTitle("Rex")
     .autoRefresh(load)
     .alert(
-      "Rex isn't installed",
-      isPresented: Binding(get: { missingRex != nil }, set: { if !$0 { missingRex = nil } })
+      outcome?.title ?? "",
+      isPresented: Binding(get: { outcome != nil }, set: { if !$0 { outcome = nil } })
     ) {
       Button("OK", role: .cancel) {}
     } message: {
-      Text(missingRex ?? "")
+      Text(outcome?.message ?? "")
     }
   }
 
@@ -66,20 +70,22 @@ struct RexSessionListView: View {
     .id(session.id)
   }
 
-  /// Asks the Mac to switch Rex to `session` (waiting briefly), then opens the Rex app.
+  /// Asks the Mac to switch Rex to `session`, then says to open Rex.
   private func open(_ session: RexSession) async {
     guard opening == nil else { return }
     opening = session.id
     let queued = await RexOpener.ask(api, toOpen: session.id)
     opening = nil
     let name = session.displayName
-    openURL(RexOpener.app) { opened in
-      guard !opened else { return }
-      missingRex =
-        queued
-        ? "Your Mac will switch Rex to \(name), but Rex isn't on this iPhone."
-        : "Install Rex on this iPhone to jump to \(name) from here."
-    }
+    outcome =
+      queued
+      ? Outcome(
+        title: "Open Rex",
+        message: "Your Mac will switch Rex to \(name) once Rex is open. Open it within "
+          + "\(RexOpener.macWait) seconds.")
+      : Outcome(
+        title: "Couldn't reach your Mac",
+        message: "Open Rex and go to \(name) yourself.")
   }
 
   private func load() async {

@@ -2,16 +2,17 @@ import BeagleAPI
 import Foundation
 import os
 
-/// Opening a session in the Rex iPhone app: the Mac is asked to switch Rex to it, then the app is
-/// launched; Rex connects to the Mac and lands on that session.
+/// Opening a session in the Rex iPhone app: the Mac is asked to switch Rex to it, and does so as
+/// soon as Rex is open and connected (it waits up to ``macWait``).
+///
+/// Beagle can't launch Rex itself: `UIApplication.open(rex://)` answers false from this app even
+/// with `rex` in `LSApplicationQueriesSchemes`, though Safari opens it. So the tap says to
+/// open Rex.
 nonisolated enum RexOpener {
-  /// Launches the Rex app (its only path today is `rex://settings/server`).
-  static let app: URL = {
-    guard let url = URL(string: "rex://") else { preconditionFailure("rex:// is a valid URL") }
-    return url
-  }()
+  /// How long the Mac waits for Rex to connect before it gives up on the switch.
+  static let macWait = 15
 
-  /// How long a tap waits for the Mac before opening Rex anyway.
+  /// How long a tap waits for the Mac's answer.
   static let patience = Duration.seconds(2)
 
   private static let log = Logger(subsystem: "dev.beagletools.beagle", category: "rex")

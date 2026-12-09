@@ -33,12 +33,9 @@ final class RexScreensTests: XCTestCase {
     add(shot)
   }
 
-  /// A tap asks the Mac to switch Rex to the session, then opens Rex.
-  ///
-  /// The simulator has no Rex, so the alert says so, and that the Mac (the demo server) queued
-  /// the switch.
+  /// A tap asks the Mac to switch Rex to the session, then says to open Rex.
   @MainActor
-  func testTappingASessionAsksTheMacThenOpensRex() {
+  func testTappingASessionAsksTheMacToSwitchRex() {
     let app = XCUIApplication()
     app.launchArguments = ["-demo-server"]
     app.launch()
@@ -49,7 +46,7 @@ final class RexScreensTests: XCTestCase {
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     row.tap()
 
-    let alert = app.alerts["Rex isn't installed"]
+    let alert = app.alerts["Open Rex"]
     XCTAssertTrue(alert.waitForExistence(timeout: 10))
     let queued = NSPredicate(format: "label CONTAINS %@", "Your Mac will switch Rex to widgets-api")
     XCTAssertTrue(alert.staticTexts.matching(queued).firstMatch.exists)
