@@ -6,6 +6,9 @@
 //!                     ingest (comments, verdict, summary) ──▶ succeeded
 //!                     fail (gate or reviewer gave up)     ──▶ failed
 //! ```
+//!
+//! `ingest` and `fail` each push the outcome to the phone ([`crate::push`])
+//! through the event spools in the `events` directory they are given.
 
 use std::path::{Path, PathBuf};
 
@@ -21,6 +24,7 @@ use crate::context::{self, ContextInput};
 use crate::gh;
 use crate::ingest::{self, AgentLine};
 use crate::pr_ref::PrRef;
+use crate::push;
 use crate::verdict::Verdict;
 
 /// The `purpose` every run this tool records carries.
@@ -144,9 +148,15 @@ impl From<TandemError> for IngestError {
     }
 }
 
-/// Loads `text` (the agent's lines) into the store for `run_id`.
-/// Returns how many comments were stored.
-pub fn ingest(cache: &Cache, run_id: &str, text: &str) -> std::result::Result<usize, IngestError> {
+/// Loads `text` (the agent's lines) into the store for `run_id`, then
+/// pushes "review ready" through the spools in `events` (`None` writes
+/// none). Returns how many comments were stored.
+pub fn ingest(
+    cache: &Cache,
+    run_id: &str,
+    text: &str,
+    events: Option<&Path>,
+) -> std::result::Result<usize, IngestError> {
     let Some(mut run) = cache.get_agent_run(run_id)? else {
         return Err(IngestError::Run(format!(
             "no run {run_id} — use the id from claim"
@@ -189,7 +199,10 @@ pub fn ingest(cache: &Cache, run_id: &str, text: &str) -> std::result::Result<us
     run.finished_at = Some(Utc::now());
     run.comment_count = review.comments.len() as u64;
     cache.put_agent_run(&run)?;
-    Ok(review.comments.len())
+    let comments = review.comments.len();
+    let verdict = review.verdict.label();
+    notify(&run, push::Outcome::Ready { verdict, comments }, events);
+    Ok(comments)
 }
 
 /// The comment, then its history as a local reply under it.
@@ -230,15 +243,30 @@ fn store_comment(cache: &Cache, run: &AgentRun, repo: &RepoRef, line: &AgentLine
     Ok(())
 }
 
-/// Marks `run_id` failed with `error` (a gate or reviewer that gave up).
-pub fn fail(cache: &Cache, run_id: &str, error: &str) -> Result<()> {
+/// Marks `run_id` failed with `error` (a gate or reviewer that gave up),
+/// then pushes "review failed" through the spools in `events` (`None`
+/// writes none).
+pub fn fail(cache: &Cache, run_id: &str, error: &str, events: Option<&Path>) -> Result<()> {
     let mut run = cache
         .get_agent_run(run_id)?
         .ok_or_else(|| TandemError::Config(format!("no run {run_id}")))?;
     run.status = RunStatus::Failed;
     run.finished_at = Some(Utc::now());
     run.error = Some(error.to_owned());
-    cache.put_agent_run(&run)
+    cache.put_agent_run(&run)?;
+    notify(&run, push::Outcome::Failed { error }, events);
+    Ok(())
+}
+
+/// Writes the phone push for `run` ending in `outcome` (best effort).
+fn notify(run: &AgentRun, outcome: push::Outcome<'_>, events: Option<&Path>) {
+    let review = push::Review {
+        repo: &run.repo_slug,
+        number: run.pr_number,
+        run_id: &run.run_id,
+        agent: &run.agent_name,
+    };
+    push::emit(events, &push::record(review, outcome, Utc::now()));
 }
 
 #[cfg(test)]

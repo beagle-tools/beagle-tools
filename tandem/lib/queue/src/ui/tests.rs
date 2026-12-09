@@ -52,7 +52,7 @@ fn app() -> App {
         r#"{"type":"tandem_comment","path":"","line":0,"severity":"info","tag":"duplicate","body":"agree","context":"c","duplicate_of":"@bot x"}"#,
     ]
     .join("\n");
-    crate::jobs::ingest(&cache, "r1", &review).unwrap();
+    crate::jobs::ingest(&cache, "r1", &review, None).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(5));
     cache.enqueue_review("o/r", 2, None, "test").unwrap();
     // Configured, so writes go straight to their confirmation; the

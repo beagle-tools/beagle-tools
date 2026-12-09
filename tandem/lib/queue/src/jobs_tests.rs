@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::*;
+use beagle_utils::events::{self, Record};
 use tandem_core::diff_parse::parse_unified_diff;
 
 const DIFF: &str = "diff --git a/a.rs b/a.rs
@@ -47,7 +48,7 @@ fn a_review_loads_once_with_its_history_replies() {
         r#"{"type":"tandem_verdict","verdict":"not-mergeable","reason":"a bug"}"#,
         r###"{"type":"tandem_summary","body":"## What is the problem\nX"}"###,
     );
-    assert_eq!(ingest(&cache, "r1", &text).unwrap(), 1);
+    assert_eq!(ingest(&cache, "r1", &text, None).unwrap(), 1);
 
     let repo = RepoRef::parse("o/r").unwrap();
     let comments = cache.list_comments(&repo, 7).unwrap();
@@ -71,7 +72,7 @@ fn a_review_loads_once_with_its_history_replies() {
     assert_eq!(run.status, RunStatus::Succeeded);
     assert_eq!(run.comment_count, 1);
     assert!(matches!(
-        ingest(&cache, "r1", &text),
+        ingest(&cache, "r1", &text, None),
         Err(IngestError::Run(_))
     ));
 }
@@ -85,10 +86,10 @@ fn a_re_review_keeps_the_summary_and_swaps_the_verdict() {
         r#"{"type":"tandem_verdict","verdict":"not-mergeable","reason":"a bug"}"#,
         r#"{"type":"tandem_summary","body":"the story"}"#,
     );
-    ingest(&cache, "r1", &first).unwrap();
+    ingest(&cache, "r1", &first, None).unwrap();
     running(&cache, "r2");
     let second = r#"{"type":"tandem_verdict","verdict":"mergeable","reason":"fixed"}"#;
-    ingest(&cache, "r2", second).unwrap();
+    ingest(&cache, "r2", second, None).unwrap();
     let repo = RepoRef::parse("o/r").unwrap();
     let body = cache.get_pr_summary(&repo, 7).unwrap().unwrap().body;
     assert_eq!(body, "**Mergeable** — fixed\n\nthe story");
@@ -98,7 +99,7 @@ fn a_re_review_keeps_the_summary_and_swaps_the_verdict() {
 fn a_bad_review_writes_nothing() {
     let cache = Cache::open_in_memory().unwrap();
     running(&cache, "r1");
-    let errors = match ingest(&cache, "r1", COMMENT) {
+    let errors = match ingest(&cache, "r1", COMMENT, None) {
         Err(IngestError::Review(errors)) => errors,
         other => panic!("{other:?}"),
     };
@@ -115,8 +116,63 @@ fn a_bad_review_writes_nothing() {
 fn fail_marks_the_run() {
     let cache = Cache::open_in_memory().unwrap();
     running(&cache, "r1");
-    fail(&cache, "r1", "timed out").unwrap();
+    fail(&cache, "r1", "timed out", None).unwrap();
     let run = cache.get_agent_run("r1").unwrap().unwrap();
     assert_eq!(run.status, RunStatus::Failed);
     assert_eq!(run.error.as_deref(), Some("timed out"));
+}
+
+/// The records in the tandem spool under `dir`.
+fn pushed(dir: &Path) -> Vec<Record> {
+    let Ok(text) = std::fs::read_to_string(events::spool(dir, push::TOOL)) else {
+        return Vec::new();
+    };
+    text.lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn ingest_pushes_one_review_ready_record_and_a_refused_one_pushes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("events");
+    let cache = Cache::open_in_memory().unwrap();
+    running(&cache, "r1");
+    assert!(ingest(&cache, "r1", COMMENT, Some(&dir)).is_err());
+    assert!(pushed(&dir).is_empty(), "a bad review pushes nothing");
+
+    let text = format!(
+        "{}\n{}\n{COMMENT}\n",
+        r#"{"type":"tandem_verdict","verdict":"mergeable-with-suggestions","reason":"nits"}"#,
+        r#"{"type":"tandem_summary","body":"the story"}"#,
+    );
+    ingest(&cache, "r1", &text, Some(&dir)).unwrap();
+    assert!(ingest(&cache, "r1", &text, Some(&dir)).is_err());
+    let records = pushed(&dir);
+    assert_eq!(records.len(), 1, "{records:?}");
+    let r = &records[0];
+    assert_eq!(
+        (r.tool.as_str(), r.kind.as_str()),
+        ("tandem", "review_ready")
+    );
+    assert_eq!(r.title, "Tandem · o/r#7");
+    assert_eq!(r.body, "Mergeable with suggestions · 1 comment");
+    assert_eq!(r.task.as_deref(), Some("r1"));
+    assert_eq!(r.link, "beagle://tandem/o/r/7");
+}
+
+#[test]
+fn fail_pushes_one_review_failed_record_with_the_errors_first_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("events");
+    let cache = Cache::open_in_memory().unwrap();
+    assert!(fail(&cache, "nope", "x", Some(&dir)).is_err());
+    assert!(pushed(&dir).is_empty(), "an unknown run pushes nothing");
+
+    running(&cache, "r1");
+    fail(&cache, "r1", "gate failed: cargo test\n…", Some(&dir)).unwrap();
+    let records = pushed(&dir);
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0].kind, "review_failed");
+    assert_eq!(records[0].body, "gate failed: cargo test");
 }

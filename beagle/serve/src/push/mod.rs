@@ -355,3 +355,7 @@ mod agent_tests;
 #[cfg(test)]
 #[path = "../tests/push_rca.rs"]
 mod rca_tests;
+
+#[cfg(test)]
+#[path = "../tests/push_tandem.rs"]
+mod tandem_tests;

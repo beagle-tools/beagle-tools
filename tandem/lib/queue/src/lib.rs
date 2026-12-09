@@ -16,6 +16,7 @@ mod gh;
 mod ingest;
 mod jobs;
 mod pr_ref;
+pub mod push;
 pub mod read;
 mod state;
 mod ui;
@@ -134,7 +135,9 @@ pub fn run(command: Command, program: &str) -> Result<ExitCode> {
             }
         }
         Command::Ingest { run, file } => return ingest(&cache, &run, &file, program),
-        Command::Fail { run, error } => jobs::fail(&cache, &run, &error)?,
+        Command::Fail { run, error } => {
+            jobs::fail(&cache, &run, &error, beagle_utils::events::dir().as_deref())?;
+        }
         Command::List => {
             for row in state::rows(&cache)? {
                 let verdict = row.verdict.map_or("", verdict::Verdict::badge);
@@ -154,7 +157,8 @@ pub fn run(command: Command, program: &str) -> Result<ExitCode> {
 fn ingest(cache: &Cache, run: &str, file: &std::path::Path, program: &str) -> Result<ExitCode> {
     let text = std::fs::read_to_string(file)
         .map_err(|e| TandemError::Config(format!("can't read {}: {e}", file.display())))?;
-    Ok(match jobs::ingest(cache, run, &text) {
+    let events = beagle_utils::events::dir();
+    Ok(match jobs::ingest(cache, run, &text, events.as_deref()) {
         Ok(n) => {
             println!("loaded {n} comment(s) for run {run}");
             ExitCode::SUCCESS
