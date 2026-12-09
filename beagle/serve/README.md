@@ -3,9 +3,8 @@
 Your Mac fetches; your phone catches. `beagle serve` hands every beagle
 tool's data to the [Beagle iPhone app](../../ios/README.md): read-only JSON
 over real HTTPS, reachable only over your Tailscale network, behind a bearer
-token. It can also send push notifications through Apple when an agent
-needs you. The Mac side is built, and the app's side is still to come
-(see [Push notifications](#push-notifications)).
+token. It also sends push notifications through Apple when an agent
+needs you (see [Push notifications](#push-notifications)).
 
 ```text
 iPhone (Beagle app) ──HTTPS + token, over Tailscale──▶ beagle serve (your Mac) ──▶ each tool's store
@@ -102,7 +101,8 @@ beagle serve secrets status | clear
 
 ## Push notifications
 
-When a scout task is blocked (and the other events you turn on), the phone
+When a scout task is blocked, an agentd run fails, a Rex agent needs you,
+server mode is about to end (and the other events you turn on), the phone
 gets a real notification, even with the app closed. The Mac calls Apple's
 push service directly with your own APNs key: no relay, no third party.
 
@@ -133,12 +133,11 @@ push service directly with your own APNs key: no relay, no third party.
 3. `beagle serve push test` sends "Beagle · test push" to every registered
    phone and prints Apple's answer.
 
-Phones register themselves through the device API. **Status:** the Mac side
-(event spool, device API, APNs sender, `push setup`/`test`) is in; the
-iPhone app's registration and notification settings are not built yet
-([`docs/serve-push.md`](../../docs/serve-push.md), "Build order"), so
-`beagle serve status` shows 0 phones until they land. Without `[push]`,
-the server logs the notifications it would have sent.
+Phones register themselves through the device API when you turn
+notifications on in the app (the gear → **Notifications**), and choose
+there which tools and events push. `beagle serve status` shows how many
+phones are registered. Without `[push]`, the server logs the notifications
+it would have sent.
 
 ## Files
 
@@ -150,7 +149,7 @@ the server logs the notifications it would have sent.
 | `~/Library/LaunchAgents/com.beagle.serve.plist` | the background service |
 | `~/.local/state/beagle/serve/serve.{out,err}.log` | its logs; the first lines name the store each tool resolved to |
 | `~/.local/state/beagle/serve/devices.json` | phones registered for push |
-| `~/.local/state/beagle/events/scout.jsonl` | scout's event spool, which the server follows for push |
+| `~/.local/state/beagle/events/<tool>.jsonl` | each tool's event spool (`scout`, `rex`, `agent`, `rca`, `server-mode`, …), which the server follows for push |
 
 ```toml
 # ~/.config/beagle/serve.toml

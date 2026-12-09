@@ -1,7 +1,7 @@
 # Push notifications: Mac → Apple → phone (design)
 
-> **Status: approved; being built** in the order in [Build order](#build-order).
-> Steps 1 to 3 are in: the event spool, phones and settings, the
+> **Status: built.** Every step in [Build order](#build-order) is in: the
+> event spool, phones and settings, the
 > follower (`utils/src/events.rs`, `scout/tui/src/events.rs`,
 > `beagle/serve/src/push/`), the
 > APNs sender with `push setup` / `push test` (`push/apns.rs`, `jwt.rs`,
@@ -12,10 +12,10 @@
 
 `beagle scout` already shows a macOS banner when an agent changes a status
 (`scout/tui/src/notify.rs`): a task is blocked (with a sound), a project
-starts or finishes, a working task goes quiet. This design sends the same
-events to the Beagle iPhone app as real push notifications. They arrive while
-the app is closed, can be switched on or off per tool and per event in the
-app, and open the task when tapped.
+starts or finishes, a working task goes quiet. `beagle serve` sends the
+same events to the Beagle iPhone app as real push notifications. They arrive
+while the app is closed, can be switched on or off per tool and per event in
+the app, and open the task when tapped.
 
 iOS shows a notification for a closed app only if it arrives through Apple's
 Push Notification service (APNs). The Mac can call APNs directly with a
@@ -305,11 +305,20 @@ notification" button.
 
 ## 4. The app
 
-- **Capability.** The Beagle target gets the Push Notifications
-  capability: a committed `Beagle.entitlements` with
-  `aps-environment = development`. Signing stays automatic with no team.
-  Automatic signing turns Push on for the App ID when the profile is made.
-  TestFlight/App Store archives are re-signed with `production`.
+This is how the app side works today (it shipped in #88).
+
+- **Capability.** The Beagle target has the Push Notifications and
+  Communication Notifications capabilities: a committed `Beagle.entitlements`
+  with `aps-environment = development` and
+  `com.apple.developer.usernotifications.communication`. Signing stays
+  automatic with no team committed; you pick a (paid) Team locally on both
+  the app and the `BeagleNotificationService` extension. Automatic signing
+  turns Push on for the App ID when the profile is made. TestFlight/App
+  Store archives are re-signed with `production`.
+- **The extension.** `BeagleNotificationService` runs on every push and
+  shows it as a communication notification from its tool, with the tool's
+  icon. A local bundle-ID override must change both targets: the
+  extension's ID is the app's plus `.NotificationService`.
 - **Asking.** Never at launch. Settings → Notifications shows "Turn on
   notifications". Tapping it calls
   `UNUserNotificationCenter.requestAuthorization([.alert, .sound])`. If
@@ -817,7 +826,7 @@ the next, so you never push with a key you didn't mean to use.
 
 ## Build order
 
-Each step is one PR that leaves everything working:
+All four steps are done; each was one PR that left everything working:
 
 1. **Events + devices** (serve and scout): the spool writer in scout, the
    follower, `devices.json`, the five device routes (with `test` answering
