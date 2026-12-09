@@ -1,45 +1,24 @@
-import BeagleAPI
 import Foundation
-import os
 
-/// Opening a session in the Rex iPhone app: the Mac is asked to switch Rex to it, then the app is
-/// launched; Rex connects to the Mac and lands on that session.
+/// Opening the Rex iPhone app from a session row.
+///
+/// Beagle can't launch Rex directly: `UIApplication.open(rex://…)` answers false from this app
+/// (and `canOpenURL` too, even with `rex` in `LSApplicationQueriesSchemes`), though Safari opens
+/// it. Shortcuts opens fine, so a tap runs the user's "Open Rex" shortcut (one action: Open App →
+/// Rex). Rex has no link to a session, so it opens where it was.
 nonisolated enum RexOpener {
-  /// Launches the Rex app (its only path today is `rex://settings/server`).
-  static let app: URL = {
-    guard let url = URL(string: "rex://") else { preconditionFailure("rex:// is a valid URL") }
+  /// The shortcut a tap runs.
+  static let shortcutName = "Open Rex"
+
+  /// `shortcuts://run-shortcut?name=Open%20Rex`.
+  static let shortcut: URL = {
+    var parts = URLComponents()
+    parts.scheme = "shortcuts"
+    parts.host = "run-shortcut"
+    parts.queryItems = [URLQueryItem(name: "name", value: shortcutName)]
+    guard let url = parts.url else { preconditionFailure("the shortcut URL is valid") }
     return url
   }()
-
-  /// How long a tap waits for the Mac before opening Rex anyway.
-  static let patience = Duration.seconds(2)
-
-  private static let log = Logger(subsystem: "dev.beagletools.beagle", category: "rex")
-
-  /// `POST /v1/rex/sessions/<id>/open`, waiting at most `limit`: true when the Mac queued it.
-  ///
-  /// Failures and a slow Mac are logged and answer false; the request keeps going past `limit`.
-  static func ask(_ api: BeagleAPI, toOpen session: String, within limit: Duration = patience)
-    async -> Bool
-  {
-    let (answers, answer) = AsyncStream<Bool>.makeStream()
-    Task {
-      do {
-        answer.yield(try await api.openRexSession(session).queued)
-      } catch {
-        log.error("open \(session, privacy: .public) in Rex: \(error.localizedDescription)")
-        answer.yield(false)
-      }
-      answer.finish()
-    }
-    Task {
-      try? await Task.sleep(for: limit)
-      answer.finish()
-    }
-    for await queued in answers { return queued }
-    log.notice("open \(session, privacy: .public) in Rex: no answer from the Mac yet")
-    return false
-  }
 }
 
 extension RexSession {

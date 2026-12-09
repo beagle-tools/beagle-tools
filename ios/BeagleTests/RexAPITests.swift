@@ -6,7 +6,7 @@ import Testing
 @testable import Beagle
 
 /// The rex endpoints (Beagle/Tools/Rex/API/RexAPI.swift) against the shapes docs/serve-api.md
-/// gives for `GET /v1/rex/sessions` and `POST /v1/rex/sessions/<id>/open`.
+/// gives for `GET /v1/rex/sessions`.
 ///
 /// Transport, auth and errors are tested in BeagleKit.
 struct RexAPITests {
@@ -57,42 +57,7 @@ struct RexAPITests {
     #expect(try await stub.api().rexSessions().sessions.isEmpty)
   }
 
-  @Test func opensASessionWithAnAuthorizedPost() async throws {
-    stub.route { request in
-      #expect(request.httpMethod == "POST")
-      #expect(request.url?.path(percentEncoded: false) == "/v1/rex/sessions/\(session)/open")
-      #expect(request.url?.query() == nil)
-      #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(StubServer.token)")
-      #expect(request.httpBody == nil && request.httpBodyStream == nil)
-      return .init(status: 202, body: Data(#"{"queued":true}"#.utf8))
-    }
-    #expect(try await stub.api().openRexSession(session).queued)
-  }
-
-  @Test func percentEncodesTheSessionId() async throws {
-    stub.route { request in
-      // One path segment however odd the id; the server decodes it.
-      #expect(request.url?.path() == "/v1/rex/sessions/a%20b%3Fc%25/open")
-      return .init(status: 202, body: Data(#"{"queued":true}"#.utf8))
-    }
-    try await stub.api().openRexSession("a b?c%")
-  }
-
-  @Test func askAnswersFalseWhenTheMacRefuses() async {
-    stub.route { _ in
-      .init(
-        status: 404,
-        body: Data(#"{"error":{"code":"not_found","message":"no rex session"}}"#.utf8))
-    }
-    #expect(await RexOpener.ask(stub.api(), toOpen: session) == false)
-  }
-
-  @Test func askAnswersTrueWhenTheMacQueuesIt() async {
-    stub.route { _ in .init(status: 202, body: Data(#"{"queued":true}"#.utf8)) }
-    #expect(await RexOpener.ask(stub.api(), toOpen: session))
-  }
-
-  @Test func theRexAppURLLaunchesRex() {
-    #expect(RexOpener.app.absoluteString == "rex://")
+  @Test func theTapRunsTheOpenRexShortcut() {
+    #expect(RexOpener.shortcut.absoluteString == "shortcuts://run-shortcut?name=Open%20Rex")
   }
 }

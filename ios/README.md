@@ -85,6 +85,19 @@ per-tool notification settings, tap to open the task) is not built yet,
 so today no phone registers and nothing arrives. The plan is
 [`docs/serve-push.md`](../docs/serve-push.md), section 4 "The app".
 
+## Opening Rex from the Rex screen
+
+Tapping a session on the Rex screen opens the Rex app. iOS won't let
+Beagle open `rex://` itself (Safari can), so the tap runs a shortcut
+instead. Make it once on the phone:
+
+1. Shortcuts → **+** → **Search Actions** → **Open App**.
+2. Tap **App** and pick **Rex**.
+3. Name the shortcut exactly **Open Rex**, then **Done**.
+
+Rex has no link to a session, so it opens on the session it was last on.
+Without the shortcut, the tap shows "Couldn't open Shortcuts".
+
 ## Troubleshooting
 
 The app's own error messages say what to check; the common ones:
