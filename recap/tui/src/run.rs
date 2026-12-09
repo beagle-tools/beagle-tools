@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use crate::cli::{self, Command, USAGE};
 use crate::model::{PrRef, RecapId};
 use crate::store::{self, Shelf, Store};
-use crate::{actions, comments, config, gh, poller, ui, Error};
+use crate::{actions, comments, config, gh, poller, push, ui, Error};
 
 pub(crate) fn main(args: Vec<OsString>) -> ExitCode {
     let args = match cli::parse_os(args) {
@@ -29,7 +29,7 @@ pub(crate) fn main(args: Vec<OsString>) -> ExitCode {
 }
 
 fn store_for(root_flag: Option<&str>) -> Result<Store, Error> {
-    Ok(Store::new(config::root_for(root_flag)?))
+    Ok(Store::new(config::root_for(root_flag)?).with_events(beagle_utils::events::dir()))
 }
 
 /// `beagle recap new`: pull a PR and scaffold its recap.
@@ -123,6 +123,11 @@ fn run(args: cli::Args) -> Result<(), Error> {
             Ok(())
         }
         Command::MergeCheck { target } => merge_check(&store, &target),
+        Command::Done { target } => {
+            let id = resolve(&target)?;
+            println!("{}", done(&store, &id, time::OffsetDateTime::now_utc())?);
+            Ok(())
+        }
         Command::Sync => sync(&store),
         Command::Comments { target } => comments_print(&store, &target),
         Command::CommentsSync => comments_sync(&store),
@@ -171,6 +176,29 @@ fn list(store: &Store, json: bool, shelf: Shelf) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// `beagle recap done <ID|PR>`: the write-up is finished, so push
+/// [`push::READY`] with its first line. Refuses a recap whose `summary.md`
+/// is missing or still the empty template.
+fn done(store: &Store, id: &RecapId, now: time::OffsetDateTime) -> Result<String, Error> {
+    let recap = store.load(id)?;
+    let path = store.recap_dir(id).join("summary.md");
+    let refuse = |why: &str| Error::Tool {
+        tool: "recap",
+        message: format!("{id}: {why} — write the recap first"),
+    };
+    if !path.is_file() {
+        return Err(refuse("no summary.md"));
+    }
+    let line =
+        push::first_line(&recap.summary).ok_or_else(|| refuse("summary.md has only headings"))?;
+    let event = push::Event::Ready { line: &line };
+    push::emit(
+        store.events(),
+        &push::record(id, &recap.manifest, event, now),
+    );
+    Ok(format!("{id}: ready — {line}"))
 }
 
 /// `beagle recap sync`: one poll of every PR; record state changes.
@@ -284,3 +312,7 @@ fn comments_print(store: &Store, target: &str) -> Result<(), Error> {
     print!("{}", gh::comments(&pr)?);
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "tests/run.rs"]
+mod tests;

@@ -28,6 +28,7 @@ pub mod error;
 pub mod gh;
 pub mod model;
 pub mod poller;
+pub mod push;
 mod run;
 pub mod store;
 pub mod ui;

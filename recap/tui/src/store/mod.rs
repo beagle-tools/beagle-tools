@@ -141,6 +141,7 @@ impl Recap {
 #[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
+    events: Option<PathBuf>,
 }
 
 impl Store {
@@ -148,7 +149,26 @@ impl Store {
     /// `root/recaps/`.
     #[must_use]
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            events: None,
+        }
+    }
+
+    /// The same store, writing phone events ([`crate::push`]) to the
+    /// spools in `dir`. Without it (the default) nothing is written, so
+    /// only the `beagle recap` command, which passes the real events
+    /// directory, ever pushes.
+    #[must_use]
+    pub fn with_events(mut self, dir: Option<PathBuf>) -> Self {
+        self.events = dir;
+        self
+    }
+
+    /// Where phone events go, if anywhere.
+    #[must_use]
+    pub fn events(&self) -> Option<&Path> {
+        self.events.as_deref()
     }
 
     /// The store root.

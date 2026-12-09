@@ -56,6 +56,13 @@ fn new_refresh_show_parse() {
     assert_eq!(p(&["guide"]).unwrap().command, Command::Guide);
     assert_eq!(p(&["sync"]).unwrap().command, Command::Sync);
     assert_eq!(
+        p(&["done", "widgets-12"]).unwrap().command,
+        Command::Done {
+            target: "widgets-12".into()
+        }
+    );
+    assert!(p(&["done"]).is_err());
+    assert_eq!(
         p(&["comments", "r-1"]).unwrap().command,
         Command::Comments {
             target: "r-1".to_owned()

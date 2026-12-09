@@ -38,6 +38,7 @@ grade it.
 beagle recap guide                                 # this document
 beagle recap new <PR> [--ticket ID] [--ticket-url URL]   # pull metadata + diff (needs gh), scaffold
 beagle recap refresh <ID|PR> [--ticket-url URL]    # re-pull metadata + diff; never touches the write-up
+beagle recap done <ID|PR>                          # the write-up is finished: tell the phone (§5)
 beagle recap sync                                  # ask GitHub for every PR's state now
 beagle recap list [--json] [--archived]            # every recap, grouped by state
 beagle recap show <ID|PR> [--diff]                 # one recap as markdown (+ the full diff)
@@ -157,6 +158,8 @@ line to look at, a reviewer's concern and how it was answered, a risk.
   and at most 2–3 of them.
 - About 350–700 words in total.
 - Before saving, re-read the TL;DR and "Where this sits" as a newcomer.
+- When the write-up is saved, run `beagle recap done <ID>`: it checks
+  `summary.md` is written and pushes its first line to the phone.
 
 ### Diagrams
 

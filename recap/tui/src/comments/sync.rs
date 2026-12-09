@@ -1,15 +1,17 @@
 //! Syncing every open PR's threads, and listing what waits on a review.
 
 use std::fmt::Write as _;
+use std::path::Path;
 use std::time::Duration;
 
 use serde::Serialize;
 
 use super::local::{forget_gone, write_json};
-use super::Threads;
 use super::{dir, error_path, fetch, from_others, load, need, open_only, CommentsConfig, Need};
+use super::{Thread, Threads};
 use crate::error::{Error, Result};
 use crate::model::{PrState, RecapId};
+use crate::push;
 use crate::store::Store;
 
 /// Fetches every open or draft recap's threads and writes them. A failure
@@ -40,6 +42,7 @@ pub fn sync_all(store: &Store, config: &CommentsConfig, now: &str) -> Result<Str
                 let found = open_only(from_others(found, &author));
                 threads += found.len();
                 let recap_dir = store.recap_dir(&id);
+                announce(store, &id, &recap_dir, &found, &author);
                 forget_gone(&recap_dir, &found);
                 super::gitignore::ensure(&recap_dir);
                 write_json(
@@ -69,6 +72,31 @@ pub fn sync_all(store: &Store, config: &CommentsConfig, now: &str) -> Result<Str
             message: failures.join("; "),
         })
     }
+}
+
+/// Writes one [`push::NEW_COMMENTS`] event when `found` holds comments
+/// from people that the last sync's `threads.json` didn't. The first sync
+/// of a recap (no `threads.json` yet) only takes stock.
+pub(super) fn announce(
+    store: &Store,
+    id: &RecapId,
+    recap_dir: &Path,
+    found: &[Thread],
+    author: &str,
+) {
+    if store.events().is_none() || !dir(recap_dir).join("threads.json").is_file() {
+        return;
+    }
+    let n = push::new_comments(&load(recap_dir).threads, found, author);
+    if n == 0 {
+        return;
+    }
+    let Ok(recap) = store.load(id) else {
+        return;
+    };
+    let now = time::OffsetDateTime::now_utc();
+    let record = push::record(id, &recap.manifest, push::Event::NewComments(n), now);
+    push::emit(store.events(), &record);
 }
 
 /// How often the TUI's background thread re-syncs comments.
