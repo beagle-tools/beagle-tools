@@ -12,10 +12,10 @@ struct RexSessionListView: View {
   let api: BeagleAPI
   let highlight: String?
   @State private var remote = Remote<RexSessionList>()
-  /// The session whose open request is in flight.
-  @State private var opening: String?
-  /// What the last tap did, shown as an alert.
+  /// Why the last tap couldn't open Rex, shown as an alert.
   @State private var outcome: Outcome?
+
+  @Environment(\.openURL) private var openURL
 
   struct Outcome {
     let title: String
@@ -57,35 +57,27 @@ struct RexSessionListView: View {
   private func row(_ session: RexSession) -> some View {
     let highlighted = session.id == highlight
     return Button {
-      Task { await open(session) }
+      openRex()
     } label: {
-      RexSessionRow(session: session, opening: opening == session.id)
+      RexSessionRow(session: session)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .disabled(opening != nil)
     .listRowBackground(highlighted ? Color.accentColor.opacity(0.15) : nil)
     .accessibilityIdentifier("rex.session.\(session.id)")
     .accessibilityAddTraits(highlighted ? .isSelected : [])
     .id(session.id)
   }
 
-  /// Asks the Mac to switch Rex to `session`, then says to open Rex.
-  private func open(_ session: RexSession) async {
-    guard opening == nil else { return }
-    opening = session.id
-    let queued = await RexOpener.ask(api, toOpen: session.id)
-    opening = nil
-    let name = session.displayName
-    outcome =
-      queued
-      ? Outcome(
-        title: "Open Rex",
-        message: "Your Mac will switch Rex to \(name) once Rex is open. Open it within "
-          + "\(RexOpener.macWait) seconds.")
-      : Outcome(
-        title: "Couldn't reach your Mac",
-        message: "Open Rex and go to \(name) yourself.")
+  /// Opens Rex through the user's "Open Rex" shortcut.
+  private func openRex() {
+    openURL(RexOpener.shortcut) { opened in
+      guard !opened else { return }
+      outcome = Outcome(
+        title: "Couldn't open Shortcuts",
+        message: "Beagle opens Rex with a shortcut named “\(RexOpener.shortcutName)” "
+          + "(one action: Open App → Rex).")
+    }
   }
 
   private func load() async {
@@ -95,7 +87,6 @@ struct RexSessionListView: View {
 
 struct RexSessionRow: View {
   let session: RexSession
-  let opening: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -105,9 +96,7 @@ struct RexSessionRow: View {
           Text(session.tab).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
         }
         Spacer()
-        if opening {
-          ProgressView().controlSize(.mini)
-        } else if let when = ago(session.time) {
+        if let when = ago(session.time) {
           Text(when).font(.caption).foregroundStyle(.secondary)
         }
       }

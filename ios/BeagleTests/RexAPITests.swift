@@ -78,17 +78,7 @@ struct RexAPITests {
     try await stub.api().openRexSession("a b?c%")
   }
 
-  @Test func askAnswersFalseWhenTheMacRefuses() async {
-    stub.route { _ in
-      .init(
-        status: 404,
-        body: Data(#"{"error":{"code":"not_found","message":"no rex session"}}"#.utf8))
-    }
-    #expect(await RexOpener.ask(stub.api(), toOpen: session) == false)
-  }
-
-  @Test func askAnswersTrueWhenTheMacQueuesIt() async {
-    stub.route { _ in .init(status: 202, body: Data(#"{"queued":true}"#.utf8)) }
-    #expect(await RexOpener.ask(stub.api(), toOpen: session))
+  @Test func theTapRunsTheOpenRexShortcut() {
+    #expect(RexOpener.shortcut.absoluteString == "shortcuts://run-shortcut?name=Open%20Rex")
   }
 }

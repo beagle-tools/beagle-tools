@@ -33,9 +33,10 @@ final class RexScreensTests: XCTestCase {
     add(shot)
   }
 
-  /// A tap asks the Mac to switch Rex to the session, then says to open Rex.
+  /// A tap runs the "Open Rex" shortcut: Beagle leaves for Shortcuts, or (no Shortcuts on this
+  /// simulator) says why it couldn't.
   @MainActor
-  func testTappingASessionAsksTheMacToSwitchRex() {
+  func testTappingASessionRunsTheOpenRexShortcut() {
     let app = XCUIApplication()
     app.launchArguments = ["-demo-server"]
     app.launch()
@@ -46,12 +47,9 @@ final class RexScreensTests: XCTestCase {
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     row.tap()
 
-    let alert = app.alerts["Open Rex"]
-    XCTAssertTrue(alert.waitForExistence(timeout: 10))
-    let queued = NSPredicate(format: "label CONTAINS %@", "Your Mac will switch Rex to widgets-api")
-    XCTAssertTrue(alert.staticTexts.matching(queued).firstMatch.exists)
-    alert.buttons["OK"].tap()
-    XCTAssertFalse(alert.exists)
+    let alert = app.alerts["Couldn't open Shortcuts"]
+    let left = app.wait(for: .runningBackground, timeout: 5)
+    XCTAssertTrue(left || alert.waitForExistence(timeout: 5))
   }
 
   @MainActor
