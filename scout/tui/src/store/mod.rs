@@ -39,6 +39,9 @@ pub const LOG_FILE: &str = "log.md";
 /// Hidden index: one file per attached session, listing its projects.
 pub const ATTACHED_DIR: &str = ".attached";
 
+/// How long a project stays `done` before it is archived (hidden from the TUI).
+pub const ARCHIVE_AFTER: time::Duration = time::Duration::hours(24);
+
 /// Files above this size are refused rather than read.
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -189,6 +192,15 @@ impl Project {
     #[must_use]
     pub fn log_file(&self) -> PathBuf {
         self.dir.join(LOG_FILE)
+    }
+
+    /// Whether the project has been `done` for at least [`ARCHIVE_AFTER`]
+    /// at `now`. The TUI hides archived projects; the files stay as they are.
+    /// "Done since" is the last frontmatter change (`updated`, else `created`).
+    #[must_use]
+    pub fn is_archived(&self, now: OffsetDateTime) -> bool {
+        self.meta.status == ProjectStatus::Done
+            && now - self.meta.updated.unwrap_or(self.meta.created) >= ARCHIVE_AFTER
     }
 
     /// How many tasks are done or skipped.

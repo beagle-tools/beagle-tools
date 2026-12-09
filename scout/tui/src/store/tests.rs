@@ -340,3 +340,24 @@ fn goal_skips_placeholder() {
         Some("One noisy client can't take the API down.")
     );
 }
+
+#[test]
+fn only_projects_done_for_a_day_are_archived() {
+    let (_dir, store) = store();
+    let mut p = store.create_project(&slug("a"), "A", vec![]).unwrap();
+    let done_at = p.meta.created;
+    p.meta.status = ProjectStatus::Done;
+    let just_under = done_at + ARCHIVE_AFTER - time::Duration::seconds(1);
+    assert!(!p.is_archived(just_under), "falls back to `created`");
+    assert!(p.is_archived(done_at + ARCHIVE_AFTER));
+    p.meta.updated = Some(done_at + time::Duration::hours(1));
+    assert!(
+        !p.is_archived(done_at + ARCHIVE_AFTER),
+        "`updated` resets it"
+    );
+    p.meta.status = ProjectStatus::Active;
+    assert!(
+        !p.is_archived(done_at + time::Duration::days(30)),
+        "not done"
+    );
+}

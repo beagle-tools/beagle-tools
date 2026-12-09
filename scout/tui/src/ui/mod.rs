@@ -143,7 +143,10 @@ type OnScreen = std::sync::Arc<std::sync::Mutex<Option<(PathBuf, Vec<String>)>>>
 #[derive(Debug)]
 pub struct App {
     store: Store,
+    /// The projects on screen: every project except archived ones.
     projects: Vec<Project>,
+    /// How many archived projects are hidden.
+    archived: usize,
     warnings: Vec<String>,
     screen: Screen,
     focus: Focus,
@@ -180,9 +183,11 @@ impl App {
     /// [`Error::Io`] if the store root exists but cannot be listed.
     pub fn new(store: Store) -> Result<Self> {
         let listing = store.list()?;
+        let (projects, archived) = hide_archived(listing.projects);
         Ok(Self {
             store,
-            projects: listing.projects,
+            projects,
+            archived,
             warnings: listing.warnings,
             screen: Screen::Projects,
             focus: Focus::List,
@@ -317,7 +322,7 @@ impl App {
 
         match self.store.list() {
             Ok(listing) => {
-                self.projects = listing.projects;
+                (self.projects, self.archived) = hide_archived(listing.projects);
                 self.warnings = listing.warnings;
             }
             Err(e) => return Some(format!("reload failed: {e}")),
@@ -359,6 +364,19 @@ impl App {
             })
         })
     }
+}
+
+/// Drops archived projects (done for a day or more), returning the rest and
+/// how many were dropped.
+fn hide_archived(projects: Vec<Project>) -> (Vec<Project>, usize) {
+    let now = time::OffsetDateTime::now_utc();
+    let total = projects.len();
+    let shown: Vec<Project> = projects
+        .into_iter()
+        .filter(|p| !p.is_archived(now))
+        .collect();
+    let archived = total - shown.len();
+    (shown, archived)
 }
 
 mod pane;

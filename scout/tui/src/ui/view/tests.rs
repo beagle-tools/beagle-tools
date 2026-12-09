@@ -62,6 +62,44 @@ fn empty_store_renders_a_hint() {
 }
 
 #[test]
+fn projects_done_for_a_day_are_archived() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    for (id, title) in [
+        ("old", "Finished last week"),
+        ("fresh", "Finished just now"),
+    ] {
+        store
+            .create_project(&Slug::parse(id).unwrap(), title, vec![])
+            .unwrap();
+        store
+            .set_project_status(id, crate::model::ProjectStatus::Done)
+            .unwrap();
+    }
+    let file = dir.path().join("old").join(crate::store::PROJECT_FILE);
+    let source = std::fs::read_to_string(&file).unwrap();
+    let source: String = source
+        .lines()
+        .map(|l| {
+            if l.starts_with("updated = ") {
+                "updated = \"2026-01-01T00:00:00Z\"".to_owned()
+            } else {
+                l.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&file, source).unwrap();
+
+    let mut app = App::new(store).unwrap();
+    let screen = render(&mut app);
+    assert!(screen.contains("Projects (1 · 1 archived)"), "{screen}");
+    assert!(screen.contains("Finished just now"));
+    assert!(!screen.contains("Finished last week"));
+    assert_eq!(app.store.list().unwrap().projects.len(), 2, "files stay");
+}
+
+#[test]
 fn both_screens_render_the_working_task() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
