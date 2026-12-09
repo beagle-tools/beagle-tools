@@ -83,6 +83,7 @@ impl Ctx {
         let res = match cmd {
             Cmd::On(opts) => self.on(&opts, out),
             Cmd::Off => self.off(out),
+            Cmd::Extend { hours, secs } => self.extend(&hours, secs, out),
             Cmd::Status => self.status(out),
             Cmd::Log => self.log(out),
             Cmd::Lock => self.lock_screen(out),
@@ -171,8 +172,8 @@ impl Ctx {
         let start = now();
         state.write("since", start).map_err(io_err("write state"))?;
         self.start_awake(start, plan.secs)?;
-        if let (true, Some(caf)) = (plan.lid, state.read_pid("caffeinate.pid")) {
-            lines.push(self.lid_on(caf, out)?);
+        if plan.lid && state.read_pid("caffeinate.pid").is_some() {
+            lines.push(self.lid_on(out)?);
         }
         if let Some(file) = &file {
             self.start_file(file)?;
@@ -225,15 +226,7 @@ impl Ctx {
     /// `caffeinate -i -s`, and the timer when `secs` is set.
     fn start_awake(&self, start: i64, secs: Option<u64>) -> Res {
         let state = &self.state;
-        // -t is a backstop: the timer also stops the startup file, but if
-        // it dies caffeinate still lets the Mac sleep on schedule.
-        let mut caf = self.progs.nohup(&self.progs.caffeinate);
-        caf.args(["-i", "-s"]);
-        if let Some(secs) = secs {
-            caf.args(["-t", &secs.to_string()]);
-        }
-        caf.stdout(Stdio::null()).stderr(Stdio::null());
-        let pid = spawn_detached(&mut caf).map_err(io_err("couldn't start caffeinate"))?;
+        let pid = self.spawn_caffeinate(secs)?;
         state
             .write("caffeinate.pid", pid)
             .map_err(io_err("write state"))?;
@@ -242,14 +235,32 @@ impl Ctx {
         };
         let until = start.saturating_add(i64::try_from(secs).unwrap_or(i64::MAX));
         state.write("until", until).map_err(io_err("write state"))?;
+        let pid = self.spawn_timer(secs)?;
+        state.write("timer.pid", pid).map_err(io_err("write state"))
+    }
+
+    /// `caffeinate -i -s` (with `-t secs` when set), detached; its pid.
+    pub(crate) fn spawn_caffeinate(&self, secs: Option<u64>) -> Result<u32, String> {
+        // -t is a backstop: the timer also stops the startup file, but if
+        // it dies caffeinate still lets the Mac sleep on schedule.
+        let mut caf = self.progs.nohup(&self.progs.caffeinate);
+        caf.args(["-i", "-s"]);
+        if let Some(secs) = secs {
+            caf.args(["-t", &secs.to_string()]);
+        }
+        caf.stdout(Stdio::null()).stderr(Stdio::null());
+        spawn_detached(&mut caf).map_err(io_err("couldn't start caffeinate"))
+    }
+
+    /// The timer: `off` after `secs`, detached; its pid.
+    pub(crate) fn spawn_timer(&self, secs: u64) -> Result<u32, String> {
         let mut timer = self.progs.nohup(&self.progs.sh);
         timer
             .args(["-c", TIMER_SCRIPT, "_", &secs.to_string()])
             .arg(&self.exe)
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        let pid = spawn_detached(&mut timer).map_err(io_err("couldn't start the timer"))?;
-        state.write("timer.pid", pid).map_err(io_err("write state"))
+        spawn_detached(&mut timer).map_err(io_err("couldn't start the timer"))
     }
 
     /// Runs the startup file in its own process group, output to the log.

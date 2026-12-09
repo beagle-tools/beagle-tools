@@ -2,6 +2,7 @@
 //! against fake programs; nothing here touches the real system.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // panicking is the correct failure mode in tests
 
+mod extend;
 mod lid;
 mod ready;
 mod rig;

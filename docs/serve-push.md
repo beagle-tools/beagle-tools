@@ -253,8 +253,8 @@ responses harder to test.)
 | `authorization` | `bearer <jwt>` |
 | `apns-topic` | the device's `topic` |
 | `apns-push-type` | `alert` |
-| `apns-priority` | `10` for `blocked`, `5` otherwise |
-| `apns-expiration` | now + 24 h for `blocked`, now + 1 h otherwise |
+| `apns-priority` | `10` for `blocked` and server mode's `ending_soon`, `5` otherwise |
+| `apns-expiration` | now + 15 min for server mode's `ending_soon`, now + 24 h for `blocked`, now + 1 h otherwise |
 | `apns-id` | the event's `id` |
 | `apns-collapse-id` | Rex only: `rex-<session id>` (`rex-<FNV-1a hash>` past 64 bytes), so Notification Center keeps only a session's latest push |
 
@@ -349,7 +349,9 @@ Push isn't scout-specific. A tool joins by:
 Rex joined this way (below), writing its spool through `beagle events
 emit` since it has no crate here. agentd joined from its crate
 ([agentd](#agentd): failed and timed-out runs), and so did the RCA agent
-([RCA](#rca): a fix PR opened, or the agent gave up). Likely next:
+([RCA](#rca): a fix PR opened, or the agent gave up). Server mode's spool
+is written by `beagle serve` itself ([Server mode](#server-mode): about to
+end). Likely next:
 
 - recap: a PR merged or closed, new comments, or a write-up is ready.
 - standup: today's report is written.
@@ -549,6 +551,63 @@ the orchestrator (`rca/lib/agent/src/orchestrator/mod.rs`) writes it.
   agent later is a new job and may push again.
 - Best effort: the write never fails or delays the job, and
   `BEAGLE_EVENTS=0` turns it off.
+
+## Server mode
+
+`beagle server-mode on -t <hours>` ends on a timer, and when it ends the
+Mac sleeps and the phone loses it. So 15 minutes before, the phone gets a
+push it can act on: tapping it opens the extend sheet, which calls `POST
+/v1/server-mode/extend` (`docs/serve-api.md`).
+
+**Kinds** (the app's Server mode section, catalog `tool` `server-mode`,
+`name` `Server mode`; thread-id `server-mode-session`):
+
+| Kind | Label | Default | Sound | Priority |
+|---|---|---|---|---|
+| `ending_soon` | Server mode is about to end | on | yes | 10, kept 15 min |
+
+**Fields.** The shared record, in `events/server-mode.jsonl`:
+
+```json
+{"v":1,"id":"0d3e…","time":"2026-12-08T17:11:00Z","tool":"server-mode","kind":"ending_soon",
+ "project":"session","project_title":"Server mode","task":null,"task_title":null,
+ "title":"Server mode · ends in 15 min","subtitle":"",
+ "body":"Mac sleeps at 17:26 — tap to give it more time",
+ "link":"beagle://server-mode/extend"}
+```
+
+- `title` is `Server mode · ends in <N> min`, N the minutes left rounded
+  up: 15 normally, fewer when serve only saw the session late (it started
+  with less than 15 minutes, or serve was restarted inside the window).
+- `body` gives the end in the Mac's local time, `HH:MM` (`HH:MM UTC` if
+  `date` fails). `subtitle` is empty; `project` is always `session`.
+- `link` is always `beagle://server-mode/extend`: the app opens home with
+  the server-mode card's extend sheet up.
+- The APNs payload carries `"beagle": {"tool": "server-mode", "kind":
+  "ending_soon", "link": "beagle://server-mode/extend"}` like every push,
+  so the notification service extension can draw server mode's icon.
+
+**Who writes it.** Server mode has no process that could, so `beagle serve`
+does, on its push thread: every 30 seconds it reads server mode through the
+same reader as `GET /v1/server-mode`. When a timed session has 15 minutes
+or less left (and more than 0), it appends the record to the spool, and the
+spool follower delivers it like any tool's within the same round.
+
+**Exactly one per end time.**
+
+- What was sent (the session's `since` and the `until` it warned about) is
+  kept in `~/.local/state/beagle/serve/server-mode-alert.json`, written
+  before the record, so a restarted serve never sends it twice (a crash in
+  between loses the push rather than doubling it).
+- An extend re-arms it: once a check sees more than 15 minutes left again,
+  the marker is cleared and the new end gets its own push. An extend that
+  moved the end by more than 15 minutes re-arms it too, even if serve was
+  down at the time. An extend that leaves 15 minutes or less (5 min left,
+  +6 min) doesn't.
+- A new session (another `since`) gets its own push. Untimed sessions
+  (no `-t`) never push.
+- `BEAGLE_EVENTS=0` turns it off; a serve without server mode (not the
+  `beagle` binary) never writes it.
 
 ## One-time Apple setup (each developer)
 

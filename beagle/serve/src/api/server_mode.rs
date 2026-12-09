@@ -1,18 +1,48 @@
 //! `GET /v1/server-mode`: whether `beagle server-mode` is keeping this Mac
-//! awake as a server.
+//! awake as a server; `POST /v1/server-mode/extend`: give a timed session
+//! more time.
 //!
 //! `beagle server-mode` depends on this crate (it starts and stops `beagle
-//! serve`), so this crate can't read its state itself: the `beagle` binary
-//! hands the server a [`Reader`] (`server_mode::snapshot`) that does. The
-//! shape is defined here because this crate owns the API contract.
+//! serve`), so this crate can't read or change its state itself: the
+//! `beagle` binary hands the server a [`Reader`] (`server_mode::snapshot`)
+//! and an [`Extender`] (`server_mode::extend`) that do. The shapes are
+//! defined here because this crate owns the API contract.
 
+use serde::Deserialize;
 use serde_json::{json, Value};
 use time::OffsetDateTime;
 
 use crate::api::{timestamp, ApiError, ApiResult};
+use crate::http::Request;
 
 /// Reads server mode's state files; `Err` says why it couldn't.
 pub type Reader = fn() -> Result<ServerMode, String>;
+
+/// Moves the running session's end `hours` later (`beagle server-mode
+/// extend`), then reads server mode again.
+pub type Extender = fn(f64) -> Result<ServerMode, ExtendError>;
+
+/// The most hours one `POST /v1/server-mode/extend` may add.
+pub const MAX_EXTEND_HOURS: f64 = 24.0;
+
+/// Why an [`Extender`] didn't extend.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExtendError {
+    /// Nothing to extend: server mode is off, the session has no timer, or
+    /// it can't be extended safely. `409`.
+    Refused(String),
+    /// Starting the new timer or writing the state failed. `500`.
+    Failed(String),
+}
+
+/// What reads and changes server mode, handed in by the `beagle` binary.
+#[derive(Debug, Clone, Copy)]
+pub struct Hooks {
+    /// `GET /v1/server-mode`, and the push for a session about to end.
+    pub read: Reader,
+    /// `POST /v1/server-mode/extend`.
+    pub extend: Extender,
+}
 
 /// Server mode as its state files describe it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -95,4 +125,54 @@ pub fn get(reader: Option<Reader>, now: i64) -> ApiResult {
     reader()
         .map(|mode| mode.to_json(now))
         .map_err(|e| ApiError::internal(format!("server mode: {e}")))
+}
+
+/// The body of `POST /v1/server-mode/extend`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExtendBody {
+    hours: f64,
+}
+
+/// `POST /v1/server-mode/extend` with `{"hours": <number>}`, through
+/// `extender`; answers with the same JSON as [`get`].
+///
+/// # Errors
+/// `415` for a body that isn't JSON, `400` for a bad body or hours outside
+/// `0 < hours <= 24`, `404` without an extender, `409 not_extendable` when
+/// there is nothing to extend, `500` when extending failed.
+pub fn extend(extender: Option<Extender>, req: &Request, now: i64) -> ApiResult {
+    let extender =
+        extender.ok_or_else(|| ApiError::not_found("server mode can't be extended here"))?;
+    if !req.is_json() {
+        return Err(ApiError {
+            status: 415,
+            code: "unsupported_media_type",
+            message: "send the body as Content-Type: application/json".into(),
+        });
+    }
+    let bad =
+        |e: String| ApiError::bad_request(format!("the body must be {{\"hours\": <number>}}: {e}"));
+    let raw: Value = serde_json::from_slice(&req.body).map_err(|e| bad(e.to_string()))?;
+    if !raw.is_object() {
+        return Err(bad("not an object".into()));
+    }
+    let body: ExtendBody = serde_json::from_value(raw).map_err(|e| bad(e.to_string()))?;
+    if !body.hours.is_finite() || body.hours <= 0.0 || body.hours > MAX_EXTEND_HOURS {
+        return Err(ApiError::bad_request(format!(
+            "hours must be more than 0 and at most {MAX_EXTEND_HOURS}, got {}",
+            body.hours
+        )));
+    }
+    match extender(body.hours) {
+        Ok(mode) => Ok(mode.to_json(now)),
+        Err(ExtendError::Refused(message)) => Err(ApiError {
+            status: 409,
+            code: "not_extendable",
+            message,
+        }),
+        Err(ExtendError::Failed(message)) => Err(ApiError::internal(format!(
+            "server mode: couldn't extend: {message}"
+        ))),
+    }
 }

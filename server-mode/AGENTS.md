@@ -18,10 +18,11 @@ src/steps.rs    one step: sh -c run, then wait retried, output to the log
 src/host.rs     the Host trait (power, lock, lid/sudo, beagle serve, agentd, exposure) and System
 src/lid.rs      --lid: the root watchdog script, restore on off, leftover detection
 src/session.rs  on / off and the checklist over a Ctx
+src/extend.rs   extend: new caffeinate + timer, then stop the old (serve's POST too)
 src/report.rs   status / log / lock, checklist lines, cert end-date parsing
 src/state.rs    the state dir (one value per file), fmt_dur, tail
 src/procs.rs    Programs, spawn_detached (own process group), alive, stop
-src/tests/      rig.rs (fake Host + fake caffeinate), session.rs, ready.rs, lid.rs
+src/tests/      rig.rs (fake Host + fake caffeinate), session.rs, ready.rs, lid.rs, extend.rs
 ```
 
 ## Rules
@@ -49,6 +50,10 @@ src/tests/      rig.rs (fake Host + fake caffeinate), session.rs, ready.rs, lid.
   finds its own pid in `timer.pid` and does not kill itself. The binary
   path comes from `beagle_utils::paths::stable_exe`, so a Homebrew upgrade
   doesn't break a running timer.
+- **`extend` never leaves the Mac without an assertion**: new `caffeinate`
+  and timer first, then the old ones. The `--lid` watchdog re-reads
+  `caffeinate.pid`, so state files are written atomically (`StateDir::write`)
+  and `on --lid` records `lid = follows`; `extend` refuses an older `1`.
 - Errors start with `beagle server-mode: `; usage errors exit 2, failures 1.
 
 ## Commands

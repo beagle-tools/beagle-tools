@@ -22,6 +22,7 @@ pub mod emit;
 pub mod follow;
 pub mod jwt;
 pub mod rex;
+pub mod server_mode;
 pub mod settings;
 pub mod source;
 pub mod startup;
@@ -291,12 +292,17 @@ pub(crate) fn random_uuid() -> String {
     )
 }
 
-/// Starts the background loop: follows every tool's spool and hands
-/// matches to `sender`.
+/// Starts the background loop: writes server mode's "ends in 15 min" when
+/// `alert` says so, follows every tool's spool and hands matches to
+/// `sender`.
 ///
 /// # Errors
 /// [`Error::NoConfigDir`] without a home directory, or the thread's error.
-pub fn spawn(store: Arc<DeviceStore>, sender: SharedSender) -> Result<()> {
+pub fn spawn(
+    store: Arc<DeviceStore>,
+    sender: SharedSender,
+    mut alert: Option<server_mode::Alert>,
+) -> Result<()> {
     let events = beagle_utils::events::dir().ok_or(Error::NoConfigDir)?;
     let cursor = state_dir()?.join("push-cursor.json");
     let tools = settings::CATALOG
@@ -307,6 +313,9 @@ pub fn spawn(store: Arc<DeviceStore>, sender: SharedSender) -> Result<()> {
     std::thread::Builder::new()
         .name("serve-push".into())
         .spawn(move || loop {
+            if let Some(alert) = &mut alert {
+                alert.poll(OffsetDateTime::now_utc());
+            }
             tick(&mut follower, &store, &sender);
             std::thread::sleep(POLL_EVERY);
         })

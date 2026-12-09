@@ -11,6 +11,7 @@ use crate::cli::{parse, Cmd};
 use crate::config;
 use crate::lid::{leftover, parse_sleep_disabled, WATCHDOG};
 use crate::procs::{spawn_detached, stop, Programs, Target};
+use crate::state::StateDir;
 
 #[test]
 fn lid_comes_from_the_flag_then_the_file_then_off() {
@@ -58,18 +59,57 @@ fn the_watchdog_restores_lid_sleep_when_the_session_ends() {
         &tmp.path().join("pmset"),
         &format!("echo \"$*\" >> '{}'", rec.display()),
     );
+    let state = StateDir::new(tmp.path().join("state"));
     let session = spawn_detached(Command::new("sleep").arg("30")).unwrap();
+    state.write("caffeinate.pid", session).unwrap();
     let status = Command::new("sh")
         .args(["-c", WATCHDOG, "_"])
         .arg(&pmset)
-        .args([&session.to_string(), "0.1"])
+        .arg(state.path("caffeinate.pid"))
+        .arg("0.1")
         .status()
         .unwrap();
     assert!(status.success());
     let calls = || fs::read_to_string(&rec).unwrap_or_default();
     assert_eq!(calls(), "-a disablesleep 1\n");
+    // `extend` swaps in a new caffeinate: the watchdog follows the file.
+    let next = spawn_detached(Command::new("sleep").arg("30")).unwrap();
+    state.write("caffeinate.pid", next).unwrap();
     stop(&Programs::system(), Target::Pid(session));
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(calls(), "-a disablesleep 1\n");
+    stop(&Programs::system(), Target::Pid(next));
     assert!(eventually(5, || calls() == "-a disablesleep 1\n-a disablesleep 0\n"));
+}
+
+#[test]
+fn the_watchdog_restores_lid_sleep_when_the_pid_file_goes_or_is_junk() {
+    for junk in [None, Some(""), Some("1"), Some("-1"), Some("12 34")] {
+        let tmp = tempfile::tempdir().unwrap();
+        let rec = tmp.path().join("pmset.calls");
+        let pmset = script(
+            &tmp.path().join("pmset"),
+            &format!("echo \"$*\" >> '{}'", rec.display()),
+        );
+        let file = tmp.path().join("caffeinate.pid");
+        if let Some(text) = junk {
+            fs::write(&file, text).unwrap();
+        }
+        let status = Command::new("sh")
+            .args(["-c", WATCHDOG, "_"])
+            .arg(&pmset)
+            .arg(&file)
+            .arg("0.1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let calls = || fs::read_to_string(&rec).unwrap_or_default();
+        assert!(
+            eventually(5, || calls() == "-a disablesleep 1\n-a disablesleep 0\n"),
+            "{junk:?}: {}",
+            calls()
+        );
+    }
 }
 
 #[test]
@@ -91,10 +131,13 @@ fn lid_on_then_off_restores_lid_sleep() {
     let out = rig.run(&["on", "--lid", "--no-lock"]).unwrap();
     assert!(out.contains("sudo pmset -a disablesleep 1"), "{out}");
     assert!(out.contains("✓ lid: awake with the lid closed"), "{out}");
-    assert_eq!(rig.ctx.state.read("lid"), Some("1".into()));
-    // The watchdog watches this session's caffeinate.
-    let caf = pid(&rig.ctx.state, "caffeinate.pid");
-    assert_eq!(rig.host.watchdog.get(), Some(caf));
+    assert_eq!(rig.ctx.state.read("lid"), Some("follows".into()));
+    // The watchdog watches this session's caffeinate.pid.
+    assert_eq!(
+        rig.host.watchdog.borrow().clone(),
+        Some(rig.ctx.state.path("caffeinate.pid"))
+    );
+    assert!(pid(&rig.ctx.state, "caffeinate.pid") > 0);
     assert!(rig
         .run(&["status"])
         .unwrap()
@@ -115,7 +158,7 @@ fn lid_on_then_off_restores_lid_sleep() {
 fn off_restores_it_itself_when_the_watchdog_did_not() {
     let rig = Rig::new();
     rig.run(&["on", "--lid", "--no-lock"]).unwrap();
-    rig.host.watchdog.set(None); // it died with the Mac's sleep, say
+    rig.host.watchdog.replace(None); // it died with the Mac's sleep, say
     rig.host.sudo_cached.set(true);
     let out = rig.run(&["off"]).unwrap();
     assert!(out.contains("✓ lid sleep restored"), "{out}");
@@ -126,7 +169,7 @@ fn off_restores_it_itself_when_the_watchdog_did_not() {
 fn off_without_sudo_says_loudly_how_to_fix_it() {
     let rig = Rig::new();
     rig.run(&["on", "--lid", "--no-lock"]).unwrap();
-    rig.host.watchdog.set(None);
+    rig.host.watchdog.replace(None);
     rig.host.sudo_ok.set(false);
     let out = rig.run(&["off"]).unwrap();
     assert!(

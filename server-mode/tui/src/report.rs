@@ -144,7 +144,7 @@ impl Ctx {
     }
 
     /// `Tue 18:30` for an epoch second, in local time (`date -r`).
-    fn clock(&self, epoch: i64) -> Option<String> {
+    pub(crate) fn clock(&self, epoch: i64) -> Option<String> {
         let at = epoch.to_string();
         let ok = |args: &[&str]| {
             output(&self.progs.date, args)

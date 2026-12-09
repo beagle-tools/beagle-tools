@@ -1,7 +1,7 @@
 //! Which events each phone wants: the catalog of tools and their event
 //! kinds (from each tool's crate: scout's, agentd's `agent_core::push`,
-//! the RCA agent's `beagle_agent::push`; Rex's from [`super::rex`]), and a
-//! phone's
+//! the RCA agent's `beagle_agent::push`; Rex's from [`super::rex`]; server
+//! mode's from [`super::server_mode`]), and a phone's
 //! per-tool settings.
 
 use std::collections::BTreeMap;
@@ -27,7 +27,7 @@ pub struct ToolCatalog {
 
 /// Every tool that sends events. A tool joins by writing its spool and
 /// adding its entry here (`docs/serve-push.md`, "Other tools later").
-pub const CATALOG: [ToolCatalog; 4] = [
+pub const CATALOG: [ToolCatalog; 5] = [
     ToolCatalog {
         tool: beagle_scout::events::TOOL,
         name: "Scout",
@@ -50,6 +50,12 @@ pub const CATALOG: [ToolCatalog; 4] = [
         tool: beagle_agent::push::TOOL,
         name: "RCA",
         kinds: &beagle_agent::push::CATALOG,
+        state_kinds: &[],
+    },
+    ToolCatalog {
+        tool: super::server_mode::TOOL,
+        name: "Server mode",
+        kinds: &super::server_mode::CATALOG,
         state_kinds: &[],
     },
 ];

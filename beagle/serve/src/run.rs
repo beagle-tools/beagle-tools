@@ -5,7 +5,7 @@ use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use crate::api::server_mode::Reader;
+use crate::api::server_mode::Hooks;
 use crate::auth::Token;
 use crate::cli::{self, Command, PairOptions, PushCommand, SecretsCommand, ServeOptions};
 use crate::config;
@@ -17,7 +17,7 @@ use crate::stores::Stores;
 use crate::{pair, push, server, service, tailscale, tls};
 
 /// Entry point behind [`crate::run`].
-pub(crate) fn main(args: Vec<OsString>, server_mode: Option<Reader>) -> ExitCode {
+pub(crate) fn main(args: Vec<OsString>, server_mode: Option<Hooks>) -> ExitCode {
     let command = match cli::parse(args) {
         Ok(command) => command,
         Err(message) => {
@@ -153,7 +153,7 @@ fn status() -> Result<()> {
 }
 
 /// `beagle serve [options]`: runs until killed.
-fn serve(opts: &ServeOptions, server_mode: Option<Reader>) -> Result<()> {
+fn serve(opts: &ServeOptions, server_mode: Option<Hooks>) -> Result<()> {
     let (path, config) = load_config()?;
     let token = config.token.as_deref().ok_or(Error::NoToken)?;
     let token = Token::parse(token).ok_or_else(|| Error::BadToken(path.clone()))?;
@@ -200,15 +200,22 @@ fn serve(opts: &ServeOptions, server_mode: Option<Reader>) -> Result<()> {
     // never hang the phone. A missing or unapproved key leaves push off
     // with a log line saying what to do; it never stops serving.
     let sender: push::SharedSender = Arc::new(std::sync::Mutex::new(Box::new(push::HeldSender)));
-    push::spawn(Arc::clone(&devices), Arc::clone(&sender))?;
+    let alert = server_mode.map(|hooks| push::server_mode::Alert::system(hooks.read));
+    push::spawn(
+        Arc::clone(&devices),
+        Arc::clone(&sender),
+        alert.transpose()?,
+    )?;
     let limits = Limits::default();
     let conns = Connections::new(limits.max);
     let mut ctx = Ctx::new(token, stores)
         .with_devices(Arc::clone(&devices))
         .with_push(Arc::clone(&sender))
         .with_connections(conns.clone());
-    if let Some(reader) = server_mode {
-        ctx = ctx.with_server_mode(reader);
+    if let Some(hooks) = server_mode {
+        ctx = ctx
+            .with_server_mode(hooks.read)
+            .with_server_mode_extend(hooks.extend);
     }
     load_push("push", &config, &devices, &sender);
     // The saved secrets command runs in the background too, and push

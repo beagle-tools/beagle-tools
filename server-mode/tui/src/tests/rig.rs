@@ -34,8 +34,9 @@ pub(super) struct FakeHost {
     pub sudo_ok: Cell<bool>,
     /// `sudo -n` succeeds (a cached sudo timestamp).
     pub sudo_cached: Cell<bool>,
-    /// The `--lid` watchdog runs: lid sleep comes back once this pid is gone.
-    pub watchdog: Cell<Option<u32>>,
+    /// The `--lid` watchdog runs: lid sleep comes back once the pid in this
+    /// file is gone (or the file is), as the real one does.
+    pub watchdog: RefCell<Option<PathBuf>>,
     pub tty: Cell<bool>,
     pub yes: Cell<bool>,
     /// Every call that changes something, in order.
@@ -56,7 +57,7 @@ impl Default for FakeHost {
             sleep_disabled: Cell::new(Some(false)),
             sudo_ok: Cell::new(true),
             sudo_cached: Cell::new(false),
-            watchdog: Cell::new(None),
+            watchdog: RefCell::new(None),
             tty: Cell::new(false),
             yes: Cell::new(true),
             calls: RefCell::new(Vec::new()),
@@ -135,21 +136,23 @@ impl Host for FakeHost {
     }
     fn sleep_disabled(&self) -> Option<bool> {
         // The watchdog restores lid sleep once the session's pid is gone.
-        if let Some(pid) = self.watchdog.get() {
-            if !alive(&Programs::system(), Target::Pid(pid)) {
-                self.watchdog.set(None);
+        let watched = self.watchdog.borrow().clone();
+        if let Some(file) = watched {
+            let pid = StateDir::new(file.parent().unwrap()).read_pid("caffeinate.pid");
+            if !pid.is_some_and(|p| alive(&Programs::system(), Target::Pid(p))) {
+                self.watchdog.replace(None);
                 self.sleep_disabled.set(Some(false));
             }
         }
         self.sleep_disabled.get()
     }
-    fn lid_disable_sleep(&self, watch: u32) -> Result<(), String> {
+    fn lid_disable_sleep(&self, pid_file: &Path) -> Result<(), String> {
         self.call("lid off (sudo)");
         if !self.sudo_ok.get() {
             return Err("sudo: a password is required".into());
         }
         self.sleep_disabled.set(Some(true));
-        self.watchdog.set(Some(watch));
+        self.watchdog.replace(Some(pid_file.to_path_buf()));
         Ok(())
     }
     fn lid_restore(&self, prompt: bool) -> Result<(), String> {
