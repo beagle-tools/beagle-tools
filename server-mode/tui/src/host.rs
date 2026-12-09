@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use beagle_utils::events::Record;
 use beagle_utils::process::output_with_timeout;
 
 use crate::procs::{output, Programs};
@@ -67,6 +68,9 @@ pub(crate) trait Host: Debug {
     fn interactive(&self) -> bool;
     /// Reads a yes/no answer from stdin; Enter means yes.
     fn ask_yes(&self) -> bool;
+    /// Appends a push record to the events spool, which `beagle serve`
+    /// delivers; whether it was written (`BEAGLE_EVENTS=0` writes nothing).
+    fn spool(&self, record: &Record) -> Result<bool, String>;
 }
 
 /// agentd's launchd label.
@@ -310,6 +314,15 @@ impl Host for System {
         let mut answer = String::new();
         std::io::stdin().read_line(&mut answer).is_ok()
             && matches!(answer.trim().to_lowercase().as_str(), "" | "y" | "yes")
+    }
+
+    fn spool(&self, record: &Record) -> Result<bool, String> {
+        if !beagle_utils::events::enabled() {
+            return Ok(false);
+        }
+        let dir = beagle_utils::events::dir().ok_or("no home directory")?;
+        beagle_utils::events::append(&dir, record).map_err(|e| e.to_string())?;
+        Ok(true)
     }
 
     fn exposure(&self) -> Vec<String> {

@@ -88,6 +88,43 @@ pub(crate) fn exposure_lines(warnings: &[String]) -> Vec<Line> {
 }
 
 impl Ctx {
+    /// The checklist: `beagle serve` (when server mode runs it), its
+    /// certificate, agentd (started when it is loaded but down), exposure.
+    pub(crate) fn checks(&self, serve: bool) -> Vec<Line> {
+        let host = &self.host;
+        let mut lines = Vec::new();
+        if serve {
+            let url = host.serve_url().unwrap_or_else(|| "?".into());
+            lines.push(match (host.serve(), host.serve_health()) {
+                (Ok(Svc::Running), Ok(())) => Line::ok(format!("beagle serve: answering at {url}")),
+                (Ok(Svc::Running), Err(e)) => Line::fail(format!(
+                    "beagle serve: running but {url}/v1/health fails ({e}) — see `beagle serve status`"
+                )),
+                (Ok(_), _) => Line::fail("beagle serve: stopped — `beagle server-mode on` starts it"),
+                (Err(e), _) => Line::fail(format!("beagle serve: {e}")),
+            });
+            lines.push(match host.cert_days_left() {
+                Ok(d) if d < 0 => {
+                    Line::fail("certificate: expired — renew it, then `beagle serve install`")
+                }
+                Ok(d) if d < 14 => Line::warn(format!(
+                    "certificate: {d} days left — renew it, then `beagle serve install`"
+                )),
+                Ok(d) => Line::ok(format!("certificate: {d} days left")),
+                Err(e) => Line::fail(format!("certificate: {e}")),
+            });
+            // Push off (not set up, or a Keychain needing approval) is a
+            // warning: serve still answers the phone without it.
+            lines.push(match host.push() {
+                Ok(summary) => Line::ok(format!("push: {summary}")),
+                Err(why) => Line::warn(format!("push: {why}")),
+            });
+        }
+        lines.push(agentd_line(host.as_ref()));
+        lines.extend(exposure_lines(&host.exposure()));
+        lines
+    }
+
     pub(crate) fn status(&self, out: &mut dyn Write) -> Res {
         let w = io_err("write");
         let now = now();
