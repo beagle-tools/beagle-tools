@@ -19,7 +19,8 @@ a tool folder: it is the app for every tool (`docs/LAYOUT.md`, rule 9).
 Beagle.xcodeproj/   plain Xcode project; synchronized folders, so files need no project edits;
                     links BeagleKit (../utils/swift) as a local package
   xcshareddata/xcschemes/Beagle.xcscheme   the shared scheme CI tests (unit + UI)
-Beagle.entitlements Push Notifications (aps-environment development); no team ID
+Beagle.entitlements Push Notifications (aps-environment development) and Communication
+                    Notifications; no team ID
 Beagle-Info.plist   merged into the generated Info.plist: only the beagle:// URL scheme
 Beagle/             the app target
   BeagleApp.swift   @main entry; hands AppDelegate's Pairing, Push and OpenedLinks to RootView
@@ -56,6 +57,12 @@ Beagle/             the app target
   Demo/DemoAgent.swift    its /v1/agent routes (`-demo-agentd-stopped` adds the daemon-down banner)
   Assets.xcassets/  AppIcon: the desktop app's beagle, full-bleed (source and how to redo it:
                     README.md "App icon")
+Shared/             compiled into the app and the extension: ToolIcon (each pushing tool's name,
+                    SF Symbol and tint, drawn as a PNG tile) and ToolNotification (a push →
+                    a communication notification from its tool, or the push unchanged)
+BeagleNotificationService/  the notification service extension (BeagleNotificationService.appex,
+                    embedded in Beagle.app/PlugIns): runs ToolNotification on every
+                    `mutable-content` push; Info.plist is BeagleNotificationService-Info.plist
 BeagleTests/        unit tests (Swift Testing), hosted by the app; BeagleTestSupport's
                     StubServer; KeychainTests (the real Keychain needs a host app)
   Fixtures/*.json   real `beagle serve` answers for a neutral example store

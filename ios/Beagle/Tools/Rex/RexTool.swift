@@ -5,9 +5,9 @@ import SwiftUI
 /// list a notification opens with its session highlighted.
 enum RexTool {
   static let tool = Tool(
-    id: "rex", name: "Rex",
+    id: ToolIcon.rex.id, name: ToolIcon.rex.name,
     summary: "Rex sessions whose agent is done or needs you; tap one to open it in Rex",
-    systemImage: "terminal",
+    systemImage: ToolIcon.rex.systemImage,
     screen: { api in AnyView(RexRoot(api: api)) },
     routes: links)
 

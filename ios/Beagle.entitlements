@@ -2,10 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Push Notifications (docs/serve-push.md). No team ID: signing stays
      automatic, and it turns Push on for the App ID when it makes the profile.
-     Archives for TestFlight/App Store are re-signed with production. -->
+     Archives for TestFlight/App Store are re-signed with production.
+     Communication Notifications: the extension shows each push as a message
+     from its tool, with the tool's icon. -->
 <plist version="1.0">
 <dict>
 	<key>aps-environment</key>
 	<string>development</string>
+	<key>com.apple.developer.usernotifications.communication</key>
+	<true/>
 </dict>
 </plist>

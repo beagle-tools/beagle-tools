@@ -2,7 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Merged with the keys Xcode generates (GENERATE_INFOPLIST_FILE). Only what
      build settings can't express lives here: the beagle:// URL scheme, so a QR
-     code scanned with the Camera app opens the pairing screen. -->
+     code scanned with the Camera app opens the pairing screen, and the message
+     intent the notification service extension turns pushes into. -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleURLTypes</key>
@@ -15,6 +16,10 @@
 				<string>beagle</string>
 			</array>
 		</dict>
+	</array>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>INSendMessageIntent</string>
 	</array>
 </dict>
 </plist>
