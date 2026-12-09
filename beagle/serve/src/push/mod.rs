@@ -363,3 +363,7 @@ mod tandem_tests;
 #[cfg(test)]
 #[path = "../tests/push_standup.rs"]
 mod standup_tests;
+
+#[cfg(test)]
+#[path = "../tests/push_recap.rs"]
+mod recap_tests;

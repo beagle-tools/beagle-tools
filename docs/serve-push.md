@@ -353,10 +353,10 @@ emit` since it has no crate here. agentd joined from its crate
 is written by `beagle serve` itself (about to end) and by `beagle
 server-mode` ([Server mode](#server-mode): stopped, not ready),
 Tandem's review queue's from its crate ([Tandem](#tandem): a queued review
-is ready, or failed), and Standup's by `beagle standup done`
-([Standup](#standup): a report is ready). Likely next:
-
-- recap: a PR merged or closed, new comments, or a write-up is ready.
+is ready, or failed), Standup's by `beagle standup done`
+([Standup](#standup): a report is ready), and Recap's from its crate
+([Recap](#recap): a PR merged or closed, new comments, or a write-up is
+ready).
 
 The app needs no list change: the catalog drives the settings screen, and
 the tool's module handles its `link`.
@@ -715,6 +715,59 @@ The record and the catalog live in `standup::push`
 refreshing a report and running it again pushes again. A date with no
 report fails (exit 1) and writes nothing. `BEAGLE_EVENTS=0` turns the
 write off; the command still succeeds.
+
+## Recap
+
+Recap (`beagle recap`, one write-up per PR of yours) pushes when a PR
+merges or closes, when people leave new comments on it, and when an agent
+finishes its write-up. The record and the catalog live in `recap::push`
+(`recap/tui/src/push.rs`).
+
+**Kinds** (the app's Recap section; thread-id `recap-<recap id>`):
+
+| Kind | Label | Default | Sound | Priority |
+|---|---|---|---|---|
+| `pr_closed` | Your PR merged or closed | on | no | 5 |
+| `new_comments` | New comments on your PR | on | no | 5 |
+| `ready` | A recap is ready | on | no | 5 |
+
+**Fields.** The shared record, in `events/recap.jsonl`:
+
+```json
+{"v":1,"id":"9b2c…","time":"2026-12-08T10:00:00Z","tool":"recap","kind":"pr_closed",
+ "project":"widgets-12","project_title":"Retry the uploader",
+ "task":null,"task_title":null,
+ "title":"Recap · acme/widgets#12","subtitle":"Retry the uploader",
+ "body":"✔ Merged","link":"beagle://recap/widgets-12"}
+```
+
+- `project` is the recap id (`<repo>-<n>`), `project_title` and
+  `subtitle` the PR's title (`owner/repo#n` when it has none); `task` and
+  `task_title` are always `null`. `title` is `Recap · <owner/repo#n>`.
+- `body` is `✔ Merged` or `✖ Closed without merging`; `N new comments`
+  (`1 new comment`); or the write-up's first line of prose (headings
+  skipped, cut to 240 characters). Never a comment's text or the diff.
+- `link` is `beagle://recap/<id>`. The app has no Recap screens yet, so a
+  tap opens its home screen.
+
+**When it's written.** Recap has no daemon: these are written by the
+command (or the open TUI) that notices.
+
+- `pr_closed`: when a PR's state in `recap.toml` changes to `merged` or
+  `closed`, by `beagle recap sync` or the TUI's poller. Whichever records
+  the change first writes the one record; nothing else re-sends it.
+- `new_comments`: by a comments sync (`beagle recap comments sync`, or the
+  TUI's every 5 minutes and on `r`), at most one per PR per sync, counting
+  comments from people other than the PR's author (bots and ignored
+  authors don't count) that the previous sync's `threads.json` didn't
+  have. A recap's first sync only takes stock.
+- `ready`: by `beagle recap done <ID|PR>`, which an agent runs after
+  writing `summary.md`. It refuses a missing summary or the untouched
+  template, and each run writes one record.
+- Best effort: the write never fails or delays the command, and
+  `BEAGLE_EVENTS=0` turns it off. A recap `Store` writes events only when
+  given an events directory (`Store::with_events`), which only the
+  `beagle recap` command does, so tests never touch the real spool.
 
 ## One-time Apple setup (each developer)
 

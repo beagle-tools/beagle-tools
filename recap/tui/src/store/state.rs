@@ -4,11 +4,14 @@ use super::files::{read_toml, write_atomic};
 use super::{Store, RECAP_TOML};
 use crate::error::{Error, Result};
 use crate::model::{PrState, RecapId, RecapManifest};
+use crate::push;
 
 impl Store {
     /// Records a PR's live state (and when it last changed) in its
     /// `recap.toml`. Returns `true` when the file changed. Never touches the
-    /// summary, diff or diagrams.
+    /// summary, diff or diagrams. A PR that just merged or closed writes a
+    /// [`crate::push::PR_CLOSED`] event when the store has an events
+    /// directory ([`Store::with_events`]).
     ///
     /// # Errors
     /// [`Error::NoSuchRecap`], [`Error::ParseToml`] or [`Error::Io`].
@@ -22,9 +25,15 @@ impl Store {
         if manifest.state == state && manifest.updated == updated {
             return Ok(false);
         }
+        let before = manifest.state;
         manifest.state = state;
         manifest.updated = updated;
         write_atomic(&path, &toml::to_string(&manifest)?)?;
+        if push::closed(before, state) {
+            let now = time::OffsetDateTime::now_utc();
+            let event = push::Event::Closed(state);
+            push::emit(self.events(), &push::record(id, &manifest, event, now));
+        }
         Ok(true)
     }
 

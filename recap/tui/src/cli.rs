@@ -13,6 +13,8 @@ USAGE
                                            re-pull metadata + diff; keeps the write-up
   beagle recap list [--json] [--archived]  list recaps: drafts, open, merged, closed
                                            (--archived: the archive instead)
+  beagle recap done <ID|PR>                mark the write-up ready: tell the phone (agents,
+                                           after writing summary.md)
   beagle recap sync                        ask GitHub for every PR's state now and record
                                            changes (the TUI also polls every 3 minutes)
   beagle recap show <ID|PR> [--diff]       print a recap as markdown (agents)
@@ -71,6 +73,11 @@ pub enum Command {
         target: String,
         /// Ticket URL.
         ticket_url: Option<String>,
+    },
+    /// The write-up is ready: push it to the phone.
+    Done {
+        /// Recap id or PR.
+        target: String,
     },
     /// Poll every PR's state once and record changes.
     Sync,
@@ -219,6 +226,9 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Args, String> {
             diff: remove_switch(&mut flags, "--diff"),
         },
         Some("path") => Command::Path { target: pos.next() },
+        Some("done") => Command::Done {
+            target: pos.next().ok_or("done needs a recap id or PR")?,
+        },
         Some("sync") => Command::Sync,
         Some("comments") => match pos.next().as_deref() {
             Some("sync") => Command::CommentsSync,

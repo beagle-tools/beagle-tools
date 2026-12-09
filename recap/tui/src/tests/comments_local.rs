@@ -206,3 +206,38 @@ fn an_outdated_inline_thread_keeps_its_original_line() {
         }
     );
 }
+
+#[test]
+fn a_sync_that_finds_new_comments_pushes_once_and_a_first_sync_only_takes_stock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let events_dir = tmp.path().join("events");
+    let store = Store::new(tmp.path()).with_events(Some(events_dir.clone()));
+    let first = inline(
+        "t-1",
+        vec![said("1", "bob", "2026-11-01T10:00:00Z", "Why?")],
+    );
+    let id = recap(&store, 1, PrState::Open, vec![first.clone()]);
+    let recap_dir = store.recap_dir(&id);
+    let mut more = first;
+    more.comments
+        .push(said("2", "carol", "2026-11-01T11:00:00Z", "Same question."));
+    more.comments
+        .push(said("3", AUTHOR, "2026-11-01T11:30:00Z", "Answered."));
+    super::sync::announce(&store, &id, &recap_dir, &[more.clone()], AUTHOR);
+
+    let other = RecapId::new("widgets-2").unwrap();
+    store
+        .create(&other, &manifest(2, PrState::Open), "")
+        .unwrap();
+    super::sync::announce(&store, &other, &store.recap_dir(&other), &[more], AUTHOR);
+
+    let text = std::fs::read_to_string(events_dir.join("recap.jsonl")).unwrap();
+    let records: Vec<serde_json::Value> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(records.len(), 1, "{text}");
+    assert_eq!(records[0]["kind"], "new_comments");
+    assert_eq!(records[0]["body"], "1 new comment");
+    assert_eq!(records[0]["project"], "widgets-1");
+}

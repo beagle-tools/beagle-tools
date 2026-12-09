@@ -41,6 +41,8 @@ Then ask an agent to "write the recap for <PR>"; it follows
   `beagle recap refresh <ID|PR> [--ticket-url URL]` (re-pulls metadata and
   diff, keeps the write-up)
 - `beagle recap list [--json] [--archived]` / `beagle recap sync`
+- `beagle recap done <ID|PR>`: the write-up is finished; tells your phone
+  (agents run it after writing `summary.md`)
 - `beagle recap show <ID|PR> [--diff]` / `beagle recap path [ID|PR]`
 - `beagle recap comments <ID|PR>` / `comments sync` /
   `comments pending [--json]` / `comments review <ID> <THREAD> <FILE>`
@@ -52,6 +54,15 @@ Then ask an agent to "write the recap for <PR>"; it follows
 
 A PR is a URL or `owner/repo#n`; an ID is the recap's folder name,
 `<repo>-<n>` (e.g. `widgets-42`).
+
+## Phone notifications
+
+With `beagle serve` running, the Beagle iPhone app gets a push when one of
+your PRs merges or closes (`beagle recap sync` or the TUI's poller notices),
+when people leave new comments on it (a comments sync), and when
+`beagle recap done` marks a write-up ready. Each is a switch in the app's
+Recap settings; `BEAGLE_EVENTS=0` turns them off. The contract is
+[`docs/serve-push.md`](../../docs/serve-push.md), section "Recap".
 
 ## Where recaps live
 
