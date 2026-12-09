@@ -14,6 +14,15 @@ enum HomeRoute: Hashable {
 struct HomeView: View {
   @Environment(Pairing.self) private var pairing
   @Binding var path: NavigationPath
+  /// The Mac's server mode; a `beagle://server-mode/extend` link sets its `extendShown`.
+  let serverMode: ServerModeStatus
+
+  /// Whether `url` is the link server mode's "ends in 15 min" push carries
+  /// (`beagle://server-mode/extend`, docs/serve-push.md), which opens the extend sheet here.
+  nonisolated static func opensExtendSheet(_ url: URL) -> Bool {
+    url.scheme?.lowercased() == "beagle" && url.host()?.lowercased() == "server-mode"
+      && url.pathComponents.filter { $0 != "/" } == ["extend"]
+  }
 
   var body: some View {
     List {
@@ -29,7 +38,7 @@ struct HomeView: View {
           .accessibilityIdentifier("home.notPaired")
         }
       }
-      ServerModeSection()
+      ServerModeSection(status: serverMode)
       Section("Tools") {
         ForEach(Tools.all) { tool in
           if tool.isAvailable {
@@ -43,6 +52,7 @@ struct HomeView: View {
       }
     }
     .navigationTitle("Beagle")
+    .serverModeExtendSheet(serverMode)
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         NavigationLink(value: HomeRoute.settings) {

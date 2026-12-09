@@ -28,3 +28,11 @@ struct ServerModeSectionTests {
       ServerModeSection.details(mode) == "lid closed ok · run.sh exited · checks: 3 ok, 1 ⚠")
   }
 }
+
+/// The extend sheet's note when there's nothing to extend.
+struct ServerModeExtendSheetTests {
+  @Test func saysWhyASessionCantBeExtended() {
+    #expect(ServerModeExtendSheet.notExtendable(ServerMode(on: true)).contains("no end time"))
+    #expect(ServerModeExtendSheet.notExtendable(ServerMode(on: false)).contains("is off"))
+  }
+}

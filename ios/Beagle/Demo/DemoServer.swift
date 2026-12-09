@@ -42,6 +42,10 @@
           answer
         } else if let answer = DemoRex.answer(request.httpMethod ?? "GET", path) {
           answer
+        } else if let answer = DemoServerMode.answer(
+          request.httpMethod ?? "GET", path, request.bodyData)
+        {
+          answer
         } else if let body = DemoData.routes[path] ?? DemoAgent.routes[path] {
           (200, body)
         } else {
@@ -108,7 +112,6 @@
       return [
         "/v1/health": ["ok": true],
         "/v1/version": ["beagle": "0.0.0-demo", "api": 1, "tools": ["scout", "agent"]],
-        "/v1/server-mode": serverMode,
         base: ["projects": [rateLimitRow, queueRow, tidyRow], "warnings": []],
         "\(base)/\(queue)": queueDetail,
         "\(base)/\(queue)/tasks/02-open-the-pr": queueTask,
@@ -121,19 +124,6 @@
         "\(base)/\(project)/tasks/03-load-test": detail(2, markdown: task3, nextSteps: nil),
         "\(base)/\(project)/log": ["project": project, "lines": log, "truncated": false],
         "\(base)/tidy-the-docs/log": ["project": "tidy-the-docs", "lines": [], "truncated": false],
-      ]
-    }
-
-    /// On for two hours, started a minute ago, one checklist warning.
-    static var serverMode: [String: Any] {
-      [
-        "on": true, "since": stamp(minutesAgo: 1), "until": stamp(minutesAgo: -119),
-        "seconds_left": 7140, "lid": false,
-        "startup": ["file": "run.sh", "running": true],
-        "checks": [
-          "checked_at": stamp(minutesAgo: 1), "ok": 3,
-          "warnings": ["certificate: 9 days left"], "failures": [],
-        ],
       ]
     }
 

@@ -30,12 +30,13 @@ Beagle/             the app target
                     `-ui-testing` swaps in a throwaway Keychain + defaults
   RootView.swift    the one NavigationStack (home → a tool's screens, or Settings); a tool's
                     link (beagle://scout/projects/<id>/tasks/<task>) opens through
-                    Tools.path, which asks the tool's `routes`; other beagle:// links
+                    Tools.path, which asks the tool's `routes`; beagle://server-mode/extend
+                    opens home with server mode's extend sheet; other beagle:// links
                     (pairing) open PairView
   SettingsView.swift  BeagleUI's ServerSection, Notifications (BeagleUI's
                     NotificationSettingsSection) and the app version
   Home/             Tool (one tool on the home screen) and HomeView (BeagleUI's ServerModeSection,
-                    the list + Settings)
+                    whose timer opens the extend sheet, the list + Settings)
   Tools/Tools.swift every tool the home screen lists, in order
   Tools/Scout/      scout: ScoutTool (its home-screen entry and ScoutRoot, which declares
                     its routes), API/ (models + endpoints, `extension BeagleAPI`), the
@@ -55,6 +56,7 @@ Beagle/             the app target
                           `-demo-notification <link>` posts a real banner for UI tests to tap
   Demo/DemoRex.swift      its /v1/rex/sessions routes
   Demo/DemoAgent.swift    its /v1/agent routes (`-demo-agentd-stopped` adds the daemon-down banner)
+  Demo/DemoServerMode.swift  its /v1/server-mode routes; POST …/extend moves the demo end
   Assets.xcassets/  AppIcon: the desktop app's beagle, full-bleed (source and how to redo it:
                     README.md "App icon")
 Shared/             compiled into the app and the extension: ToolIcon (each pushing tool's name,
