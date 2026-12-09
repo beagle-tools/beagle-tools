@@ -99,10 +99,16 @@ fn tandem(args: Vec<OsString>) -> ExitCode {
     tandem_cli::run_hosted("beagle tandem", env!("CARGO_PKG_VERSION"), args)
 }
 
-/// `beagle serve`, answering `GET /v1/server-mode` from server mode's
-/// state (server-mode depends on serve, so this binary links the two).
+/// `beagle serve`, reading and extending server mode through its crate
+/// (server-mode depends on serve, so this binary links the two).
 fn serve(args: Vec<OsString>) -> ExitCode {
-    beagle_serve::run_with_server_mode(args, server_mode::snapshot)
+    beagle_serve::run_with_server_mode(
+        args,
+        beagle_serve::api::server_mode::Hooks {
+            read: server_mode::snapshot,
+            extend: server_mode::extend,
+        },
+    )
 }
 
 /// The tool called `name`, if there is one.

@@ -5,7 +5,7 @@
 
 use std::fmt::Debug;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -56,9 +56,10 @@ pub(crate) trait Host: Debug {
     fn exposure(&self) -> Vec<String>;
     /// `pmset -g`'s `SleepDisabled` (lid sleep off), if it can be read.
     fn sleep_disabled(&self) -> Option<bool>;
-    /// `sudo` [`crate::lid::WATCHDOG`]: lid sleep off until `watch` exits.
-    /// Prompts for the password in the terminal.
-    fn lid_disable_sleep(&self, watch: u32) -> Result<(), String>;
+    /// `sudo` [`crate::lid::WATCHDOG`]: lid sleep off until the pid in
+    /// `pid_file` exits (or the file goes away). Prompts for the password
+    /// in the terminal.
+    fn lid_disable_sleep(&self, pid_file: &Path) -> Result<(), String>;
     /// `sudo pmset -a disablesleep 0`; `sudo -n` (never prompts) unless
     /// `prompt`.
     fn lid_restore(&self, prompt: bool) -> Result<(), String>;
@@ -284,9 +285,10 @@ impl Host for System {
         crate::lid::parse_sleep_disabled(&String::from_utf8_lossy(&o.stdout))
     }
 
-    fn lid_disable_sleep(&self, watch: u32) -> Result<(), String> {
+    fn lid_disable_sleep(&self, pid_file: &Path) -> Result<(), String> {
         let pmset = ROOT_PMSET;
-        let (watch, every) = (watch.to_string(), crate::lid::WATCH_SECS.to_string());
+        let watch = pid_file.to_string_lossy();
+        let every = crate::lid::WATCH_SECS.to_string();
         let args = ["sh", "-c", crate::lid::WATCHDOG, "_", pmset, &watch, &every];
         sudo(&self.progs.sudo, &args)
     }

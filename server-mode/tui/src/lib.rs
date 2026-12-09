@@ -18,6 +18,7 @@
 //! ```text
 //! run ──▶ cli (parse) ──▶ session (on/off) · report (status/log/lock)
 //!                              ├──▶ config (server-mode.toml) · steps (sh -c)
+//!                              ├──▶ extend (a timed session's end, later)
 //!                              ├──▶ lid (--lid: pmset disablesleep, always undone)
 //!                              ├──▶ host (power, lock, serve, agentd; faked in tests)
 //!                              ├──▶ state (one value per file)
@@ -32,6 +33,8 @@
 mod cli;
 #[cfg(unix)]
 mod config;
+#[cfg(unix)]
+mod extend;
 #[cfg(unix)]
 mod host;
 #[cfg(unix)]
@@ -55,6 +58,8 @@ mod tests;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
+pub use beagle_serve::api::server_mode::ExtendError;
+
 /// One line for `beagle help`.
 pub const ABOUT: &str = "get this Mac ready to serve the phone app, awake and locked";
 
@@ -70,6 +75,7 @@ beagle server-mode — get this Mac ready to serve the Beagle phone app.
   beagle server-mode on --no-serve              don't start or stop beagle serve
   beagle server-mode on --no-lock               don't lock the screen now
   beagle server-mode on --lid                   stay awake with the lid closed (sudo)
+  beagle server-mode extend 2                   end a timed session 2 hours later (decimals ok)
   beagle server-mode off                        let it sleep again, stop beagle serve
   beagle server-mode status                     on/off, time left, the checklist
   beagle server-mode log                        the steps' and startup file's output
@@ -81,6 +87,12 @@ check, keep the Mac awake, check the certificate, agentd and exposure,
 lock the screen, and print \"Ready — open Beagle on your phone\" (or what's
 wrong). `off`, or the timer running out, stops beagle serve, the startup
 file and everything it spawned, then runs --on-stop and the [[after]] steps.
+
+`extend <hours>` moves a timed session's end to the later of its end and
+now, plus <hours>: a new caffeinate -t and timer start, then the old ones
+stop; beagle serve, the startup file and --lid keep running. A session
+started without -t has no end to move, so extend refuses it. The phone
+app does the same through beagle serve (POST /v1/server-mode/extend).
 
 Awake is `caffeinate -i -s`: no idle sleep (and no system sleep on AC), but
 the display still sleeps and the screen locks. Closing the lid still sleeps
@@ -125,6 +137,40 @@ pub fn snapshot() -> Result<beagle_serve::api::server_mode::ServerMode, String> 
     #[cfg(not(unix))]
     {
         Ok(beagle_serve::api::server_mode::ServerMode::default())
+    }
+}
+
+/// For `beagle serve`'s `POST /v1/server-mode/extend`: moves the running
+/// session's end `hours` later (as `beagle server-mode extend`), then
+/// returns server mode as [`snapshot`] reads it.
+///
+/// # Errors
+/// [`ExtendError::Refused`] when there is nothing to extend (off, no
+/// timer, a session that can't be extended safely), [`ExtendError::Failed`]
+/// when starting the new timer or writing state failed.
+pub fn extend(hours: f64) -> Result<beagle_serve::api::server_mode::ServerMode, ExtendError> {
+    if !hours.is_finite() || hours <= 0.0 || hours > 1.0e6 {
+        return Err(ExtendError::Refused(format!(
+            "hours must be a positive number, got {hours}"
+        )));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // Bounded above, so the truncating cast is exact enough.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let secs = ((hours * 3600.0) as u64).max(1);
+        let ctx = session::Ctx::system().map_err(ExtendError::Failed)?;
+        ctx.extend_session(secs).map_err(|e| match e {
+            extend::Extend::Refused(m) => ExtendError::Refused(m),
+            extend::Extend::Failed(m) => ExtendError::Failed(m),
+        })?;
+        Ok(ctx.snapshot())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err(ExtendError::Refused(
+            "server mode runs on macOS only".into(),
+        ))
     }
 }
 

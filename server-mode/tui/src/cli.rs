@@ -9,6 +9,13 @@ pub(crate) enum Cmd {
     On(OnOpts),
     /// Let the Mac sleep again and stop the startup file.
     Off,
+    /// Move the running session's end time later.
+    Extend {
+        /// As typed, for the message (`extended by 2h`).
+        hours: String,
+        /// In whole seconds (at least 1).
+        secs: u64,
+    },
     /// On/off, time left, startup file.
     Status,
     /// The startup file's last 50 log lines.
@@ -52,6 +59,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Cmd, String> {
         "on" => return parse_on(&args[1..]),
         flag if flag.starts_with('-') => return parse_on(args),
         "off" => Cmd::Off,
+        "extend" => return parse_extend(&args[1..]),
         "status" => Cmd::Status,
         "log" => Cmd::Log,
         "lock" => Cmd::Lock,
@@ -61,6 +69,22 @@ pub(crate) fn parse(args: &[String]) -> Result<Cmd, String> {
     match args.get(1) {
         Some(extra) => Err(format!("unexpected argument: {extra} {SEE_HELP}")),
         None => Ok(simple),
+    }
+}
+
+fn parse_extend(args: &[String]) -> Result<Cmd, String> {
+    match args {
+        [h] if h == "-h" || h == "--help" => Ok(Cmd::Help),
+        [hours] => {
+            let secs = hours_to_secs(hours)
+                .map_err(|_| format!("extend needs a positive number of hours, got '{hours}'"))?;
+            Ok(Cmd::Extend {
+                hours: hours.trim().to_owned(),
+                secs,
+            })
+        }
+        [] => Err(format!("extend needs a number of hours {SEE_HELP}")),
+        [_, extra, ..] => Err(format!("unexpected argument: {extra} {SEE_HELP}")),
     }
 }
 

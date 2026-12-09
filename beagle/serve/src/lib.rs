@@ -57,12 +57,14 @@ pub fn run(args: Vec<std::ffi::OsString>) -> std::process::ExitCode {
     run::main(args, None)
 }
 
-/// [`run`], answering `GET /v1/server-mode` through `server_mode` (the
-/// `beagle` binary passes `server_mode::snapshot`; that crate depends on
-/// this one, so it can't be called from here).
+/// [`run`], answering `GET /v1/server-mode` and `POST
+/// /v1/server-mode/extend`, and pushing "server mode ends in 15 min",
+/// through `server_mode` (the `beagle` binary passes
+/// `server_mode::snapshot` and `server_mode::extend`; that crate depends
+/// on this one, so it can't be called from here).
 pub fn run_with_server_mode(
     args: Vec<std::ffi::OsString>,
-    server_mode: api::server_mode::Reader,
+    server_mode: api::server_mode::Hooks,
 ) -> std::process::ExitCode {
     run::main(args, Some(server_mode))
 }

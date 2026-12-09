@@ -2,8 +2,10 @@
 //! and make sure it is always undone.
 //!
 //! `on --lid` runs one `sudo sh -c` ([`WATCHDOG`]) that sets
-//! `disablesleep 1` and leaves a root watchdog behind: it polls the
-//! session's `caffeinate` and sets `disablesleep 0` the moment it is gone.
+//! `disablesleep 1` and leaves a root watchdog behind: it polls the pid in
+//! the session's `caffeinate.pid` (re-read every time, so `extend` can swap
+//! in a new `caffeinate`) and sets `disablesleep 0` the moment that process
+//! is gone or the file is.
 //! So `off`, the timer, `caffeinate -t`'s backstop and a crash all restore
 //! lid sleep without needing sudo again. `off` also checks, and restores it
 //! itself (`sudo -n`, then sudo with a prompt) if it is still on. A reboot
@@ -17,10 +19,17 @@ use std::time::{Duration, Instant};
 use crate::report::Line;
 use crate::session::{io_err, Ctx, Res};
 
-/// Run as root by `sudo sh -c WATCHDOG _ <pmset> <caffeinate pid> <secs>`:
-/// lid sleep off now, back on once that pid is gone (polled every `secs`).
+/// Run as root by `sudo sh -c WATCHDOG _ <pmset> <caffeinate.pid file> <secs>`:
+/// lid sleep off now, back on once the pid in that file is gone, or the
+/// file is, or it holds anything but a pid above 1 (polled every `secs`).
 pub(crate) const WATCHDOG: &str = r#""$1" -a disablesleep 1 || exit 1
-( trap '' HUP; while kill -0 "$2" 2>/dev/null; do sleep "$3"; done; "$1" -a disablesleep 0 ) </dev/null >/dev/null 2>&1 &"#;
+( trap '' HUP; while p=$(cat "$2" 2>/dev/null) && case $p in ''|*[!0-9]*|0|1) false ;; esac && kill -0 "$p" 2>/dev/null; do sleep "$3"; done; "$1" -a disablesleep 0 ) </dev/null >/dev/null 2>&1 &"#;
+
+/// The `lid` state file's value when the watchdog follows `caffeinate.pid`
+/// ([`WATCHDOG`]), so `extend` may replace `caffeinate`. A session started
+/// before that wrote `1`: its watchdog watches the first `caffeinate`'s
+/// pid, and `extend` refuses it.
+pub(crate) const LID_FOLLOWS: &str = "follows";
 
 /// How often the watchdog looks at the session.
 pub(crate) const WATCH_SECS: u64 = 5;
@@ -52,11 +61,11 @@ pub(crate) fn leftover(sleep_disabled: Option<bool>, server_on: bool) -> Option<
 }
 
 impl Ctx {
-    /// `on --lid`, once `caffeinate` runs as `caf`: explains, asks sudo
+    /// `on --lid`, once `caffeinate` runs (its pid in `caffeinate.pid`): explains, asks sudo
     /// (password in the terminal), records it. A refusal (no admin
     /// rights, a managed Mac, no terminal) is a warning: `on` carries on
     /// without it.
-    pub(crate) fn lid_on(&self, caf: u32, out: &mut dyn Write) -> Result<Line, String> {
+    pub(crate) fn lid_on(&self, out: &mut dyn Write) -> Result<Line, String> {
         let w = io_err("write");
         writeln!(
             out,
@@ -65,13 +74,18 @@ impl Ctx {
         )
         .map_err(&w)?;
         out.flush().map_err(&w)?;
-        if let Err(e) = self.host.lid_disable_sleep(caf) {
+        if let Err(e) = self
+            .host
+            .lid_disable_sleep(&self.state.path("caffeinate.pid"))
+        {
             return Ok(Line::warn(format!(
                 "lid: couldn't disable lid sleep ({e}) — carrying on without --lid; \
                  closing the lid will sleep the Mac"
             )));
         }
-        self.state.write("lid", 1).map_err(io_err("write state"))?;
+        self.state
+            .write("lid", LID_FOLLOWS)
+            .map_err(io_err("write state"))?;
         if self.host.on_battery() {
             return Ok(Line::warn(
                 "lid: awake with the lid closed, on battery — it drains and can get hot in a bag; plug in",

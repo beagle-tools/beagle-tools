@@ -57,9 +57,12 @@ impl StateDir {
         self.read(name)?.parse().ok().filter(|&p| p > 0)
     }
 
+    /// Writes `name` atomically (temp file, then rename), so a reader —
+    /// the `--lid` watchdog polling `caffeinate.pid` while `extend` swaps
+    /// it — sees the old value or the new one, never an empty file.
     pub fn write(&self, name: &str, value: impl std::fmt::Display) -> io::Result<()> {
         fs::create_dir_all(&self.dir)?;
-        fs::write(self.path(name), format!("{value}\n"))
+        beagle_utils::fs::write_atomic(self.path(name), format!("{value}\n").as_bytes())
     }
 
     /// Removes every [`SESSION_FILES`] entry; missing ones are fine.

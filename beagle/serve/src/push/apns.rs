@@ -70,8 +70,14 @@ pub fn payload(p: &Pending) -> Vec<u8> {
 /// The request headers for `p` (without `authorization`), at unix time `now`.
 #[must_use]
 pub fn headers(p: &Pending, now: u64) -> Vec<(&'static str, String)> {
-    let urgent = p.record.kind == "blocked" || p.record.kind == "test";
-    let lifetime = if urgent { 24 * 3600 } else { 3600 };
+    let ending = p.record.tool == super::server_mode::TOOL;
+    let urgent = p.record.kind == "blocked" || p.record.kind == "test" || ending;
+    // "Ends in 15 min" is worthless once server mode has ended.
+    let lifetime = match (ending, urgent) {
+        (true, _) => 15 * 60,
+        (false, true) => 24 * 3600,
+        (false, false) => 3600,
+    };
     let mut headers = vec![
         ("apns-topic", p.topic.clone()),
         ("apns-push-type", "alert".to_owned()),

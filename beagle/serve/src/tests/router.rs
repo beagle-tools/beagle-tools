@@ -182,3 +182,153 @@ fn only_devices_takes_writes() {
     let get = handle(&ctx(), &Request::get(open, Some(&bearer())));
     assert_eq!(get.status, 500, "a GET goes to the read-only rex store");
 }
+
+#[test]
+fn server_mode_extend_needs_the_token_a_post_and_good_hours() {
+    use crate::api::server_mode::ExtendError;
+    #[allow(clippy::unnecessary_wraps, clippy::cast_possible_truncation)] // an Extender returns a Result
+    fn extended(hours: f64) -> Result<ServerMode, ExtendError> {
+        Ok(ServerMode {
+            on: true,
+            since: Some(1_800_000_000),
+            until: Some(4_000_000_000 + (hours * 3600.0) as i64),
+            ..ServerMode::default()
+        })
+    }
+    fn off(_: f64) -> Result<ServerMode, ExtendError> {
+        Err(ExtendError::Refused(
+            "server mode is off — nothing to extend".into(),
+        ))
+    }
+    fn broken(_: f64) -> Result<ServerMode, ExtendError> {
+        Err(ExtendError::Failed("couldn't start caffeinate".into()))
+    }
+    fn never(_: f64) -> Result<ServerMode, ExtendError> {
+        Err(ExtendError::Failed(
+            "a bad request reached the extender".into(),
+        ))
+    }
+    let path = "/v1/server-mode/extend";
+    let post = |ctx: &Ctx, auth: Option<&str>, body: Value| {
+        handle(ctx, &Request::new(Method::Post, path, auth, Some(&body)))
+    };
+    let two = json!({"hours": 2});
+
+    // No token: 401, and the extender never runs.
+    let guarded = ctx().with_server_mode_extend(never);
+    assert_eq!(post(&guarded, None, two.clone()).status, 401);
+    let wrong = format!("Bearer {}", TOKEN.replace('f', "e"));
+    assert_eq!(post(&guarded, Some(&wrong), two.clone()).status, 401);
+
+    // Happy path: the same JSON as GET /v1/server-mode, with the new end.
+    let r = post(
+        &ctx().with_server_mode_extend(extended),
+        Some(&bearer()),
+        json!({"hours": 1.5}),
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.body["on"], true);
+    assert_eq!(r.body["until"], "2096-10-02T08:36:40Z");
+    assert!(r.body["seconds_left"].as_i64().unwrap() > 0);
+    assert_eq!(r.body["lid"], false);
+
+    // Off (or no timer): 409 with the reason.
+    let r = post(
+        &ctx().with_server_mode_extend(off),
+        Some(&bearer()),
+        two.clone(),
+    );
+    assert_eq!(r.status, 409);
+    assert_eq!(r.body["error"]["code"], "not_extendable");
+    assert_eq!(
+        r.body["error"]["message"],
+        "server mode is off — nothing to extend"
+    );
+
+    // Failed: 500.
+    let r = post(
+        &ctx().with_server_mode_extend(broken),
+        Some(&bearer()),
+        two.clone(),
+    );
+    assert_eq!(r.status, 500);
+    assert_eq!(
+        r.body["error"]["message"],
+        "server mode: couldn't extend: couldn't start caffeinate"
+    );
+}
+
+fn never(_: f64) -> Result<ServerMode, crate::api::server_mode::ExtendError> {
+    Err(crate::api::server_mode::ExtendError::Failed(
+        "a bad request reached the extender".into(),
+    ))
+}
+
+#[allow(clippy::unnecessary_wraps)] // an Extender returns a Result
+fn extended_a_day(_: f64) -> Result<ServerMode, crate::api::server_mode::ExtendError> {
+    Ok(ServerMode {
+        on: true,
+        until: Some(4_000_000_000),
+        ..ServerMode::default()
+    })
+}
+
+#[test]
+fn server_mode_extend_refuses_bad_bodies_and_methods() {
+    let path = "/v1/server-mode/extend";
+    let post = |ctx: &Ctx, auth: Option<&str>, body: Value| {
+        handle(ctx, &Request::new(Method::Post, path, auth, Some(&body)))
+    };
+    let two = json!({"hours": 2});
+    let guarded = ctx().with_server_mode_extend(never);
+    // Bad bodies: 400, never reaching the extender.
+    for bad in [
+        json!({"hours": 0}),
+        json!({"hours": -1}),
+        json!({"hours": 24.01}),
+        json!({"hours": "2"}),
+        json!({}),
+        json!({"hours": 2, "until": 5}),
+        json!([2]),
+    ] {
+        let r = post(&guarded, Some(&bearer()), bad.clone());
+        assert_eq!(r.status, 400, "{bad}");
+        assert_eq!(r.body["error"]["code"], "bad_request");
+    }
+    assert_eq!(
+        post(
+            &ctx().with_server_mode_extend(extended_a_day),
+            Some(&bearer()),
+            json!({"hours": 24})
+        )
+        .status,
+        200,
+        "24 hours is the most"
+    );
+
+    // Not declared JSON: 415.
+    let mut req = Request::new(Method::Post, path, Some(&bearer()), Some(&two));
+    req.content_type = Some("text/plain".into());
+    assert_eq!(handle(&guarded, &req).status, 415);
+
+    // GET (or PUT) there: 405, Allow: POST.
+    let r = handle(&guarded, &Request::get(path, Some(&bearer())));
+    assert_eq!(r.status, 405);
+    assert!(r.headers.contains(&("Allow", "POST".to_owned())));
+    let r = handle(
+        &guarded,
+        &Request::new(Method::Put, path, Some(&bearer()), Some(&two)),
+    );
+    assert_eq!(r.status, 405);
+
+    // No extender wired: 404.
+    let r = post(&ctx(), Some(&bearer()), two);
+    assert_eq!(r.status, 404);
+
+    // POST on GET /v1/server-mode itself stays read-only.
+    let r = handle(
+        &ctx(),
+        &Request::new(Method::Post, "/v1/server-mode", Some(&bearer()), None),
+    );
+    assert_eq!(r.status, 405);
+}

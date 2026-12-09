@@ -20,6 +20,7 @@ beagle server-mode on --new-pairing         # rotate the pairing token, show the
 beagle server-mode on --no-serve            # don't start or stop beagle serve
 beagle server-mode on --no-lock             # don't lock the screen now
 beagle server-mode on --lid                 # stay awake with the lid closed (sudo; see below)
+beagle server-mode extend 2                 # end a timed session 2 hours later (decimals ok)
 beagle server-mode status                   # on/off, time left, the checklist
 beagle server-mode log                      # the steps' and startup file's output
 beagle server-mode lock                     # lock the screen now
@@ -78,6 +79,29 @@ the stop. On battery it still stays awake, and says to plug in. Closing the
 lid still sleeps the Mac unless it is on power with an external display, or
 you pass `--lid`.
 
+## `extend`: more time for a timed session
+
+`beagle server-mode extend <hours>` moves the end of a session started with
+`-t` to the later of its end and now, plus `<hours>`:
+
+```text
+$ beagle server-mode extend 2
+server mode extended by 2h — ends in 2h14m (Tue 19:26)
+```
+
+A new `caffeinate -t` and timer start first, then the old ones stop, so the
+Mac is never without its power assertion; `beagle serve`, the startup file
+and `--lid` keep running, and `status` shows the new end. The phone app
+does the same through `POST /v1/server-mode/extend` (`docs/serve-api.md`),
+and `beagle serve` pushes "Server mode · ends in 15 min" to the phone
+first, so there is time to tap it (`docs/serve-push.md`).
+
+It refuses, changing nothing, when server mode is off, when the session has
+no end time (started without `-t`: it already runs until `off`), and for a
+session it can't extend safely: one started by the old standalone script,
+or a `--lid` session started by a `beagle` from before `extend` existed
+(its watchdog follows the first `caffeinate`; run `off`, then `on` again).
+
 ## `--lid`: awake with the lid closed
 
 `--lid` (or `lid = true` in the config; `--no-lid` overrides it) runs
@@ -86,10 +110,11 @@ password in the terminal, and nothing is stored. Left on, that setting
 stops the Mac from *ever* sleeping (a closed laptop in a bag drains and
 gets hot), so it is always undone:
 
-- The same sudo call leaves a root watchdog that checks the session's
-  `caffeinate` every 5 seconds and runs `pmset -a disablesleep 0` as soon
-  as it is gone: after `off`, the timer, `caffeinate -t`'s backstop or a
-  crash, with no second password.
+- The same sudo call leaves a root watchdog that checks the `caffeinate`
+  named in the session's `caffeinate.pid` every 5 seconds (re-reading the
+  file, so `extend` can swap in a new one) and runs `pmset -a disablesleep
+  0` as soon as it is gone, or the file is: after `off`, the timer,
+  `caffeinate -t`'s backstop or a crash, with no second password.
 - `off` checks that lid sleep came back, and restores it itself if not
   (`sudo -n`, then sudo with a prompt in a terminal). If it can't, it says
   so with the command to run.
@@ -144,12 +169,16 @@ Output of every step goes to the session log, `beagle server-mode log`.
 One value per file in `$XDG_STATE_HOME/beagle/server-mode/` (default
 `~/.local/state/beagle/server-mode/`): `caffeinate.pid`, `timer.pid`,
 `startup.pid`, `since`, `until`, `file`, `serve` (on started beagle serve),
-`on_stop`, `lid`, `checks` (the checklist `on` or `status` last printed),
-and `startup.log` (the session log). `off` removes all but the log.
+`on_stop`, `lid` (`follows`: the watchdog follows `caffeinate.pid`; `1`
+from an older `beagle`), `checks` (the checklist `on` or `status` last
+printed), and `startup.log` (the session log). Each is written atomically.
+`off` removes all but the log; `extend` rewrites `caffeinate.pid`,
+`timer.pid` and `until`.
 
 The Beagle iPhone app shows server mode on its home screen ("Server mode:
 on · 2h left") through `beagle serve`'s read-only `GET /v1/server-mode`
-(`docs/serve-api.md`), which reads these files and changes nothing.
+(`docs/serve-api.md`), which reads these files and changes nothing; its
+`POST /v1/server-mode/extend` runs `extend`.
 
 A session started by the older standalone `server-mode` script (state in
 `~/.local/state/server-mode/`) is still seen by `status` and `log`, stopped

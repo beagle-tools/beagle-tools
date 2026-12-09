@@ -119,8 +119,9 @@ store each tool resolved to.
 ## Conventions
 
 - Only `GET` (and `HEAD`) exist, except under `/v1/devices/` (`PUT`,
-  `DELETE`, `POST`). Anything else is `405`, with `Allow`.
-- Request bodies (device API only) are JSON (`Content-Type:
+  `DELETE`, `POST`) and `POST /v1/server-mode/extend`. Anything else is
+  `405`, with `Allow`.
+- Request bodies (device API and `POST /v1/server-mode/extend`) are JSON (`Content-Type:
   application/json`) with `Content-Length`, at most 16 KiB; chunked bodies
   are refused.
 - Responses are `application/json; charset=utf-8`, UTF-8, never chunked;
@@ -155,8 +156,9 @@ Every non-2xx response has this body:
 | 404 | `not_found` | Unknown path or item |
 | 405 | `method_not_allowed` | A method the endpoint doesn't take |
 | 409 | `too_many_devices` | Registering an 11th phone |
+| 409 | `not_extendable` | `POST /v1/server-mode/extend` with nothing to extend; `message` says why |
 | 413 | `too_large` | Request head or body over 16 KiB |
-| 415 | `unsupported_media_type` | A device API body that isn't JSON |
+| 415 | `unsupported_media_type` | A device API or extend body that isn't JSON |
 | 500 | `internal` | A store failed to read; `message` says which file |
 | 502 | `push_failed` | APNs didn't take a test push; `message` says why |
 | 503 | `push_not_configured` | A test push while `[push]` isn't set up |
@@ -222,6 +224,57 @@ nothing is checked or changed by the request.
 Server mode stops `beagle serve` when it ends (`beagle server-mode off`),
 so usually nothing answers to say `"on": false`: the app reads a refused
 connection or a timeout as off.
+
+### `POST /v1/server-mode/extend`
+
+Gives a timed server-mode session more time, as `beagle server-mode extend
+<hours>` does on the Mac. Bearer token required, like every `/v1` route.
+
+```http
+POST /v1/server-mode/extend
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"hours": 2}
+```
+
+- `hours`: a JSON number (decimals ok, `0.5` is 30 minutes), more than `0`
+  and at most `24`. The body must be exactly that object: a string, a
+  missing `hours` or any other key is `400`.
+- The new end is the later of the current end and now, plus `hours`
+  (`until` 17:26 + 2 h → 19:26). The session keeps running: `since`,
+  `beagle serve`, the startup file and `--lid` are untouched. Several
+  calls add up.
+- `200`: server mode afterwards, the same JSON as `GET /v1/server-mode`
+  (new `until` and `seconds_left`). The app can show it at once, without a
+  second request.
+
+| Status | `code` | When |
+|---|---|---|
+| 200 | — | Extended; body as `GET /v1/server-mode` |
+| 400 | `bad_request` | Not a JSON object, `hours` missing, not a number, ≤ 0 or > 24, or another key |
+| 401 | `unauthorized` | Missing or wrong bearer token |
+| 404 | `not_found` | This `beagle serve` can't extend server mode (not the `beagle` binary) |
+| 405 | `method_not_allowed` | Any method but `POST` (`Allow: POST`) |
+| 409 | `not_extendable` | Nothing to extend; `message` says which (below) |
+| 415 | `unsupported_media_type` | `Content-Type` isn't `application/json` |
+| 500 | `internal` | Starting the new timer or writing state failed; the session is unchanged |
+
+`409` messages, verbatim, so the app can show them as they are:
+
+- `server mode is off — nothing to extend`
+- `this session has no end time (started without -t): it already runs until
+  'beagle server-mode off', so there is nothing to extend` — a session
+  started without `-t` is refused, never given a timer: it already stays
+  up until someone turns it off. (`GET /v1/server-mode` shows such a
+  session with `until: null`, so the app can hide the extend control.)
+- A `--lid` session started by a `beagle` from before extend existed, or one
+  started by the old standalone script: the message says to run `beagle
+  server-mode off`, then `on -t <hours>` again on the Mac.
+
+The app shows the push "Server mode · ends in 15 min" 15 minutes before a
+timed session ends; tapping it opens `beagle://server-mode/extend`
+(`docs/serve-push.md`, "Server mode").
 
 ## Scout
 

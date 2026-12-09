@@ -25,6 +25,7 @@ pub struct Ctx {
     push: Option<SharedSender>,
     conns: Option<Connections>,
     server_mode: Option<api::server_mode::Reader>,
+    server_mode_extend: Option<api::server_mode::Extender>,
 }
 
 impl Ctx {
@@ -39,6 +40,7 @@ impl Ctx {
             push: None,
             conns: None,
             server_mode: None,
+            server_mode_extend: None,
         }
     }
 
@@ -69,6 +71,14 @@ impl Ctx {
         self.server_mode = Some(reader);
         self
     }
+
+    /// The same context, answering `POST /v1/server-mode/extend` through
+    /// `extender`.
+    #[must_use]
+    pub fn with_server_mode_extend(mut self, extender: api::server_mode::Extender) -> Self {
+        self.server_mode_extend = Some(extender);
+        self
+    }
 }
 
 /// Answers one request.
@@ -76,14 +86,15 @@ impl Ctx {
 /// Order matters: the method is checked first, then `/v1/health` is
 /// answered without a token, then everything else needs the token, so an
 /// unauthenticated caller learns nothing about which paths exist. Only
-/// `/v1/devices/…` takes methods that write.
+/// `/v1/devices/…` and `POST /v1/server-mode/extend` take methods that
+/// write.
 #[must_use]
 pub fn handle(ctx: &Ctx, req: &Request) -> Response {
     if let Method::Other(method) = &req.method {
         return Response::error(
             405,
             "method_not_allowed",
-            format!("{method} is not supported (GET, HEAD; PUT, DELETE, POST on /v1/devices)"),
+            format!("{method} is not supported (GET, HEAD; PUT, DELETE, POST on /v1/devices; POST on /v1/server-mode/extend)"),
         );
     }
     let segments: Vec<&str> = req
@@ -93,7 +104,11 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
         .collect();
     let writes = matches!(req.method, Method::Put | Method::Delete | Method::Post);
     let devices = segments.get(1) == Some(&"devices") && segments.first() == Some(&"v1");
-    if writes && !devices {
+    let extend = segments == ["v1", "server-mode", "extend"];
+    if extend && req.method != Method::Post {
+        return post_only(&req.method);
+    }
+    if writes && !devices && !extend {
         return Response::error(
             405,
             "method_not_allowed",
@@ -118,6 +133,11 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
         ["v1", "server-mode"] => {
             api::server_mode::get(ctx.server_mode, OffsetDateTime::now_utc().unix_timestamp())
         }
+        ["v1", "server-mode", "extend"] => api::server_mode::extend(
+            ctx.server_mode_extend,
+            req,
+            OffsetDateTime::now_utc().unix_timestamp(),
+        ),
         ["v1", rest @ ..] if devices => {
             let Some(store) = &ctx.devices else {
                 return api::ApiError::internal("no device store").into();
@@ -156,6 +176,21 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
         Ok(body) => Response::ok(body),
         Err(e) => e.into(),
     }
+}
+
+/// `405` for `/v1/server-mode/extend` with anything but `POST`.
+fn post_only(method: &Method) -> Response {
+    let mut response = Response::error(
+        405,
+        "method_not_allowed",
+        format!(
+            "{} is not supported here: /v1/server-mode/extend takes POST only",
+            method.as_str()
+        ),
+    );
+    response.headers.retain(|(name, _)| *name != "Allow");
+    response.headers.push(("Allow", "POST".to_owned()));
+    response
 }
 
 #[cfg(test)]
