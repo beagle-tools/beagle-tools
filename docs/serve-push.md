@@ -348,12 +348,13 @@ Push isn't scout-specific. A tool joins by:
 
 Rex joined this way (below), writing its spool through `beagle events
 emit` since it has no crate here. agentd joined from its crate
-([agentd](#agentd): failed and timed-out runs). Likely next:
+([agentd](#agentd): failed and timed-out runs), and so did the RCA agent
+([RCA](#rca): a fix PR opened, or the agent gave up). Likely next:
 
-- rca: an RCA reaches `final-review`, or its agent opened a PR.
-- recap: a recap is ready.
+- recap: a PR merged or closed, new comments, or a write-up is ready.
 - standup: today's report is written.
-- tandem: a queued review finished.
+- tandem: a queued review finished or failed.
+- server-mode: 10 minutes left, stopped, or not ready.
 
 The app needs no list change: the catalog drives the settings screen, and
 the tool's module handles its `link`.
@@ -501,6 +502,53 @@ that never started.
   (a daemon restart in the middle) doesn't push twice. serve's cursor
   sends each line once.
 - Best effort: the write never fails or delays the run, and
+  `BEAGLE_EVENTS=0` turns it off.
+
+## RCA
+
+The RCA agent (`beagle rca agentd`, which fixes RCAs marked `agent` in a
+worktree and opens a PR) pushes when it opens a fix PR and when it gives
+up on an RCA, so neither waits for someone to open the RCA. The record and
+the catalog live in `beagle_agent::push` (`rca/lib/agent/src/push.rs`);
+the orchestrator (`rca/lib/agent/src/orchestrator/mod.rs`) writes it.
+
+**Kinds** (the app's RCA section; thread-id `rca-<rca id>`):
+
+| Kind | Label | Default | Sound | Priority |
+|---|---|---|---|---|
+| `fix_pr_opened` | An RCA fix PR is open | on | no | 5 |
+| `gave_up` | The RCA agent gave up | on | yes | 5 |
+
+**Fields.** The shared record, in `events/rca.jsonl`:
+
+```json
+{"v":1,"id":"6a1f…","time":"2026-12-08T10:00:00Z","tool":"rca","kind":"fix_pr_opened",
+ "project":"2026-12-08-payments-api-oom","project_title":"Payments API OOM",
+ "task":null,"task_title":null,
+ "title":"RCA · Payments API OOM","subtitle":"✔ Fix PR opened",
+ "body":"https://github.com/acme/widgets/pull/7",
+ "link":"beagle://rca/2026-12-08-payments-api-oom"}
+```
+
+- `project` is the RCA's id, `project_title` its title (the id when it
+  has none); `task` and `task_title` are always `null`.
+- `subtitle` is `✔ Fix PR opened` or `✖ Gave up after N attempts`.
+- `body` is the PR's URL, or the last attempt's error cut to 240
+  characters (`It stopped without saying why.` when it is empty). Never the
+  session's log, the prompt or `remediation.md`.
+- `link` is `beagle://rca/<id>`. The app has no RCA screens yet, so a tap
+  opens its home screen.
+
+**When it's written.**
+
+- `fix_pr_opened`: once the PR is open, after the agent attaches it to the
+  RCA and moves the RCA to `final-review`; it is written even when that
+  bookkeeping fails, since the PR is open either way.
+- `gave_up`: when a job fails at its attempt cap and is marked `failed`.
+  A failure below the cap returns the job to `pending` and pushes nothing.
+- Each job ends once, so each gets one record; an RCA handed back to the
+  agent later is a new job and may push again.
+- Best effort: the write never fails or delays the job, and
   `BEAGLE_EVENTS=0` turns it off.
 
 ## One-time Apple setup (each developer)

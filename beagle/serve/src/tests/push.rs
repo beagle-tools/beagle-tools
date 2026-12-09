@@ -86,7 +86,7 @@ fn defaults_mirror_scouts_own() {
     assert!(settings::allows(&d, "scout", "blocked"));
     assert!(!settings::allows(&d, "scout", "task_done"));
     assert!(!settings::allows(&d, "scout", "nope"));
-    assert!(!settings::allows(&d, "rca", "blocked"));
+    assert!(!settings::allows(&d, "widgets", "blocked"));
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn settings_are_checked_and_completed() {
     );
     assert_eq!(settings::parse(&json!({})).unwrap(), settings::defaults());
     for bad in [
-        json!({"rca": {"enabled": true}}),
+        json!({"widgets": {"enabled": true}}),
         json!({"scout": {"enabled": true, "events": {"nope": true}}}),
         json!({"scout": {"enabled": "yes"}}),
         json!({"scout": {"enabled": true, "extra": 1}}),

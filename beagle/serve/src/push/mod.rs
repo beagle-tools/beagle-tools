@@ -342,3 +342,7 @@ mod tests;
 #[cfg(test)]
 #[path = "../tests/push_agent.rs"]
 mod agent_tests;
+
+#[cfg(test)]
+#[path = "../tests/push_rca.rs"]
+mod rca_tests;

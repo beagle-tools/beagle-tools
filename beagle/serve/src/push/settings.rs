@@ -1,6 +1,7 @@
 //! Which events each phone wants: the catalog of tools and their event
-//! kinds (from each tool's crate: scout's, agentd's `agent_core::push`;
-//! Rex's from [`super::rex`]), and a phone's
+//! kinds (from each tool's crate: scout's, agentd's `agent_core::push`,
+//! the RCA agent's `beagle_agent::push`; Rex's from [`super::rex`]), and a
+//! phone's
 //! per-tool settings.
 
 use std::collections::BTreeMap;
@@ -12,7 +13,7 @@ use serde_json::{json, Value};
 /// One tool's events, as the app lists them.
 #[derive(Debug, Clone, Copy)]
 pub struct ToolCatalog {
-    /// The tool (`scout`, `rex`, `agent`).
+    /// The tool (`scout`, `rex`, `agent`, `rca`).
     pub tool: &'static str,
     /// Its name in the app.
     pub name: &'static str,
@@ -26,7 +27,7 @@ pub struct ToolCatalog {
 
 /// Every tool that sends events. A tool joins by writing its spool and
 /// adding its entry here (`docs/serve-push.md`, "Other tools later").
-pub const CATALOG: [ToolCatalog; 3] = [
+pub const CATALOG: [ToolCatalog; 4] = [
     ToolCatalog {
         tool: beagle_scout::events::TOOL,
         name: "Scout",
@@ -43,6 +44,12 @@ pub const CATALOG: [ToolCatalog; 3] = [
         tool: agent_core::push::TOOL,
         name: "Agent",
         kinds: &agent_core::push::CATALOG,
+        state_kinds: &[],
+    },
+    ToolCatalog {
+        tool: beagle_agent::push::TOOL,
+        name: "RCA",
+        kinds: &beagle_agent::push::CATALOG,
         state_kinds: &[],
     },
 ];

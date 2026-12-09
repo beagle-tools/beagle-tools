@@ -61,6 +61,7 @@ struct Harness {
     wts: std::path::PathBuf,
     jobs_db: std::path::PathBuf,
     calls: Arc<Mutex<Vec<String>>>,
+    events: std::path::PathBuf,
 }
 
 const PR_URL: &str = "https://github.com/matthewmyrick/beagle/pull/999";
@@ -134,7 +135,9 @@ fn harness(shim_body: &str, max_attempts: u32, precheck_blocked: Option<&str>) -
             url: PR_URL.to_string(),
         }),
         Box::new(move || blocked.clone()),
-    );
+    )
+    .with_events_dir(base.join("events"));
+    let events = base.join("events");
 
     Harness {
         orch,
@@ -143,7 +146,18 @@ fn harness(shim_body: &str, max_attempts: u32, precheck_blocked: Option<&str>) -
         wts,
         jobs_db,
         calls,
+        events,
     }
+}
+
+/// The phone pushes the orchestrator wrote, oldest first.
+fn pushes(h: &Harness) -> Vec<beagle_utils::events::Record> {
+    let spool = beagle_utils::events::spool(&h.events, push::TOOL);
+    std::fs::read_to_string(spool)
+        .unwrap_or_default()
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("record"))
+        .collect()
 }
 
 /// The shim that "implements" the fix: writes a file and commits, as claude
@@ -196,6 +210,14 @@ fn happy_path_publishes_attaches_and_advances() {
     );
     assert_eq!(h.calls.lock().expect("calls").len(), 1);
     assert!(!h.wts.join(RCA_ID).exists(), "worktree leaked");
+
+    // One push: the fix PR is open.
+    let sent = pushes(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].kind, push::FIX_PR_OPENED);
+    assert_eq!(sent[0].title, "RCA · Payments API OOM");
+    assert_eq!(sent[0].body, PR_URL);
+    assert_eq!(sent[0].link, format!("beagle://rca/{RCA_ID}"));
 }
 
 #[test]
@@ -219,6 +241,13 @@ fn session_failure_gives_up_without_publishing() {
         JobState::Failed
     );
     assert!(!h.wts.join(RCA_ID).exists(), "worktree leaked");
+
+    // One push: the agent gave up, with the last error.
+    let sent = pushes(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].kind, push::GAVE_UP);
+    assert_eq!(sent[0].subtitle, "✖ Gave up after 1 attempt");
+    assert!(sent[0].body.contains("did not succeed"), "{}", sent[0].body);
 }
 
 #[test]
@@ -243,6 +272,7 @@ fn no_commit_retries_under_the_cap() {
         JobState::Pending
     );
     assert!(h.calls.lock().expect("calls").is_empty());
+    assert!(pushes(&h).is_empty(), "a retry pushes nothing");
 }
 
 #[test]
