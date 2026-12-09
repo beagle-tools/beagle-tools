@@ -73,6 +73,26 @@ public struct ServerMode: Decodable, Equatable, Sendable {
     return "Server mode: on · \(Self.left(secondsLeft))"
   }
 
+  /// Whether `POST /v1/server-mode/extend` can move its end: on, with a timer.
+  public var canExtend: Bool { on && until != nil }
+
+  /// The hours the extend sheet offers.
+  public static let extendChoices = [1, 2, 4, 8]
+
+  /// The end after extending by `hours`: `max(until, now) + hours`, as the Mac counts it; nil
+  /// without a timer.
+  public func end(extendedBy hours: Int, now: Date = .now) -> Date? {
+    guard canExtend, let until = Timestamp.date(until) else { return nil }
+    return max(until, now).addingTimeInterval(TimeInterval(hours) * 3600)
+  }
+
+  /// What the extend sheet shows for a failed extend: the Mac's own words for a refusal
+  /// (`409 not_extendable`: off, no timer, a session to restart), else the usual description.
+  public static func extendFailure(_ error: Error) -> String {
+    if case APIError.server(409, _, let message) = error, !message.isEmpty { return message }
+    return error.localizedDescription
+  }
+
   /// `2h left` from an hour on (to the nearest hour), `25m left` below, `ending now` at 0.
   public static func left(_ seconds: Int) -> String {
     if seconds <= 0 { return "ending now" }
@@ -85,5 +105,12 @@ extension BeagleAPI {
   /// `GET /v1/server-mode`.
   public func serverMode() async throws -> ServerMode {
     try await get(["v1", "server-mode"])
+  }
+
+  /// `POST /v1/server-mode/extend`: moves a timed session's end by `hours` (0 < hours ≤ 24) and
+  /// returns server mode as it is now.
+  public func extendServerMode(hours: Double) async throws -> ServerMode {
+    let body = try JSONEncoder().encode(["hours": hours])
+    return try await send("POST", ["v1", "server-mode", "extend"], body: body)
   }
 }

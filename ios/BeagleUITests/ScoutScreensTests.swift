@@ -17,9 +17,10 @@ final class ScoutScreensTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Beagle"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["home.notPaired"].exists)
     // The Mac's server mode, from /v1/server-mode.
-    let serverMode = app.staticTexts["home.serverMode"]
+    // A timed session: the summary is the button that opens the extend sheet.
+    let serverMode = app.buttons["home.serverMode.extend"]
     XCTAssertTrue(serverMode.waitForExistence(timeout: 10))
-    XCTAssertEqual(serverMode.label, "Server mode: on · 2h left")
+    XCTAssertEqual(serverMode.value as? String, "Server mode: on · 2h left")
     XCTAssertTrue(app.staticTexts["home.serverMode.details"].exists)
     XCTAssertTrue(app.buttons["tool.rex"].exists)
     snapshot(app, "home")

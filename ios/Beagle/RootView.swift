@@ -11,6 +11,8 @@ struct RootView: View {
   @State private var path = NavigationPath()
   /// A `beagle://pair?…` link that opened the app, waiting for confirmation.
   @State private var openedLink: OpenedLink?
+  /// The home screen's server mode, whose extend sheet a `beagle://server-mode/extend` link opens.
+  @State private var serverMode = ServerModeStatus()
 
   struct OpenedLink: Identifiable {
     let id = UUID()
@@ -19,7 +21,7 @@ struct RootView: View {
 
   var body: some View {
     NavigationStack(path: $path) {
-      HomeView(path: $path)
+      HomeView(path: $path, serverMode: serverMode)
         .navigationDestination(for: HomeRoute.self) { route in
           switch route {
           case .settings:
@@ -36,7 +38,8 @@ struct RootView: View {
     .onChange(of: pairing.current) {
       if path.count > 1 { path = NavigationPath() }
     }
-    // A tool's link (a tapped notification, or `beagle://scout/projects/…`) opens its screen.
+    // A tool's link (a tapped notification, or `beagle://scout/projects/…`) opens its screen;
+    // `beagle://server-mode/extend` opens home with server mode's extend sheet.
     // Anything else is a pairing link: scanning the QR code with the iPhone Camera app opens it
     // here, and pairing still waits for a tap on Pair, so a stray link can't repoint the app.
     .onOpenURL(perform: open)
@@ -54,7 +57,12 @@ struct RootView: View {
 
   private func open(_ url: URL) {
     guard url.scheme?.lowercased() == "beagle" else { return }
-    if let toolPath = Tools.path(for: url) {
+    if HomeView.opensExtendSheet(url) {
+      // Server mode lives on the home screen, so go home and open its sheet (once paired).
+      openedLink = nil
+      path = NavigationPath()
+      serverMode.extendShown = pairing.current != nil
+    } else if let toolPath = Tools.path(for: url) {
       openedLink = nil
       path = toolPath
     } else {

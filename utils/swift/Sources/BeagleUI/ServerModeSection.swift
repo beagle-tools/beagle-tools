@@ -8,14 +8,19 @@ import SwiftUI
 /// Reads the `Pairing` from the environment and shows nothing until paired. Refreshes every
 /// 30 seconds while the app is in the foreground. `beagle serve` runs only while server mode is
 /// on, so a Mac that refuses the connection or doesn't answer reads as off.
+///
+/// A timed session's summary is a button: it opens the extend sheet (+1h … +8h,
+/// `POST /v1/server-mode/extend`), and the card shows the Mac's answer as soon as it comes.
 public struct ServerModeSection: View {
   @Environment(Pairing.self) private var pairing
   @Environment(\.scenePhase) private var phase
-  @State private var remote = Remote<ServerMode>()
-  @State private var unreachable = false
+  let status: ServerModeStatus
 
-  /// The section.
-  public init() {}
+  /// The card, drawn from `status`; the screen holding it presents the extend sheet with
+  /// `serverModeExtendSheet(_:)`.
+  public init(status: ServerModeStatus) {
+    self.status = status
+  }
 
   /// The view's content.
   public var body: some View {
@@ -26,7 +31,7 @@ public struct ServerModeSection: View {
       .task(id: TaskKey(server: pairing.current?.server, active: phase == .active)) {
         guard phase == .active else { return }
         while !Task.isCancelled {
-          await load()
+          if let api = pairing.api { await status.load(api) }
           try? await Task.sleep(for: .seconds(30))
         }
       }
@@ -34,16 +39,31 @@ public struct ServerModeSection: View {
   }
 
   @ViewBuilder private var row: some View {
+    let remote = status.remote
+    let unreachable = status.unreachable
     if let mode = remote.value {
       VStack(alignment: .leading, spacing: 4) {
-        HStack {
-          Image(systemName: mode.on ? "bolt.horizontal.circle.fill" : "moon.zzz")
-            .accessibilityHidden(true)
-          Text(mode.summary)
-            .accessibilityIdentifier("home.serverMode")
+        if mode.canExtend && !unreachable {
+          Button {
+            status.extendShown = true
+          } label: {
+            HStack {
+              summary(mode, id: nil)
+              Spacer()
+              Label("Extend", systemImage: "plus.circle.fill")
+                .font(.subheadline.bold())
+                .foregroundStyle(Color.accentColor)
+            }
+          }
+          .buttonStyle(.borderless)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel("Extend server mode")
+          .accessibilityValue(mode.summary)
+          .accessibilityAddTraits(.isButton)
+          .accessibilityIdentifier("home.serverMode.extend")
+        } else {
+          summary(mode, id: "home.serverMode")
         }
-        .foregroundStyle(mode.on ? Color.green : Color.secondary)
-        .font(.headline)
         if let details = unreachable ? Self.notAnswering : Self.details(mode) {
           Text(details).font(.footnote).foregroundStyle(.secondary)
             .accessibilityIdentifier("home.serverMode.details")
@@ -67,6 +87,18 @@ public struct ServerModeSection: View {
     }
   }
 
+  /// `Server mode: on · 2h left`, green while on.
+  private func summary(_ mode: ServerMode, id: String?) -> some View {
+    HStack {
+      Image(systemName: mode.on ? "bolt.horizontal.circle.fill" : "moon.zzz")
+        .accessibilityHidden(true)
+      Text(mode.summary)
+        .accessibilityIdentifier(id ?? "")
+    }
+    .foregroundStyle(mode.on ? Color.green : Color.secondary)
+    .font(.headline)
+  }
+
   /// The line under an off summary when the Mac didn't answer.
   static let notAnswering = "Your Mac isn't answering: beagle serve runs only in server mode."
 
@@ -85,18 +117,6 @@ public struct ServerModeSection: View {
       parts.append("checks: " + counts.joined(separator: ", "))
     }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
-  }
-
-  private func load() async {
-    guard let api = pairing.api else { return }
-    let result = await Remote.fetch { try await api.serverMode() }
-    if case .failure(let error) = result, Self.meansOff(error) {
-      unreachable = true
-      remote.apply(.success(ServerMode(on: false)))
-    } else {
-      if result != nil { unreachable = false }
-      remote.apply(result)
-    }
   }
 
   /// Whether `error` means beagle serve is down, so server mode is off.

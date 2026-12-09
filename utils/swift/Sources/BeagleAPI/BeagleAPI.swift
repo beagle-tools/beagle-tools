@@ -63,7 +63,7 @@ public struct BeagleAPI: Sendable {
   /// Sends a request with a JSON body and decodes the JSON answer.
   ///
   /// `body` is `nil` for no body; `decoder` defaults to ``decoder``. Failures are ``APIError``s.
-  /// Only the push endpoints write (docs/serve-push.md).
+  /// Only the push endpoints (docs/serve-push.md) and server-mode extend write.
   public func send<T: Decodable>(
     _ method: String, _ segments: [String], body: Data? = nil,
     decoder: JSONDecoder = BeagleAPI.decoder
