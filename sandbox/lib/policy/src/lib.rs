@@ -22,6 +22,7 @@ pub mod json;
 mod paths;
 mod rules;
 pub mod shell;
+pub mod stack;
 mod vcs;
 
 /// What the hook does with a tool call.

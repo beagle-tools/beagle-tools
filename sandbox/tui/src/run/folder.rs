@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::stack::StackPr;
 use crate::net::podman::run_dir;
 
 /// The folder every run folder is in, under `home`.
@@ -189,6 +190,9 @@ pub(crate) struct State {
     /// Seconds the earlier attempts ran: the wall clock goes on from here.
     #[serde(default)]
     pub elapsed_before: u64,
+    /// The draft PRs `sbx-pr` opened, stack order, as of the last stop.
+    #[serde(default)]
+    pub stack: Vec<StackPr>,
 }
 
 fn first_attempt() -> u32 {

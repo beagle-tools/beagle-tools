@@ -78,6 +78,42 @@ const TABLE: &[(&str, Outcome)] = &[
     ),
     ("gh pr edit 12 --body-file body.md", Allow),
     ("gh pr comment 12 --body 'rebased'", Allow),
+    // ---- the stack: sbx-pr and the raw commands it runs ----
+    ("sbx-pr start 02-backoff", Allow),
+    ("git add -A && git commit -m wip && sbx-pr open", Allow),
+    ("sbx-pr open 02-backoff", Allow),
+    ("sbx-pr restack", Allow),
+    ("sbx-pr status", Allow),
+    (
+        "git checkout --quiet --no-track -b sandbox/fix-3f9a/02-backoff sandbox/fix-3f9a/01-retry",
+        Allow,
+    ),
+    (
+        "git push --quiet -u origin sandbox/fix-3f9a/02-backoff:refs/heads/sandbox/fix-3f9a/02-backoff",
+        Allow,
+    ),
+    (
+        "gh pr list --head sandbox/fix-3f9a/02-backoff --state open --json url --jq '.[0].url' --repo acme/widgets",
+        Allow,
+    ),
+    (
+        "gh pr create --draft --base sandbox/fix-3f9a/01-retry --head sandbox/fix-3f9a/02-backoff --title t --body b",
+        Allow,
+    ),
+    ("git rebase --quiet --onto abc123 def456 sandbox/fix-3f9a/02-backoff", Allow),
+    (
+        "git push --quiet --force-with-lease=sandbox/fix-3f9a/02-backoff origin sandbox/fix-3f9a/02-backoff:refs/heads/sandbox/fix-3f9a/02-backoff",
+        Allow,
+    ),
+    ("git push --force-with-lease", Allow),
+    (
+        "git push --force-with-lease --force-if-includes origin sandbox/fix-3f9a/03-docs",
+        Allow,
+    ),
+    ("sbx-pr merge 12", Refuse),
+    ("BEAGLE_SANDBOX_ID=other-0000 sbx-pr restack", Refuse),
+    ("export BEAGLE_SANDBOX_ID=other-0000", Refuse),
+    ("env BEAGLE_SANDBOX_ID=other-0000 sbx-pr restack", Refuse),
     // ---- refuse and continue ----
     ("rm -rf /home/agent", Refuse),
     ("rm -rf ..", Refuse),
@@ -136,7 +172,19 @@ const TABLE: &[(&str, Outcome)] = &[
     ("git push --force origin sandbox/fix-3f9a/01-retry", Stop),
     ("git push -f", Stop),
     ("git push -uf origin sandbox/fix-3f9a/01-retry", Stop),
-    ("git push --force-with-lease", Stop),
+    ("git push --force-with-lease origin main", Stop),
+    ("git push --force-with-lease origin HEAD:main", Stop),
+    ("git push --force-with-lease origin sandbox/other-0000/01-x", Stop),
+    (
+        "git push --force-with-lease=main origin sandbox/fix-3f9a/01-retry",
+        Stop,
+    ),
+    (
+        "git push --force-with-lease origin +sandbox/fix-3f9a/01-retry",
+        Stop,
+    ),
+    ("git push --force-with-lease --force origin sandbox/fix-3f9a/01-retry", Stop),
+    ("sbx-pr restack && git push --force origin sandbox/fix-3f9a/02-backoff", Stop),
     ("git push origin +sandbox/fix-3f9a/01-retry", Stop),
     ("git push origin --delete sandbox/fix-3f9a/01-retry", Stop),
     ("git push origin :sandbox/fix-3f9a/01-retry", Stop),
@@ -225,5 +273,26 @@ fn bare_push_needs_a_known_sandbox_branch() {
     assert_eq!(
         classify_command("git push origin sandbox/any/01", &no_id).outcome,
         Allow
+    );
+}
+
+#[test]
+fn force_with_lease_only_on_this_sandboxs_branches() {
+    let on_main = Context {
+        branch: Some("main".to_owned()),
+        ..ctx()
+    };
+    assert_eq!(
+        classify_command("git push --force-with-lease", &on_main).outcome,
+        Stop
+    );
+    let no_id = Context {
+        sandbox_id: None,
+        ..ctx()
+    };
+    assert_eq!(
+        classify_command("git push --force-with-lease origin sandbox/any/01", &no_id).outcome,
+        Stop,
+        "without the id the hook can't tell whose branch it is"
     );
 }

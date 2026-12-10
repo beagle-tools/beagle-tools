@@ -118,7 +118,10 @@ fn the_prompt_has_the_rules_budget_plan_checkpoint_and_note() {
     for want in [
         "round 3 of at most 15",
         "90 minutes and $7.50",
-        "sandbox/fix-retry-1a2b/NN-<slug>",
+        "sandbox/fix-retry-1a2b/NN-slug",
+        "`sbx-pr start NN-slug`",
+        "`sbx-pr open`",
+        "`sbx-pr restack`",
         "/sandbox/out/checkpoint.md",
         "\"reason\": \"done\"",
         "agent_blocked",

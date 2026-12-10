@@ -1,5 +1,6 @@
-//! git and gh. Pushes go only to this sandbox's own `sandbox/<id>/…`
-//! branches, never forced or deleting; PRs stay drafts; `gh` is read-only
+//! git, gh and sbx-pr. Pushes go only to this sandbox's own
+//! `sandbox/<id>/…` branches, never deleting, and forced only with
+//! `--force-with-lease` (restacking); PRs stay drafts; `gh` is read-only
 //! apart from creating draft PRs and editing or commenting on them.
 
 use crate::{Context, Verdict};
@@ -126,6 +127,7 @@ fn allowed_branch(branch: &str, ctx: &Context) -> bool {
 
 fn push(args: &[String], ctx: &Context) -> Verdict {
     let mut positional: Vec<&String> = Vec::new();
+    let mut lease = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         if !a.starts_with('-') {
@@ -140,6 +142,21 @@ fn push(args: &[String], ctx: &Context) -> Verdict {
             || a.starts_with("--repo=")
             || PUSH_OK.contains(&a.as_str())
         {
+            continue;
+        }
+        if a == "--force-with-lease" || a == "--force-if-includes" {
+            lease = true;
+            continue;
+        }
+        if let Some(spec) = a.strip_prefix("--force-with-lease=") {
+            let r = spec.split_once(':').map_or(spec, |(r, _)| r);
+            let r = r.strip_prefix("refs/heads/").unwrap_or(r);
+            if !allowed_branch(r, ctx) {
+                return Verdict::stop(format!(
+                    "`git push {a}`: forced pushes may only go to this sandbox's sandbox/ branches"
+                ));
+            }
+            lease = true;
             continue;
         }
         if a.starts_with("--force")
@@ -160,6 +177,11 @@ fn push(args: &[String], ctx: &Context) -> Verdict {
                 "`git push {a}`: forced, deleting or unknown push option"
             ));
         }
+    }
+    if lease && ctx.sandbox_id.is_none() {
+        return Verdict::stop(
+            "`git push --force-with-lease` needs the sandbox id (BEAGLE_SANDBOX_ID) to check the branch",
+        );
     }
     let refspecs = positional.get(1..).unwrap_or(&[]);
     if refspecs.is_empty() {
@@ -192,6 +214,19 @@ fn push(args: &[String], ctx: &Context) -> Verdict {
         }
     }
     Verdict::allow()
+}
+
+/// `sbx-pr …`: the stack helper. It reads the sandbox id itself and only
+/// pushes `sandbox/<id>/…` branches; unknown subcommands are refused.
+pub(crate) fn sbx_pr(args: &[String]) -> Verdict {
+    match args.first().map(String::as_str) {
+        None | Some("start" | "open" | "restack" | "status" | "help" | "-h" | "--help") => {
+            Verdict::allow()
+        }
+        Some(other) => Verdict::refuse(format!(
+            "`sbx-pr {other}` is not a subcommand (start NN-slug, open [NN-slug], restack, status)"
+        )),
+    }
 }
 
 /// `gh` options that take the next word as their value.

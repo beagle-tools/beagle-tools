@@ -302,6 +302,7 @@ impl Runner<'_> {
         self.log.line(&format!("stopping: {reason} ({detail})"));
         let env = env_of(&self.creds);
         let state = self.state.clone();
+        let repo = self.repo.full();
         let stopping = Stopping {
             rt: self.rt,
             names: &self.names,
@@ -309,6 +310,7 @@ impl Runner<'_> {
             reason,
             state: &state,
             base: &self.repo.base,
+            repo: &repo,
             env: &env,
             auth: self.auth,
             hard: self.hard,
@@ -342,6 +344,7 @@ impl Runner<'_> {
         self.state.checkpoint_by = report.checkpoint_by.map(str::to_owned);
         self.state.pushed = report.pushed;
         self.state.push = report.push_note;
+        self.state.stack = report.stack;
         self.save();
     }
 

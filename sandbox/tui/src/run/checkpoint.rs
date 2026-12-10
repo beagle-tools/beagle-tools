@@ -4,12 +4,14 @@
 //!
 //! ```text
 //! +++                         runner-owned: sandbox attempt iteration time
-//! sandbox = "…"               stop_reason branch head (the agent may add prs)
-//! +++
+//! sandbox = "…"               stop_reason branch head, and prs/stack once
+//! +++                         sbx-pr opened any (the agent may add prs)
 //! ## Done  ## In progress  ## Blocked by  ## Next  ## Learned
 //! ```
 
 use toml::{Table, Value};
+
+use super::stack::StackPr;
 
 /// The headings every checkpoint has, in order.
 pub(crate) const HEADINGS: [&str; 5] = ["Done", "In progress", "Blocked by", "Next", "Learned"];
@@ -37,6 +39,24 @@ pub(crate) struct Stamp {
     pub stop_reason: String,
     pub branch: String,
     pub head: Option<String>,
+    /// The opened draft PRs (`out/stack.json`), stack order.
+    pub stack: Vec<StackPr>,
+}
+
+/// `prs = [numbers]` and `stack = [URLs]`, when sbx-pr opened any; an
+/// empty stack leaves whatever `prs` the agent wrote.
+fn put_stack(table: &mut Table, stack: &[StackPr]) {
+    if stack.is_empty() {
+        return;
+    }
+    let ints = stack
+        .iter()
+        .filter_map(|p| i64::try_from(p.number).ok())
+        .map(Value::Integer)
+        .collect();
+    let urls = stack.iter().map(|p| Value::String(p.url.clone())).collect();
+    table.insert("prs".into(), Value::Array(ints));
+    table.insert("stack".into(), Value::Array(urls));
 }
 
 /// Splits `+++` TOML frontmatter from the body.
@@ -120,6 +140,7 @@ pub(crate) fn stamp(text: &str, s: &Stamp, note: &str) -> Result<String, String>
         Some(h) => table.insert("head".into(), Value::String(h.clone())),
         None => table.remove("head"),
     };
+    put_stack(&mut table, &s.stack);
     let front = toml::to_string(&table).map_err(|e| e.to_string())?;
     Ok(format!(
         "+++\n{front}+++\n\n{}",
@@ -175,6 +196,7 @@ pub(crate) fn fallback(s: &Stamp, f: &Facts) -> String {
     if let Some(h) = &s.head {
         table.insert("head".into(), Value::String(h.clone()));
     }
+    put_stack(&mut table, &s.stack);
     table.insert("written_by".into(), Value::String("runner".into()));
     let front = toml::to_string(&table).unwrap_or_default();
     let mut hook = bullets(&f.hook, "No refused or stopped commands.");
@@ -185,12 +207,17 @@ pub(crate) fn fallback(s: &Stamp, f: &Facts) -> String {
     }
     format!(
         "+++\n{front}+++\n\n\
-         ## Done\n{done}\n\
+         ## Done\n{done}{stack}\n\
          ## In progress\n- {push}\n- {summary}\n{dirty}\n\
          ## Blocked by\n- {reason}: {detail}\n\n\
          ## Next\n1. {next}\n\n\
          ## Learned\n- The runner wrote this checkpoint: {why}.\n{hook}",
         done = bullets(&f.commits, "No commits on top of the base branch."),
+        stack = if s.stack.is_empty() {
+            String::new()
+        } else {
+            format!("- {}\n", super::stack::summary(&s.stack))
+        },
         push = f.push_note,
         summary = f.summary,
         dirty = if f.dirty.is_empty() {

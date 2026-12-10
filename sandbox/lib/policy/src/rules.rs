@@ -75,6 +75,14 @@ fn skip_options<'a>(mut rest: &'a [String], with_value: &[&str]) -> &'a [String]
 }
 
 fn words(all: &[String], ctx: &Context, depth: usize) -> Verdict {
+    if let Some(w) = all
+        .iter()
+        .find(|w| w.starts_with("BEAGLE_SANDBOX_") && w.contains('='))
+    {
+        return Verdict::refuse(format!(
+            "`{w}`: the sandbox's own variables are set by the runner"
+        ));
+    }
     let mut rest = all;
     while let Some(first) = rest.first() {
         if is_assignment(first) || KEYWORDS.contains(&first.as_str()) {
@@ -116,6 +124,7 @@ fn words(all: &[String], ctx: &Context, depth: usize) -> Verdict {
         "bash" | "sh" | "dash" | "zsh" | "ksh" => shell(args, ctx, depth),
         "git" => vcs::git(args, ctx),
         "gh" => vcs::gh(args),
+        "sbx-pr" => vcs::sbx_pr(args),
         "aws" => aws::aws(args),
         "curl" | "wget" => aws::fetch(name, args),
         "rm" => rm(args, ctx),

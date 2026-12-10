@@ -1,6 +1,6 @@
 //! The command policy's files in the image build context: Claude Code's
 //! managed settings (`sandbox/deploy/policy/`) and the source of the
-//! `beagle-policy-hook` binary (`sandbox/lib/policy/`), which the
+//! `beagle-policy-hook` and `sbx-pr` binaries (`sandbox/lib/policy/`), which the
 //! Containerfile compiles offline in its `policy` stage.
 //!
 //! ```text
@@ -33,6 +33,10 @@ path = "src/lib.rs"
 name = "beagle-policy-hook"
 path = "src/main.rs"
 
+[[bin]]
+name = "sbx-pr"
+path = "src/sbx_pr.rs"
+
 [profile.release]
 lto = true
 codegen-units = 1
@@ -48,6 +52,15 @@ pub(crate) const HOOK_SOURCES: &[(&str, &str)] = &[
     ("paths.rs", include_str!("../../../lib/policy/src/paths.rs")),
     ("rules.rs", include_str!("../../../lib/policy/src/rules.rs")),
     ("shell.rs", include_str!("../../../lib/policy/src/shell.rs")),
+    ("stack.rs", include_str!("../../../lib/policy/src/stack.rs")),
+    (
+        "sbx_pr.rs",
+        include_str!("../../../lib/policy/src/sbx_pr.rs"),
+    ),
+    (
+        "restack.rs",
+        include_str!("../../../lib/policy/src/restack.rs"),
+    ),
     ("vcs.rs", include_str!("../../../lib/policy/src/vcs.rs")),
 ];
 
