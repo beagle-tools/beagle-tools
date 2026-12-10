@@ -2,8 +2,8 @@
 
 > **Status: in progress.** Built so far: the plan file (`plan new`,
 > `plan check`), the agent image (`image build`), the egress proxy
-> (checked by hand with the hidden `net up` / `net down`) and Claude's
-> token (`auth set-claude`). Running a plan comes in later tasks.
+> (checked by hand with the hidden `net up` / `net down`), Claude's
+> token (`auth set-claude`) and the GitHub App (`auth set-github`). Running a plan comes in later tasks.
 
 `beagle sandbox run plan.md` will start a Claude agent inside a small,
 locked Linux container and leave it working on one plan until the plan's
@@ -71,6 +71,29 @@ never on a command line or on disk; an auth error ends the run as
 Nothing is billed per token on a subscription, so the plan's dollar budget
 is checked against Claude Code's own estimate (`total_cost_usd`), alongside
 the iteration and wall-clock limits.
+
+## The GitHub App
+
+The sandbox has its own GitHub identity: a GitHub App on your personal
+account, installed on chosen repos, with contents and pull-requests write
+only. Set it up once with [`docs/github-setup.md`](docs/github-setup.md)
+(create the App, protect `main`, then):
+
+```sh
+beagle sandbox auth set-github --app-id <n> --installation-id <n> --key app.pem
+rm app.pem                                         # the Keychain has it
+beagle sandbox auth status                         # what is stored (never the values)
+beagle sandbox auth check-github acme/widgets      # mint a token for that repo, show its scope
+beagle sandbox auth check-github acme/widgets -- git push origin HEAD:main   # must be rejected
+```
+
+Each run mints a 1-hour installation token for the plan's one repo
+(`src/github/`: an RS256 JWT signed with `ring`, then
+`POST /app/installations/<id>/access_tokens` with `repositories: [name]`),
+refuses one that comes back wider, and refreshes it with under 15 minutes
+left. In the container, `gh` reads `GH_TOKEN` and git's credential helper
+comes from `GIT_CONFIG_*` environment variables; the token is never in a
+file. Commits are by `<app>[bot]`.
 
 ## The agent image
 
@@ -212,6 +235,9 @@ A filled plan: [`examples/plan.md`](examples/plan.md). The whole design
 tui/            the beagle-sandbox crate (lib `sandbox`), CLI only
   src/lib.rs    ABOUT, run, help; plan new / plan check
   src/cli.rs    arguments → Command (pure)
+  src/github/   the GitHub App: auth set-github/status/
+                check-github, RS256 JWT (jwt.rs), installation tokens behind
+                an Http trait (token.rs), the container's git/gh env (env.rs)
   src/image.rs  image build: the embedded Containerfiles, podman behind a trait
   src/image/policy.rs  the policy files written into the build context
   src/net/      allowlist + squid.conf from a plan (mod.rs); podman commands,

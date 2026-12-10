@@ -261,7 +261,10 @@ dependencies = [
 name = "beagle-sandbox"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "beagle-sandbox-policy",
+ "reqwest",
+ "ring",
  "security-framework",
  "serde_json",
  "tempfile",

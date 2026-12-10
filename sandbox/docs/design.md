@@ -268,10 +268,15 @@ start with under 15 minutes left. A failed assume is `blocked_auth`.
 only, with `contents: write`, `pull_requests: write`, `metadata: read` and
 nothing else. Its private key lives in the Keychain. The runner signs a JWT,
 asks for an installation token limited to the plan's one repo (valid 1
-hour), and writes it for `gh` (`GH_TOKEN`) and git (credential helper
-reading `/run/creds/github`). Commits are authored as the app's bot user.
-The rulesets in the threat table make merge and default-branch pushes
-impossible whatever the token can do.
+hour; refused and revoked if it comes back wider), and hands it to `gh`
+(`GH_TOKEN`) and git (a credential helper set through `GIT_CONFIG_*`
+environment variables that reads `GH_TOKEN`), all as `podman exec --env
+NAME`: the token is in no file, not even `/run/creds`. It is re-minted
+before any iteration that would start with under 15 minutes left. Commits
+are authored as the app's bot user, `<slug>[bot]` with its noreply
+address. The rulesets in the threat table make merge and default-branch
+pushes impossible whatever the token can do. Setup, click by click:
+`sandbox/docs/github-setup.md` (`beagle sandbox auth set-github`).
 
 **Claude.** A long-lived subscription token from `claude setup-token`
 (decided in task 11; not an API key). `beagle sandbox auth set-claude`
