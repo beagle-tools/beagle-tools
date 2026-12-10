@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 
+use crate::aws::plan::is_region;
 use crate::github::check::CheckGithub;
 use crate::github::SetGithub;
 use crate::net::rules::Action;
@@ -44,6 +45,16 @@ pub(crate) enum Command {
     AuthStatus,
     /// `auth check-github <owner/repo> [-- <command> …]`.
     AuthCheckGithub(crate::github::check::CheckGithub),
+    /// `auth set-aws`: the AWS assumer user's key, from stdin, into the Keychain.
+    AuthSetAws,
+    /// `auth aws [--region <r>] <aws args…>`: one `aws` command as the
+    /// sandbox's read-only role, to check the setup.
+    AuthAws {
+        /// The region (default `us-east-1`).
+        region: String,
+        /// The arguments after `aws`.
+        args: Vec<OsString>,
+    },
     /// `net down <id>` (hidden): removes what `net up` made.
     NetDown {
         /// The sandbox id.
@@ -119,8 +130,17 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
             })),
             _ => Err("auth check-github: put the command after `--`".to_owned()),
         },
+        ["auth", "set-aws"] => Ok(Command::AuthSetAws),
+        ["auth", "aws", "--region", region, _, ..] if is_region(region) => Ok(Command::AuthAws {
+            region: (*region).to_owned(),
+            args: args.into_iter().skip(4).collect(),
+        }),
+        ["auth", "aws", first, ..] if !first.starts_with("--region") => Ok(Command::AuthAws {
+            region: "us-east-1".to_owned(),
+            args: args.into_iter().skip(2).collect(),
+        }),
         ["auth", ..] => Err(format!(
-            "auth: expected `set-claude`, `set-github …`, `check-github <owner/repo>` or `status`, got `{}`",
+            "auth: expected `set-claude`, `set-github …`, `check-github <owner/repo>`, `set-aws`, `aws [--region <r>] <aws args…>` or `status`, got `{}`",
             words[1..].join(" ")
         )),
         ["net", id, rest @ ..] if !id.starts_with('-') && !matches!(*id, "up" | "down") => {

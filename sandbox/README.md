@@ -192,8 +192,9 @@ run folder's `logs/proxy-access.log`:
 .githubusercontent.com, api.anthropic.com, registry.npmjs.org, pypi.org,
 files.pythonhosted.org, crates.io, static.crates.io, sts.amazonaws.com)
 plus every host in the plan's `## Network` section (`*.example.com` or
-`.example.com` allows a domain and its subdomains). AWS service endpoints
-the agent may read (`ec2.us-east-1.amazonaws.com`) go there too.
+`.example.com` allows a domain and its subdomains). A plan with an `AWS:`
+line in `## May` also gets its regions' STS and service endpoints (see
+"AWS" below).
 `net/block.txt` refuses hosts even when allowed.
 
 Watch a running sandbox's traffic, and block or allow a domain without a
@@ -225,6 +226,28 @@ podman exec sbx-demo-agent curl -sS https://example.com          # 403 from squi
 beagle sandbox net down demo            # removes pod, squid, network; keeps the run folder
 ```
 
+## AWS
+
+A plan gets AWS credentials only when its `## May` section says so:
+
+```markdown
+- AWS: s3, ec2, logs in us-east-1
+- AWS: s3-objects in us-east-1      (also read S3 object contents)
+```
+
+The runner then assumes the read-only role `beagle-sandbox-readonly` in
+your personal account (session `sandbox-<id>`, at most 1 hour, refreshed
+before an iteration that would start with under 15 minutes left) and passes
+only the temporary keys to the agent. The role is `ReadOnlyAccess` plus
+explicit denies on writes, IAM, new credentials, secret values and (unless
+`s3-objects`) S3 object reads. One-time setup, about five commands:
+[`docs/aws-setup.md`](docs/aws-setup.md).
+
+```sh
+beagle sandbox auth set-aws   # stdin: `aws iam create-access-key` JSON for beagle-sandbox-assumer
+beagle sandbox auth status    # whether the key is stored (never prints it)
+```
+
 A filled plan: [`examples/plan.md`](examples/plan.md). The whole design
 (containers, network, identities, stop reasons, checkpoints):
 [`docs/design.md`](docs/design.md).
@@ -243,6 +266,9 @@ tui/            the beagle-sandbox crate (lib `sandbox`), CLI only
   src/net/      allowlist + squid.conf from a plan (mod.rs); podman commands,
                 hidden net up/down (podman.rs); tests
   src/plan/     the template (mod.rs), splitting (parse.rs), check.rs, tests
+  src/aws/      the plan's AWS: line and endpoints (plan.rs), the assumer key
+                in the Keychain via auth (store.rs), STS via the aws CLI
+                and refresh (sts.rs)
 lib/policy/     beagle-sandbox-policy: the PreToolUse hook (bin beagle-policy-hook)
   src/shell.rs  command line → simple commands (&&, ;, |, $( ), heredocs)
   src/rules.rs  one command → allow / refuse / stop; vcs.rs git+gh, aws.rs aws+curl
@@ -250,6 +276,7 @@ lib/policy/     beagle-sandbox-policy: the PreToolUse hook (bin beagle-policy-ho
 deploy/         the agent image's Containerfile, and Containerfile.browser
   proxy/        the squid image's Containerfile and squid.conf template
   policy/       managed-settings.json (Claude Code, /etc/claude-code/)
+  aws/          readonly-role.yaml: the CloudFormation stack (user + role, no IDs)
 docs/design.md  the design and threat model
 examples/       a filled plan
 ```

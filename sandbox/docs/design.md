@@ -243,7 +243,7 @@ and fixed `##` headings. `beagle sandbox plan new` writes the template;
 | `## Repo` | `owner/name` and base branch; must be a repo the GitHub App is installed on |
 | `## Context` | What the agent needs to know first: files, docs, prior PRs |
 | `## Done when` | A checklist; each item a command whose exit code the runner can check (`cargo test -p foo`) or a statement the agent must verify and cite |
-| `## May` | Extra allowed actions within the categories (e.g. "read the `<your-aws-profile>` S3 buckets") |
+| `## May` | Extra allowed actions within the categories; `- AWS: s3, ec2 in us-east-1` gives the run read-only AWS keys and those endpoints (`s3-objects` also allows reading S3 object contents) |
 | `## May not` | Extra limits on top of the forbidden list |
 | `## Stop when` | Plan-specific stop conditions, each mapped to `agent_blocked` |
 | `## PRs` | The intended stack: one line per PR, `NN-<slug>: what it holds` |
@@ -256,13 +256,20 @@ Three identities, all personal, each minted on the host per run and injected
 into `/run/creds`. Long-lived secrets stay in the macOS Keychain; IDs in docs
 and code are placeholders.
 
-**AWS.** A role `beagle-sandbox-readonly` in `<your-aws-account>`: the
-`ReadOnlyAccess` managed policy, plus the explicit denies in the threat
-table. The runner assumes it from the host's own profile
-(`<your-aws-profile>`) with `sts assume-role`, 1-hour session, session name
-`sandbox-<id>`, and writes a credentials file pointed to by
-`AWS_SHARED_CREDENTIALS_FILE`. It refreshes before any iteration that would
-start with under 15 minutes left. A failed assume is `blocked_auth`.
+**AWS.** A role `beagle-sandbox-readonly` in `<your-aws-account>`
+(personal), from `sandbox/deploy/aws/readonly-role.yaml`: the
+`ReadOnlyAccess` managed policy plus the explicit denies in the threat
+table and `docs/aws-setup.md`. Only the IAM user `beagle-sandbox-assumer`
+may assume it; that user's key is the one long-lived AWS secret, in the
+Keychain (`beagle sandbox auth set-aws`). The runner calls `aws sts
+assume-role` with that key in a cleared environment (every profile file is
+`/dev/null`, so no other profile on the Mac can be used): session name
+`sandbox-<id>`, at most 1 hour, the session tag `beagle-s3-objects=read`
+only when the plan opts into object reads. The temporary keys go to each
+iteration's `podman exec` as `--env NAME` (value in podman's environment,
+never on disk or a command line), and are minted again before any
+iteration that would start with under 15 minutes left. A failed assume is
+`blocked_auth`. Only plans with an `AWS:` line in `## May` get any.
 
 **GitHub.** A GitHub App `<your-sandbox-app>` installed on the test repos
 only, with `contents: write`, `pull_requests: write`, `metadata: read` and
@@ -365,8 +372,8 @@ effect without a restart.
    old PR. Or allow `--force-with-lease` on the sandbox's own branches only.
 4. **Tolerance for forbidden commands:** stop on the first one (this design)
    or allow one refusal per iteration before stopping.
-5. **AWS host-side source:** SSO login (expires daily, so long runs end in
-   `blocked_auth`) or a personal IAM user key in the Keychain.
+5. **AWS host-side source:** decided (task 9): a dedicated IAM user key
+   in the Keychain that can do nothing but assume the role.
 6. **Domain allowlist defaults:** `*.amazonaws.com` is broad; narrow to STS
    and the plan's regions/services?
 7. **Runner home:** its own tmux session, or an agentd job type sharing

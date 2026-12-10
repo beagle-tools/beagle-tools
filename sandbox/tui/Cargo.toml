@@ -29,7 +29,8 @@ beagle-sandbox-policy.workspace = true
 [lints]
 workspace = true
 
-# The Keychain holds Claude's token and the GitHub App's key
-# (sandbox::auth::keychain), the same way beagle serve keeps its secrets.
+# The Keychain holds Claude's token, the GitHub App's key and the AWS
+# assumer key (sandbox::auth::keychain), the same way beagle serve keeps
+# its secrets.
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"

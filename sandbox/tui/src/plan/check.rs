@@ -89,6 +89,9 @@ pub fn check(text: &str) -> Vec<Problem> {
             }
         }
     }
+    if let Err(e) = crate::aws::plan::access(text) {
+        problems.push(Problem::general(e));
+    }
     problems.sort_by_key(|p| p.line.unwrap_or(0));
     problems
 }
