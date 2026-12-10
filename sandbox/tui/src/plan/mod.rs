@@ -1,0 +1,104 @@
+//! The plan file: the one input a sandbox run takes (`sandbox/docs/design.md`,
+//! "Plan file").
+//!
+//! A plan is Markdown with TOML frontmatter between `+++` fences and a fixed
+//! set of `##` sections. [`template`] writes one with a one-line example in
+//! every section, each wrapped in `<…>` so [`check`] refuses it until the
+//! user replaces it.
+
+use std::fmt::Write as _;
+
+mod check;
+mod parse;
+
+pub use check::{check, Problem};
+
+/// One fixed `##` section: its heading and the example line the template
+/// puts under it.
+#[derive(Debug, Clone, Copy)]
+pub struct Section {
+    /// The heading text, without `## `.
+    pub heading: &'static str,
+    /// The template's one-line example, a `<placeholder>` until filled in.
+    pub example: &'static str,
+}
+
+/// Every section a plan must have, in the order the template writes them.
+pub const SECTIONS: &[Section] = &[
+    Section {
+        heading: "Goal",
+        example: "<One paragraph: what should exist when this is done. Example: the HTTP client retries 5xx responses with exponential backoff.>",
+    },
+    Section {
+        heading: "Repo",
+        example: "<owner/name and base branch, a repo the sandbox GitHub App is installed on. Example: your-user/your-repo, base main>",
+    },
+    Section {
+        heading: "Context",
+        example: "<What the agent needs to know first: files, docs, prior PRs. Example: src/client.rs holds the client; PR #42 tried a fixed delay and was closed.>",
+    },
+    Section {
+        heading: "Done when",
+        example: "- [ ] <A command whose exit code the runner checks, or a statement the agent verifies and cites. Example: cargo test -p client>",
+    },
+    Section {
+        heading: "May",
+        example: "<Extra allowed actions within the categories, or \"nothing extra\". Example: read the S3 buckets in the dev account.>",
+    },
+    Section {
+        heading: "May not",
+        example: "<Extra limits on top of the forbidden list, or \"nothing extra\". Example: add no new dependencies.>",
+    },
+    Section {
+        heading: "Stop when",
+        example: "<Plan-specific stop conditions, each ending the run as agent_blocked. Example: the fix needs a change to the public API.>",
+    },
+    Section {
+        heading: "PRs",
+        example: "- <NN-slug: what it holds, one line per PR in stack order. Example: 01-extract-client: move the client into its own module>",
+    },
+    Section {
+        heading: "Network",
+        example: "<Extra hosts to allow beyond the defaults, or \"defaults only\". Example: crates.io, static.crates.io>",
+    },
+    Section {
+        heading: "Budget",
+        example: "<Wall clock, iterations, spend in USD, memory, CPUs. Example: 4h, 30 iterations, $20, 4g memory, 4 CPUs (the defaults)>",
+    },
+];
+
+/// A new plan titled `title`, created at `created` (RFC 3339): frontmatter,
+/// then every section with its example.
+#[must_use]
+pub fn template(title: &str, created: &str) -> String {
+    let mut out = format!(
+        "+++\ntitle = {}\ncreated = {}\n+++\n",
+        toml_string(title),
+        toml_string(created)
+    );
+    for s in SECTIONS {
+        let _ = write!(out, "\n## {}\n\n{}\n", s.heading, s.example);
+    }
+    out
+}
+
+/// `s` as a TOML basic string.
+fn toml_string(s: &str) -> String {
+    toml::Value::String(s.to_owned()).to_string()
+}
+
+/// Whether `name` is a plan name: lowercase letters, digits and `-`,
+/// starting with a letter or digit. It becomes part of the sandbox id and
+/// its branch names, so it stays short and plain.
+#[must_use]
+pub fn valid_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && name.len() <= 40
+}
+
+#[cfg(test)]
+mod tests;

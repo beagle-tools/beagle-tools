@@ -228,6 +228,7 @@ dependencies = [
  "beagle",
  "beagle-agentd",
  "beagle-recap",
+ "beagle-sandbox",
  "beagle-scout",
  "beagle-serve",
  "beagle-server-mode",
@@ -254,6 +255,15 @@ dependencies = [
  "time",
  "toml",
  "uuid",
+]
+
+[[package]]
+name = "beagle-sandbox"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "time",
+ "toml",
 ]
 
 [[package]]

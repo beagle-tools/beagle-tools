@@ -1,9 +1,8 @@
 # Sandbox: one plan, a locked box, walk away (design)
 
-> **Status: design.** Nothing here is built yet. This is the blueprint the
-> `beagle sandbox` tasks implement, one box at a time. It lives in `docs/`
-> until the `sandbox/` tool folder is registered, then moves to
-> `sandbox/docs/design.md`.
+> **Status: design, being built.** This is the blueprint the
+> `beagle sandbox` tasks implement, one box at a time. Built so far: the
+> [plan file](#plan-file) (`beagle sandbox plan new` / `plan check`).
 
 `beagle sandbox run plan.md` starts a Claude agent inside a small Linux
 container and leaves it working on one plan until the plan's "done when"
