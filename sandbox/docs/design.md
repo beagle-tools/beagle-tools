@@ -3,8 +3,9 @@
 > **Status: design, being built.** This is the blueprint the
 > `beagle sandbox` tasks implement, one box at a time. Built so far: the
 > [plan file](#plan-file) (`beagle sandbox plan new` / `plan check`), the
-> agent image (`image build`) and the squid egress proxy
-> (`sandbox/deploy/proxy/`).
+> agent image (`image build`), the squid egress proxy
+> (`sandbox/deploy/proxy/`), Claude's token (`auth set-claude`) and the
+> budget tally the runner will use.
 
 `beagle sandbox run plan.md` starts a Claude agent inside a small Linux
 container and leaves it working on one plan until the plan's "done when"
@@ -247,7 +248,7 @@ and fixed `##` headings. `beagle sandbox plan new` writes the template;
 | `## Stop when` | Plan-specific stop conditions, each mapped to `agent_blocked` |
 | `## PRs` | The intended stack: one line per PR, `NN-<slug>: what it holds` |
 | `## Network` | Extra hosts to allow beyond the defaults |
-| `## Budget` | Wall clock (default 4h), iterations (default 30), spend in USD (default 20), container memory and CPUs |
+| `## Budget` | Wall clock (default 4h), iterations (default 30), estimated spend in USD (default 20), container memory and CPUs: clauses like `2h, 15 iterations, $10, 4g memory, 4 CPUs`; `plan check` fails one it can't read |
 
 ## Identities
 
@@ -272,12 +273,25 @@ reading `/run/creds/github`). Commits are authored as the app's bot user.
 The rulesets in the threat table make merge and default-branch pushes
 impossible whatever the token can do.
 
-**Claude.** The credential comes from the Keychain and is injected the same
-way. Which credential is still open (task 11): an Anthropic API key (real
-per-token billing, exact spend) or a long-lived subscription token from
-`claude setup-token` (no per-run bill, spend is an estimate). Either way the
-runner reads `total_cost_usd` from each iteration's result line and the
-budget applies to that number.
+**Claude.** A long-lived subscription token from `claude setup-token`
+(decided in task 11; not an API key). `beagle sandbox auth set-claude`
+reads it from stdin with echo off and stores it in the Keychain (service
+`beagle-sandbox.claude-oauth-token`); `auth status` says whether it is
+there and never prints it. Reads never show a Keychain dialog, so a
+detached runner can't hang on one. Each iteration's `podman exec` gets
+`--env CLAUDE_CODE_OAUTH_TOKEN` (the name only) and the value in podman's
+own process environment, which podman copies into the exec: the token is
+not on any command line (`ps`), not in the container's stored config
+(it is per exec, not on `podman run`), and not in the run folder or
+`/run/creds`. `--secret` was rejected: it only works on `podman run`, and
+podman's file driver keeps the value on the VM's disk. A missing or
+unreadable token, or an auth error in the stream (an assistant message
+with `error: authentication_failed`, a 401, "OAuth token has expired",
+"Not logged in"), stops the run as `blocked_auth`.
+
+There is no per-token bill, so `total_cost_usd` is Claude Code's estimate
+at API prices. The budget caps three things and any one stops the run:
+iterations and the estimated spend (`budget`), and wall clock (`timeout`).
 
 ## Stacked draft PRs
 
@@ -335,8 +349,9 @@ effect without a restart.
 
 ## Open questions
 
-1. **Claude credential:** API key or `setup-token` subscription token
-   (task 11). Decides whether spend is exact.
+1. ~~**Claude credential**~~: decided in task 11, the `setup-token`
+   subscription token; spend is an estimate, so iterations and wall clock
+   cap the run too.
 2. **Dedicated macOS user** (task 8): if Podman runs as a second user, the
    run folder must live where that user and Matt can both reach it, under a
    machine-shared path. Untested.

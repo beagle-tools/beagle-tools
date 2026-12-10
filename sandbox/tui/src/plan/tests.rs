@@ -280,3 +280,27 @@ fn browser_is_read_from_the_frontmatter() {
     assert!(!browser(EXAMPLE));
     assert!(!browser("no frontmatter"));
 }
+
+#[test]
+fn budget_must_be_readable() {
+    assert_eq!(check(&with_body("Budget", "3h, 20 iterations, $5")), []);
+    let found = messages(&with_body("Budget", "as much as it takes"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("## Budget: can't read `as much as it takes`"),
+        "{found:?}"
+    );
+    let found = messages(&with_body("Budget", "$0"));
+    assert!(found[0].contains("more than $0"), "{found:?}");
+}
+
+#[test]
+fn the_templates_budget_example_reads_once_filled() {
+    let example = SECTIONS
+        .iter()
+        .find(|s| s.heading == "Budget")
+        .map(|s| s.example.trim_start_matches('<').trim_end_matches('>'))
+        .unwrap();
+    let (_, filled) = example.split_once("Example: ").unwrap();
+    assert!(crate::budget::Limits::parse(filled).is_ok(), "{filled}");
+}

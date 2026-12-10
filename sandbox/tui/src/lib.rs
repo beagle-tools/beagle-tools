@@ -8,7 +8,9 @@
 //! into with `browser = true`). The hidden `net up|down <id>` brings a
 //! sandbox's network, proxy and agent pod up and down by hand until `run`
 //! exists; `net <id>` watches its traffic and `net <id> block|allow`
-//! changes what it may reach without a restart.
+//! changes what it may reach without a restart. `auth set-claude` keeps
+//! Claude's token in the Keychain; the runner will inject it with
+//! [`auth::Token::inject`] and stop on [`budget::Tracker::check`].
 //!
 //! ```text
 //! run ──▶ cli (parse, pure) ──▶ plan new    ──▶ plan::template ──▶ <name>.md
@@ -16,13 +18,18 @@
 //!                           ├─▶ image build ──▶ image::build   ──▶ podman build
 //!                           ├─▶ net up|down ──▶ net::podman    ──▶ podman network/run/pod
 //!                           ├─▶ net <id>    ──▶ net::watch     ──▶ logs/proxy-access.log
-//!                           └─▶ net <id> block|allow|rules ──▶ net::rules ──▶ squid -k reconfigure
+//!                           ├─▶ net <id> block|allow|rules ──▶ net::rules ──▶ squid -k reconfigure
+//!                           └─▶ auth        ──▶ auth::keychain ──▶ macOS Keychain
 //! ```
 
+pub mod auth;
+pub mod budget;
 mod cli;
 mod image;
 mod net;
 pub mod plan;
+pub mod stop;
+pub mod stream;
 
 #[cfg(test)]
 mod tests;
@@ -63,6 +70,11 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      refuse / allow a domain right away, no
                                      restart; `.example.com` covers subdomains
   beagle sandbox net <id> rules      the sandbox's allow and block lists
+  beagle sandbox auth set-claude     store Claude's token (from `claude
+                                     setup-token`, read from stdin) in the
+                                     Keychain
+  beagle sandbox auth status         whether the token is stored (never
+                                     prints it)
   beagle sandbox version
 
 A plan is Markdown: TOML frontmatter (`title`, and `browser = true` to
@@ -106,6 +118,19 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Command::ImageBuild { browser } => {
             image::build(&mut image::System, browser, &mut out, &mut err)
         }
+        Command::AuthSetClaude => {
+            let quiet = auth::NoEcho::new();
+            let raw = auth::read_input(&mut io::stdin().lock(), quiet.interactive());
+            drop(quiet);
+            match raw {
+                Ok(raw) => auth::set_claude(&auth::keychain(), &raw, &mut out, &mut err),
+                Err(e) => {
+                    let _ = writeln!(err, "{PROGRAM}: auth set-claude: read stdin: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Command::AuthStatus => auth::status(&auth::keychain(), &mut out),
         Command::NetUp { id, plan } => net_up(&id, plan.as_deref(), &mut out, &mut err),
         Command::NetDown { id } => {
             if !plan::valid_name(&id) {

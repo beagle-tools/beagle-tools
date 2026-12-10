@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","cwd":"/work","session_id":"00000000-0000-4000-8000-000000000003","tools":["Bash"],"model":"claude-model","apiKeySource":"none"}
+{"type":"result","subtype":"success","is_error":true,"duration_ms":390,"num_turns":1,"result":"OAuth token has expired. Please obtain a new token or refresh your existing token.","session_id":"00000000-0000-4000-8000-000000000003","total_cost_usd":0}

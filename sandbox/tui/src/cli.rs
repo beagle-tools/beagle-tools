@@ -34,6 +34,10 @@ pub(crate) enum Command {
         /// The plan whose `## Network` hosts to allow, if any.
         plan: Option<OsString>,
     },
+    /// `auth set-claude`: store Claude's token, read from stdin.
+    AuthSetClaude,
+    /// `auth status`: whether Claude's token is stored (never shows it).
+    AuthStatus,
     /// `net down <id>` (hidden): removes what `net up` made.
     NetDown {
         /// The sandbox id.
@@ -103,6 +107,12 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
                 )
             })
         }
+        ["auth", "set-claude"] => Ok(Command::AuthSetClaude),
+        ["auth", "status"] => Ok(Command::AuthStatus),
+        ["auth", ..] => Err(format!(
+            "auth: expected `set-claude` or `status`, got `{}`",
+            words[1..].join(" ")
+        )),
         ["net", ..] => Err(format!(
             "net: expected `<id>`, `<id> block|allow <domain>` or `<id> rules`, got `{}`",
             words[1..].join(" ")

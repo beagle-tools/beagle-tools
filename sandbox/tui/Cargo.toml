@@ -22,3 +22,9 @@ beagle-sandbox-policy.workspace = true
 
 [lints]
 workspace = true
+
+# The Keychain holds Claude's token (sandbox::auth::keychain), the same
+# way beagle serve keeps its secrets.
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
