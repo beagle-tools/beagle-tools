@@ -52,10 +52,15 @@ Beagle/             the app target
                     → JobRunsView (workflow runs grouped by parent_run_id) / AllRunsView →
                     RunDetailView (facts, the chain as a tree, write-up, events) → RunLogView;
                     Workflow.swift holds the pure tree/grouping helpers the tests cover
+  Tools/Tandem/     tandem (read-only): TandemTool (beagle://tandem/<owner>/<repo>/<n> → that PR;
+                    any other tandem link → the queue), API/ (GET /v1/tandem/queue and
+                    /v1/tandem/prs/…), TandemQueueView (PRs by stage) → TandemPRView (verdict,
+                    summary, comments in TandemCommentView), TandemStyle (the TUI's words and colours)
   Demo/DemoServer.swift   Debug only: an in-app fake beagle serve (`-demo-server`)
   Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token;
                           `-demo-notification <link>` posts a real banner for UI tests to tap
   Demo/DemoRex.swift      its /v1/rex/sessions routes
+  Demo/DemoTandem.swift   its /v1/tandem routes (one PR per stage)
   Demo/DemoAgent.swift    its /v1/agent routes (`-demo-agentd-stopped` adds the daemon-down banner)
   Demo/DemoServerMode.swift  its /v1/server-mode routes; POST …/extend moves the demo end
   Assets.xcassets/  AppIcon: the desktop app's beagle, full-bleed (source and how to redo it:
