@@ -232,6 +232,55 @@ pub fn status_all(out: &mut dyn Write) -> ExitCode {
     }
 }
 
+/// One `doctor` line: whether it is fine, whether a run needs it, and the
+/// text.
+pub(crate) type DoctorLine = (bool, bool, String);
+
+/// `doctor`'s credential lines, from the three stores: Claude's token and
+/// the GitHub App are required, the AWS key is optional (only plans with an
+/// `AWS:` line use it). Says where each is, never a value.
+pub(crate) fn doctor_lines(
+    claude: &dyn SecretStore,
+    github: &dyn SecretStore,
+    aws: &dyn SecretStore,
+) -> Vec<DoctorLine> {
+    let claude = match load(claude) {
+        Ok(_) => (
+            true,
+            true,
+            format!("claude: token stored in the Keychain ({SERVICE})"),
+        ),
+        Err(e) => (false, true, format!("claude: {e}")),
+    };
+    let github = match crate::github::load(github) {
+        Ok(_) => (
+            true,
+            true,
+            format!(
+                "github: App stored in the Keychain ({})",
+                crate::github::SERVICE
+            ),
+        ),
+        Err(e) => (false, true, format!("github: {e}")),
+    };
+    let aws = match crate::aws::store::load(aws) {
+        Ok(_) => (
+            true,
+            false,
+            format!(
+                "aws: key stored in the Keychain ({})",
+                crate::aws::store::SERVICE
+            ),
+        ),
+        Err(e) => (
+            false,
+            false,
+            format!("aws (optional, only plans with an `AWS:` line in ## May): {e}"),
+        ),
+    };
+    vec![claude, github, aws]
+}
+
 /// Turns terminal echo off while it lives, when stdin is a terminal, so a
 /// pasted token isn't shown. `stty` gets the terminal as its stdin and
 /// nothing else; the token is never on its command line.

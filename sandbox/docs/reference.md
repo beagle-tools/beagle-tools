@@ -255,6 +255,40 @@ podman run --rm --read-only --cap-drop=all --security-opt no-new-privileges \
   --tmpfs /tmp --tmpfs /home/agent:U -v "$PWD/shot.js:/shot.js:ro" -v "$PWD/out:/out:U" \
 ```
 
+### The toolchains image
+
+```sh
+beagle sandbox image build --toolchains            # the base, then beagle-sandbox-toolchains:<version>
+beagle sandbox image build --browser --toolchains  # also beagle-sandbox-browser-toolchains:<version>
+```
+
+[`deploy/Containerfile.toolchains`](../deploy/Containerfile.toolchains)
+adds Rust (rustup, minimal profile plus clippy and rustfmt, stable), a C
+toolchain for linking and build scripts (gcc, make, pkg-config,
+libssl-dev), and Debian's Python 3 with venv and pip. One image holds both
+languages: a plan opts in with `toolchains = ["rust"]`, `["python"]` or
+both, and any of them picks it. The same file is built `FROM` the base
+(1.8 GB) and, with `--browser`, `FROM` the browser image (2.2 GB) for plans
+that set `browser = true` too; the base stays 1 GB.
+
+The toolchain lives in root-owned `/opt/rustup` and `/opt/cargo`, and
+`CARGO_HOME` is the agent's home, so crates download to the tmpfs. cargo
+and pip use the run's `HTTPS_PROXY`; crates.io, index.crates.io,
+static.crates.io, pypi.org and files.pythonhosted.org are on the default
+allowlist. rustup reaches static.rust-lang.org only while the image builds
+(outside the sandbox network), so a repo pinning another Rust in
+`rust-toolchain.toml` fails at run time. Debian's Python is externally
+managed: `pip install` goes in a venv (`python3 -m venv .venv`).
+
+Check by hand, through a sandbox network:
+
+```sh
+beagle sandbox net up tc-test sandbox/examples/plan.md   # a toolchains plan
+podman exec sbx-tc-test-agent sh -c 'cd /tmp && cargo new -q x && cd x && echo "itoa = \"1\"" >> Cargo.toml && cargo build'
+podman exec sbx-tc-test-agent sh -c 'cd /tmp && python3 -m venv v && v/bin/pip install requests'
+beagle sandbox net down tc-test
+```
+
 ## The network
 
 The agent's pod sits on an `--internal` podman network, `sbx-<id>-net`,
@@ -272,7 +306,8 @@ run folder's `logs/proxy-access.log`:
 
 `allow.txt` is the defaults (github.com, api.github.com,
 .githubusercontent.com, api.anthropic.com, registry.npmjs.org, pypi.org,
-files.pythonhosted.org, crates.io, static.crates.io, sts.amazonaws.com)
+files.pythonhosted.org, crates.io, index.crates.io, static.crates.io,
+sts.amazonaws.com)
 plus every host in the plan's `## Network` section (`*.example.com` or
 `.example.com` allows a domain and its subdomains). A plan with an `AWS:`
 line in `## May` also gets its regions' STS and service endpoints (see
@@ -346,7 +381,8 @@ lib/policy/     beagle-sandbox-policy: the PreToolUse hook (bin beagle-policy-ho
   src/stack.rs  the plan's PRs, out/stack.json, PR bodies; sbx_pr.rs, restack.rs the CLI
   tests/        table.rs (the rule table), hook.rs (the binary end to end),
                 stack.rs, sbx_pr.rs (a temp bare repo and a fake gh)
-deploy/         the agent image's Containerfile, and Containerfile.browser
+deploy/         the agent image's Containerfile, Containerfile.browser and
+                Containerfile.toolchains
   proxy/        the squid image's Containerfile and squid.conf template
   policy/       managed-settings.json (Claude Code, /etc/claude-code/)
   aws/          readonly-role.yaml: the CloudFormation stack (user + role, no IDs)

@@ -26,10 +26,13 @@ pub(crate) enum Command {
         /// The plan file.
         file: OsString,
     },
-    /// `image build [--browser]`.
+    /// `image build [--browser] [--toolchains]`.
     ImageBuild {
         /// Also build the browser variant on top of the base.
         browser: bool,
+        /// Also build the Rust + Python variant (on the browser image too,
+        /// with `browser`).
+        toolchains: bool,
     },
     /// `net up <id> [<plan>]` (hidden): the network, proxy and agent pod,
     /// to check the network by hand until `run` exists.
@@ -109,8 +112,13 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["plan", "check", file] if !file.starts_with('-') => {
             Ok(Command::PlanCheck { file: third(args) })
         }
-        ["image", "build"] => Ok(Command::ImageBuild { browser: false }),
-        ["image", "build", "--browser"] => Ok(Command::ImageBuild { browser: true }),
+        ["image", "build", flags @ ..] if image_flags(flags).is_some() => {
+            let (browser, toolchains) = image_flags(flags).unwrap_or_default();
+            Ok(Command::ImageBuild {
+                browser,
+                toolchains,
+            })
+        }
         ["net", "up", id] if !id.starts_with('-') => Ok(Command::NetUp {
             id: (*id).to_owned(),
             plan: None,
@@ -164,7 +172,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
             words[1..].join(" ")
         )),
         ["image", ..] => Err(format!(
-            "image: expected `build` or `build --browser`, got `{}`",
+            "image: expected `build`, optionally with `--browser` and `--toolchains`, got `{}`",
             words[1..].join(" ")
         )),
         ["plan", "new"] => {
@@ -242,4 +250,22 @@ fn set_github(args: &[OsString]) -> Result<SetGithub, String> {
         }),
         _ => Err(USAGE.to_owned()),
     }
+}
+
+/// `image build`'s flags, `(browser, toolchains)`: each at most once, any
+/// order; `None` for anything else.
+fn image_flags(flags: &[&str]) -> Option<(bool, bool)> {
+    let (mut browser, mut toolchains) = (false, false);
+    for flag in flags {
+        let seen = match *flag {
+            "--browser" => &mut browser,
+            "--toolchains" => &mut toolchains,
+            _ => return None,
+        };
+        if *seen {
+            return None;
+        }
+        *seen = true;
+    }
+    Some((browser, toolchains))
 }

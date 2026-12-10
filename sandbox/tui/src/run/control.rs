@@ -264,13 +264,13 @@ pub(crate) fn doctor(rt: &mut dyn Runtime, home: &Path, out: &mut dyn Write) -> 
             "tmux: not found; `run --detach` needs it (`brew install tmux`)",
         );
     }
-    match auth::load(&auth::keychain()) {
-        Ok(_) => r.line(
-            true,
-            true,
-            &format!("claude: token stored in the Keychain ({})", auth::SERVICE),
-        ),
-        Err(e) => r.line(false, true, &format!("claude: {e}")),
+    let stores = (
+        auth::keychain(),
+        crate::github::keychain(),
+        crate::aws::store::keychain(),
+    );
+    for (good, required, text) in auth::doctor_lines(&stores.0, &stores.1, &stores.2) {
+        r.line(good, required, &text);
     }
     let folders = format!("run folders: {}", folder::sandboxes(home).display());
     r.line(true, false, &folders);
@@ -314,6 +314,16 @@ fn doctor_images(rt: &mut dyn Runtime, r: &mut Report<'_>) {
             Variant::Browser.tag(),
             false,
             "beagle sandbox image build --browser; only plans with browser = true",
+        ),
+        (
+            Variant::Toolchains.tag(),
+            false,
+            "beagle sandbox image build --toolchains; only plans with toolchains = [...]",
+        ),
+        (
+            Variant::BrowserToolchains.tag(),
+            false,
+            "image build --browser --toolchains; only plans with both",
         ),
         (proxy_tag(), false, "built on the first run"),
     ] {

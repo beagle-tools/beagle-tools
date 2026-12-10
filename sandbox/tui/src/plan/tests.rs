@@ -282,6 +282,51 @@ fn browser_is_read_from_the_frontmatter() {
 }
 
 #[test]
+fn toolchains_must_be_a_list_of_known_languages() {
+    let bare = EXAMPLE.replacen("toolchains = [\"rust\"]\n", "", 1);
+    let with = |line: &str| bare.replacen("+++\n", &format!("+++\n{line}\n"), 1);
+    assert_eq!(toolchains(EXAMPLE), ["rust"]);
+    assert_eq!(toolchains(&bare), Vec::<String>::new());
+    for ok in ["toolchains = []", "toolchains = [\"python\", \"rust\"]"] {
+        assert_eq!(messages(&with(ok)), Vec::<String>::new(), "{ok}");
+    }
+    let shape = "line 1: frontmatter: `toolchains` must be a list of \"rust\", \"python\"";
+    for (bad, says) in [
+        ("toolchains = \"rust\"", shape),
+        ("toolchains = [1]", shape),
+        (
+            "toolchains = [\"go\"]",
+            "line 1: frontmatter: `toolchains`: unknown `go`; the image has \"rust\", \"python\"",
+        ),
+    ] {
+        let got = messages(&with(bad));
+        assert!(got.len() == 1 && got[0].starts_with(says), "{bad}: {got:?}");
+        assert_eq!(toolchains(&with(bad)), Vec::<String>::new(), "{bad}");
+    }
+}
+
+#[test]
+fn network_hosts_are_checked_like_net_allow() {
+    for bad in ["10.0.0.1", "docs.rs:443", "under_score.example.com"] {
+        let got = messages(&with_body("Network", &format!("docs.rs, {bad}")));
+        assert_eq!(got.len(), 1, "{bad}: {got:?}");
+        assert!(got[0].contains("## Network: `"), "{got:?}");
+        assert!(got[0].contains("is not a host name"), "{got:?}");
+        assert!(
+            got[0].starts_with("line "),
+            "points at the section: {got:?}"
+        );
+    }
+    for ok in ["defaults only", "docs.rs, .example.com", "Docs.RS"] {
+        assert_eq!(
+            messages(&with_body("Network", ok)),
+            Vec::<String>::new(),
+            "{ok}"
+        );
+    }
+}
+
+#[test]
 fn budget_must_be_readable() {
     assert_eq!(check(&with_body("Budget", "3h, 20 iterations, $5")), []);
     let found = messages(&with_body("Budget", "as much as it takes"));

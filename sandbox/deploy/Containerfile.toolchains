@@ -1,0 +1,53 @@
+# The toolchains variant of the agent image: Rust and Python on top of
+# another sandbox image, for plans that set `toolchains = ["rust"]`,
+# `["python"]` or both in their frontmatter. Built by `beagle sandbox image
+# build --toolchains`, which builds the base first and passes it in as BASE
+# (tag `beagle-sandbox-toolchains:<beagle version>`). With `--browser` too,
+# the same file is built a second time on the browser image
+# (`beagle-sandbox-browser-toolchains:<beagle version>`), for plans that set
+# both. One image holds both languages, so there are four images at most,
+# not one per combination; the base stays near 1 GB.
+#
+# - Rust: rustup, `--profile minimal` (rustc, cargo, rust-std), plus clippy
+#   and rustfmt, stable. The toolchain goes to the root-owned /opt/rustup and
+#   the proxies to /opt/cargo/bin: the agent can run it, not swap it, and it
+#   works under a read-only root filesystem. CARGO_HOME is the agent's home
+#   (a tmpfs at run time), so the registry cache and `cargo install` land
+#   there. Rustup reaches static.rust-lang.org at build time only; the build
+#   runs outside the sandbox's network. At run time a repo's
+#   rust-toolchain.toml asking for another version fails: that host isn't
+#   on the allowlist (add it in the plan's `## Network` if you mean it).
+# - A C toolchain (gcc, make, pkg-config, libssl-dev): cargo links with
+#   `cc`, and build scripts (openssl-sys, ring, cc-rs) need it.
+# - Python: Debian's python3 with venv and pip. Debian marks the system
+#   Python as externally managed, so `pip install` goes into a venv
+#   (`python3 -m venv .venv`), not the system.
+# - Proxy: none baked in, as in the base. The runner sets HTTPS_PROXY (and
+#   friends) at run time; cargo and pip both read them, and the allowlist
+#   has crates.io, index.crates.io, static.crates.io, pypi.org and
+#   files.pythonhosted.org.
+
+# BASE has no default: `image build --toolchains` passes the image it builds on.
+ARG BASE
+
+FROM ${BASE}
+ARG RUST_VERSION=stable
+ENV RUSTUP_HOME=/opt/rustup \
+    CARGO_HOME=/home/agent/.cargo \
+    PATH=/opt/cargo/bin:/home/agent/.cargo/bin:$PATH
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      gcc libc6-dev make pkg-config libssl-dev \
+      python3 python3-venv python3-pip \
+ && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh \
+ && CARGO_HOME=/opt/cargo sh /tmp/rustup-init.sh -y --no-modify-path \
+      --profile minimal --default-toolchain "${RUST_VERSION}" \
+      --component clippy,rustfmt \
+ && rm -rf /tmp/rustup-init.sh /opt/rustup/downloads /opt/rustup/tmp \
+      /opt/rustup/toolchains/*/share/doc /var/lib/apt/lists/* \
+      /usr/share/doc/* /usr/share/man/* \
+ && chmod -R a+rX /opt/rustup /opt/cargo
+USER agent
+WORKDIR /work
+CMD ["sleep", "infinity"]

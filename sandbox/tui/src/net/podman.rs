@@ -24,7 +24,7 @@ use std::process::ExitCode;
 
 use super::{allowlist, plan_hosts, squid_conf, Names, EMPTY_BLOCKLIST, PROXY_CONTAINERFILE};
 use crate::image::{self, Runtime};
-use crate::{plan, PROGRAM};
+use crate::PROGRAM;
 
 /// The runtime binary.
 const PODMAN: &str = "podman";
@@ -268,9 +268,12 @@ pub(crate) fn up(
         return ExitCode::FAILURE;
     }
     let proxy = proxy_tag();
-    // The plan's image (`browser = true` → the browser variant); it must be
-    // built already (`beagle sandbox image build [--browser]`).
-    let agent_image = image::Variant::for_plan(plan_text.is_some_and(plan::browser)).tag();
+    // The plan's image (`browser = true` / `toolchains = [...]` → a
+    // variant); it must be built already (`image build [--browser]
+    // [--toolchains]`).
+    let agent_image = plan_text
+        .map_or(image::Variant::Base, image::Variant::for_plan)
+        .tag();
     let steps = [
         network_create(&n),
         squid_run(&n, &run, &proxy),

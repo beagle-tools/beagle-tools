@@ -29,7 +29,9 @@ One short message, only what you can't find out yourself:
    build). If the user only has a statement, you will turn it into a
    command where you can.
 4. **Does it need AWS** (read-only: which services, which region) **or a
-   browser** (Playwright and headless Chromium)?
+   browser** (Playwright and headless Chromium)? Whether it needs Rust or
+   Python you can usually read from the repo (`Cargo.toml`,
+   `pyproject.toml`).
 
 If the request already answers some of these, don't ask them again. Skip
 anything you can read from the repo.
@@ -70,7 +72,10 @@ numbers. The agent knows nothing the plan doesn't say.
 Frontmatter (between the `+++` lines):
 
 - `title = "…"`: a human title (it shows in `ls`, scout and the phone).
-- `browser = true` only if it needs a browser. Leave `created` alone.
+- `browser = true` only if it needs a browser.
+- `toolchains = ["rust"]`, `["python"]` or both when a Done-when command
+  (or the work) needs `cargo` or `python3`/`pip`: the base image has
+  neither. Leave `created` alone.
 
 | Section | Write |
 |---|---|
@@ -120,6 +125,9 @@ Mention anything it still needs before it can succeed:
 - **AWS:** a plan with an `AWS:` line needs the AWS key stored
   (`sandbox/docs/aws-setup.md`).
 - **Browser:** `browser = true` needs `beagle sandbox image build --browser`.
-- **Done-when:** any command that needs a toolchain the image lacks.
+- **Toolchains:** `toolchains` needs `beagle sandbox image build
+  --toolchains` (plus `--browser` when both are set).
+- **Done-when:** any command that needs a toolchain no image has (Go, Java,
+  a pinned non-stable Rust).
 
 Then stop. Don't run it.

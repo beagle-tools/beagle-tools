@@ -50,6 +50,7 @@ pub(crate) const DEFAULT_ALLOW: &[&str] = &[
     "pypi.org",
     "files.pythonhosted.org",
     "crates.io",
+    "index.crates.io",
     "static.crates.io",
     "sts.amazonaws.com",
 ];

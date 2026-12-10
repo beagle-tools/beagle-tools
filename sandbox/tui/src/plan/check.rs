@@ -17,7 +17,7 @@ pub struct Problem {
 }
 
 impl Problem {
-    fn at(line: usize, message: String) -> Self {
+    pub(super) fn at(line: usize, message: String) -> Self {
         Self {
             line: Some(line),
             message,
@@ -45,7 +45,7 @@ impl fmt::Display for Problem {
 #[must_use]
 pub fn check(text: &str) -> Vec<Problem> {
     let parsed = parse(text);
-    let mut problems = frontmatter_problems(parsed.frontmatter);
+    let mut problems = super::frontmatter::problems(parsed.frontmatter);
 
     for raw in &parsed.sections {
         if !SECTIONS.iter().any(|s| s.heading == raw.heading) {
@@ -92,61 +92,20 @@ pub fn check(text: &str) -> Vec<Problem> {
     if let Err(e) = crate::aws::plan::access(text) {
         problems.push(Problem::general(e));
     }
+    // The same host rules `net block`/`allow` use, so a bad host fails here,
+    // not at `run` (once the section holds no placeholder).
+    let placeholder = problems
+        .iter()
+        .any(|p| p.message.starts_with("## Network:"));
+    if let (false, Err(e)) = (placeholder, crate::net::plan_hosts(text)) {
+        let line = parsed.sections.iter().find(|s| s.heading == "Network");
+        problems.push(match line {
+            Some(s) => Problem::at(s.line, e),
+            None => Problem::general(e),
+        });
+    }
     problems.sort_by_key(|p| p.line.unwrap_or(0));
     problems
-}
-
-/// The frontmatter must parse as TOML and give the plan a `title`; an
-/// optional `browser` must be a boolean.
-fn frontmatter_problems(frontmatter: Option<&str>) -> Vec<Problem> {
-    let Some(source) = frontmatter else {
-        return vec![Problem::at(
-            1,
-            "frontmatter: missing; the plan must start with TOML between `+++` lines holding `title = \"…\"`".to_owned(),
-        )];
-    };
-    let table = match source.parse::<toml::Table>() {
-        Ok(table) => table,
-        Err(e) => {
-            return vec![Problem::at(
-                1,
-                format!("frontmatter: not valid TOML: {}", e.message()),
-            )]
-        }
-    };
-    let mut problems = title_problems(&table);
-    match table.get("browser") {
-        None | Some(toml::Value::Boolean(_)) => {}
-        Some(_) => problems.push(Problem::at(
-            1,
-            "frontmatter: `browser` must be `true` or `false` (true runs the plan in the browser image)"
-                .to_owned(),
-        )),
-    }
-    problems
-}
-
-/// The frontmatter's `title`: a string, not empty, no placeholder.
-fn title_problems(table: &toml::Table) -> Vec<Problem> {
-    match table.get("title") {
-        Some(toml::Value::String(title)) if title.trim().is_empty() => {
-            vec![Problem::at(1, "frontmatter: `title` is empty".to_owned())]
-        }
-        Some(toml::Value::String(title)) => placeholders(title)
-            .into_iter()
-            .map(|p| {
-                Problem::at(
-                    1,
-                    format!("frontmatter: `title` still holds placeholder text {p}"),
-                )
-            })
-            .collect(),
-        Some(_) => vec![Problem::at(
-            1,
-            "frontmatter: `title` must be a string".to_owned(),
-        )],
-        None => vec![Problem::at(1, "frontmatter: `title` is missing".to_owned())],
-    }
 }
 
 /// A present section's problems: empty, placeholder text, or a shape its

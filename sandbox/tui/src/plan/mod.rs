@@ -9,6 +9,7 @@
 use std::fmt::Write as _;
 
 mod check;
+mod frontmatter;
 mod parse;
 
 pub use check::{check, Problem};
@@ -92,6 +93,18 @@ pub fn browser(text: &str) -> bool {
         .and_then(|f| f.parse::<toml::Table>().ok())
         .and_then(|t| t.get("browser").and_then(toml::Value::as_bool))
         .unwrap_or(false)
+}
+
+/// The languages the plan asks for with `toolchains = ["rust", "python"]`
+/// in its frontmatter; empty when absent or malformed ([`check`] reports
+/// the malformed cases).
+#[must_use]
+pub fn toolchains(text: &str) -> Vec<String> {
+    parse::parse(text)
+        .frontmatter
+        .and_then(|f| f.parse::<toml::Table>().ok())
+        .and_then(|t| frontmatter::toolchains_of(&t).ok())
+        .unwrap_or_default()
 }
 
 /// The frontmatter's `title`, when there is one.

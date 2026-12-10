@@ -340,3 +340,33 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     }
     files
 }
+
+#[test]
+fn doctor_needs_claude_and_the_app_and_marks_aws_optional() {
+    let empty = || Fake::default();
+    let lines = crate::auth::doctor_lines(&empty(), &empty(), &empty());
+    let shape: Vec<(bool, bool)> = lines.iter().map(|(g, r, _)| (*g, *r)).collect();
+    assert_eq!(shape, [(false, true), (false, true), (false, false)]);
+    assert!(
+        lines[1].2.starts_with("github: no GitHub App stored"),
+        "{lines:?}"
+    );
+    assert!(lines[2].2.starts_with("aws (optional"), "{lines:?}");
+
+    let claude = empty();
+    claude.items.borrow_mut().insert(
+        crate::auth::ACCOUNT.into(),
+        "test-oauth-token-0123456789abcdef".into(),
+    );
+    let aws = empty();
+    aws.items.borrow_mut().insert(
+        crate::aws::store::ACCOUNT.into(),
+        r#"{"AccessKeyId":"AKIAIOSFODNN7EXAMPLE","SecretAccessKey":"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"}"#.into(),
+    );
+    let lines = crate::auth::doctor_lines(&claude, &stored_app(), &aws);
+    assert!(lines.iter().all(|(good, _, _)| *good), "{lines:?}");
+    let text: String = lines.iter().map(|(_, _, t)| t.as_str()).collect();
+    for secret in ["test-oauth-token", "BEGIN", "1001", "2002", "AKIA", "wJalr"] {
+        assert!(!text.contains(secret), "printed {secret}: {text}");
+    }
+}

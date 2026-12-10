@@ -1,5 +1,6 @@
 +++
 title = "fix-retry"
+toolchains = ["rust"]
 created = "2026-12-10T15:00:00Z"
 +++
 
