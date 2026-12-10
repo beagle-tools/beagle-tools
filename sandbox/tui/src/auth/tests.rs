@@ -163,7 +163,10 @@ fn parses_the_auth_commands() {
     assert_eq!(p(&["auth", "set-claude"]), Ok(Command::AuthSetClaude));
     assert_eq!(p(&["auth", "status"]), Ok(Command::AuthStatus));
     let e = p(&["auth", "set-claude", "the-token"]).unwrap_err();
-    assert!(e.contains("expected `set-claude` or `status`"), "{e}");
+    assert!(
+        e.contains("expected `set-claude`,") && e.contains("`status`"),
+        "{e}"
+    );
     // The token is never an argument: it would show in `ps`.
     assert!(p(&["auth", "set", TOKEN]).is_err());
 }

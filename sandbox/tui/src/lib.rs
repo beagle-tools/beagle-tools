@@ -11,6 +11,8 @@
 //! changes what it may reach without a restart. `auth set-claude` keeps
 //! Claude's token in the Keychain; the runner will inject it with
 //! [`auth::Token::inject`] and stop on [`budget::Tracker::check`].
+//! `auth set-github` stores the sandbox's GitHub App there too, and
+//! [`github`] mints its one-repo installation tokens.
 //!
 //! ```text
 //! run ──▶ cli (parse, pure) ──▶ plan new    ──▶ plan::template ──▶ <name>.md
@@ -19,12 +21,14 @@
 //!                           ├─▶ net up|down ──▶ net::podman    ──▶ podman network/run/pod
 //!                           ├─▶ net <id>    ──▶ net::watch     ──▶ logs/proxy-access.log
 //!                           ├─▶ net <id> block|allow|rules ──▶ net::rules ──▶ squid -k reconfigure
-//!                           └─▶ auth        ──▶ auth::keychain ──▶ macOS Keychain
+//!                           ├─▶ auth set-claude|status ──▶ auth::keychain ──▶ macOS Keychain
+//!                           └─▶ auth set-github|check-github ──▶ github ──▶ Keychain, api.github.com
 //! ```
 
 pub mod auth;
 pub mod budget;
 mod cli;
+pub mod github;
 mod image;
 mod net;
 pub mod plan;
@@ -47,7 +51,7 @@ pub const ABOUT: &str =
     "run an agent on one plan in a locked container (in progress: plans, image)";
 
 /// Prefix for every error line.
-const PROGRAM: &str = "beagle sandbox";
+pub(crate) const PROGRAM: &str = "beagle sandbox";
 
 /// `beagle sandbox --help`.
 const HELP: &str = "\
@@ -73,8 +77,16 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
   beagle sandbox auth set-claude     store Claude's token (from `claude
                                      setup-token`, read from stdin) in the
                                      Keychain
-  beagle sandbox auth status         whether the token is stored (never
-                                     prints it)
+  beagle sandbox auth status         which credentials are stored (never
+                                     prints them)
+  beagle sandbox auth set-github --app-id <n> --installation-id <n> --key <file.pem>
+                                     store the sandbox's GitHub App in the
+                                     Keychain (sandbox/docs/github-setup.md);
+                                     then delete the .pem
+  beagle sandbox auth check-github <owner/repo> [-- <command> …]
+                                     mint a token for that repo only and show
+                                     what it can do; with a command, run it
+                                     with the sandbox's git/gh credentials
   beagle sandbox version
 
 A plan is Markdown: TOML frontmatter (`title`, and `browser = true` to
@@ -130,8 +142,20 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                 }
             }
         }
-        Command::AuthStatus => auth::status(&auth::keychain(), &mut out),
+        Command::AuthStatus => {
+            let claude = auth::status(&auth::keychain(), &mut out);
+            let github = github::status(&github::keychain(), &mut out);
+            if claude == ExitCode::SUCCESS && github == ExitCode::SUCCESS {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
         Command::NetUp { id, plan } => net_up(&id, plan.as_deref(), &mut out, &mut err),
+        Command::AuthSetGithub(args) => {
+            github::set_github(&github::keychain(), &args, &mut out, &mut err)
+        }
+        Command::AuthCheckGithub(args) => check_github(&args, &mut out, &mut err),
         Command::NetDown { id } => {
             if !plan::valid_name(&id) {
                 let _ = writeln!(err, "{PROGRAM}: `{id}` is not a sandbox id");
@@ -164,6 +188,31 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             Err(code) => code,
         },
     }
+}
+
+/// `auth check-github` against the real Keychain and GitHub.
+fn check_github(
+    args: &github::check::CheckGithub,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> ExitCode {
+    let http = match github::token::Reqwest::new() {
+        Ok(http) => http,
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut spawn = |c: &mut std::process::Command| c.status().map(|s| s.code());
+    github::check::check_github(
+        &github::keychain(),
+        &http,
+        args,
+        time::OffsetDateTime::now_utc(),
+        &mut spawn,
+        out,
+        err,
+    )
 }
 
 /// A sandbox's run folder, which must have its `net/` lists (`net up`

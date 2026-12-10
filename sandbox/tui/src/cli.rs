@@ -2,6 +2,8 @@
 
 use std::ffi::OsString;
 
+use crate::github::check::CheckGithub;
+use crate::github::SetGithub;
 use crate::net::rules::Action;
 
 /// What `beagle sandbox` was asked to do.
@@ -36,8 +38,12 @@ pub(crate) enum Command {
     },
     /// `auth set-claude`: store Claude's token, read from stdin.
     AuthSetClaude,
-    /// `auth status`: whether Claude's token is stored (never shows it).
+    /// `auth set-github --app-id <n> --installation-id <n> --key <file.pem>`.
+    AuthSetGithub(crate::github::SetGithub),
+    /// `auth status`: which credentials are stored (never shows them).
     AuthStatus,
+    /// `auth check-github <owner/repo> [-- <command> …]`.
+    AuthCheckGithub(crate::github::check::CheckGithub),
     /// `net down <id>` (hidden): removes what `net up` made.
     NetDown {
         /// The sandbox id.
@@ -99,6 +105,24 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["net", "down", id] if !id.starts_with('-') => Ok(Command::NetDown {
             id: (*id).to_owned(),
         }),
+        ["auth", "set-claude"] => Ok(Command::AuthSetClaude),
+        ["auth", "status"] => Ok(Command::AuthStatus),
+        ["auth", "set-github", ..] => set_github(&args[2..]).map(Command::AuthSetGithub),
+        ["auth", "check-github", repo, rest @ ..] if !repo.starts_with('-') => match rest {
+            [] => Ok(Command::AuthCheckGithub(CheckGithub {
+                repo: (*repo).to_owned(),
+                command: Vec::new(),
+            })),
+            ["--", _, ..] => Ok(Command::AuthCheckGithub(CheckGithub {
+                repo: (*repo).to_owned(),
+                command: args[4..].to_vec(),
+            })),
+            _ => Err("auth check-github: put the command after `--`".to_owned()),
+        },
+        ["auth", ..] => Err(format!(
+            "auth: expected `set-claude`, `set-github …`, `check-github <owner/repo>` or `status`, got `{}`",
+            words[1..].join(" ")
+        )),
         ["net", id, rest @ ..] if !id.starts_with('-') && !matches!(*id, "up" | "down") => {
             net_on(id, rest).ok_or_else(|| {
                 format!(
@@ -107,12 +131,6 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
                 )
             })
         }
-        ["auth", "set-claude"] => Ok(Command::AuthSetClaude),
-        ["auth", "status"] => Ok(Command::AuthStatus),
-        ["auth", ..] => Err(format!(
-            "auth: expected `set-claude` or `status`, got `{}`",
-            words[1..].join(" ")
-        )),
         ["net", ..] => Err(format!(
             "net: expected `<id>`, `<id> block|allow <domain>` or `<id> rules`, got `{}`",
             words[1..].join(" ")
@@ -168,4 +186,32 @@ fn net_on(id: &str, rest: &[&str]) -> Option<Command> {
 /// The third argument, unchanged (a path need not be UTF-8).
 fn third(args: Vec<OsString>) -> OsString {
     args.into_iter().nth(2).unwrap_or_default()
+}
+
+/// `auth set-github`'s flags, in any order, each once.
+fn set_github(args: &[OsString]) -> Result<SetGithub, String> {
+    const USAGE: &str =
+        "auth set-github: expected `--app-id <n> --installation-id <n> --key <file.pem>`";
+    let (mut app_id, mut installation_id, mut key) = (None, None, None);
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        let slot = match flag.to_str() {
+            Some("--app-id") => &mut app_id,
+            Some("--installation-id") => &mut installation_id,
+            Some("--key") => &mut key,
+            _ => return Err(USAGE.to_owned()),
+        };
+        let value = it.next().ok_or(USAGE)?;
+        if slot.replace(value.clone()).is_some() {
+            return Err(USAGE.to_owned());
+        }
+    }
+    match (app_id, installation_id, key) {
+        (Some(app_id), Some(installation_id), Some(key)) => Ok(SetGithub {
+            app_id: app_id.to_string_lossy().into_owned(),
+            installation_id: installation_id.to_string_lossy().into_owned(),
+            key: key.into(),
+        }),
+        _ => Err(USAGE.to_owned()),
+    }
 }
