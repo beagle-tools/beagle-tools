@@ -13,6 +13,7 @@ and `beagle rca skill install` installs them.
 | [`beagle-review`](beagle-review/SKILL.md)                 | Load an RCA by id (`beagle rca context <id>`) and answer questions about it, read-only.                                           |
 | [`beagle-create-issue`](beagle-create-issue/SKILL.md)     | Turn a feature description into one-PR-sized, agent-ready GitHub issues with exact code paths, tests and release labels.          |
 | [`beagle-complete-issue`](beagle-complete-issue/SKILL.md) | Take an issue to a merged PR: branch, implement, test, open the PR, wait for the `gate`, squash-merge, watch the per-app release. |
+| [`sandbox-plan`](sandbox-plan/SKILL.md)                   | Interview briefly, write a `beagle sandbox` plan with `plan new`, fill every section, `plan check` until it passes; prints the `run` command, never runs it. |
 
 The issue → PR → release flow these drive is in
 [`docs/SDLC.md`](../docs/SDLC.md).

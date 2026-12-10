@@ -1,193 +1,183 @@
 # sandbox
 
-> **Status: in progress.** Built: the plan file, the agent image, the
-> egress proxy, the credentials (`auth set-claude`, `set-github`,
-> `set-aws`), the runner (`run`, `ls`, `logs`, `stop`, `doctor`), its
-> graceful stop (final checkpoint, WIP push), `resume`, and progress in
-> scout (the `sandbox-<id>` mirror and `status.json`).
+`beagle sandbox` lets you hand a Claude agent one plan and walk away. You
+write the plan (goal, repo, what "done" means, what it may and may not do,
+the PRs you want, a budget), run `beagle sandbox run plan.md --detach`, and
+leave. The agent works on it round after round inside a small, locked Linux
+container until the plan's "Done when" holds. When it finishes, a stack of
+draft PRs is waiting for review. When it hits something it must not or
+cannot do, it stops cleanly, saves where it was, and you resume it later.
 
-`beagle sandbox run plan.md` starts a Claude agent inside a small,
-locked Linux container and leave it working on one plan until the plan's
-"done when" holds: read-only cloud access, a GitHub identity that can only
-push sandbox branches and open draft PRs, and a network whose only exit is
-a proxy you can watch. Anything it must not do stops it cleanly with a
-checkpoint you can resume from.
+Why not just run Claude Code on your Mac? Because there it works **as
+you**: your shell, files, `gh` login, cloud credentials and network. The
+guard rails are permission prompts, which either keep you at the keyboard
+or get pre-approved and guard nothing. In the sandbox the agent is trusted
+with nothing it could misuse: every limit is enforced below it, where it
+can't talk its way past.
 
 sandbox ships inside the one `beagle` binary; it has no release of its own.
 
-## Use
+> **Status.** Everything below is built and tested against fakes, except
+> the phone notifications, still in review
+> ([#136](https://github.com/beagle-tools/beagle-tools/pull/136)). The
+> first live end-to-end run (real GitHub App, real token, forced block and
+> resume) is still to come. See [Known limits](#known-limits-and-gaps).
+
+```text
+ plan.md ──► beagle sandbox run ──► podman machine (Linux VM)
+                 │                   ┌─ pod sbx-<id> ──────────────────┐
+  your Keychain ─┤ short-lived       │ agent: claude -p, round by round │
+  (Claude, App,  │ credentials ─────►│ user agent, no root, no sudo     │
+   AWS key)      │                   │ policy hook on every command     │
+                 │                   └──────────┬───────────────────────┘
+                 │                              ▼ the only way out
+  scout store ◄──┤ mirror                squid proxy: allowlist + log ──► internet
+  events, phone ◄┘ stop, checkpoint                 ▲
+                                        beagle sandbox net (watch / block)
+```
+
+## The guard rails
+
+| Risk | Hard limit (outside the agent) | Soft limit (inside, fast feedback) |
+|---|---|---|
+| Changes or deletes cloud resources | Its own AWS role: `ReadOnlyAccess` plus explicit denies on writes, IAM, secrets; 1-hour keys; only for plans that ask | The policy hook stops `aws` anything but describe/list/get |
+| Pushes to `main`, merges, force-pushes | Its own GitHub App: one repo per run, contents + pull requests only; rulesets on `main` refuse it | The hook stops `git push` outside `sandbox/<id>/…`, `--force`, `gh pr merge`, non-draft PRs |
+| Calls hosts it shouldn't, leaks data | No route out but the squid proxy: `CONNECT :443` to an allowlist, every request logged, private addresses refused | — |
+| Touches your Mac | A VM, user `agent` (no root, no sudo), read-only root, all capabilities dropped; nothing of yours mounted but its own run folder | The hook refuses writes to `/etc`, credentials, `~/.ssh` |
+| Runs forever, burns money | Wall-clock, round and spend limits in the runner, which lives on the host | — |
+| Spins without getting anywhere | N rounds with no commit, scout change or new output stop it (`no_progress`) | — |
+| Gets stuck on auth | An auth failure ends the run (`blocked_auth`); no retry loop | — |
+
+The first forbidden command ends the run as `critical_command`. Details:
+[`docs/design.md`](docs/design.md) (threat model),
+[`docs/reference.md`](docs/reference.md#the-command-policy) (the policy).
+
+## Set it up
+
+Once per Mac. Steps 4 and 5 are optional at first: without the GitHub App
+only public repos clone and nothing is pushed; without AWS no plan gets
+AWS.
+
+1. **podman**, the container runtime:
+
+   ```sh
+   brew install podman tmux                 # tmux is for run --detach
+   podman machine init                      # one shared Linux VM; run starts and stops it
+   podman machine start                     # needed for image build
+   ```
+
+2. **The images** (about 1 GB; `--browser` adds Playwright and headless
+   Chromium, 1.4 GB, for plans with `browser = true`):
+
+   ```sh
+   beagle sandbox image build               # beagle-sandbox:<version>
+   beagle sandbox image build --browser     # also beagle-sandbox-browser:<version>
+   ```
+
+   The proxy image is built on the first run. Rebuild after upgrading
+   `beagle`: the tags carry its version.
+
+3. **Claude's token.** The agent signs in with your subscription, not an
+   API key:
+
+   ```sh
+   claude setup-token                       # opens the browser, prints a token
+   pbpaste | beagle sandbox auth set-claude # or run it bare and paste (echo is off)
+   ```
+
+4. **The GitHub App**, the agent's own identity: a personal App with
+   contents and pull-requests write, installed on chosen repos, and
+   rulesets on `main`. About 10 minutes:
+   [`docs/github-setup.md`](docs/github-setup.md). It ends with
+   `beagle sandbox auth set-github --app-id <n> --installation-id <n> --key app.pem`
+   and `beagle sandbox auth check-github <owner/repo>`.
+
+5. **The AWS role** (optional), in your personal account only: a
+   CloudFormation stack and one key:
+   [`docs/aws-setup.md`](docs/aws-setup.md). It ends with
+   `aws iam create-access-key … | beagle sandbox auth set-aws` and
+   `beagle sandbox auth aws sts get-caller-identity`.
+
+6. **Check:**
+
+   ```sh
+   beagle sandbox doctor                    # podman, the machine, images, tmux, Claude's token
+   beagle sandbox auth status               # Claude, GitHub, AWS: stored or not (never the values)
+   ```
+
+Credentials live in the macOS Keychain and reach the container only as
+environment variables on each `podman exec`: never on a command line, in a
+file or in `podman inspect`.
+
+## Write a plan
 
 ```sh
 beagle sandbox plan new fix-retry          # writes fix-retry.md, the template
-$EDITOR fix-retry.md                       # replace every <example> line
-beagle sandbox plan check fix-retry.md     # lists what's missing; exit 0 when ready
+$EDITOR fix-retry.md                       # replace every <…> line
+beagle sandbox plan check fix-retry.md     # lists what's wrong; exit 0 when ready
 ```
 
-A plan is Markdown: TOML frontmatter between `+++` lines, then these `##`
-sections, each filled in. The frontmatter needs `title`; add
-`browser = true` when the plan has to drive a web page (it then runs in the
-browser image, below, and `plan check` says so).
+Or let Claude do it: the [`/sandbox-plan`](../skills/sandbox-plan/SKILL.md)
+skill asks a few questions, writes and fills the plan, runs `plan check`
+until it passes, and prints the `run` command (it never starts the run).
 
-| Section | Holds |
+A plan is Markdown: TOML frontmatter between `+++` lines (`title`; add
+`browser = true` to run in the browser image), then these ten sections,
+every one filled in. The plan is the agent's whole brief, so be concrete. A
+filled example: [`examples/plan.md`](examples/plan.md).
+
+| Section | What to write |
 |---|---|
-| `## Goal` | One paragraph: what should exist when this is done |
-| `## Repo` | `owner/name` and the base branch (`acme/widgets, base main`) |
-| `## Context` | What the agent needs to know first: files, docs, prior PRs |
-| `## Done when` | A checklist; each item a command the runner can run or a statement to verify |
-| `## May` | Extra allowed actions within the categories |
-| `## May not` | Extra limits on top of the forbidden list |
-| `## Stop when` | Plan-specific stop conditions (each ends the run as `agent_blocked`) |
-| `## PRs` | The stack, one line per PR: `01-slug: what it holds`, numbered in order |
-| `## Network` | Extra hosts to allow beyond the defaults |
-| `## Budget` | Wall clock, iterations, spend in USD, memory, CPUs |
+| `## Goal` | One paragraph: what should exist when this is done. Describe the end state, not the steps. |
+| `## Repo` | `owner/name, base <branch>`, e.g. `you/widgets, base main`. One repo; the GitHub App must be installed on it to push. |
+| `## Context` | What the agent should know before it starts: the files that matter, docs, prior PRs and why they failed, how tests run. |
+| `## Done when` | A `- [ ]` checklist. An item that is **one code span** (`` - [ ] `cargo test -p client` ``) is a command the runner itself runs in the repo when the agent claims done (15-minute cap); if it fails, the claim is dropped. Other items are statements the agent must verify and cite. Prefer commands. |
+| `## May` | Extra things it may do, or "nothing extra". `- AWS: s3, logs in us-east-1` here is what gives a plan AWS (add `s3-objects` to read object contents). |
+| `## May not` | Extra limits on top of the built-in forbidden list (no new dependencies, don't touch `api/`). |
+| `## Stop when` | Situations where it should stop and ask you rather than push on. Each ends the run as `agent_blocked`. |
+| `## PRs` | The stack, one line per PR in order: `- 01-slug: what it holds`, numbered 01, 02, … Each becomes a draft PR based on the one before. |
+| `## Network` | Hosts to allow beyond the defaults (github, Anthropic, npm, PyPI, crates.io, STS), or "defaults only". `.example.com` covers subdomains. |
+| `## Budget` | Comma-separated clauses, any order, each optional: `2h` (or `90m`), `15 iterations`, `$10`, `4g memory`, `4 CPUs`, `3 rounds without progress`. Defaults: 4h, 30 iterations, $20, 4g, 4 CPUs, 3. |
 
-`plan check` fails on a `browser` that isn't `true` or `false`, a missing,
-empty or duplicate section, an unknown
-`##` heading, any `<placeholder>` left from the template (use backticks for
-a literal `<id>`), a Repo without `owner/name` and `base <branch>`, a Done
-when without a checklist item, a PRs line that isn't `NN-slug: …` in
-order, and a Budget it can't read. Budget is comma-separated clauses in any
-order, each optional: `2h` (or `90m`, `1h30m`), `15 iterations`, `$10`,
-`4g memory`, `4 CPUs`, `3 rounds without progress`; anything left out
-keeps the default (4h, 30 iterations, $20, 3 rounds without progress).
+`plan check` fails on a missing, empty, duplicate or unknown section,
+leftover `<placeholder>` text (write a literal `<id>` in backticks), a Repo
+without `owner/name` and `base <branch>`, a Done when without a `- [ ]`
+item, PRs lines out of order, a Budget it can't read, a bad `AWS:` line,
+and a `browser` that isn't `true` or `false`. It prints `<file>: ok` and
+exits 0 when the plan can run. It doesn't check the hosts in `## Network`:
+an IP or a malformed host there is refused only when `run` starts.
 
-## Running a plan
+## Run it
 
 ```sh
-beagle sandbox doctor                      # podman, the machine, images, tmux, Claude's token
-beagle sandbox run fix-retry.md            # in the foreground; exit code = the stop reason
-beagle sandbox run fix-retry.md --detach   # in tmux session beagle-sandbox-<id>; survives the terminal
-beagle sandbox run fix-retry.md --max-rounds 1   # cap the plan's iterations for a quick try
-beagle sandbox                             # the TUI: every run, live; stop, resume, traffic
-beagle sandbox ls                          # every run: status, attempt, round, spend, stop reason
-beagle sandbox logs fix-retry-3f9a -f      # the runner's log, with the agent's text and tool calls
-beagle sandbox stop fix-retry-3f9a         # end the round, tear down; the reason is `killed`
-beagle sandbox resume fix-retry-3f9a       # continue a stopped run as its next attempt, same id
+beagle sandbox run fix-retry.md --detach   # in tmux session beagle-sandbox-<id>; prints the id
+beagle sandbox run fix-retry.md            # the same, in the foreground; exit code = stop reason
+beagle sandbox run fix-retry.md --max-rounds 1   # a quick try: one round only
 ```
 
-`run` checks the plan and that Claude's token is stored (if not: exit 10,
-`blocked_auth`, before anything starts), then makes the id
-`<plan slug>-<4 hex>` and the run folder
-`~/.local/state/beagle/sandbox/<id>/` (`plan.md`, `run.toml`,
-`state.json`, `checkpoint.md`, `checkpoints/`, `out/`, `scout/`, `net/`,
-`logs/`). The runner starts the podman machine if it is down, builds the
-proxy image if missing (the agent image must be built), and brings up the
-network, squid and the pod. The agent container gets `out/` and `scout/`
-read-write at `/sandbox/out` and `/sandbox/scout`, the plan read-only at
-`/sandbox/plan.md`, a `sbx-<id>-work` volume at `/work`, and 4g / 4 CPUs /
-512 pids (the plan's Budget can change memory and CPUs). The repo is
-cloned into `/work` over HTTPS through the proxy; your own checkout is
-never mounted.
+`run` checks the plan and Claude's token, gives the run an id
+(`<plan slug>-<4 hex>`, e.g. `fix-retry-3f9a`) and a run folder
+(`~/.local/state/beagle/sandbox/<id>/`), starts the podman machine, brings
+up the network, proxy and pod, clones the repo into the container and
+starts round 1. Each round is one `claude -p` with the rules, the plan,
+the budget left and the latest checkpoint; the agent does one step, commits,
+writes a checkpoint and its progress, and the runner checks every limit
+before the next. With `--detach` you can close the terminal; for a closed
+lid, keep the Mac awake with server mode.
 
-Each round is one `podman exec -u agent … claude -p --output-format
-stream-json --verbose`, the prompt on stdin: the rules (one step per
-round; write `out/checkpoint.md` and `out/progress.jsonl`; deliver the
-plan's `## PRs` lines as a stack of draft PRs with `sbx-pr`; how to
-declare done or blocked), the time and spend left, the plan, the latest checkpoint and
-any note from the runner. Credentials go in as `--env NAME` with the
-values only in podman's environment: Claude's token always, the GitHub
-App's one-repo token when the App is stored (without it only public
-repos clone and nothing can be pushed), and the read-only AWS role's keys
-when the plan has an `AWS:` line; both refresh before a round when they
-have under 15 minutes left. The stream goes to `logs/round-NNN.jsonl`, the
-budget tally and the auth-failure check; a 401 cuts the round at once.
-Auth failures count from Claude's own errors and from a failed tool's
-output: AWS `ExpiredToken`/`InvalidClientTokenId`, GitHub `Bad
-credentials` from git or gh, a Claude 401.
+Watch it:
 
-After each round the runner reads, in order: an auth failure
-(`blocked_auth`); a `"decision":"stop"` line in `out/hook.jsonl`
-(`critical_command`, even if the agent deleted `stop.json`; the hook log
-then moves to `logs/hook.jsonl`); and `out/stop.json`. The agent may set
-`done`, `agent_blocked`, `blocked_auth` or `critical_command`. For `done`
-the runner runs every Done-when item that is one code span
-(`` `cargo test -p widgets-client` ``) in `/work`; if one fails, the
-claim is dropped and its output goes into the next prompt. Before each
-round it checks `beagle sandbox stop` (`stop.request`), SIGINT/SIGTERM/
-SIGHUP (`killed`), the round and spend limits (`budget`) and the wall
-clock (`timeout`, also checked while a round runs). After it, N rounds
-in a row (the Budget's, default 3) with no new commit, no change under
-`scout/` and no new or changed file in `out/` stop it as `no_progress`.
-`state.json` (status,
-round, turns, spend, stop reason, exit code, detail) is rewritten after
-every change.
-
-Every stop ends the same way before teardown:
-
-1. **Checkpoint.** If the agent saved no valid checkpoint in the
-   stopping round and can still run (not `blocked_auth` on Claude, not a
-   signal, not a Claude that stopped answering), it gets one more
-   `claude -p` turn, through the same policy hook, capped at 3 minutes
-   and 6 turns, to write `out/checkpoint.md` in the design's format. If
-   it can't, or the turn fails, times out or writes something invalid,
-   the runner writes the checkpoint itself from `state.json`, the tail of
-   `runner.log`, the hook's refusals and git (`written_by = "runner"`).
-2. **WIP push.** Uncommitted work becomes one `WIP: sandbox <id> stopped
-   (<reason>)` commit, pushed with `git push origin
-   HEAD:refs/heads/<branch>` (no force): the current `sandbox/<id>/NN-…`
-   branch, else `sandbox/<id>/wip`, never the base. With no GitHub
-   token, or `blocked_auth` on GitHub, it is skipped; then, as after a
-   failed push, the commits go to `out/wip.bundle`. What happened is in
-   the log, the checkpoint (`## In progress`) and `state.json`.
-3. **Record.** The checkpoint is stamped (`sandbox`, `attempt`,
-   `iteration`, `time`, `stop_reason`, `branch`, `head`) and saved as
-   `checkpoint.md` and `checkpoints/NNN.md`; `state.json` gets
-   `checkpoint`, `checkpoint_by`, `pushed` and `push`.
-
-A failure in any step is logged and the teardown runs anyway: it removes the pod, squid, the network and the
-volume, and stops the podman machine when no other `sbx-*` pod is left
-(the log says why not otherwise). A run that can't start (podman, a
-missing image, the clone) ends `failed` with exit 1.
-
-`stop` writes `stop.request` and waits (up to 6 minutes) for the
-runner's checkpoint, push and teardown. If the
-runner is gone (killed, the Mac restarted), `stop` tears the sandbox down
-itself and records `killed`; `ls` shows such a run as `orphaned`.
-
-### Progress in scout
-
-The agent keeps its own scout project in
-`/sandbox/scout/sandbox-<id>/` (`<run>/scout/sandbox-<id>/`): the
-runner makes `project.md` from the plan's title, and the prompt tells the
-agent the format for `tasks/NN-slug.md` and `log.md`. There is no
-`beagle` in the image, so the agent writes the files itself.
-
-The runner mirrors that project into your scout store (wherever
-`beagle scout root` points) as project `sandbox-<id>`, after every
-`state.json` write and every 10 s while a round runs, so
-`beagle scout show sandbox-<id>`, the scout TUI and the phone follow it.
-Before copying it checks what the agent wrote: only `project.md`,
-`log.md` and `tasks/NN-slug.md`, regular files (no symlinks), 256 KiB
-each (2 MiB for `log.md`), at most 200 tasks, and frontmatter with
-exactly scout's keys and statuses. Anything else is left out and said
-once in `runner.log`. The mirror is a read-only copy marked by the link
-`beagle://sandbox/<id>` in its `links`; a `sandbox-<id>` folder without
-that link is never overwritten. Its `log.md` is the agent's log merged by
-time with the runner's events (`logs/scout-events.log`: attempt start,
-each round, the stop and its push) and the `net block`/`allow` changes
-(`logs/net-changes.jsonl`).
-
-`<run>/status.json`, rewritten at the same times:
-
-```json
-{ "id": "fix-retry-3f9a", "heartbeat": "2026-12-10T10:31:20Z",
-  "status": "running", "attempt": 1, "round": 3, "max_rounds": 30,
-  "cost_usd": 1.84,
-  "task": { "id": "02-add-retry", "title": "Add retry", "status": "working" },
-  "tasks": [1, 4], "progress": "retry added to the client",
-  "stop_reason": null, "detail": null,
-  "scout_project": "sandbox-fix-retry-3f9a", "mirror_error": null }
+```sh
+beagle sandbox                             # the TUI: every run, live (on a terminal)
+beagle sandbox ls                          # every run: status, attempt, round, spend, reason
+beagle sandbox logs fix-retry-3f9a -f      # the runner's log: rounds, the agent's text and tool calls
+beagle sandbox net fix-retry-3f9a          # its traffic, live: host, status, bytes, allowed/DENIED
+beagle sandbox net fix-retry-3f9a --json   # the same as JSON lines (--no-follow to print and exit)
+tmux attach -t beagle-sandbox-fix-retry-3f9a   # the detached runner itself
 ```
 
-A `heartbeat` more than a minute old while `status` is `running` means
-the runner is gone. The file is outside `out/`, so the agent can't write
-it.
-
-### Watching runs: the TUI
-
-`beagle sandbox` with no arguments, on a terminal, opens a live view of
-every run folder (off a terminal it prints the help). It re-reads the
-folders every 2 seconds.
+**The TUI.** `beagle sandbox` with no arguments, on a terminal, lists
+every run and re-reads the run folders every 2 s:
 
 ```text
 ╭ sandboxes · 3 runs · 1 live ──────────────────────────────────────────────╮
@@ -197,304 +187,219 @@ folders every 2 seconds.
 ╰───────────────────────────────────────────────────────────────────────────╯
 ```
 
-- **List**: id, plan title, status (`running`, `blocked` for
-  `blocked_auth`/`agent_blocked`/`critical_command`, `done`, `stopped` on a
-  limit, `killed`, `failed`, `orphaned` when the runner is gone), attempt,
-  round, spend against the budget, runtime across attempts and the newest
-  `runner.log` line.
-- **`enter`**: the run's overview: `state.json` and `status.json` fields,
-  the PR stack (`out/stack.json` while it runs, else the last stop's
-  `stack`, else the checkpoint's `prs`, else the plan's `## PRs` marked
-  planned), the latest `checkpoint.md` rendered, and the tail of
-  `runner.log`.
-- **`n`** (or `tab`): its traffic, the same rows as `net <id>`, live.
-  **`d`** blocks and **`a`** allows the host under the cursor, after a
-  `y`/`n` confirm, through `net <id> block|allow`.
-- **`s`** stops and **`R`** resumes (`resume <id> --detach`), each after a
-  confirm. They run in the background as the same commands, with their
-  output in `<run>/logs/tui-<verb>.log`; the footer says how they ended.
-- **`o`** pages `beagle scout show sandbox-<id>`; **`y`/`Y`/`i`** copy the id,
-  the `beagle://sandbox/<id>` link or a traffic row; **`r`** reloads;
-  **`?`** lists the keys; **`q`** quits.
+The status is `running`, `blocked` (`blocked_auth`, `agent_blocked`,
+`critical_command`), `done`, `stopped` (a limit), `killed`, `failed`, or
+`orphaned` when the runner is gone.
 
-`r` and `b` keep their meaning from every beagle TUI (reload, back), which
-is why resume is `R` and block is `d` (deny). The scout TUI badges
-`sandbox-<id>` mirrors with a magenta `sandbox` tag.
+| Key | Does |
+|---|---|
+| `enter` | The run's overview: state, the PR stack, the latest checkpoint, the log tail |
+| `n`, `tab` | Its traffic, live, as in `net <id>` |
+| `d` / `a` | Block / allow the traffic row's host (after a confirm) |
+| `s` / `R` | Stop / resume (`resume --detach`), each after a confirm; output in `<run>/logs/tui-<verb>.log` |
+| `o` | Page its scout project |
+| `y` / `Y` / `i` | Copy the row, the `beagle://sandbox/<id>` link, the id |
+| `r`, `b` / `esc`, `?`, `q` | Reload, back, the keys, quit |
 
-## Resuming a stopped run
+**The network**, while it runs:
 
 ```sh
-beagle sandbox resume fix-retry-3f9a                       # after fixing the blocker (e.g. auth set-claude)
-beagle sandbox resume fix-retry-3f9a --plan fix-retry.md   # with an edited plan (same repo): its Budget applies
-beagle sandbox resume fix-retry-3f9a --max-rounds 2        # allow 2 more rounds; -d / --detach as for run
+beagle sandbox net fix-retry-3f9a block telemetry.example.com   # refused from the next request
+beagle sandbox net fix-retry-3f9a allow docs.rs                 # allowed now (also lifts a block)
+beagle sandbox net fix-retry-3f9a rules                         # the allow and block lists
 ```
 
-`resume` refuses a run that is still running (stop it first; an
-`orphaned` one needs `stop` to tear it down) or that ended `done`. It
-keeps the id and run folder, bumps `attempt` in `run.toml` and writes a
-new `state.json` with `attempt` and `parent` (the last attempt's number,
-stop reason, detail, checkpoint `branch`/`head`, whether it was pushed or
-bundled). Rounds, turns, spend and wall-clock time carry over, so the
-plan's Budget counts across attempts: a run that used its limits is
-refused until `--plan` (an edited plan, whose Budget then applies, and
-which replaces `plan.md`) or `--max-rounds N` (N more rounds, within the
-plan's iterations) makes room. Without either, an earlier `run
---max-rounds` cap stays.
+Changes apply without a restart and survive a resume; each is logged and
+shows in the run's scout log. A domain is a host name, or `.example.com`
+for it and its subdomains.
 
-The new attempt gets fresh credentials and new containers, as `run`
-does. After the clone the runner checks out the checkpoint's `branch`:
-from `out/wip.bundle` when the last attempt couldn't push (`git bundle
-verify`, then `git fetch <bundle> HEAD:<branch>`), else from origin (a
-pushed branch that can't be fetched fails the attempt), else as a new
-branch from the base when nothing was saved. The first prompt says which
-attempt this is, why the last one stopped, where `/work` stands (and if
-`HEAD` differs from the checkpoint's `head`), and lists the scout project
-under `/sandbox/scout`, before the checkpoint as usual. The last stop's
-`out/stop.json`, draft checkpoint and `stop.request` are cleared first.
-
-## Claude's token
-
-The agent signs in with a long-lived subscription token, not an API key:
+**Stop it** whenever you like:
 
 ```sh
-claude setup-token                         # opens the browser; prints the token
-pbpaste | beagle sandbox auth set-claude   # after copying it; or run it bare and paste
-beagle sandbox auth status                 # says whether it is stored; never prints it
+beagle sandbox stop fix-retry-3f9a         # ends the round, checkpoints, pushes WIP, tears down
 ```
 
-`set-claude` reads the token from stdin (echo off at a terminal) and keeps
-it in the macOS Keychain, service `beagle-sandbox.claude-oauth-token`.
-Run it again to replace the token, and after a `beagle` upgrade if `status`
-says the Keychain wants approval. The runner hands it to each `claude -p`
-as `CLAUDE_CODE_OAUTH_TOKEN` through `podman exec --env NAME`, so it is
-never on a command line or on disk; an auth error ends the run as
-`blocked_auth`.
+## When it stops
 
-Nothing is billed per token on a subscription, so the plan's dollar budget
-is checked against Claude Code's own estimate (`total_cost_usd`), alongside
-the iteration and wall-clock limits.
+Every run ends with one reason. The exit code of `run` (and `resume`) is
+the reason's code:
 
-## The GitHub App
+| Reason | Exit | Why | What you do |
+|---|---|---|---|
+| `done` | 0 | The agent claimed done and every runnable Done-when command passed | Review the draft PRs |
+| `blocked_auth` | 10 | A credential was missing, expired or refused (Claude, GitHub or AWS) | Fix it (`auth set-claude`, the App, `auth set-aws`), then `resume` |
+| `critical_command` | 11 | The agent tried a forbidden command | Read the checkpoint and `logs/`; tighten the plan; `resume` |
+| `budget` | 12 | Spend or round limit reached | `resume --plan <edited>` with a bigger Budget, or `--max-rounds N` |
+| `timeout` | 13 | Wall clock reached | `resume --plan <edited>` with more time |
+| `no_progress` | 14 | N rounds in a row with no commit, scout change or new output | Read the checkpoint; clarify the plan; `resume --plan` |
+| `agent_blocked` | 15 | A `## Stop when` case, or it needs a decision or something out of reach | Answer it in the plan; `resume --plan` |
+| `killed` | 16 | `beagle sandbox stop`, a signal, or the container died | `resume` when ready |
+| `failed` | 1 | It couldn't start: podman, a missing image, the clone | `logs <id>`, fix, run again |
 
-The sandbox has its own GitHub identity: a GitHub App on your personal
-account, installed on chosen repos, with contents and pull-requests write
-only. Set it up once with [`docs/github-setup.md`](docs/github-setup.md)
-(create the App, protect `main`, then):
+Whatever the reason, the stop runs the same sequence before the containers
+go:
+
+1. **Checkpoint.** The agent's own checkpoint from that round if it wrote
+   one; otherwise it gets one short extra turn (3 minutes, 6 turns) to
+   write one; otherwise the runner writes it from its state, log and git.
+   It has `## Done`, `## In progress`, `## Blocked by`, `## Next` and
+   `## Learned`, and is saved as `checkpoint.md` and `checkpoints/NNN.md`
+   in the run folder.
+2. **WIP push.** Uncommitted work becomes one `WIP: sandbox <id> stopped
+   (<reason>)` commit, pushed (never forced) to the current
+   `sandbox/<id>/NN-…` branch, else `sandbox/<id>/wip`. Never the base.
+3. **Bundle.** If it couldn't push (no GitHub App, a GitHub auth failure,
+   a failed push), the commits go to `out/wip.bundle` in the run folder
+   instead, and `resume` picks them up from there.
+4. **Notification** (in review, #136). A push to your phone through `beagle serve`:
+   "Sandbox · blocked" with the reason and the next step, "Sandbox · done"
+   with the number of draft PRs, or a failure on budget or timeout.
+   `killed` sends nothing.
+5. **Teardown.** Pod, proxy, network and volume are removed, and the
+   podman machine stops when no other sandbox is running. The run folder
+   stays.
+
+## Resume
 
 ```sh
-beagle sandbox auth set-github --app-id <n> --installation-id <n> --key app.pem
-rm app.pem                                         # the Keychain has it
-beagle sandbox auth status                         # what is stored (never the values)
-beagle sandbox auth check-github acme/widgets      # mint a token for that repo, show its scope
-beagle sandbox auth check-github acme/widgets -- git push origin HEAD:main   # must be rejected
+beagle sandbox resume fix-retry-3f9a                       # after fixing what blocked it
+beagle sandbox resume fix-retry-3f9a --plan fix-retry.md   # with an edited plan (same repo)
+beagle sandbox resume fix-retry-3f9a --max-rounds 2        # allow 2 more rounds
+beagle sandbox resume fix-retry-3f9a --detach              # in tmux, as for run
 ```
 
-Each run mints a 1-hour installation token for the plan's one repo
-(`src/github/`: an RS256 JWT signed with `ring`, then
-`POST /app/installations/<id>/access_tokens` with `repositories: [name]`),
-refuses one that comes back wider, and refreshes it with under 15 minutes
-left. In the container, `gh` reads `GH_TOKEN` and git's credential helper
-comes from `GIT_CONFIG_*` environment variables; the token is never in a
-file. Commits are by `<app>[bot]`.
+A resume is the run's next **attempt**: same id and run folder, fresh
+credentials, new containers, a fresh clone with the checkpoint's branch
+checked out (from origin, or from `out/wip.bundle`). The first prompt says
+why the last attempt stopped and where things stand, then gives the
+checkpoint. Nothing else from the old container survives.
 
-## The agent image
+Limits carry across attempts: rounds, turns, spend and wall-clock time all
+add up, so the plan's Budget covers the whole run, not each attempt. A run
+that has used a limit is refused until you make room:
+
+- `--plan <edited.md>`: an edited plan for the same repo. Its Budget
+  becomes the limits and it replaces the run's `plan.md`. Use it to
+  clarify the goal or answer an `agent_blocked` question too.
+- `--max-rounds N`: N more rounds, within the plan's iterations.
+
+Without either, earlier caps stay. That includes a `run --max-rounds 1`
+quick try: resuming it needs `--max-rounds` (or `--plan`).
+
+`resume` refuses a run that is still running, one that ended `done`, and an
+`orphaned` one (the runner died without stopping it: `stop <id>` tears it
+down first).
+
+## Follow it in scout and on the phone
+
+The agent keeps its own scout project, tasks and log, and the runner
+mirrors it into your scout store as **`sandbox-<id>`** while it runs, with
+the runner's own events (each round, the stop, the push, network changes)
+merged into the log:
 
 ```sh
-podman machine start                       # once per boot; podman is the runtime
-beagle sandbox image build                 # builds beagle-sandbox:<beagle version>
+beagle scout show sandbox-fix-retry-3f9a   # or the scout TUI: sandbox projects carry a sandbox tag
 ```
 
-[`deploy/Containerfile`](deploy/Containerfile) is embedded in `beagle`, so
-`image build` needs no checkout: it writes the file to a temp dir and runs
-`podman build` there. The image is Debian bookworm-slim with git, gh, AWS
-CLI v2, Node LTS, Claude Code, jq, ripgrep and curl, pinned by `ARG`s at
-the top of the file, about 1 GB. It runs as user `agent` (uid 1000) with
-no sudo installed, and holds no credentials or account IDs.
+The phone sees the same project through `beagle serve` and the Beagle app's
+Scout tab, and gets the stop notifications above. The mirror is read-only
+and marked with the link `beagle://sandbox/<id>`; a folder of yours with
+the same name and no such link is never overwritten.
 
-It sets no proxy either: the runner passes `HTTP_PROXY`, `HTTPS_PROXY` and
-`NO_PROXY` (plus the lowercase forms) on `podman run`, pointing at the
-sandbox's squid, and pipes credentials into the tmpfs `/run/creds`.
+## The draft PR stack
 
-### The command policy
+Each `## PRs` line becomes a branch `sandbox/<id>/NN-slug` and a draft PR
+whose base is the previous line's branch (the first one's is the plan's
+base). The agent drives it with `sbx-pr`, a tool in the image:
 
-The image carries Claude Code's managed settings,
-[`deploy/policy/managed-settings.json`](deploy/policy/managed-settings.json),
-at `/etc/claude-code/managed-settings.json`. They allow the tools, deny a few
-commands outright, lock out other hooks and permission rules
-(`allowManagedHooksOnly`, `allowManagedPermissionRulesOnly`) and register
-`/usr/local/bin/beagle-policy-hook` as the `PreToolUse` hook for Bash and
-the file-editing tools. Both are root-owned on the read-only root.
+| In the sandbox | What it does |
+|---|---|
+| `sbx-pr start 02-client-retries` | Branch from 01's tip (or check it out if it exists) |
+| `sbx-pr open` | Push the branch, open or reuse its draft PR titled `[02/03] …`, and refresh the stack table in every PR's body |
+| `sbx-pr restack` | After a fix lower down, rebase every later branch onto it and push with `--force-with-lease` (only ever to its own `sandbox/<id>/…` branches) |
+| `sbx-pr status` | Each branch's state |
 
-The hook ([`lib/policy/`](lib/policy), no dependencies, compiled in the
-Containerfile's `policy` stage) gives each call one of three outcomes:
-allow; refuse (exit 2, the reason goes to the model, the agent carries on);
-or stop, for the design's forbidden list: it also writes
-`/sandbox/out/stop.json` (`{"reason":"critical_command","summary",
-"tool","command","time"}`, the first stop wins) and tells the agent to
-checkpoint and end its turn. Every decision is appended to
-`/sandbox/out/hook.jsonl`. `git push --force-with-lease` is allowed only to
-this sandbox's `sandbox/<id>/…` branches, for restacking. The rule table is
-[`lib/policy/tests/table.rs`](lib/policy/tests/table.rs). Try it by hand:
+When the run ends, `ls`, the TUI, the checkpoint (`prs`, `stack`) and the
+"done" notification list the PRs. Review them bottom up; merging is yours,
+the App can't.
 
-```sh
-echo '{"tool_name":"Bash","tool_input":{"command":"aws s3 rb s3://x"}}' |
-  podman run --rm -i --tmpfs /sandbox/out:U beagle-sandbox:<version> \
-  sh -c 'beagle-policy-hook; echo "exit $?"; cat /sandbox/out/stop.json'
-```
+## Known limits and gaps
 
-The runner sets `BEAGLE_SANDBOX_OUT` (default `/sandbox/out`),
-`BEAGLE_SANDBOX_ID` (pushes must go to `sandbox/<id>/…`) and
-`BEAGLE_SANDBOX_REPO` (default `/work`).
+- **The policy hook reads command lines, not programs.** It doesn't look
+  inside scripts or interpreters (`bash script.sh`, `python -c`,
+  `node -e`, `make`, `npm run`), `source`, git aliases from config or
+  `include.path`, archives extracted into protected paths, or `nc`/`ssh` to
+  raw IPs. A curl POST to an allowed host is possible. `gh pr edit` and
+  `comment` aren't checked to be on the sandbox's own PRs. The hard layers
+  (IAM, the App and rulesets, the proxy, the VM) still hold.
+- **The agent can delete `out/stop.json`**; the runner also reads the
+  hook's log, so a forbidden command still stops the run.
+- **Spend is an estimate.** With a subscription token nothing is billed
+  per token; the dollar budget is Claude Code's own estimate. Round and
+  wall-clock limits are exact.
+- **`run --max-rounds 1` can't resume** without `--max-rounds` or `--plan`:
+  the cap is saved with the run.
+- **The image has Node, not other toolchains.** It carries git, gh, the
+  AWS CLI, Node and npm, jq, ripgrep and curl; there is no Rust, Python,
+  Go or C compiler, and the agent can't apt-install (no root, read-only
+  root). So Done-when commands like the example plan's `cargo test` can't
+  run yet. Node repos work (`npm ci` through the default allowlist).
+- **Done-when statements aren't checked by the runner**, only items that
+  are one code span. Write commands where you can.
+- **AWS read-only still reads some secrets:** `ReadOnlyAccess` returns
+  Lambda environment variables, ECS task definitions, CloudFormation
+  parameters, EC2 user data, DynamoDB items and log events. Give AWS only
+  to plans that need it.
+- **A dev build of `beagle` loses Keychain access** after every rebuild
+  ("wants approval"): run the `auth set-*` commands again.
+- **`doctor` doesn't check the GitHub App or the AWS key**; use
+  `auth status` and `auth check-github`.
+- **Runs as you on the Mac.** The planned dedicated macOS user for podman
+  isn't done; the VM, the non-root container and the proxy are the
+  boundary.
+- **The lid.** Closed-lid runs rely on server mode keeping the Mac awake;
+  podman's VM with the lid closed is untested.
+- **No live end-to-end run yet** with a real App and token; every path is
+  tested against fakes and by hand with dummy credentials.
+- **PRs:** stop-time WIP PRs aren't titled "WIP:", and there is no summary
+  written into the top PR beyond the stack table in every body.
+- **Phone:** progress and notifications only; there is no sandbox screen
+  in the iPhone app yet.
+- **`plan check` doesn't check `## Network` hosts**; a bad one fails at
+  `run`. `--help`'s exit-code list also leaves out 14 (`no_progress`).
+- **`net` ids:** a sandbox can't be called `up` or `down`.
 
-### The browser image
+## Troubleshooting
 
-```sh
-beagle sandbox image build --browser       # the base, then beagle-sandbox-browser:<version> on it
-```
+| Symptom | Fix |
+|---|---|
+| `run` exits 10 at once with a `set-claude` hint | No Claude token stored: `claude setup-token`, then `beagle sandbox auth set-claude`. |
+| `auth status` or `doctor` says the Keychain wants approval | `beagle` was upgraded or rebuilt: run the `auth set-*` commands again. |
+| `run` fails: image not built | `beagle sandbox image build` (`--browser` for `browser = true` plans); rebuild after upgrading `beagle`. |
+| `doctor`: `podman machine: none` | `podman machine init`. A stopped machine is fine: `run` starts it. |
+| `run --detach`: tmux not found | `brew install tmux`. |
+| `run` ends `failed` at the clone | A private repo without the App: install the App on the repo (`docs/github-setup.md` step 3) and check `auth check-github <owner/repo>`. |
+| The log says the push was skipped, "no GitHub token" | No App stored. Work is in `out/wip.bundle`; set up the App and `resume`. |
+| The agent can't reach a host (`DENIED` in `net`) | `beagle sandbox net <id> allow <host>` now, and add it to `## Network` for next time. |
+| A block didn't take effect | Change lists only with `net block`/`allow`: an editor that saves by renaming makes squid drop the list (it fails open). `block` checks for this and exits 1. |
+| `ls` shows `orphaned` | The runner died (restart, kill). `beagle sandbox stop <id>` tears it down; then `resume`. |
+| `resume` is refused: "N of N rounds are used" | The run used its limits: `--max-rounds N` or `--plan` with a bigger Budget. |
+| It stops with `no_progress` while doing slow work | Raise it in the Budget: `5 rounds without progress`. |
+| `plan check`: placeholder text in a line with `<id>` | Put literal angle brackets in backticks. |
+| No `sandbox-<id>` project in scout | Check `beagle scout root` is your store, and `mirror_error` in the run folder's `status.json`. |
+| `stop` takes minutes | It waits (up to 6 minutes) for the checkpoint turn, the push and teardown. |
 
-[`deploy/Containerfile.browser`](deploy/Containerfile.browser) adds
-Playwright (pinned, global, `require("playwright")` works from any script)
-and Chromium's headless shell to the base, about 1.4 GB in all. It is a
-separate image so plans that don't need a browser keep the 1 GB one; a plan
-opts in with `browser = true`. Chromium takes its proxy from
-`HTTPS_PROXY`, like everything else in the image.
+Still stuck: `beagle sandbox logs <id>`, and the run folder
+`~/.local/state/beagle/sandbox/<id>/` (`state.json`, `checkpoint.md`,
+`logs/`).
 
-Smoke test (run as `agent`, hardened as the runner will run it):
+## Learn more
 
-```sh
-mkdir -p out && cat > shot.js <<'JS'
-const { chromium } = require("playwright");
-(async () => {
-  const browser = await chromium.launch();
-  const page = await browser.newPage();
-  await page.goto("https://example.com");
-  await page.screenshot({ path: "/out/example.png" });
-  await browser.close();
-})();
-JS
-podman run --rm --read-only --cap-drop=all --security-opt no-new-privileges \
-  --tmpfs /tmp --tmpfs /home/agent:U -v "$PWD/shot.js:/shot.js:ro" -v "$PWD/out:/out:U" \
-  beagle-sandbox-browser:<version> node /shot.js   # writes out/example.png
-
-## The network
-
-The agent's pod sits on an `--internal` podman network, `sbx-<id>-net`,
-with no route out. Its only exit is a squid container, `sbx-<id>-squid`,
-beside the pod on both that network and `podman`
-([`deploy/proxy/`](deploy/proxy/)). Squid allows `CONNECT host:443` to the
-hosts in `net/allow.txt` and refuses everything else, including plain HTTP
-and any private or loopback address (the Mac, the LAN). It never decrypts
-TLS: the host name is all it sees. Every request is one JSON line in the
-run folder's `logs/proxy-access.log`:
-
-```json
-{"time":"2026-12-10T17:39:02Z","client":"10.89.0.3","method":"CONNECT","host":"example.com","port":"443","status":"403","result":"TCP_DENIED","req_bytes":114,"reply_bytes":3482,"ms":165}
-```
-
-`allow.txt` is the defaults (github.com, api.github.com,
-.githubusercontent.com, api.anthropic.com, registry.npmjs.org, pypi.org,
-files.pythonhosted.org, crates.io, static.crates.io, sts.amazonaws.com)
-plus every host in the plan's `## Network` section (`*.example.com` or
-`.example.com` allows a domain and its subdomains). A plan with an `AWS:`
-line in `## May` also gets its regions' STS and service endpoints (see
-"AWS" below).
-`net/block.txt` refuses hosts even when allowed.
-
-Watch a running sandbox's traffic, and block or allow a domain without a
-restart:
-
-```sh
-beagle sandbox net demo                  # the access log as rows; follows on a terminal
-beagle sandbox net demo --json           # JSON lines, with "allowed": true/false added
-beagle sandbox net demo --no-follow      # print what is there and exit (--follow to keep going)
-beagle sandbox net demo block api.github.com   # refused from the next request on
-beagle sandbox net demo allow api.github.com   # lifts the block (and allows a new host)
-beagle sandbox net demo rules            # the allow and block lists
-```
-
-A domain is a host name or `.example.com` for a domain and its
-subdomains; nothing else is accepted. `block`/`allow` rewrite the lists in
-place (never by renaming a new file over them: squid then sometimes
-can't read the file and blocks nothing), run `squid -k reconfigure` in the
-proxy, check its log for an unreadable list, and append the change to
-`logs/net-changes.jsonl` in the run folder.
-
-`run` writes `net/allow.txt` only when the run folder has none, so the
-run owns the list: domains allowed mid-run survive the network coming up
-again. Squid resolves names through gvproxy only (`dns_nameservers`):
-podman also hands it the internal network's DNS, which refuses outside
-names.
-
-The network can still be brought up on its own by hand (hidden from
-`--help`):
-
-```sh
-beagle sandbox net up demo [plan.md]   # run folder, proxy image, network, squid, pod + agent
-podman exec sbx-demo-agent curl -sS https://api.github.com/zen   # allowed
-podman exec sbx-demo-agent curl -sS https://example.com          # 403 from squid
-beagle sandbox net down demo            # removes pod, squid, network; keeps the run folder
-```
-
-## AWS
-
-A plan gets AWS credentials only when its `## May` section says so:
-
-```markdown
-- AWS: s3, ec2, logs in us-east-1
-- AWS: s3-objects in us-east-1      (also read S3 object contents)
-```
-
-The runner then assumes the read-only role `beagle-sandbox-readonly` in
-your personal account (session `sandbox-<id>`, at most 1 hour, refreshed
-before an iteration that would start with under 15 minutes left) and passes
-only the temporary keys to the agent. The role is `ReadOnlyAccess` plus
-explicit denies on writes, IAM, new credentials, secret values and (unless
-`s3-objects`) S3 object reads. One-time setup, about five commands:
-[`docs/aws-setup.md`](docs/aws-setup.md).
-
-```sh
-beagle sandbox auth set-aws   # stdin: `aws iam create-access-key` JSON for beagle-sandbox-assumer
-beagle sandbox auth status    # whether the key is stored (never prints it)
-```
-
-A filled plan: [`examples/plan.md`](examples/plan.md). The whole design
-(containers, network, identities, stop reasons, checkpoints):
-[`docs/design.md`](docs/design.md).
-
-## Layout
-
-```text
-tui/            the beagle-sandbox crate (lib `sandbox`), CLI only
-  src/lib.rs    ABOUT, run, help; plan new / plan check
-  src/cli.rs    arguments → Command (pure)
-  src/github/   the GitHub App: auth set-github/status/
-                check-github, RS256 JWT (jwt.rs), installation tokens behind
-                an Http trait (token.rs), the container's git/gh env (env.rs)
-  src/image.rs  image build: the embedded Containerfiles, podman behind a trait
-  src/image/policy.rs  the policy files written into the build context
-  src/net/      allowlist + squid.conf from a plan (mod.rs); podman commands,
-                hidden net up/down (podman.rs); tests
-  src/plan/     the template (mod.rs), splitting (parse.rs), check.rs, tests
-  src/run/      the runner: run/ls/logs/stop/doctor (mod.rs, control.rs), the
-                run folder and state.json (folder.rs), the loop (runner.rs),
-                its seams (hooks.rs: clock, OnStop), podman (engine.rs),
-                credential providers (creds.rs, providers.rs), the prompt,
-                stop signals and Done-when checks; tests with a fake podman
-                and a fake claude stream (fake.rs, tests_loop.rs)
-  src/aws/      the plan's AWS: line and endpoints (plan.rs), the assumer key
-                in the Keychain via auth (store.rs), STS via the aws CLI
-                and refresh (sts.rs)
-lib/policy/     beagle-sandbox-policy: the PreToolUse hook (bin beagle-policy-hook)
-                and sbx-pr, the stacked draft PRs (bin sbx-pr)
-  src/shell.rs  command line → simple commands (&&, ;, |, $( ), heredocs)
-  src/rules.rs  one command → allow / refuse / stop; vcs.rs git+gh+sbx-pr, aws.rs aws+curl
-  src/stack.rs  the plan's PRs, out/stack.json, PR bodies; sbx_pr.rs, restack.rs the CLI
-  tests/        table.rs (the rule table), hook.rs (the binary end to end),
-                stack.rs, sbx_pr.rs (a temp bare repo and a fake gh)
-deploy/         the agent image's Containerfile, and Containerfile.browser
-  proxy/        the squid image's Containerfile and squid.conf template
-  policy/       managed-settings.json (Claude Code, /etc/claude-code/)
-  aws/          readonly-role.yaml: the CloudFormation stack (user + role, no IDs)
-docs/design.md  the design and threat model
-examples/       a filled plan
-```
+| Doc | What's in it |
+|---|---|
+| [`docs/reference.md`](docs/reference.md) | A run step by step, the run folder, the scout mirror, credentials, the image, the command policy, the network, the code layout |
+| [`docs/design.md`](docs/design.md) | The design and threat model: components, stop reasons, checkpoint format, identities, stacked PRs |
+| [`docs/github-setup.md`](docs/github-setup.md) | The GitHub App and the `main` rulesets |
+| [`docs/aws-setup.md`](docs/aws-setup.md) | The read-only AWS role and what it can and can't do |
+| [`examples/plan.md`](examples/plan.md) | A filled plan |
+| [`../skills/sandbox-plan/`](../skills/sandbox-plan/SKILL.md) | The `/sandbox-plan` skill |
