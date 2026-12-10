@@ -180,6 +180,34 @@ pub(crate) struct State {
     pub pushed: Option<String>,
     /// What happened to the push, for a person.
     pub push: Option<String>,
+    /// The attempt: 1 for a new run; each `resume` adds one, same id.
+    #[serde(default = "first_attempt")]
+    pub attempt: u32,
+    /// The attempt this one resumes, `None` for the first.
+    #[serde(default)]
+    pub parent: Option<Parent>,
+    /// Seconds the earlier attempts ran: the wall clock goes on from here.
+    #[serde(default)]
+    pub elapsed_before: u64,
+}
+
+fn first_attempt() -> u32 {
+    1
+}
+
+/// The attempt a resume continues from, as it ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub(crate) struct Parent {
+    pub attempt: u32,
+    pub stop_reason: Option<String>,
+    pub detail: Option<String>,
+    /// The checkpoint's `branch` and `head`, when it had them.
+    pub branch: Option<String>,
+    pub head: Option<String>,
+    /// The branch the WIP was pushed to; `None` when it wasn't.
+    pub pushed: Option<String>,
+    /// The unpushed commits are in `out/wip.bundle`.
+    pub bundle: bool,
 }
 
 /// Creates run `layout`'s folder (0700, refusing one that exists) with

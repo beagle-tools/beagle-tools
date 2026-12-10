@@ -363,10 +363,12 @@ writes a stack summary into the top PR and into the scout project.
 4. **Stop.** As in [Stop reasons](#stop-reasons).
 5. **Resume.** `beagle sandbox resume <id>` refuses a run that ended
    `done`, re-reads the plan from the run folder (or `--plan` for an edited
-   one), mints fresh credentials, builds fresh containers, clones the repo
-   and checks out the checkpoint's `branch` at `head`. Nothing else from the
-   old containers survives. The budget continues from what was spent unless
-   `--budget` resets it.
+   one, same repo), mints fresh credentials, builds fresh containers, clones
+   the repo and checks out the checkpoint's `branch` (from origin, or from
+   `out/wip.bundle` when it was never pushed). Nothing else from the old
+   containers survives. Rounds, spend and wall clock continue from what the
+   earlier attempts used; an edited plan's Budget (`--plan`) or
+   `--max-rounds N` makes room. It also refuses a run that is still running.
 
 `beagle sandbox stop <id>` ends a run gracefully (`killed`); `ls` lists runs
 and their state; `net <id>` shows the proxy log live and `net <id> block

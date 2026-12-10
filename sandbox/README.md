@@ -2,9 +2,9 @@
 
 > **Status: in progress.** Built: the plan file, the agent image, the
 > egress proxy, the credentials (`auth set-claude`, `set-github`,
-> `set-aws`), the runner (`run`, `ls`, `logs`, `stop`, `doctor`) and its
-> graceful stop (final checkpoint, WIP push). Still to come: resume, the
-> sidecar and scout mirroring.
+> `set-aws`), the runner (`run`, `ls`, `logs`, `stop`, `doctor`), its
+> graceful stop (final checkpoint, WIP push) and `resume`. Still to come:
+> the sidecar and scout mirroring.
 
 `beagle sandbox run plan.md` starts a Claude agent inside a small,
 locked Linux container and leave it working on one plan until the plan's
@@ -58,9 +58,10 @@ beagle sandbox doctor                      # podman, the machine, images, tmux, 
 beagle sandbox run fix-retry.md            # in the foreground; exit code = the stop reason
 beagle sandbox run fix-retry.md --detach   # in tmux session beagle-sandbox-<id>; survives the terminal
 beagle sandbox run fix-retry.md --max-rounds 1   # cap the plan's iterations for a quick try
-beagle sandbox ls                          # every run: status, round, spend, stop reason
+beagle sandbox ls                          # every run: status, attempt, round, spend, stop reason
 beagle sandbox logs fix-retry-3f9a -f      # the runner's log, with the agent's text and tool calls
 beagle sandbox stop fix-retry-3f9a         # end the round, tear down; the reason is `killed`
+beagle sandbox resume fix-retry-3f9a       # continue a stopped run as its next attempt, same id
 ```
 
 `run` checks the plan and that Claude's token is stored (if not: exit 10,
@@ -141,6 +142,37 @@ missing image, the clone) ends `failed` with exit 1.
 runner's checkpoint, push and teardown. If the
 runner is gone (killed, the Mac restarted), `stop` tears the sandbox down
 itself and records `killed`; `ls` shows such a run as `orphaned`.
+
+## Resuming a stopped run
+
+```sh
+beagle sandbox resume fix-retry-3f9a                       # after fixing the blocker (e.g. auth set-claude)
+beagle sandbox resume fix-retry-3f9a --plan fix-retry.md   # with an edited plan (same repo): its Budget applies
+beagle sandbox resume fix-retry-3f9a --max-rounds 2        # allow 2 more rounds; -d / --detach as for run
+```
+
+`resume` refuses a run that is still running (stop it first; an
+`orphaned` one needs `stop` to tear it down) or that ended `done`. It
+keeps the id and run folder, bumps `attempt` in `run.toml` and writes a
+new `state.json` with `attempt` and `parent` (the last attempt's number,
+stop reason, detail, checkpoint `branch`/`head`, whether it was pushed or
+bundled). Rounds, turns, spend and wall-clock time carry over, so the
+plan's Budget counts across attempts: a run that used its limits is
+refused until `--plan` (an edited plan, whose Budget then applies, and
+which replaces `plan.md`) or `--max-rounds N` (N more rounds, within the
+plan's iterations) makes room. Without either, an earlier `run
+--max-rounds` cap stays.
+
+The new attempt gets fresh credentials and new containers, as `run`
+does. After the clone the runner checks out the checkpoint's `branch`:
+from `out/wip.bundle` when the last attempt couldn't push (`git bundle
+verify`, then `git fetch <bundle> HEAD:<branch>`), else from origin (a
+pushed branch that can't be fetched fails the attempt), else as a new
+branch from the base when nothing was saved. The first prompt says which
+attempt this is, why the last one stopped, where `/work` stands (and if
+`HEAD` differs from the checkpoint's `head`), and lists the scout project
+under `/sandbox/scout`, before the checkpoint as usual. The last stop's
+`out/stop.json`, draft checkpoint and `stop.request` are cleared first.
 
 ## Claude's token
 

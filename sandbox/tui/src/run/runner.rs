@@ -2,7 +2,7 @@
 //! up, clone, run rounds until a stop reason, tear down.
 //!
 //! ```text
-//! up ─▶ clone ─▶ ┌▶ stop asked? signal? limits? ──yes──▶ finish(reason)
+//! up ─▶ clone ─▶ (resume: the last branch) ─▶ ┌▶ stop asked? signal? limits? ──yes──▶ finish(reason)
 //!                │  refresh creds (Err ─▶ blocked_auth)
 //!                │  podman exec claude -p ◀─ prompt (plan, checkpoint, rules)
 //!                │    each line ─▶ logs/round-NNN.jsonl, Tracker, runner.log
@@ -115,9 +115,13 @@ impl Runner<'_> {
         if let Err(e) = self.clone_repo() {
             return self.fail(&e);
         }
+        let seed = match self.restore() {
+            Ok(seed) => seed,
+            Err(e) => return self.fail(&e),
+        };
         self.state.status = Status::Running;
         self.save();
-        let reason = self.rounds();
+        let reason = self.rounds(seed);
         self.finish(reason)
     }
 
@@ -126,7 +130,8 @@ impl Runner<'_> {
         self.signal.load(Ordering::Relaxed) || signals::stop_requested(&self.layout)
     }
 
-    fn rounds(&mut self) -> StopReason {
+    /// The loop; `seed` is the first prompt's note (a resume's).
+    fn rounds(&mut self, seed: Option<String>) -> StopReason {
         let mut tracker = Tracker::resume(
             self.limits.clone(),
             0,
@@ -134,7 +139,7 @@ impl Runner<'_> {
             self.state.cost_usd,
         );
         let items = done_items(&self.plan);
-        let mut note: Option<String> = None;
+        let mut note = seed;
         let mut without_result = 0;
         let first = progress::mark(self.rt, &self.names, &self.layout);
         let mut progress = Progress::new(first, self.limits.no_progress);

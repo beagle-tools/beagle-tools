@@ -123,3 +123,36 @@ impl Credential for Aws<'_> {
         vars
     }
 }
+
+/// The run's credentials: Claude always; GitHub when its App is stored
+/// (without it only public repos clone and nothing can be pushed); AWS
+/// when the plan has an `AWS:` line. `Err` is a `blocked_auth` reason.
+pub(crate) fn for_run<'a>(
+    checked: &super::Checked,
+    id: &str,
+    http: Option<&'a crate::github::token::Reqwest>,
+    log: &super::folder::Log,
+) -> Result<Vec<Box<dyn Credential + 'a>>, String> {
+    let mut list: Vec<Box<dyn Credential + 'a>> = vec![Box::new(super::creds::Claude::load(
+        &crate::auth::keychain(),
+    )?)];
+    match crate::github::load(&crate::github::keychain()) {
+        Ok(app) => {
+            let http = http.ok_or("github: can't start an HTTPS client")?;
+            let repo = crate::github::Repo::parse(&checked.repo.full())?;
+            let minter = Minter::new(http, app, repo);
+            list.push(Box::new(Github::new(minter)));
+        }
+        Err(e) if e.starts_with("no GitHub App stored") => {
+            log.line("no GitHub App stored: the agent can clone a public repo but not push");
+        }
+        Err(e) => return Err(format!("github: {e}")),
+    }
+    if let Some(access) = crate::aws::plan::access(&checked.text)? {
+        let key = crate::aws::store::load(&crate::aws::store::keychain())
+            .map_err(|e| format!("aws: {e}"))?;
+        let sts: &'a crate::aws::sts::AwsCli = &crate::aws::sts::AwsCli;
+        list.push(Box::new(Aws::new(sts, key, id, access)));
+    }
+    Ok(list)
+}

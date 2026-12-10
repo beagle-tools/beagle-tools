@@ -61,7 +61,7 @@ pub(crate) fn alive(pid: u32) -> bool {
             .is_ok_and(|s| s.success())
 }
 
-/// `ls`: every run, newest state first.
+/// `ls`: every run and its attempt (a resume adds one, same id).
 pub(crate) fn ls(home: &Path, out: &mut dyn Write) -> ExitCode {
     let ids = folder::ids(home);
     if ids.is_empty() {
@@ -73,8 +73,8 @@ pub(crate) fn ls(home: &Path, out: &mut dyn Write) -> ExitCode {
     }
     let _ = writeln!(
         out,
-        "{:<42} {:<10} {:>7} {:>8}  STOP REASON",
-        "ID", "STATUS", "ROUND", "SPEND"
+        "{:<42} {:<10} {:>7} {:>7} {:>8}  STOP REASON",
+        "ID", "STATUS", "ATTEMPT", "ROUND", "SPEND"
     );
     for id in ids {
         let layout = Layout::new(home, &id);
@@ -87,7 +87,8 @@ pub(crate) fn ls(home: &Path, out: &mut dyn Write) -> ExitCode {
                 };
                 let _ = writeln!(
                     out,
-                    "{id:<42} {status:<10} {:>7} {:>8}  {}",
+                    "{id:<42} {status:<10} {:>7} {:>7} {:>8}  {}",
+                    s.attempt.max(1),
                     format!("{}/{}", s.round, s.max_rounds),
                     format!("${:.2}", s.cost_usd),
                     s.stop_reason.as_deref().unwrap_or("-"),

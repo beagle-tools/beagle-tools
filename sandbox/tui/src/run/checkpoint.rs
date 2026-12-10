@@ -55,6 +55,17 @@ fn split(text: &str) -> Result<(Table, &str), String> {
     Ok((table, body))
 }
 
+/// A string field of the frontmatter (`branch`, `head`), `None` when the
+/// text has no frontmatter or no such string.
+pub(crate) fn field(text: &str, key: &str) -> Option<String> {
+    let (table, _) = split(text).ok()?;
+    table
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .filter(|v| !v.is_empty())
+}
+
 /// Whether `body` has a `## <name>` line.
 fn has_heading(body: &str, name: &str) -> bool {
     body.lines()

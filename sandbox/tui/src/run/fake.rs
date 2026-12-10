@@ -3,7 +3,7 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // panicking is the correct failure mode in tests
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::fs;
@@ -15,12 +15,14 @@ use std::time::Duration;
 
 use time::OffsetDateTime;
 
+use super::check_plan;
 use super::creds::Credential;
+pub(super) use super::fake_git::FakeGit;
 use super::folder::{self, Layout, Status};
 use super::graceful::Graceful;
 use super::hooks::{Clock, OnStop, StopReport, Stopping};
+use super::resume::state_for;
 use super::runner::{Outcome, Runner};
-use super::{check_plan, initial_state};
 use crate::budget::Limits;
 use crate::image::{Exec, Runtime};
 use crate::net::Names;
@@ -52,60 +54,6 @@ pub(super) struct Fake {
     /// Set the signal while streaming `claude` call number N (from 1).
     pub(super) signal_on_call: Option<usize>,
     pub(super) signal: Arc<AtomicBool>,
-}
-
-/// The repo in `/work`, for the fake's `git`.
-pub(super) struct FakeGit {
-    pub(super) branch: String,
-    pub(super) dirty: String,
-    pub(super) commits: String,
-    /// `git rev-parse HEAD --all`; a round may change it.
-    pub(super) refs: Rc<RefCell<String>>,
-    pub(super) push_code: i32,
-    /// Every `git` fails, as when the container is gone.
-    pub(super) broken: bool,
-}
-
-impl Default for FakeGit {
-    fn default() -> Self {
-        Self {
-            branch: "main".to_owned(),
-            dirty: String::new(),
-            commits: String::new(),
-            refs: Rc::new(RefCell::new("aaaa\n".to_owned())),
-            push_code: 0,
-            broken: false,
-        }
-    }
-}
-
-impl FakeGit {
-    /// `(exit, stdout)` for `git <args>`.
-    fn answer(&mut self, args: &[String]) -> (i32, String) {
-        if self.broken && args.first().is_none_or(|a| a != "clone") {
-            return (125, String::new());
-        }
-        let words: Vec<&str> = args.iter().map(String::as_str).collect();
-        let words: &[&str] = match words.as_slice() {
-            ["-c", _, "-c", _, rest @ ..] => rest,
-            all => all,
-        };
-        match words {
-            ["rev-parse", "--abbrev-ref", "HEAD"] => (0, format!("{}\n", self.branch)),
-            ["rev-parse", "--short", "HEAD"] => (0, "1234abc\n".to_owned()),
-            ["rev-parse", "HEAD", "--all"] => (0, self.refs.borrow().clone()),
-            ["status", ..] => (0, self.dirty.clone()),
-            ["log", ..] => (0, self.commits.clone()),
-            ["commit", ..] => {
-                self.dirty.clear();
-                self.commits.push_str("5678def WIP\n");
-                (0, String::new())
-            }
-            ["push", ..] => (self.push_code, String::new()),
-            ["bundle", ..] => (i32::from(self.commits.is_empty()) * 128, String::new()),
-            _ => (0, String::new()),
-        }
-    }
 }
 
 fn strings(args: &[OsString]) -> Vec<String> {
@@ -148,6 +96,9 @@ impl Runtime for Fake {
         }
         if let Some(at) = args.iter().position(|a| a == "git") {
             let (code, out) = self.git.answer(&args[at + 1..]);
+            if code == 0 && args[at + 1..].starts_with(&["bundle".into(), "create".into()]) {
+                fs::write(self.layout.out().join("wip.bundle"), "bundle").unwrap();
+            }
             for line in out.lines() {
                 on_line(Some(line));
             }
@@ -251,7 +202,7 @@ pub(super) struct Run {
     pub(super) fake: Fake,
     pub(super) layout: Layout,
     pub(super) seen: Option<StopReason>,
-    pub(super) _home: tempfile::TempDir,
+    pub(super) home: tempfile::TempDir,
 }
 
 pub(super) fn run_with(
@@ -274,25 +225,36 @@ pub(super) fn run_opts(
     setup: impl FnOnce(&mut Fake),
     opts: Opts,
 ) -> Run {
-    let home = tempfile::tempdir().unwrap();
+    run_at(tempfile::tempdir().unwrap(), rounds, limits, setup, opts)
+}
+
+/// Runs sandbox `fix-retry-1a2b` in `home`: a new run folder, or the next
+/// attempt of the one there (as `run_id` does after `resume`).
+pub(super) fn run_at(
+    home: tempfile::TempDir,
+    rounds: Vec<Round>,
+    limits: Limits,
+    setup: impl FnOnce(&mut Fake),
+    opts: Opts,
+) -> Run {
     let id = "fix-retry-1a2b";
     let layout = Layout::new(home.path(), id);
-    let checked = check_plan(&{
-        let p = home.path().join("plan.md");
-        fs::write(&p, PLAN).unwrap();
-        p
-    })
-    .unwrap();
-    let toml = folder::RunToml {
-        id: id.to_owned(),
-        plan: "plan.md".to_owned(),
-        repo: checked.repo.full(),
-        max_rounds: None,
-        attempt: 1,
-        image: "beagle-sandbox:test".to_owned(),
-    };
-    folder::create(&layout, PLAN, &toml).unwrap();
-    let clock = Rc::new(Cell::new(Duration::ZERO));
+    if !layout.root.exists() {
+        let toml = folder::RunToml {
+            id: id.to_owned(),
+            plan: "plan.md".to_owned(),
+            repo: "acme/widgets".to_owned(),
+            max_rounds: None,
+            attempt: 1,
+            image: "beagle-sandbox:test".to_owned(),
+        };
+        folder::create(&layout, PLAN, &toml).unwrap();
+    }
+    let checked = check_plan(&layout.plan()).unwrap();
+    let attempt = folder::read_run_toml(&layout).unwrap().attempt;
+    let max_rounds = limits.iterations;
+    let state = state_for(&layout, attempt, max_rounds, &limits);
+    let clock = Rc::new(Cell::new(Duration::from_secs(state.elapsed_before)));
     let mut fake = Fake {
         layout: layout.clone(),
         rounds: rounds.into(),
@@ -315,7 +277,6 @@ pub(super) fn run_opts(
         panic: opts.panic,
     };
     let fake_clock = FakeClock(clock);
-    let max_rounds = limits.iterations;
     let runner = Runner {
         rt: &mut fake,
         layout: layout.clone(),
@@ -323,7 +284,7 @@ pub(super) fn run_opts(
         plan: checked.text,
         repo: checked.repo,
         image: "beagle-sandbox:test".to_owned(),
-        state: initial_state(id, max_rounds, &limits),
+        state,
         limits,
         max_rounds,
         creds: opts
@@ -347,7 +308,7 @@ pub(super) fn run_opts(
         fake,
         layout,
         seen: seen.reason,
-        _home: home,
+        home,
     }
 }
 
