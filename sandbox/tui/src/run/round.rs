@@ -63,6 +63,7 @@ impl Runner<'_> {
         let mut file = File::create(self.layout.round_log(round)).ok();
         let mut cut: Option<(StopReason, String)> = None;
         let (signal, layout, clock, log) = (self.signal, &self.layout, self.clock, &self.log);
+        let (report, state) = (&mut self.report, &self.state);
         let wall = self.limits.wall_clock;
         let code = self.rt.stream(PODMAN, &exec, &mut |line| {
             if let Some(line) = line {
@@ -74,6 +75,7 @@ impl Runner<'_> {
                     log.line(&note);
                 }
             }
+            report.beat(layout, state, log, clock.elapsed());
             if signal.load(Ordering::Relaxed) || signals::stop_requested(layout) {
                 cut = Some((StopReason::Killed, "asked to stop".to_owned()));
             } else if let Some(why) = &tracker.auth_failure {

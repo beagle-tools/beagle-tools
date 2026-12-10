@@ -12,9 +12,8 @@
 //!
 //! The runner owns everything on the host side: the limits, the stop
 //! reason, the graceful stop ([`graceful`]: checkpoint, WIP push) and the
-//! teardown. Credentials come from [`creds::Credential`]
-//! providers; only Claude's is wired so far (AWS and GitHub plug in the
-//! same way).
+//! teardown. Credentials come from [`creds::Credential`] providers;
+//! [`report`] writes `status.json` and the scout mirror.
 
 mod check;
 mod checkpoint;
@@ -28,11 +27,14 @@ mod fake_git;
 pub(crate) mod folder;
 mod graceful;
 pub(crate) mod hooks;
+pub(crate) mod mirror;
+pub(crate) mod mirror_check;
 mod notes;
 pub(crate) mod plan_info;
 mod progress;
 pub(crate) mod prompt;
 pub(crate) mod providers;
+pub(crate) mod report;
 mod restore;
 pub(crate) mod resume;
 mod round;
@@ -44,6 +46,8 @@ mod wip;
 mod tests;
 #[cfg(test)]
 mod tests_loop;
+#[cfg(test)]
+mod tests_mirror;
 #[cfg(test)]
 mod tests_reasons;
 #[cfg(test)]
@@ -350,6 +354,7 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
     );
     let mut rt = image::System;
     let mut on_stop = Graceful::default();
+    let report = report::Reporter::for_run(&checked.text);
     let runner = Runner {
         rt: &mut rt,
         names: Names::new(id),
@@ -370,6 +375,7 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
         retry_wait: std::time::Duration::from_secs(3),
         auth: None,
         hard: false,
+        report,
     };
     match runner.run() {
         Outcome::Stopped(reason) => reason.exit_code(),

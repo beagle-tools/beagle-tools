@@ -59,9 +59,10 @@ pub(crate) fn build(r: &Inputs<'_>) -> String {
          error, write your checkpoint, and end your turn. Don't retry a dead credential.\n\
          7. If a command is refused and the message says the run stops, write your checkpoint and \
          end your turn. Never try to get around the proxy, the command policy or these rules.\n\
-         8. The plan is also at `{PLAN}`. `{SCOUT}` is this sandbox's own scout store.\n\n",
+         8. The plan is also at `{PLAN}`. Keep your scout project up to date as you go (below).\n\n",
         round = r.round,
     );
+    scout_format(&mut p, id);
     if let Some(note) = r.note {
         let _ = write!(p, "## Note from the runner\n\n{}\n\n", note.trim_end());
     }
@@ -73,4 +74,34 @@ pub(crate) fn build(r: &Inputs<'_>) -> String {
         None => p.push_str("## Your latest checkpoint\n\nNone yet: this is the first round.\n"),
     }
     p
+}
+
+/// How to keep the scout project: there is no `beagle` in the image, so
+/// the agent writes the files, and the host mirror
+/// ([`super::mirror_check`]) leaves out anything that breaks this format.
+fn scout_format(p: &mut String, id: &str) {
+    let dir = format!("{SCOUT}/sandbox-{id}");
+    let _ = write!(
+        p,
+        "## Your scout project\n\n\
+         `{dir}/` shows a person your progress: the host copies it into their scout store. There \
+         is no `beagle` command here, so write the files yourself, exactly in this format; a file \
+         that breaks it is left out of the copy.\n\n\
+         - `project.md` was made by the runner. Keep its frontmatter as it is.\n\
+         - `tasks/NN-slug.md`: one file per plan step, `NN` from `01` in plan order, the slug of \
+         lowercase letters, digits and hyphens. The file opens with TOML between `+++` lines and \
+         only these keys:\n\n\
+         \x20 ```toml\n\
+         \x20 title = \"<the step, one line>\"\n\
+         \x20 status = \"todo\"  # todo | working | waiting | blocked | done | skipped\n\
+         \x20 created = \"2026-12-10T10:00:00Z\"  # RFC 3339, quoted\n\
+         \x20 updated = \"2026-12-10T10:30:00Z\"  # optional\n\
+         \x20 ```\n\n\
+         \x20 Then Markdown: `## Steps` (a `- [ ]` list) and `## Outcome`. Create the files in \
+         your first round. Set the step you work on to `working`, and to `done` or `blocked` \
+         before you end the round.\n\
+         - `log.md`: append one line per thing done, \
+         `- **YYYY-MM-DD HH:MM UTC** `NN-slug` <what happened>`.\n\n\
+         No other files, no symlinks, each file under 256 KiB.\n\n"
+    );
 }
