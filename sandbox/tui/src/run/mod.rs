@@ -10,10 +10,9 @@
 //! stop <id> ──▶ stop.request ─▶ the runner ends the round and tears down
 //! ```
 //!
-//! The runner owns everything on the host side: the limits, the stop
-//! reason, the graceful stop ([`graceful`]: checkpoint, WIP push) and the
-//! teardown. Credentials come from [`creds::Credential`] providers;
-//! [`report`] writes `status.json` and the scout mirror.
+//! The runner owns the host side: the limits, the stop reason, the graceful
+//! stop ([`graceful`]: checkpoint, WIP push, the PR [`stack`]) and teardown.
+//! Credentials: [`creds::Credential`]; [`report`]: `status.json`, scout mirror.
 
 mod check;
 mod checkpoint;
@@ -40,6 +39,7 @@ pub(crate) mod resume;
 mod round;
 pub(crate) mod runner;
 pub(crate) mod signals;
+pub(crate) mod stack;
 mod wip;
 
 #[cfg(test)]

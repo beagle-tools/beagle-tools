@@ -305,3 +305,46 @@ fn teardown_runs_when_the_container_is_gone_or_the_stop_breaks() {
     let log = fs::read_to_string(broken.layout.runner_log()).unwrap();
     assert!(log.contains("tearing down anyway"));
 }
+
+#[test]
+fn done_collects_the_stack_into_state_and_the_checkpoint() {
+    let done_with_stack: Round = Box::new(|l: &Layout| {
+        let prs: Vec<String> = (1..=3)
+            .map(|n| {
+                let name = ["01-retry-policy", "02-client-retries", "03-docs"][n - 1];
+                format!(
+                    r#"{{"name": "{name}", "branch": "sandbox/{ID}/{name}", "number": {}, "url": "https://github.com/acme/widgets/pull/{}"}}"#,
+                    100 + n,
+                    100 + n
+                )
+            })
+            .collect();
+        let stack = format!(
+            r#"{{"sandbox": "{ID}", "base": "main", "prs": [{}]}}"#,
+            prs.join(",")
+        );
+        write_out(l, "stack.json", &stack);
+        write_out(l, "stop.json", r#"{"reason":"done","summary":"all green"}"#);
+        result_line(0.01)
+    });
+    let r = graceful(
+        vec![done_with_stack, turn(AGENT_CHECKPOINT)],
+        |_| {},
+        vec![claude(), github()],
+    );
+    assert_stopped(&r, StopReason::Done);
+    let numbers: Vec<u64> = state(&r).stack.iter().map(|p| p.number).collect();
+    assert_eq!(numbers, [101, 102, 103]);
+    assert_eq!(
+        state(&r).stack[0].branch,
+        format!("sandbox/{ID}/01-retry-policy")
+    );
+    let text = saved(&r);
+    assert!(text.contains("prs = [101, 102, 103]"), "{text}");
+    assert!(
+        text.contains("https://github.com/acme/widgets/pull/101"),
+        "{text}"
+    );
+    let log = fs::read_to_string(r.layout.runner_log()).unwrap_or_default();
+    assert!(log.contains("3 stacked draft PRs"), "{log}");
+}

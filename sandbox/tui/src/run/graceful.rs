@@ -25,6 +25,7 @@ use super::engine::{exec_args, CLAUDE, PODMAN};
 use super::hooks::{OnStop, StopReport, Stopping};
 use super::notes;
 use super::signals;
+use super::stack;
 use super::wip;
 use crate::budget::{Limits, Tracker};
 use crate::image::Exec;
@@ -83,6 +84,8 @@ impl OnStop for Graceful {
 
         let (pushed, note) = self.push(&mut s, git.is_ok(), &branch);
         s.log.line(&format!("stop: {note}"));
+        let stack = stack::read(&s.layout.out(), &s.names.id, s.repo);
+        s.log.line(&format!("stop: {}", stack::summary(&stack)));
         let after = git
             .is_ok()
             .then(|| wip::read(s.rt, s.names, s.layout, s.base).ok())
@@ -96,6 +99,7 @@ impl OnStop for Graceful {
             stop_reason: s.reason.as_str().to_owned(),
             branch: pushed.clone().unwrap_or(branch),
             head: after.head.clone(),
+            stack: stack.clone(),
         };
         let (text, by) = match draft.and_then(|d| checkpoint::stamp(&d, &stamp, &note)) {
             Ok(text) => (text, "agent"),
@@ -119,6 +123,7 @@ impl OnStop for Graceful {
                 .line(&format!("stop: couldn't save the checkpoint: {e}")),
         }
         report.pushed = pushed;
+        report.stack = stack;
         report.push_note = Some(note);
         report
     }

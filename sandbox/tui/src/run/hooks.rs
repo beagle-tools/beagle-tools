@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use time::OffsetDateTime;
 
 use super::folder::{Layout, Log, State};
+use super::stack::StackPr;
 use crate::image::Runtime;
 use crate::net::Names;
 use crate::stop::StopReason;
@@ -42,6 +43,8 @@ pub(crate) struct Stopping<'a> {
     pub state: &'a State,
     /// The plan's base branch: never pushed to.
     pub base: &'a str,
+    /// The plan's `owner/name`: the stack's PR URLs must be on it.
+    pub repo: &'a str,
     /// The credentials' variables, for any last exec.
     pub env: &'a [(String, String)],
     /// For a `blocked_auth`, whose credential failed, when known.
@@ -66,6 +69,8 @@ pub(crate) struct StopReport {
     pub pushed: Option<String>,
     /// What happened to the push, for a person.
     pub push_note: Option<String>,
+    /// The draft PRs sbx-pr opened, stack order.
+    pub stack: Vec<StackPr>,
     /// The checkpoint turn's turns and estimated spend.
     pub turns: u64,
     pub cost_usd: f64,

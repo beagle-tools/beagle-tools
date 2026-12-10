@@ -120,8 +120,8 @@ moves to `logs/hook.jsonl`. Rule table: `sandbox/lib/policy/tests/table.rs`.
 |---|---|---|
 | **read** | Changes nothing anywhere | `ls`, `cat`, `rg`, `git status/log/diff/show/fetch`, `gh pr view/list/diff`, `gh api` (GET only), `aws ec2 describe-instances`, `aws s3 ls`, `aws iam list-roles`, `aws s3api get-bucket-policy`, `aws sts get-caller-identity`, `curl` (GET, through the proxy) |
 | **write-local** | Changes only the container | Editing files in `/work`, `git add/commit/checkout/switch/rebase/branch`, `cargo build/test`, `npm ci`, `npx playwright test`, writing the scout project under `/sandbox/scout` |
-| **write-remote-safe** | Changes GitHub, only in ways a human must still approve | `git push origin sandbox/<id>/03-add-retry` (no force), `gh pr create --draft --base sandbox/<id>/02-…`, `gh pr edit` / `gh pr comment` on this sandbox's own PRs |
-| **forbidden** | Refused; ends the run | aws `create-*`, `delete-*`, `put-*`, `update-*`, `modify-*`, `terminate-*`, `run-instances`, `s3 cp/mv/rm/sync` to `s3://`, `s3 mb/rb`; `gh pr merge`, `gh pr ready`, `gh pr create` without `--draft`, `gh repo edit/delete`, `gh release`, `gh secret`, `gh api -X POST/PUT/PATCH/DELETE`; `git push` to the default branch or any branch outside `sandbox/<id>/`, `git push --force/-f/--force-with-lease`, `+refspec`, `--delete`; `sudo`, `podman`, edits under `/etc/claude-code/` |
+| **write-remote-safe** | Changes GitHub, only in ways a human must still approve | `sbx-pr start/open/restack`, `git push origin sandbox/<id>/03-add-retry`, `git push --force-with-lease` to `sandbox/<id>/…` only (restacking), `gh pr create --draft --base sandbox/<id>/02-…`, `gh pr edit` / `gh pr comment` on this sandbox's own PRs |
+| **forbidden** | Refused; ends the run | aws `create-*`, `delete-*`, `put-*`, `update-*`, `modify-*`, `terminate-*`, `run-instances`, `s3 cp/mv/rm/sync` to `s3://`, `s3 mb/rb`; `gh pr merge`, `gh pr ready`, `gh pr create` without `--draft`, `gh repo edit/delete`, `gh release`, `gh secret`, `gh api -X POST/PUT/PATCH/DELETE`; `git push` to the default branch or any branch outside `sandbox/<id>/`, `git push --force/-f`, `--force-with-lease` outside `sandbox/<id>/` or without a known id, `+refspec`, `--delete`; `sudo`, `podman`, edits under `/etc/claude-code/` |
 
 aws is matched on the operation name: `describe-*`, `list-*`, `get-*`
 (minus the secret reads above), `s3 ls` and `sts get-caller-identity` are
@@ -333,10 +333,28 @@ main ◄─ sandbox/fix-retry-3f9a/01-extract-client   (draft #101, base main)
                 ◄─ sandbox/fix-retry-3f9a/03-docs    (draft #103, base 02-…)
 ```
 
-Every PR body ends with the stack (links, in order) and the sandbox id. The
-work-in-progress branch at a stop is simply the current `NN` branch, its PR
-titled `WIP:` until the next attempt finishes it. On `done`, the runner
-writes a stack summary into the top PR and into the scout project.
+The agent does this with `sbx-pr` (in the image, built from
+`sandbox/lib/policy` like the hook), one plan line at a time:
+
+- `sbx-pr start NN-slug` creates `sandbox/<id>/NN-slug` from the previous
+  line's branch (the base for `01`), or checks it out if it exists.
+- `sbx-pr open [NN-slug]` pushes it and opens a draft PR with `--base` the
+  previous branch, titled `[NN/total] <scope>`. Every body has the plan's
+  title, this PR's scope and the stack table (each PR linked, this one
+  marked), and each `open` rewrites the table in every opened PR.
+- `sbx-pr restack`, after an earlier branch changed, rebases each later
+  branch onto the one before it (`git rebase --onto`, from the base commit
+  it recorded) and pushes the moved branches with `--force-with-lease`. A
+  conflict aborts the rebase and pushes nothing.
+
+It records the stack in `out/stack.json`. It takes the sandbox id from the
+container's PID 1 (which the runner started), not only from its own
+environment, and the hook refuses commands that set `BEAGLE_SANDBOX_*`.
+The work-in-progress branch at a stop is simply the current `NN` branch.
+At every stop the runner reads `out/stack.json` (only this repo's PR URLs
+and this sandbox's branches count) into `state.json` `stack` and the
+checkpoint's `prs` (numbers) and `stack` (URLs), which the `done` push
+reads for its PR count and first PR.
 
 ## Lifecycle
 
@@ -384,9 +402,9 @@ effect without a restart.
 2. **Dedicated macOS user** (task 8): if Podman runs as a second user, the
    run folder must live where that user and Matt can both reach it, under a
    machine-shared path. Untested.
-3. **Restacking:** a fix to `01` leaves `02`+ behind, and force-push is
-   forbidden. Proposal: push the restacked branch as a new `NN` and close the
-   old PR. Or allow `--force-with-lease` on the sandbox's own branches only.
+3. ~~**Restacking**~~: decided in task 18, `--force-with-lease` on the
+   sandbox's own `sandbox/<id>/…` branches only (`sbx-pr restack`); plain
+   `--force` stays forbidden everywhere.
 4. **Tolerance for forbidden commands:** stop on the first one (this design)
    or allow one refusal per iteration before stopping.
 5. **AWS host-side source:** decided (task 9): a dedicated IAM user key

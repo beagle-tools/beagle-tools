@@ -41,9 +41,16 @@ pub(crate) fn build(r: &Inputs<'_>) -> String {
          1. Do one step of the plan this round: the first item under `## Next` in your checkpoint, \
          or the plan's first step if there is no checkpoint. Then end your turn; the runner starts \
          the next round.\n\
-         2. The repo is cloned in `{WORK}` on the plan's base branch. Work on branches \
-         `sandbox/{id}/NN-<slug>` named after the plan's `## PRs` lines, commit as you go, push only \
-         those branches and open pull requests only as drafts (`gh pr create --draft`).\n\
+         2. The repo is cloned in `{WORK}` on the plan's base branch. Deliver the work as a stack \
+         of draft PRs, one per `## PRs` line of the plan, in order, with `sbx-pr`: \
+         `sbx-pr start NN-slug` before working on a line (it branches `sandbox/{id}/NN-slug` from \
+         the previous line's branch, or from the base for the first; on an existing branch it just \
+         checks it out), commit as you go, then `sbx-pr open` when the line's change is complete \
+         (it pushes, opens the draft PR based on the previous branch and keeps the stack table in \
+         every PR body). After changing an earlier branch (a fix, a review note), commit there and \
+         run `sbx-pr restack`: it rebases the later branches and pushes them with \
+         `--force-with-lease`. `sbx-pr status` shows the stack. Use it rather than raw \
+         `git push`/`gh pr create`; never push other branches or open non-draft PRs.\n\
          3. Before ending the round, write `{OUT}/checkpoint.md` with TOML frontmatter (`sandbox`, \
          `iteration`, `branch`, `head`) and the headings `## Done`, `## In progress`, \
          `## Blocked by`, `## Next`, `## Learned`. The next round starts from it and nothing else.\n\

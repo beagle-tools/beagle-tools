@@ -80,9 +80,9 @@ never mounted.
 
 Each round is one `podman exec -u agent … claude -p --output-format
 stream-json --verbose`, the prompt on stdin: the rules (one step per
-round; write `out/checkpoint.md` and `out/progress.jsonl`; push only
-`sandbox/<id>/NN-…` branches, draft PRs only; how to declare done or
-blocked), the time and spend left, the plan, the latest checkpoint and
+round; write `out/checkpoint.md` and `out/progress.jsonl`; deliver the
+plan's `## PRs` lines as a stack of draft PRs with `sbx-pr`; how to
+declare done or blocked), the time and spend left, the plan, the latest checkpoint and
 any note from the runner. Credentials go in as `--env NAME` with the
 values only in podman's environment: Claude's token always, the GitHub
 App's one-repo token when the App is stored (without it only public
@@ -293,7 +293,8 @@ or stop, for the design's forbidden list: it also writes
 `/sandbox/out/stop.json` (`{"reason":"critical_command","summary",
 "tool","command","time"}`, the first stop wins) and tells the agent to
 checkpoint and end its turn. Every decision is appended to
-`/sandbox/out/hook.jsonl`. The rule table is
+`/sandbox/out/hook.jsonl`. `git push --force-with-lease` is allowed only to
+this sandbox's `sandbox/<id>/…` branches, for restacking. The rule table is
 [`lib/policy/tests/table.rs`](lib/policy/tests/table.rs). Try it by hand:
 
 ```sh
@@ -445,9 +446,12 @@ tui/            the beagle-sandbox crate (lib `sandbox`), CLI only
                 in the Keychain via auth (store.rs), STS via the aws CLI
                 and refresh (sts.rs)
 lib/policy/     beagle-sandbox-policy: the PreToolUse hook (bin beagle-policy-hook)
+                and sbx-pr, the stacked draft PRs (bin sbx-pr)
   src/shell.rs  command line → simple commands (&&, ;, |, $( ), heredocs)
-  src/rules.rs  one command → allow / refuse / stop; vcs.rs git+gh, aws.rs aws+curl
-  tests/        table.rs (the rule table), hook.rs (the binary end to end)
+  src/rules.rs  one command → allow / refuse / stop; vcs.rs git+gh+sbx-pr, aws.rs aws+curl
+  src/stack.rs  the plan's PRs, out/stack.json, PR bodies; sbx_pr.rs, restack.rs the CLI
+  tests/        table.rs (the rule table), hook.rs (the binary end to end),
+                stack.rs, sbx_pr.rs (a temp bare repo and a fake gh)
 deploy/         the agent image's Containerfile, and Containerfile.browser
   proxy/        the squid image's Containerfile and squid.conf template
   policy/       managed-settings.json (Claude Code, /etc/claude-code/)

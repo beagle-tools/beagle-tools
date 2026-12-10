@@ -79,10 +79,12 @@ RUN npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE
 # Claude Code's managed settings register the PreToolUse hook and the
 # permission rules. Managed settings outrank every settings file the agent
 # can write, and both files are root-owned on a read-only root filesystem.
+# sbx-pr (same crate) opens the stacked draft PRs.
 COPY --from=policy /src/target/release/beagle-policy-hook /usr/local/bin/beagle-policy-hook
+COPY --from=policy /src/target/release/sbx-pr /usr/local/bin/sbx-pr
 COPY policy/managed-settings.json /etc/claude-code/managed-settings.json
-RUN chown -R root:root /etc/claude-code /usr/local/bin/beagle-policy-hook \
- && chmod 0755 /etc/claude-code /usr/local/bin/beagle-policy-hook \
+RUN chown -R root:root /etc/claude-code /usr/local/bin/beagle-policy-hook /usr/local/bin/sbx-pr \
+ && chmod 0755 /etc/claude-code /usr/local/bin/beagle-policy-hook /usr/local/bin/sbx-pr \
  && chmod 0644 /etc/claude-code/managed-settings.json
 # The agent user. No sudo package, no password, no extra groups.
 RUN useradd --uid 1000 --user-group --create-home --shell /bin/bash agent \
