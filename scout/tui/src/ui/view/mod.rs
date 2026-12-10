@@ -165,14 +165,32 @@ fn project_item(project: &Project, tick: usize, width: usize) -> ListItem<'stati
             ));
         }
     }
-    ListItem::new(vec![
-        Line::from(vec![
-            Span::styled(glyph, style),
-            Span::raw(" "),
-            Span::raw(truncate(&project.meta.title, width.saturating_sub(2))),
-        ]),
-        Line::from(meta),
-    ])
+    let sandbox = is_sandbox(project);
+    let room = width.saturating_sub(if sandbox { 12 } else { 2 });
+    let mut title = vec![
+        Span::styled(glyph, style),
+        Span::raw(" "),
+        Span::raw(truncate(&project.meta.title, room)),
+    ];
+    if sandbox {
+        title.push(Span::raw(" "));
+        title.push(Span::styled(
+            " sandbox ",
+            Style::default().fg(Color::Black).bg(Color::Magenta),
+        ));
+    }
+    ListItem::new(vec![Line::from(title), Line::from(meta)])
+}
+
+/// A `beagle sandbox` run's mirror (`sandbox-<id>`, linked
+/// `beagle://sandbox/<id>`): its agent writes it, `beagle sandbox` runs it.
+pub(super) fn is_sandbox(project: &Project) -> bool {
+    project.id.as_str().starts_with("sandbox-")
+        || project
+            .meta
+            .links
+            .iter()
+            .any(|l| l.starts_with("beagle://sandbox/"))
 }
 
 fn draw_task_list(frame: &mut Frame<'_>, app: &App, area: Rect) {

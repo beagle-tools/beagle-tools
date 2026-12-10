@@ -242,6 +242,10 @@ and writes to GitHub in another:
   (jobs → runs → log) are entered with `Enter`, not tabs, and its own
   actions use other keys (`f` running only, `L` every job's runs, `t` tmux,
   `x` kill, `R` run/resume behind a confirm).
+- **`beagle sandbox`** (no arguments) follows the table too: `Tab` cycles
+  a run's overview and traffic tabs, `o` shows its scout project, `R`
+  resumes and `s` stops behind a confirm, and `d` / `a` block / allow the
+  traffic row's host (`b` stays back). It has no search, edit or side pane.
 - **Enforced in CI.** The table is data in `beagle_tui::keymap::STANDARD`,
   mirrored in `standards/tui-standards.json`. Each TUI's
   `*_follows_the_standard_keymap` test walks that data with an exhaustive

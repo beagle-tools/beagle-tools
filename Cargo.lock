@@ -263,7 +263,10 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "beagle-sandbox-policy",
+ "beagle-tui",
  "beagle-utils",
+ "crossterm",
+ "ratatui",
  "reqwest",
  "ring",
  "security-framework",

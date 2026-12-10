@@ -58,6 +58,7 @@ beagle sandbox doctor                      # podman, the machine, images, tmux, 
 beagle sandbox run fix-retry.md            # in the foreground; exit code = the stop reason
 beagle sandbox run fix-retry.md --detach   # in tmux session beagle-sandbox-<id>; survives the terminal
 beagle sandbox run fix-retry.md --max-rounds 1   # cap the plan's iterations for a quick try
+beagle sandbox                             # the TUI: every run, live; stop, resume, traffic
 beagle sandbox ls                          # every run: status, attempt, round, spend, stop reason
 beagle sandbox logs fix-retry-3f9a -f      # the runner's log, with the agent's text and tool calls
 beagle sandbox stop fix-retry-3f9a         # end the round, tear down; the reason is `killed`
@@ -181,6 +182,44 @@ each round, the stop and its push) and the `net block`/`allow` changes
 A `heartbeat` more than a minute old while `status` is `running` means
 the runner is gone. The file is outside `out/`, so the agent can't write
 it.
+
+### Watching runs: the TUI
+
+`beagle sandbox` with no arguments, on a terminal, opens a live view of
+every run folder (off a terminal it prints the help). It re-reads the
+folders every 2 seconds.
+
+```text
+╭ sandboxes · 3 runs · 1 live ──────────────────────────────────────────────╮
+│  ID             PLAN               STATUS   ATT ROUND SPEND / BUDGET  ...  │
+│▶ fix-retry-3f9a Fix the retry loop running  1   3/10  $1.25 / $5.00   ...  │
+│  add-docs-77c1  Write the API docs blocked  2   4/10  $2.10 / $5.00   ...  │
+╰───────────────────────────────────────────────────────────────────────────╯
+```
+
+- **List**: id, plan title, status (`running`, `blocked` for
+  `blocked_auth`/`agent_blocked`/`critical_command`, `done`, `stopped` on a
+  limit, `killed`, `failed`, `orphaned` when the runner is gone), attempt,
+  round, spend against the budget, runtime across attempts and the newest
+  `runner.log` line.
+- **`enter`**: the run's overview: `state.json` and `status.json` fields,
+  the PR stack (`out/stack.json` while it runs, else the last stop's
+  `stack`, else the checkpoint's `prs`, else the plan's `## PRs` marked
+  planned), the latest `checkpoint.md` rendered, and the tail of
+  `runner.log`.
+- **`n`** (or `tab`): its traffic, the same rows as `net <id>`, live.
+  **`d`** blocks and **`a`** allows the host under the cursor, after a
+  `y`/`n` confirm, through `net <id> block|allow`.
+- **`s`** stops and **`R`** resumes (`resume <id> --detach`), each after a
+  confirm. They run in the background as the same commands, with their
+  output in `<run>/logs/tui-<verb>.log`; the footer says how they ended.
+- **`o`** pages `beagle scout show sandbox-<id>`; **`y`/`Y`/`i`** copy the id,
+  the `beagle://sandbox/<id>` link or a traffic row; **`r`** reloads;
+  **`?`** lists the keys; **`q`** quits.
+
+`r` and `b` keep their meaning from every beagle TUI (reload, back), which
+is why resume is `R` and block is `d` (deny). The scout TUI badges
+`sandbox-<id>` mirrors with a magenta `sandbox` tag.
 
 ## Resuming a stopped run
 

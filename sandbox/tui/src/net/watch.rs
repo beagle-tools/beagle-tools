@@ -52,6 +52,11 @@ impl Entry {
         self.fields.get(key).and_then(Value::as_u64).unwrap_or(0)
     }
 
+    /// The host asked for, `-` when the line has none (the TUI's `d` / `a`).
+    pub(crate) fn host(&self) -> String {
+        self.text("host")
+    }
+
     /// Whether the proxy let it through: squid's result isn't a `DENIED` one.
     pub(crate) fn allowed(&self) -> bool {
         !self.text("result").contains("DENIED")
