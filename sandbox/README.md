@@ -65,6 +65,36 @@ It sets no proxy either: the runner passes `HTTP_PROXY`, `HTTPS_PROXY` and
 `NO_PROXY` (plus the lowercase forms) on `podman run`, pointing at the
 sandbox's squid, and pipes credentials into the tmpfs `/run/creds`.
 
+### The command policy
+
+The image carries Claude Code's managed settings,
+[`deploy/policy/managed-settings.json`](deploy/policy/managed-settings.json),
+at `/etc/claude-code/managed-settings.json`. They allow the tools, deny a few
+commands outright, lock out other hooks and permission rules
+(`allowManagedHooksOnly`, `allowManagedPermissionRulesOnly`) and register
+`/usr/local/bin/beagle-policy-hook` as the `PreToolUse` hook for Bash and
+the file-editing tools. Both are root-owned on the read-only root.
+
+The hook ([`lib/policy/`](lib/policy), no dependencies, compiled in the
+Containerfile's `policy` stage) gives each call one of three outcomes:
+allow; refuse (exit 2, the reason goes to the model, the agent carries on);
+or stop, for the design's forbidden list: it also writes
+`/sandbox/out/stop.json` (`{"reason":"critical_command","summary",
+"tool","command","time"}`, the first stop wins) and tells the agent to
+checkpoint and end its turn. Every decision is appended to
+`/sandbox/out/hook.jsonl`. The rule table is
+[`lib/policy/tests/table.rs`](lib/policy/tests/table.rs). Try it by hand:
+
+```sh
+echo '{"tool_name":"Bash","tool_input":{"command":"aws s3 rb s3://x"}}' |
+  podman run --rm -i --tmpfs /sandbox/out:U beagle-sandbox:<version> \
+  sh -c 'beagle-policy-hook; echo "exit $?"; cat /sandbox/out/stop.json'
+```
+
+The runner sets `BEAGLE_SANDBOX_OUT` (default `/sandbox/out`),
+`BEAGLE_SANDBOX_ID` (pushes must go to `sandbox/<id>/…`) and
+`BEAGLE_SANDBOX_REPO` (default `/work`).
+
 ### The browser image
 
 ```sh
@@ -141,11 +171,17 @@ tui/            the beagle-sandbox crate (lib `sandbox`), CLI only
   src/lib.rs    ABOUT, run, help; plan new / plan check
   src/cli.rs    arguments → Command (pure)
   src/image.rs  image build: the embedded Containerfiles, podman behind a trait
+  src/image/policy.rs  the policy files written into the build context
   src/net/      allowlist + squid.conf from a plan (mod.rs); podman commands,
                 hidden net up/down (podman.rs); tests
   src/plan/     the template (mod.rs), splitting (parse.rs), check.rs, tests
+lib/policy/     beagle-sandbox-policy: the PreToolUse hook (bin beagle-policy-hook)
+  src/shell.rs  command line → simple commands (&&, ;, |, $( ), heredocs)
+  src/rules.rs  one command → allow / refuse / stop; vcs.rs git+gh, aws.rs aws+curl
+  tests/        table.rs (the rule table), hook.rs (the binary end to end)
 deploy/         the agent image's Containerfile, and Containerfile.browser
   proxy/        the squid image's Containerfile and squid.conf template
+  policy/       managed-settings.json (Claude Code, /etc/claude-code/)
 docs/design.md  the design and threat model
 examples/       a filled plan
 ```

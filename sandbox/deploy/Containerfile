@@ -14,11 +14,16 @@
 #
 # libatomic1 is for node on arm64.
 #
-# Two stages: `fetch` downloads and checks the release archives with tools
-# the final image doesn't need (xz, unzip); the final stage copies the
-# unpacked results.
+# Three stages: `fetch` downloads and checks the release archives with tools
+# the final image doesn't need (xz, unzip); `policy` compiles the command
+# policy hook (sandbox/lib/policy, no dependencies, so offline); the final
+# stage copies the results.
+#
+# The build context comes from `beagle sandbox image build`: this file plus
+# `policy/managed-settings.json` and the hook's source in `policy/hook/`.
 
 ARG DEBIAN=docker.io/library/debian:bookworm-20261123-slim
+ARG RUST=docker.io/library/rust:1.99.1-slim-bookworm
 
 FROM ${DEBIAN} AS fetch
 ARG TARGETARCH
@@ -50,6 +55,10 @@ RUN case "${TARGETARCH}" in arm64) a=aarch64 ;; amd64) a=x86_64 ;; *) exit 1 ;; 
  && ./aws/install --install-dir /usr/local/aws-cli --bin-dir /opt/aws-bin \
  && rm -rf awscli.zip aws /usr/local/aws-cli/v2/*/dist/awscli/examples
 
+FROM ${RUST} AS policy
+COPY policy/hook/ /src/
+RUN cargo build --release --offline --manifest-path /src/Cargo.toml
+
 FROM ${DEBIAN}
 ARG CLAUDE_CODE_VERSION=2.1.341
 RUN apt-get update \
@@ -66,6 +75,15 @@ ENV DISABLE_AUTOUPDATER=1 \
 RUN npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
  && npm cache clean --force \
  && rm -rf /root/.npm
+# The command policy (sandbox/docs/design.md, "Commands by category"):
+# Claude Code's managed settings register the PreToolUse hook and the
+# permission rules. Managed settings outrank every settings file the agent
+# can write, and both files are root-owned on a read-only root filesystem.
+COPY --from=policy /src/target/release/beagle-policy-hook /usr/local/bin/beagle-policy-hook
+COPY policy/managed-settings.json /etc/claude-code/managed-settings.json
+RUN chown -R root:root /etc/claude-code /usr/local/bin/beagle-policy-hook \
+ && chmod 0755 /etc/claude-code /usr/local/bin/beagle-policy-hook \
+ && chmod 0644 /etc/claude-code/managed-settings.json
 # The agent user. No sudo package, no password, no extra groups.
 RUN useradd --uid 1000 --user-group --create-home --shell /bin/bash agent \
  && mkdir /work && chown agent:agent /work

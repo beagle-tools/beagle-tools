@@ -312,3 +312,83 @@ fn containerfile_keeps_its_promises() {
         );
     }
 }
+
+#[test]
+fn image_build_puts_the_policy_in_the_context() {
+    struct Peek(Vec<String>);
+    impl image::Runtime for Peek {
+        fn run(&mut self, _: &str, args: &[OsString]) -> std::io::Result<Option<i32>> {
+            let context = std::path::PathBuf::from(args.last().unwrap());
+            let settings = context.join("policy/managed-settings.json");
+            self.0
+                .push(fs::read_to_string(settings).unwrap_or_default());
+            let main = context.join("policy/hook/src/main.rs");
+            assert!(main.exists(), "hook source in the context");
+            assert!(context.join("policy/hook/Cargo.toml").exists());
+            Ok(Some(0))
+        }
+    }
+    let mut rt = Peek(Vec::new());
+    let (code, _, err) = capture(|o, e| image::build(&mut rt, false, o, e));
+    assert_eq!(code, ExitCode::SUCCESS, "{err}");
+    assert_eq!(rt.0, [image::policy::MANAGED_SETTINGS]);
+}
+
+#[test]
+fn the_image_carries_every_hook_source_file() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../lib/policy/src");
+    let mut on_disk: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| {
+            std::path::Path::new(n)
+                .extension()
+                .is_some_and(|x| x == "rs")
+        })
+        .collect();
+    on_disk.sort();
+    let mut embedded: Vec<&str> = image::policy::HOOK_SOURCES
+        .iter()
+        .map(|(n, _)| *n)
+        .collect();
+    embedded.sort_unstable();
+    assert_eq!(
+        on_disk, embedded,
+        "add new hook source files to image/policy.rs"
+    );
+}
+
+#[test]
+fn managed_settings_register_the_hook_and_lock_themselves() {
+    use beagle_sandbox_policy::json::{parse, Value};
+    let v = parse(image::policy::MANAGED_SETTINGS).unwrap();
+    assert_eq!(v.get("allowManagedHooksOnly"), Some(&Value::Bool(true)));
+    assert_eq!(
+        v.get("allowManagedPermissionRulesOnly"),
+        Some(&Value::Bool(true))
+    );
+    let Some(Value::Array(pre)) = v.get("hooks").and_then(|h| h.get("PreToolUse")) else {
+        panic!("no PreToolUse hooks");
+    };
+    let matcher = pre[0].get("matcher").and_then(Value::as_str).unwrap();
+    for tool in ["Bash", "Write", "Edit"] {
+        assert!(matcher.split('|').any(|m| m == tool), "{tool} not hooked");
+    }
+    let Some(Value::Array(hooks)) = pre[0].get("hooks") else {
+        panic!("no hook commands");
+    };
+    let cmd = hooks[0].get("command").and_then(Value::as_str).unwrap();
+    assert_eq!(cmd, "/usr/local/bin/beagle-policy-hook");
+    let c = image::CONTAINERFILE;
+    assert!(
+        c.contains(cmd),
+        "the Containerfile installs the hook binary"
+    );
+    assert!(c.contains("/etc/claude-code/managed-settings.json"));
+    assert!(c.contains("chmod 0644 /etc/claude-code/managed-settings.json"));
+    let user = c.find("\nUSER agent\n").unwrap();
+    assert!(
+        c.find("/etc/claude-code/managed-settings.json").unwrap() < user,
+        "installed as root"
+    );
+}

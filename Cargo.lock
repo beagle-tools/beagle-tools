@@ -261,10 +261,15 @@ dependencies = [
 name = "beagle-sandbox"
 version = "0.1.0"
 dependencies = [
+ "beagle-sandbox-policy",
  "tempfile",
  "time",
  "toml",
 ]
+
+[[package]]
+name = "beagle-sandbox-policy"
+version = "0.1.0"
 
 [[package]]
 name = "beagle-scout"
