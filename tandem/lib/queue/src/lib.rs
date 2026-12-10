@@ -127,7 +127,15 @@ pub fn run(command: Command, program: &str) -> Result<ExitCode> {
         Command::Claim { out, agent } => {
             let claimed = block_on(async {
                 let client = gh::connect(&config).await?;
-                jobs::claim(&cache, &client, &out, &agent, program).await
+                jobs::claim(
+                    &cache,
+                    &client,
+                    &out,
+                    &agent,
+                    program,
+                    beagle_utils::events::dir().as_deref(),
+                )
+                .await
             })??;
             if let Some(c) = claimed {
                 println!("{} {}", c.run_id, c.context.display());

@@ -176,3 +176,27 @@ fn fail_pushes_one_review_failed_record_with_the_errors_first_line() {
     assert_eq!(records[0].kind, "review_failed");
     assert_eq!(records[0].body, "gate failed: cargo test");
 }
+
+#[test]
+fn a_pr_that_cannot_be_fetched_fails_its_run_and_pushes_review_failed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("events");
+    let cache = Cache::open_in_memory().unwrap();
+    running(&cache, "r1");
+    let run = cache.get_agent_run("r1").unwrap().unwrap();
+    unfetched(
+        &cache,
+        run,
+        "job1",
+        "could not fetch o/r#7: 404",
+        Some(&dir),
+    )
+    .unwrap();
+    let run = cache.get_agent_run("r1").unwrap().unwrap();
+    assert_eq!(run.status, RunStatus::Failed);
+    assert_eq!(run.error.as_deref(), Some("could not fetch o/r#7: 404"));
+    let records = pushed(&dir);
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0].kind, "review_failed");
+    assert_eq!(records[0].body, "could not fetch o/r#7: 404");
+}
