@@ -120,3 +120,21 @@ fn a_resume_continues_the_count() {
     assert_eq!(t.check(HOUR), Some(StopReason::Budget));
     assert_eq!((t.iterations, t.turns), (10, 42));
 }
+
+#[test]
+fn reads_the_no_progress_limit() {
+    assert_eq!(Limits::default().no_progress, super::DEFAULT_NO_PROGRESS);
+    let l = limits("2h, 15 iterations, 5 rounds without progress");
+    assert_eq!((l.iterations, l.no_progress), (15, 5));
+    assert_eq!(limits("no progress for 2 rounds").no_progress, 2);
+    assert!(Limits::parse("0 rounds without progress").is_err());
+    assert!(Limits::parse("no progress").is_err());
+}
+
+#[test]
+fn a_tool_auth_failure_is_recorded_with_its_service() {
+    let mut t = Tracker::new(Limits::default());
+    t.observe_all(include_str!("../stream/fixtures/tool_gh_401.jsonl"));
+    assert_eq!(t.auth_service, Some(crate::stream::Service::Github));
+    assert!(t.auth_failure.unwrap().contains("Bad credentials"));
+}

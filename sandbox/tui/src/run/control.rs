@@ -16,8 +16,9 @@ use crate::net::podman::proxy_tag;
 use crate::net::Names;
 use crate::{auth, PROGRAM};
 
-/// How long `stop` waits for the runner to finish tearing down.
-const STOP_WAIT: Duration = Duration::from_mins(2);
+/// How long `stop` waits for the runner to finish: the checkpoint turn
+/// (3 minutes), the push (2) and the teardown.
+const STOP_WAIT: Duration = Duration::from_mins(6);
 
 /// The tmux session for sandbox `id`.
 pub(crate) fn session(id: &str) -> String {
@@ -176,7 +177,10 @@ pub(crate) fn stop(
         return ExitCode::FAILURE;
     }
     if alive(state.pid) {
-        let _ = writeln!(out, "asked sandbox {id} to stop; waiting for its teardown");
+        let _ = writeln!(
+            out,
+            "asked sandbox {id} to stop; waiting for its checkpoint, push and teardown"
+        );
         let started = Instant::now();
         while started.elapsed() < STOP_WAIT {
             if let Ok(s) = folder::read_state(&layout) {

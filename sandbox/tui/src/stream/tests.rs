@@ -1,7 +1,7 @@
 //! `parse_line` against recorded-shape stream-json fixtures.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // panicking is the correct failure mode in tests
 
-use super::{parse_line, Event, Usage};
+use super::{parse_line, Event, Service, Usage};
 
 const OK: &str = include_str!("fixtures/ok.jsonl");
 const AUTH_INVALID: &str = include_str!("fixtures/auth_invalid.jsonl");
@@ -109,4 +109,73 @@ fn a_result_without_numbers_counts_zero() {
         parse_line(r#"{"type":"result","total_cost_usd":-3,"num_turns":"x"}"#),
         Event::Result(Usage::default())
     );
+}
+
+fn tool_failures(stream: &str) -> Vec<(Service, String)> {
+    events(stream)
+        .into_iter()
+        .filter_map(|e| match e {
+            Event::ToolAuthFailed(service, why) => Some((service, why)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_failed_tool_shows_whose_credential_expired() {
+    let cases = [
+        (
+            include_str!("fixtures/tool_aws_expired.jsonl"),
+            Service::Aws,
+            "(ExpiredToken)",
+        ),
+        (
+            include_str!("fixtures/tool_aws_invalid.jsonl"),
+            Service::Aws,
+            "(InvalidClientTokenId)",
+        ),
+        (
+            include_str!("fixtures/tool_gh_401.jsonl"),
+            Service::Github,
+            "HTTP 401: Bad credentials",
+        ),
+        (
+            include_str!("fixtures/tool_git_401.jsonl"),
+            Service::Github,
+            "Authentication failed for 'https://github.com/",
+        ),
+        (
+            include_str!("fixtures/tool_claude_401.jsonl"),
+            Service::Claude,
+            "API Error: 401",
+        ),
+    ];
+    for (stream, service, said) in cases {
+        let found = tool_failures(stream);
+        assert_eq!(found.len(), 1, "{stream}");
+        assert_eq!(found[0].0, service);
+        assert!(found[0].1.contains(said), "{:?}", found[0].1);
+        assert_eq!(
+            auth_failures(stream),
+            Vec::<String>::new(),
+            "not Claude's own call"
+        );
+    }
+}
+
+#[test]
+fn tool_output_that_only_mentions_auth_is_not_a_failure() {
+    let stream = include_str!("fixtures/tool_not_auth.jsonl");
+    assert_eq!(tool_failures(stream), []);
+    assert_eq!(auth_failures(stream), Vec::<String>::new());
+}
+
+#[test]
+fn a_credential_error_names_its_service() {
+    assert_eq!(
+        Service::from_prefix("github: the App was removed"),
+        Some(Service::Github)
+    );
+    assert_eq!(Service::from_prefix("aws: expired"), Some(Service::Aws));
+    assert_eq!(Service::from_prefix("fake: nope"), None);
 }

@@ -13,8 +13,11 @@
 //!
 //! Auth failures are only looked for in lines Claude Code marks as errors
 //! (an assistant message with an `error` field or `isApiErrorMessage`, a
-//! system error, a `result` with `is_error`), never in what the agent
-//! writes: an agent fixing an HTTP client says "401" all day.
+//! system error, a `result` with `is_error`, a tool result with
+//! `is_error`), never in what the agent writes: an agent fixing an HTTP
+//! client says "401" all day. A failed tool's output is matched only
+//! against each service's own wording (AWS's `ExpiredToken`, GitHub's
+//! `Bad credentials`), not a bare 401.
 
 use serde_json::Value;
 
@@ -26,9 +29,79 @@ pub enum Event {
     /// Claude could not authenticate; the text says why (never the token:
     /// Claude Code doesn't echo it).
     AuthFailed(String),
+    /// A failed tool call's output shows a credential the run handed in
+    /// stopped working: AWS's STS session, the GitHub App token, or
+    /// Claude's own token (a subagent's call).
+    ToolAuthFailed(Service, String),
     /// Anything else: progress, tool calls, other errors.
     Other,
 }
+
+/// Whose credential failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Service {
+    /// Claude's subscription token.
+    Claude,
+    /// The GitHub App's installation token.
+    Github,
+    /// The AWS STS session.
+    Aws,
+}
+
+impl Service {
+    /// The provider's name (`claude`, `github`, `aws`), as
+    /// `run::creds::Credential::name` has it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Github => "github",
+            Self::Aws => "aws",
+        }
+    }
+
+    /// The service a `name: why` credential error is about.
+    #[must_use]
+    pub fn from_prefix(error: &str) -> Option<Self> {
+        [Self::Claude, Self::Github, Self::Aws]
+            .into_iter()
+            .find(|s| error.starts_with(&format!("{}:", s.as_str())))
+    }
+}
+
+/// What a failed tool's output says when a credential is the problem,
+/// lowercase, by service. Each is that service's own wording.
+const TOOL_AUTH: &[(Service, &[&str])] = &[
+    (
+        Service::Aws,
+        &[
+            "(expiredtoken)",
+            "(invalidclienttokenid)",
+            "expiredtokenexception",
+            "the security token included in the request is expired",
+            "the security token included in the request is invalid",
+        ],
+    ),
+    (
+        Service::Github,
+        &[
+            "http 401: bad credentials",
+            "\"message\": \"bad credentials\"",
+            "\"message\":\"bad credentials\"",
+            "authentication failed for 'https://github.com/",
+            "remote: invalid username or password",
+            "remote: invalid username or token",
+        ],
+    ),
+    (
+        Service::Claude,
+        &[
+            "api error: 401",
+            "oauth token has expired",
+            "oauth token revoked",
+        ],
+    ),
+];
 
 /// What a `result` line reports.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -120,6 +193,10 @@ pub fn parse_line(line: &str) -> Event {
             }
             Event::Other
         }
+        "user" => tool_auth_failure(obj.get("message").and_then(|m| m.get("content")))
+            .map_or(Event::Other, |(service, why)| {
+                Event::ToolAuthFailed(service, why)
+            }),
         "system" => {
             let status = obj.get("error_status").and_then(Value::as_u64);
             let error = text_of(obj.get("error"));
@@ -143,6 +220,31 @@ fn auth_failure(text: &str) -> Option<String> {
         first_line(text)
             .unwrap_or("authentication failed")
             .to_owned()
+    })
+}
+
+/// The first failed tool result in a user message's content whose output
+/// shows a credential failing, with the line that says so.
+fn tool_auth_failure(content: Option<&Value>) -> Option<(Service, String)> {
+    let blocks = content?.as_array()?;
+    blocks.iter().find_map(|block| {
+        let failed = block.get("type").and_then(Value::as_str) == Some("tool_result")
+            && block.get("is_error").and_then(Value::as_bool) == Some(true);
+        if !failed {
+            return None;
+        }
+        let text = text_of(block.get("content"));
+        let lower = text.to_ascii_lowercase();
+        TOOL_AUTH.iter().find_map(|(service, phrases)| {
+            let phrase = phrases.iter().find(|p| lower.contains(*p))?;
+            let line = text
+                .lines()
+                .find(|l| l.to_ascii_lowercase().contains(phrase))
+                .and_then(first_line)
+                .unwrap_or("authentication failed")
+                .to_owned();
+            Some((*service, line))
+        })
     })
 }
 

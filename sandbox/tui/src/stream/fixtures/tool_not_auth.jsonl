@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","cwd":"/work","session_id":"00000000-0000-4000-8000-000000000010","tools":["Bash"],"model":"claude-model","apiKeySource":"none"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"cat tests/fixtures/bad.txt"}}]},"session_id":"00000000-0000-4000-8000-000000000010"}
+{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01","type":"tool_result","content":"HTTP 401: Bad credentials\nAn error occurred (ExpiredToken)","is_error":false}]},"session_id":"00000000-0000-4000-8000-000000000010"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"cargo test"}}]},"session_id":"00000000-0000-4000-8000-000000000010"}
+{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01","type":"tool_result","content":"test client::retries_on_401 ... FAILED\nexpected 401 Unauthorized","is_error":true}]},"session_id":"00000000-0000-4000-8000-000000000010"}
