@@ -175,7 +175,7 @@ one folder per part you can run ([`docs/LAYOUT.md`](docs/LAYOUT.md)).
 | `beagle agent` | [`agent/`](agent/README.md) | [`tui/`](agent/tui/) agentctl · [`daemon/`](agent/daemon/) agentd · [`desktop/`](agent/desktop/README.md) Agentdesk · [`lib/core`](agent/lib/core/) · [`lib/top`](agent/lib/top/) agenttop · [`examples/demo`](agent/examples/demo/) |
 | `beagle rca` | [`rca/`](rca/README.md) | [`tui/`](rca/tui/) · [`daemon/`](rca/daemon/) `beagle rca agentd` · [`desktop/`](rca/desktop/README.md) Beagle app · [`web/`](rca/web/README.md) postmortem site · [`lib/agent`](rca/lib/agent/) · [`examples/rcas`](rca/examples/rcas/) |
 | `beagle recap` | [`recap/`](recap/README.md) | [`tui/`](recap/tui/README.md) |
-| `beagle sandbox` | [`sandbox/`](sandbox/README.md) | [`tui/`](sandbox/tui/) · [`docs/design.md`](sandbox/docs/design.md) · [`examples/plan.md`](sandbox/examples/plan.md) |
+| `beagle sandbox` | [`sandbox/`](sandbox/README.md) | [`tui/`](sandbox/tui/) · [`deploy/Containerfile`](sandbox/deploy/Containerfile) · [`docs/design.md`](sandbox/docs/design.md) · [`examples/plan.md`](sandbox/examples/plan.md) |
 | `beagle scout` | [`scout/`](scout/README.md) | [`tui/`](scout/tui/README.md) |
 | `beagle server-mode` | [`server-mode/`](server-mode/README.md) | [`tui/`](server-mode/tui/) |
 | `beagle standup` | [`standup/`](standup/README.md) | [`tui/`](standup/tui/README.md) |

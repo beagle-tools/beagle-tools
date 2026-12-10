@@ -19,6 +19,8 @@ pub(crate) enum Command {
         /// The plan file.
         file: OsString,
     },
+    /// `image build`.
+    ImageBuild,
 }
 
 /// Parses the arguments after `sandbox`.
@@ -37,6 +39,11 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["plan", "check", file] if !file.starts_with('-') => {
             Ok(Command::PlanCheck { file: third(args) })
         }
+        ["image", "build"] => Ok(Command::ImageBuild),
+        ["image", ..] => Err(format!(
+            "image: expected `build`, got `{}`",
+            words[1..].join(" ")
+        )),
         ["plan", "new"] => {
             Err("plan new: give the plan a name, e.g. `plan new fix-retry`".to_owned())
         }

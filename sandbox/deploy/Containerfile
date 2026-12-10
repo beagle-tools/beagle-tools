@@ -1,0 +1,74 @@
+# The sandbox agent image: everything the agent can run, nothing else.
+# Built by `beagle sandbox image build` (tag `beagle-sandbox:<beagle version>`);
+# see sandbox/docs/design.md, "Components".
+#
+# - Runs as `agent` (uid 1000). sudo is not installed; nothing is setuid
+#   for the agent to climb.
+# - No credentials, account IDs or tokens: the runner pipes them into the
+#   tmpfs /run/creds at run time.
+# - No proxy settings: the runner sets HTTP_PROXY / HTTPS_PROXY / NO_PROXY
+#   (and the lowercase forms) on `podman run`, pointing at the sandbox's
+#   squid. Baked in, they would break `podman build` and pin one proxy name.
+# - Versions are pinned below; Debian packages follow bookworm's security
+#   updates. Bump a pin by editing its ARG.
+#
+# libatomic1 is for node on arm64.
+#
+# Two stages: `fetch` downloads and checks the release archives with tools
+# the final image doesn't need (xz, unzip); the final stage copies the
+# unpacked results.
+
+ARG DEBIAN=docker.io/library/debian:bookworm-20261123-slim
+
+FROM ${DEBIAN} AS fetch
+ARG TARGETARCH
+ARG NODE_VERSION=26.15.0
+ARG GH_VERSION=2.106.1
+ARG AWSCLI_VERSION=2.43.6
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl unzip xz-utils \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /fetch
+# Node (official tarball, checked against the release's SHASUMS256.txt).
+RUN case "${TARGETARCH}" in arm64) a=arm64 ;; amd64) a=x64 ;; *) exit 1 ;; esac \
+ && f="node-v${NODE_VERSION}-linux-${a}.tar.xz" \
+ && curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${f}" \
+ && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" | grep " ${f}\$" | sha256sum -c - \
+ && mkdir /opt/node && tar -xJf "${f}" -C /opt/node --strip-components=1 --no-same-owner \
+ && rm -rf /opt/node/include /opt/node/share/doc /opt/node/share/man /opt/node/*.md /opt/node/LICENSE "${f}"
+# gh (release tarball, checked against the release's checksums file).
+RUN f="gh_${GH_VERSION}_linux_${TARGETARCH}.tar.gz" \
+ && curl -fsSLO "https://github.com/cli/cli/releases/download/v${GH_VERSION}/${f}" \
+ && curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_checksums.txt" | grep " ${f}\$" | sha256sum -c - \
+ && tar -xzf "${f}" --no-same-owner && install -m 0755 "gh_${GH_VERSION}_linux_${TARGETARCH}/bin/gh" /opt/gh \
+ && rm -rf "${f}" "gh_${GH_VERSION}_linux_${TARGETARCH}"
+# AWS CLI v2 (the official bundle; it brings its own Python). The bundled
+# `aws help` examples go (~26 MB) to keep the image near 1 GB.
+RUN case "${TARGETARCH}" in arm64) a=aarch64 ;; amd64) a=x86_64 ;; *) exit 1 ;; esac \
+ && curl -fsSL -o awscli.zip "https://awscli.amazonaws.com/awscli-exe-linux-${a}-${AWSCLI_VERSION}.zip" \
+ && unzip -q awscli.zip \
+ && ./aws/install --install-dir /usr/local/aws-cli --bin-dir /opt/aws-bin \
+ && rm -rf awscli.zip aws /usr/local/aws-cli/v2/*/dist/awscli/examples
+
+FROM ${DEBIAN}
+ARG CLAUDE_CODE_VERSION=2.1.341
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl git jq libatomic1 ripgrep \
+ && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/*
+COPY --from=fetch /opt/node /usr/local/
+COPY --from=fetch /opt/gh /usr/local/bin/gh
+COPY --from=fetch /usr/local/aws-cli /usr/local/aws-cli
+RUN ln -s /usr/local/aws-cli/v2/current/bin/aws /usr/local/bin/aws \
+ && ln -s /usr/local/aws-cli/v2/current/bin/aws_completer /usr/local/bin/aws_completer
+# Claude Code, installed globally as root: the agent can run it, not change it.
+ENV DISABLE_AUTOUPDATER=1 \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+RUN npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+ && npm cache clean --force \
+ && rm -rf /root/.npm
+# The agent user. No sudo package, no password, no extra groups.
+RUN useradd --uid 1000 --user-group --create-home --shell /bin/bash agent \
+ && mkdir /work && chown agent:agent /work
+USER agent
+WORKDIR /work
+CMD ["sleep", "infinity"]

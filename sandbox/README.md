@@ -1,7 +1,8 @@
 # sandbox
 
-> **Status: in progress.** Only the plan file is built so far
-> (`plan new`, `plan check`). Running a plan comes in later tasks.
+> **Status: in progress.** Built so far: the plan file (`plan new`,
+> `plan check`) and the agent image (`image build`). Running a plan comes
+> in later tasks.
 
 `beagle sandbox run plan.md` will start a Claude agent inside a small,
 locked Linux container and leave it working on one plan until the plan's
@@ -42,6 +43,24 @@ a literal `<id>`), a Repo without `owner/name` and `base <branch>`, a Done
 when without a checklist item, and a PRs line that isn't `NN-slug: …` in
 order.
 
+## The agent image
+
+```sh
+podman machine start                       # once per boot; podman is the runtime
+beagle sandbox image build                 # builds beagle-sandbox:<beagle version>
+```
+
+[`deploy/Containerfile`](deploy/Containerfile) is embedded in `beagle`, so
+`image build` needs no checkout: it writes the file to a temp dir and runs
+`podman build` there. The image is Debian bookworm-slim with git, gh, AWS
+CLI v2, Node LTS, Claude Code, jq, ripgrep and curl, pinned by `ARG`s at
+the top of the file, about 1 GB. It runs as user `agent` (uid 1000) with
+no sudo installed, and holds no credentials or account IDs.
+
+It sets no proxy either: the runner passes `HTTP_PROXY`, `HTTPS_PROXY` and
+`NO_PROXY` (plus the lowercase forms) on `podman run`, pointing at the
+sandbox's squid, and pipes credentials into the tmpfs `/run/creds`.
+
 A filled plan: [`examples/plan.md`](examples/plan.md). The whole design
 (containers, network, identities, stop reasons, checkpoints):
 [`docs/design.md`](docs/design.md).
@@ -52,7 +71,9 @@ A filled plan: [`examples/plan.md`](examples/plan.md). The whole design
 tui/            the beagle-sandbox crate (lib `sandbox`), CLI only
   src/lib.rs    ABOUT, run, help; plan new / plan check
   src/cli.rs    arguments → Command (pure)
+  src/image.rs  image build: the embedded Containerfile, podman behind a trait
   src/plan/     the template (mod.rs), splitting (parse.rs), check.rs, tests
+deploy/         the agent image's Containerfile
 docs/design.md  the design and threat model
 examples/       a filled plan
 ```
