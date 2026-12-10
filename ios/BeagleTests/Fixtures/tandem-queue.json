@@ -1,0 +1,8 @@
+{"prs":[
+  {"repo":"acme/widgets","number":42,"title":"ABC-123: retry webhook deliveries","stage":"ready","verdict":"mergeable-with-suggestions","open_comments":2,"requested_at":"2026-11-19T08:00:00Z","started_at":"2026-11-19T08:01:00Z","approved":false,"error":null},
+  {"repo":"acme/widgets","number":43,"title":"Speed up the importer","stage":"reviewing","verdict":null,"open_comments":0,"requested_at":"2026-11-19T09:00:00Z","started_at":"2026-11-19T09:01:00Z","approved":false,"error":null},
+  {"repo":"acme/docs-site","number":7,"title":null,"stage":"queued","verdict":null,"open_comments":0,"requested_at":"2026-11-19T09:30:00Z","started_at":null,"approved":false,"error":null},
+  {"repo":"acme/widgets","number":40,"title":"Drop the legacy cache","stage":"failed","verdict":null,"open_comments":0,"requested_at":"2026-11-18T15:00:00Z","started_at":"2026-11-18T15:01:00Z","approved":false,"error":"agent exited 1: rate limited"},
+  {"repo":"acme/widgets","number":38,"title":"Bump the toolchain","stage":"merged","verdict":"mergeable","open_comments":0,"requested_at":"2026-11-17T10:00:00Z","started_at":"2026-11-17T10:01:00Z","approved":true,"error":null},
+  {"repo":"acme/widgets","number":36,"title":"Rework retries","stage":"paused","verdict":"lgtm","open_comments":1,"requested_at":"2026-11-16T10:00:00Z","started_at":null,"approved":false,"error":null}
+]}

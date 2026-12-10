@@ -673,8 +673,8 @@ CLI queue pushes: the Tandem desktop app's own reviews do not.
   or the first non-empty line of the error cut to 240 characters (`It
   stopped without saying why.` when there is none). Never the comments,
   the summary or the review context.
-- `link` is `beagle://tandem/<owner>/<repo>/<n>`. The app has no Tandem
-  screens yet, so a tap opens its home screen.
+- `link` is `beagle://tandem/<owner>/<repo>/<n>`; a tap opens that PR's
+  review in the app's Tandem screens.
 
 **When it's written.**
 

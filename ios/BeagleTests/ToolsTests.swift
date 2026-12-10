@@ -27,9 +27,14 @@ struct ToolsTests {
   }
 
   @Test func toolsWithoutScreensAreComingSoon() {
-    for tool in Tools.all where !["scout", "rex", "agent"].contains(tool.id) {
+    for tool in Tools.all where !["scout", "rex", "agent", "tandem"].contains(tool.id) {
       #expect(!tool.isAvailable, "\(tool.id)")
     }
+  }
+
+  @Test func tandemHasScreens() {
+    #expect(Tools.named("tandem")?.name == "Tandem")
+    #expect(Tools.named("tandem")?.isAvailable == true)
   }
 
   @Test func agentHasScreens() {
@@ -141,5 +146,38 @@ struct AgentLinkTests {
     #expect(AgentTool.links(["runs"]).map { $0.map { $0 as? AllRunsRoute } } == [AllRunsRoute()])
     let link = try #require(URL(string: "beagle://agent/runs/\(run)/log"))
     #expect(Tools.path(for: link)?.count == 3)
+  }
+}
+
+/// Where a tandem link goes: `beagle://tandem/<owner>/<repo>/<n>` (docs/serve-push.md, Tandem).
+@MainActor
+struct TandemLinkTests {
+  @Test func aPRLinkOpensThatPR() {
+    #expect(
+      TandemTool.links(["acme", "widgets", "42"]).map { $0.map { $0 as? TandemPRRoute } } == [
+        TandemPRRoute(repo: "acme/widgets", number: 42)
+      ])
+  }
+
+  @Test func theRegistryOpensTheQueueThenThePR() throws {
+    let link = try #require(URL(string: "beagle://tandem/acme/widgets/42"))
+    let path = try #require(Tools.path(for: link))
+    var expected = NavigationPath()
+    expected.append(HomeRoute.tool("tandem"))
+    expected.append(TandemPRRoute(repo: "acme/widgets", number: 42))
+    #expect(path == expected)
+  }
+
+  @Test func anyOtherTandemLinkOpensTheQueueNotThePairSheet() throws {
+    for segments in [
+      [], ["acme"], ["acme", "widgets"], ["acme", "widgets", "x"], ["acme", "widgets", "0"],
+      ["acme", "widgets", "-1"], ["", "widgets", "42"], ["acme", "", "42"],
+      ["acme", "widgets", "42", "files"],
+    ] {
+      #expect(TandemTool.links(segments)?.isEmpty == true, "\(segments)")
+    }
+    for text in ["beagle://tandem", "beagle://tandem/", "beagle://tandem/acme/widgets/pull/42"] {
+      #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
+    }
   }
 }
