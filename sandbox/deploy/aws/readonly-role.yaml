@@ -1,0 +1,190 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  beagle sandbox: a read-only role for sandboxed agents, assumable only by a
+  dedicated IAM user whose access key lives in the macOS Keychain. Deploy it
+  in a personal account (sandbox/docs/aws-setup.md). No account IDs here:
+  every ARN is built from pseudo-parameters at deploy time.
+
+# Why each statement exists, and what it costs: sandbox/docs/aws-setup.md,
+# "What the role can and can't do".
+
+Parameters:
+  # The runner builds the role ARN from these names (path /beagle-sandbox/),
+  # so change them only together with sandbox/tui/src/aws/mod.rs.
+  RoleName:
+    Type: String
+    Default: beagle-sandbox-readonly
+    AllowedValues: [beagle-sandbox-readonly]
+    Description: The role the runner assumes for each sandbox.
+  AssumerUserName:
+    Type: String
+    Default: beagle-sandbox-assumer
+    AllowedValues: [beagle-sandbox-assumer]
+    Description: The IAM user whose key the runner holds; it can only assume the role.
+
+Resources:
+  # The only long-lived credential. Its key is created by hand
+  # (`aws iam create-access-key`) and piped straight into the Keychain;
+  # creating it here would put the secret in the stack's outputs.
+  AssumerUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: !Ref AssumerUserName
+      Path: /beagle-sandbox/
+      Policies:
+        - PolicyName: assume-readonly-role-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: AssumeTheReadOnlyRoleOnly
+                Effect: Allow
+                Action:
+                  - sts:AssumeRole
+                  - sts:TagSession
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/beagle-sandbox/${RoleName}
+
+  ReadOnlyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      Path: /beagle-sandbox/
+      Description: Read-only access for beagle sandbox agents; writes, IAM and secrets denied.
+      MaxSessionDuration: 3600
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/ReadOnlyAccess
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OnlyTheAssumerUser
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt AssumerUser.Arn
+            Action: sts:AssumeRole
+            Condition:
+              # Every session is named after its sandbox (`sandbox-<id>`),
+              # so CloudTrail shows which run did what.
+              StringLike:
+                sts:RoleSessionName: sandbox-*
+          - Sid: OnlyTheS3OptInTag
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt AssumerUser.Arn
+            Action: sts:TagSession
+            Condition:
+              ForAllValues:StringEquals:
+                # The runner's one tag: `beagle-s3-objects=read` when the
+                # plan opts into reading S3 object contents.
+                aws:TagKeys:
+                  - beagle-s3-objects
+      Policies:
+        - PolicyName: deny-writes-iam-and-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # ReadOnlyAccess grants no writes today; this keeps it that way
+              # if AWS ever adds a mutating action to it, and is what makes a
+              # write fail with "explicit deny" rather than "not allowed".
+              - Sid: DenyWriteVerbs
+                Effect: Deny
+                Action:
+                  - "*:Create*"
+                  - "*:Delete*"
+                  - "*:Put*"
+                  - "*:Update*"
+                  - "*:Modify*"
+                  - "*:Attach*"
+                  - "*:Detach*"
+                  - "*:Terminate*"
+                  - "*:Run*"
+                  - "*:Start*"
+                  - "*:Stop*"
+                  - "*:Reboot*"
+                  - "*:Restore*"
+                  - "*:Copy*"
+                  - "*:Import*"
+                  - "*:Upload*"
+                  - "*:Tag*"
+                  - "*:Untag*"
+                  - "*:Set*"
+                  - "*:Add*"
+                  - "*:Remove*"
+                  - "*:Associate*"
+                  - "*:Disassociate*"
+                  - "*:Enable*"
+                  - "*:Disable*"
+                  - "*:Register*"
+                  - "*:Deregister*"
+                  - "*:Authorize*"
+                  - "*:Revoke*"
+                  - "*:Invoke*"
+                  - "*:Send*"
+                  - "*:Publish*"
+                  - "*:Execute*"
+                  - "*:Cancel*"
+                  - "*:Reset*"
+                  - "*:Replace*"
+                  - "*:Purge*"
+                  # Reading an SQS message hides it from its real consumer.
+                  - sqs:ReceiveMessage
+                Resource: "*"
+              # Identity and the account itself: no reads either, so the
+              # agent can't map who may do what.
+              - Sid: DenyIdentityAndAccount
+                Effect: Deny
+                Action:
+                  - iam:*
+                  - organizations:*
+                  - account:*
+                  - sso:*
+                  - identitystore:*
+                Resource: "*"
+              # No chaining: a same-account role that trusts this role's ARN
+              # would otherwise be assumable without any identity policy.
+              - Sid: DenyNewCredentials
+                Effect: Deny
+                Action:
+                  - sts:AssumeRole
+                  - sts:AssumeRoleWithSAML
+                  - sts:AssumeRoleWithWebIdentity
+                  - sts:GetFederationToken
+                  - sts:GetSessionToken
+                  - sts:GetServiceBearerToken
+                  - ecr:GetAuthorizationToken
+                  - ec2:GetPasswordData
+                  - redshift:GetClusterCredentials
+                  - redshift:GetClusterCredentialsWithIAM
+                Resource: "*"
+              # Secret values. SSM has no condition key for WithDecryption,
+              # so every parameter read is denied (DescribeParameters still
+              # lists names); kms:Decrypt stops decryption on any path.
+              - Sid: DenySecretValues
+                Effect: Deny
+                Action:
+                  - secretsmanager:GetSecretValue
+                  - secretsmanager:BatchGetSecretValue
+                  - ssm:GetParameter
+                  - ssm:GetParameters
+                  - ssm:GetParametersByPath
+                  - ssm:GetParameterHistory
+                  - kms:Decrypt
+                Resource: "*"
+              # Object contents, unless the runner tagged the session because
+              # the plan's `## May` opted in. A missing tag means denied.
+              - Sid: DenyS3ObjectReadsUnlessOptedIn
+                Effect: Deny
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                  - s3:GetObjectTorrent
+                Resource: "*"
+                Condition:
+                  StringNotEquals:
+                    aws:PrincipalTag/beagle-s3-objects: read
+
+Outputs:
+  RoleArn:
+    Description: The role the runner assumes.
+    Value: !GetAtt ReadOnlyRole.Arn
+  AssumerUserName:
+    Description: Create this user's access key and pipe it into `beagle sandbox auth set-aws`.
+    Value: !Ref AssumerUser

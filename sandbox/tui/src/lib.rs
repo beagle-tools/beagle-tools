@@ -21,11 +21,12 @@
 //!                           ├─▶ net up|down ──▶ net::podman    ──▶ podman network/run/pod
 //!                           ├─▶ net <id>    ──▶ net::watch     ──▶ logs/proxy-access.log
 //!                           ├─▶ net <id> block|allow|rules ──▶ net::rules ──▶ squid -k reconfigure
-//!                           ├─▶ auth set-claude|status ──▶ auth::keychain ──▶ macOS Keychain
+//!                           ├─▶ auth set-claude|set-aws|status ──▶ auth::keychain ──▶ macOS Keychain
 //!                           └─▶ auth set-github|check-github ──▶ github ──▶ Keychain, api.github.com
 //! ```
 
 pub mod auth;
+pub mod aws;
 pub mod budget;
 mod cli;
 pub mod github;
@@ -83,6 +84,10 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      store the sandbox's GitHub App in the
                                      Keychain (sandbox/docs/github-setup.md);
                                      then delete the .pem
+  beagle sandbox auth set-aws        store the AWS assumer key, piped from `aws iam
+                                     create-access-key` (sandbox/docs/aws-setup.md)
+  beagle sandbox auth aws [--region <r>] <aws args…>
+                                     run one aws command as the read-only role
   beagle sandbox auth check-github <owner/repo> [-- <command> …]
                                      mint a token for that repo only and show
                                      what it can do; with a command, run it
@@ -142,15 +147,9 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                 }
             }
         }
-        Command::AuthStatus => {
-            let claude = auth::status(&auth::keychain(), &mut out);
-            let github = github::status(&github::keychain(), &mut out);
-            if claude == ExitCode::SUCCESS && github == ExitCode::SUCCESS {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::FAILURE
-            }
-        }
+        Command::AuthStatus => auth::status_all(&mut out),
+        Command::AuthSetAws => aws::store::set_aws_stdin(&mut out, &mut err),
+        Command::AuthAws { region, args } => aws::check::cli(&region, &args, &mut err),
         Command::NetUp { id, plan } => net_up(&id, plan.as_deref(), &mut out, &mut err),
         Command::AuthSetGithub(args) => {
             github::set_github(&github::keychain(), &args, &mut out, &mut err)

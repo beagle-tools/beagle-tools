@@ -230,7 +230,16 @@ pub(crate) fn up(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> ExitCode {
-    let extra = match plan_text.map(plan_hosts).transpose() {
+    let hosts = |text: &str| -> Result<Vec<String>, String> {
+        let mut hosts = plan_hosts(text)?;
+        // A plan with an `AWS:` line in `## May` reaches its regions' STS
+        // and service endpoints (`crate::aws::plan`).
+        if let Some(access) = crate::aws::plan::access(text)? {
+            hosts.extend(access.hosts());
+        }
+        Ok(hosts)
+    };
+    let extra = match plan_text.map(hosts).transpose() {
         Ok(hosts) => hosts.unwrap_or_default(),
         Err(e) => {
             let _ = writeln!(err, "{PROGRAM}: {e}");

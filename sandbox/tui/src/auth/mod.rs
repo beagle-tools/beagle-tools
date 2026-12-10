@@ -211,6 +211,21 @@ pub fn status(store: &dyn SecretStore, out: &mut dyn Write) -> ExitCode {
     }
 }
 
+/// `auth status`: every credential the sandbox uses, one line each (Claude,
+/// the GitHub App, AWS); fails when any is missing. Never prints a value.
+pub fn status_all(out: &mut dyn Write) -> ExitCode {
+    let codes = [
+        status(&keychain(), out),
+        crate::github::status(&crate::github::keychain(), out),
+        crate::aws::store::status(&crate::aws::store::keychain(), out),
+    ];
+    if codes.iter().all(|c| *c == ExitCode::SUCCESS) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
 /// Turns terminal echo off while it lives, when stdin is a terminal, so a
 /// pasted token isn't shown. `stty` gets the terminal as its stdin and
 /// nothing else; the token is never on its command line.
