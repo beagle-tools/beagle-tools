@@ -10,8 +10,10 @@ use crate::net::rules::Action;
 /// What `beagle sandbox` was asked to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
-    /// `--help`, `-h`, `help`, or no arguments.
+    /// `--help`, `-h` or `help`.
     Help,
+    /// No arguments: the TUI on a terminal, else the help.
+    Tui,
     /// `version`, `--version`, `-V`.
     Version,
     /// `plan new <name>`.
@@ -98,7 +100,8 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         return cmd.map(Command::Run);
     }
     match words.as_slice() {
-        [] | ["help" | "--help" | "-h"] => Ok(Command::Help),
+        [] => Ok(Command::Tui),
+        ["help" | "--help" | "-h"] => Ok(Command::Help),
         ["version" | "--version" | "-V"] => Ok(Command::Version),
         ["plan", "new", name] if !name.starts_with('-') => {
             Ok(Command::PlanNew { name: third(args) })

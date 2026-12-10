@@ -12,10 +12,12 @@
 //! `net <id> block|allow` changes what it may reach without a restart.
 //! `auth set-claude|set-github|set-aws` keep the credentials in the
 //! Keychain; the runner hands them to each round. The hidden
-//! `net up|down <id>` still brings a network up by hand.
+//! `net up|down <id>` still brings a network up by hand. With no
+//! arguments on a terminal, `tui` is a live view of every run.
 //!
 //! ```text
 //! run ──▶ cli (parse, pure) ──▶ run|ls|logs|stop|doctor ──▶ run ──▶ podman, tmux, run folder
+//!                           ├─▶ (no args, a TTY) ──▶ tui ──▶ run folders; spawns stop|resume|net
 //!                           ├─▶ plan new    ──▶ plan::template ──▶ <name>.md
 //!                           ├─▶ plan check  ──▶ plan::check    ──▶ problems, exit 1
 //!                           ├─▶ image build ──▶ image::build   ──▶ podman build
@@ -38,6 +40,7 @@ pub mod plan;
 mod run;
 pub mod stop;
 pub mod stream;
+mod tui;
 
 #[cfg(test)]
 mod tests;
@@ -69,7 +72,11 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     let mut out = io::stdout().lock();
     let mut err = io::stderr().lock();
     match command {
-        Command::Help => {
+        Command::Tui if io::stdout().is_terminal() && io::stdin().is_terminal() => {
+            drop(out);
+            tui::main(&mut err)
+        }
+        Command::Help | Command::Tui => {
             let _ = out.write_all(HELP.as_bytes());
             ExitCode::SUCCESS
         }

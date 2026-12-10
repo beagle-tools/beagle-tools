@@ -246,3 +246,19 @@ fn w_resizes_the_list_within_its_limits() {
     assert!(!app.side.is_active());
     assert_eq!(press(&mut app, KeyCode::Char('Q')), Flow::Quit);
 }
+
+#[test]
+fn sandbox_mirrors_get_a_badge() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    store
+        .create_project(&Slug::parse("sandbox-fix-3f9a").unwrap(), "Mirror", vec![])
+        .unwrap();
+    store
+        .create_project(&Slug::parse("plain").unwrap(), "Plain", vec![])
+        .unwrap();
+    let mut app = App::new(store).unwrap();
+    let screen = render(&mut app);
+    assert!(screen.contains("Mirror  sandbox "), "{screen}");
+    assert!(!screen.contains("Plain  sandbox"), "{screen}");
+}

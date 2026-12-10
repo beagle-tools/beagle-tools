@@ -22,6 +22,9 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      count across attempts; --plan applies an
                                      edited plan's Budget (same repo),
                                      --max-rounds allows n more rounds
+  beagle sandbox                     (on a terminal) a live view of every
+                                     run: enter details, n traffic, s stop,
+                                     R resume, d/a block/allow, ? keys
   beagle sandbox ls                  every run: status, attempt, round,
                                      spend, reason
   beagle sandbox logs <id> [-f]      the runner's log (-f: until it ends)

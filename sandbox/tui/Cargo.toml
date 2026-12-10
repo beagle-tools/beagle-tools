@@ -17,6 +17,11 @@ path = "src/lib.rs"
 # (beagle serve, server-mode), so no new crates.
 base64.workspace = true
 beagle-utils.workspace = true
+# The `beagle sandbox` TUI (src/tui/): the same ratatui pieces as scout
+# and agenttop.
+beagle-tui.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
 reqwest = { workspace = true, features = ["blocking"] }
 ring = "0.17"
 serde.workspace = true

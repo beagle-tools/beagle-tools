@@ -29,7 +29,7 @@ fn capture(f: impl FnOnce(&mut Vec<u8>, &mut Vec<u8>) -> ExitCode) -> (ExitCode,
 
 #[test]
 fn parses_the_commands() {
-    assert_eq!(p(&[]), Ok(Command::Help));
+    assert_eq!(p(&[]), Ok(Command::Tui));
     assert_eq!(p(&["--help"]), Ok(Command::Help));
     assert_eq!(p(&["version"]), Ok(Command::Version));
     assert_eq!(
