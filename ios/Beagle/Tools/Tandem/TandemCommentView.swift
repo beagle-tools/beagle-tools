@@ -42,9 +42,9 @@ struct TandemCommentView: View {
             .fixedSize()
             .padding(8)
             .textSelection(.enabled)
+            .accessibilityIdentifier("tandem.comment.suggestion.\(comment.id)")
         }
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
-        .accessibilityIdentifier("tandem.comment.suggestion.\(comment.id)")
       }
       ForEach(comment.replies) { reply in
         TandemCommentView(comment: reply, isReply: true)
@@ -56,7 +56,6 @@ struct TandemCommentView: View {
       }
     }
     .padding(.vertical, 2)
-    .accessibilityIdentifier("tandem.comment.\(comment.id)")
   }
 }
 
