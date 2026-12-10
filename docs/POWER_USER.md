@@ -89,7 +89,7 @@ map.
 | `beagle standup` | The TUI, plus `new`, `ticket`, `done`, `list`, `show`, `last`, `path`, `guide` |
 | `beagle tandem` | The review TUI, plus `paths`, `prs`, `comments`, `add`, `list` and the reviewer's `claim`/`ingest`/`fail` |
 | `beagle serve` | The server, plus `pair`, `install`, `uninstall`, `status`, `push setup/test`, `secrets sync/status/clear` |
-| `beagle sandbox` | In progress: `plan new <name>`, `plan check <file>` (the plan format for unattended sandbox runs) |
+| `beagle sandbox` | In progress: `plan new <name>`, `plan check <file>` (the plan format for unattended sandbox runs), `image build` (the agent image, via podman) |
 | `beagle server-mode` | `on [-t <hours>] [-f <file>] [--on-stop <file>] [--lid] …`, `extend <hours>`, `status`, `log`, `lock`, `off` |
 
 `beagle standup done` arrives in the next `beagle` release (after 0.18.0).

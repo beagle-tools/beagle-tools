@@ -1,15 +1,18 @@
 //! `beagle sandbox` — run a Claude agent on one plan inside a locked
 //! container, then walk away (`sandbox/docs/design.md`).
 //!
-//! In progress. Built so far: the plan file. `plan new` writes the
-//! template, `plan check` lists everything that would stop it from running.
+//! In progress. Built so far: the plan file and the agent image. `plan new`
+//! writes the template, `plan check` lists everything that would stop it
+//! from running, `image build` builds the agent image with podman.
 //!
 //! ```text
-//! run ──▶ cli (parse, pure) ──▶ plan new  ──▶ plan::template ──▶ <name>.md
-//!                           └─▶ plan check ──▶ plan::check   ──▶ problems, exit 1
+//! run ──▶ cli (parse, pure) ──▶ plan new    ──▶ plan::template ──▶ <name>.md
+//!                           ├─▶ plan check  ──▶ plan::check    ──▶ problems, exit 1
+//!                           └─▶ image build ──▶ image::build   ──▶ podman build
 //! ```
 
 mod cli;
+mod image;
 pub mod plan;
 
 #[cfg(test)]
@@ -24,7 +27,8 @@ use std::process::ExitCode;
 use cli::Command;
 
 /// One line for `beagle help`.
-pub const ABOUT: &str = "run an agent on one plan in a locked container (in progress: plans)";
+pub const ABOUT: &str =
+    "run an agent on one plan in a locked container (in progress: plans, image)";
 
 /// Prefix for every error line.
 const PROGRAM: &str = "beagle sandbox";
@@ -36,6 +40,8 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
   beagle sandbox plan new <name>     write <name>.md, the plan template
   beagle sandbox plan check <file>   list missing, empty and placeholder
                                      sections; exit 1 if there are any
+  beagle sandbox image build         build the agent image with podman,
+                                     tagged beagle-sandbox:<version>
   beagle sandbox version
 
 A plan is Markdown: TOML frontmatter (`title`) between `+++` lines, then
@@ -44,6 +50,10 @@ May not, Stop when, PRs, Network, Budget. The template puts a one-line
 example in each, inside <…>; `plan check` fails until every one is
 replaced. In progress: running a plan comes later. The design:
 sandbox/docs/design.md; a filled plan: sandbox/examples/plan.md.
+
+`image build` needs podman with its machine running (`podman machine
+start`). The image (sandbox/deploy/Containerfile) runs as user `agent`,
+has no sudo and no credentials; the runner sets the proxy at run time.
 ";
 
 /// Runs `beagle sandbox` with the arguments after `sandbox`.
@@ -71,6 +81,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             plan_new(Path::new(&name), &created, &mut out, &mut err)
         }
         Command::PlanCheck { file } => plan_check(Path::new(&file), &mut out, &mut err),
+        Command::ImageBuild => image::build(&mut image::System, &mut out, &mut err),
     }
 }
 
