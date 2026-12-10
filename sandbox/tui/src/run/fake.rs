@@ -21,6 +21,8 @@ pub(super) use super::fake_git::FakeGit;
 use super::folder::{self, Layout, Status};
 use super::graceful::Graceful;
 use super::hooks::{Clock, OnStop, StopReport, Stopping};
+use super::mirror::Fixed;
+use super::report::Reporter;
 use super::resume::state_for;
 use super::runner::{Outcome, Runner};
 use crate::budget::Limits;
@@ -301,6 +303,7 @@ pub(super) fn run_at(
         retry_wait: Duration::ZERO,
         auth: None,
         hard: false,
+        report: Reporter::new(Box::new(Fixed(home.path().join("store"))), "Toy plan"),
     };
     let outcome = runner.run();
     Run {

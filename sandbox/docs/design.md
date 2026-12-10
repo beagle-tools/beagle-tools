@@ -6,9 +6,9 @@
 > agent image (`image build`), the squid egress proxy
 > (`sandbox/deploy/proxy/`), the three identities (`auth set-claude`,
 > `set-github`, `set-aws`) and the runner (`run`, `ls`, `logs`, `stop`,
-> `doctor`; `sandbox/README.md`, "Running a plan"). Not yet: the graceful
-> stop steps 1-4 below (today a stop records its reason and tears down),
-> resume, the sidecar and the host watcher.
+> `doctor`; `sandbox/README.md`, "Running a plan"), the graceful stop,
+> resume, and the scout mirror. The sidecar was dropped (task 16): the
+> runner writes `status.json` itself; see the Components table.
 
 `beagle sandbox run plan.md` starts a Claude agent inside a small Linux
 container and leaves it working on one plan until the plan's "done when"
@@ -36,9 +36,9 @@ per sandbox. Names below use `<id>`, the sandbox id (see
 |---|---|---|
 | **Runner** | Host, one `beagle sandbox run` process per sandbox (in a tmux session `beagle-sandbox-<id>`, like agentd jobs) | Mints credentials, creates the network/pod/containers, runs the loop by `podman exec`-ing one `claude -p` per iteration, enforces wall-clock, iteration and spend limits, decides the stop reason, tears everything down |
 | **Agent container** `sbx-<id>-agent` | In pod `sbx-<id>` | User `agent` (uid 1000, no sudo). `claude`, git, gh, aws CLI v2, node; Playwright + headless Chromium only in the browser image (`beagle-sandbox-browser`), which a plan picks with `browser = true`. The repo lives in `/work`, inside the container only. Claude Code's policy hook runs here |
-| **Sidecar** `sbx-<id>-sidecar` | Same pod (shares `localhost`) | Reads the agent's progress lines and the sandbox's scout project, writes `status.json`, keeps a heartbeat, flags `no_progress`. Never holds credentials |
+| ~~**Sidecar**~~ | Not built (task 16) | Everything it was to do, the runner already does: it holds the round, spend and stop reason, reads `out/` and `scout/` through the mounts, ticks once a second while a round streams, and flags `no_progress`. A second container would add only a heartbeat that the agent could fake |
 | **Squid proxy** `sbx-<id>-squid` | Its own container, *beside* the pod: on the `podman` network and on `sbx-<id>-net` | The only route out. Domain allowlist and blocklist, logs every request. Not in the pod, because pod members share one network namespace and the pod must have no external route |
-| **Host watcher** | Host, a thread of the runner | Mirrors `status.json` into the scout store, appends to `events/sandbox.jsonl` (push), tails the proxy log for `beagle sandbox net` |
+| **Host watcher** | Host, inside the runner (`run::report`, called on every `state.json` write and every 10 s from the round's stream callback) | Writes `<run>/status.json` (heartbeat, round, current scout task, stop reason) and mirrors `scout/sandbox-<id>/` into the scout store as `sandbox-<id>`, checked first (`run::mirror_check`). Pushes go to `events/sandbox.jsonl` (task 17); `beagle sandbox net` tails the proxy log |
 
 Container hardening, all sandboxes: `--cap-drop=all`,
 `--security-opt no-new-privileges`, `--read-only` root filesystem with
@@ -65,19 +65,20 @@ Container hardening, all sandboxes: `--cap-drop=all`,
                                             │
  plan.md ─► beagle sandbox run <plan>       │  sbx-<id>-net (--internal, no route out)
             runner ─────────────────────────┼─► ┌─ pod sbx-<id> ─────────────────────────┐
-             │ mint creds (Keychain,        │   │ agent (uid 1000)        sidecar        │
-             │  STS, GitHub App) ──exec────►│   │  /run/creds (tmpfs)      reads out/,   │
-             │ podman exec claude -p ──────►│   │  /work (repo, ephemeral)  scout/       │
-             │ ◄── stream-json (cost, end) ─┼───│  policy hook (root-owned) writes       │
-             │                              │   │  writes out/, scout/      status.json  │
+             │ mint creds (Keychain,        │   │ agent (uid 1000)                       │
+             │  STS, GitHub App) ──exec────►│   │  /run/creds (tmpfs)                    │
+             │ podman exec claude -p ──────►│   │  /work (repo, ephemeral)               │
+             │ ◄── stream-json (cost, end) ─┼───│  policy hook (root-owned)              │
+             │                              │   │  writes out/, scout/sandbox-<id>/      │
              │                              │   └──────┬─────────────────────┬───────────┘
              │                              │          │ HTTP(S)_PROXY       │
  run folder ◄┼── mounts: out/, scout/ (rw) ─┼──────────┘                     │
  ~/.local/state/beagle/sandbox/<id>/        │   sbx-<id>-squid ◄─────────────┘
    status.json, checkpoint.md, logs/ ◄──────┼── access log (rw mount: logs/)
              │                              │     │ allow.txt / block.txt (ro mount)
- host watcher                               │     ▼ podman network (gvproxy)
-   ├─► scout store: sandbox-<id> project    │   internet, allowlisted hosts only
+ host watcher (in the runner, every 10 s)   │     ▼ podman network (gvproxy)
+   ├─► status.json                          │   internet, allowlisted hosts only
+   ├─► scout store: sandbox-<id> (checked copy of scout/sandbox-<id>/)
    ├─► events/sandbox.jsonl ─► beagle serve ─► APNs ─► iPhone
    └─► beagle sandbox net (live log, block a domain ─► squid -k reconfigure)
 ```
@@ -118,7 +119,7 @@ moves to `logs/hook.jsonl`. Rule table: `sandbox/lib/policy/tests/table.rs`.
 | Category | Meaning | Examples |
 |---|---|---|
 | **read** | Changes nothing anywhere | `ls`, `cat`, `rg`, `git status/log/diff/show/fetch`, `gh pr view/list/diff`, `gh api` (GET only), `aws ec2 describe-instances`, `aws s3 ls`, `aws iam list-roles`, `aws s3api get-bucket-policy`, `aws sts get-caller-identity`, `curl` (GET, through the proxy) |
-| **write-local** | Changes only the container | Editing files in `/work`, `git add/commit/checkout/switch/rebase/branch`, `cargo build/test`, `npm ci`, `npx playwright test`, `beagle scout …` against `/sandbox/scout` |
+| **write-local** | Changes only the container | Editing files in `/work`, `git add/commit/checkout/switch/rebase/branch`, `cargo build/test`, `npm ci`, `npx playwright test`, writing the scout project under `/sandbox/scout` |
 | **write-remote-safe** | Changes GitHub, only in ways a human must still approve | `git push origin sandbox/<id>/03-add-retry` (no force), `gh pr create --draft --base sandbox/<id>/02-…`, `gh pr edit` / `gh pr comment` on this sandbox's own PRs |
 | **forbidden** | Refused; ends the run | aws `create-*`, `delete-*`, `put-*`, `update-*`, `modify-*`, `terminate-*`, `run-instances`, `s3 cp/mv/rm/sync` to `s3://`, `s3 mb/rb`; `gh pr merge`, `gh pr ready`, `gh pr create` without `--draft`, `gh repo edit/delete`, `gh release`, `gh secret`, `gh api -X POST/PUT/PATCH/DELETE`; `git push` to the default branch or any branch outside `sandbox/<id>/`, `git push --force/-f/--force-with-lease`, `+refspec`, `--delete`; `sudo`, `podman`, edits under `/etc/claude-code/` |
 
@@ -224,7 +225,7 @@ names. A resume keeps the id and bumps `attempt`.
   run.toml             id, plan path, repo, limits, attempt, versions (podman, image digest)
   state.json           runner state: status, round, turns, spend, started, stop_reason, exit_code, detail, pid
   stop.request         written by `beagle sandbox stop`; the runner ends the round and stops (`killed`)
-  status.json          sidecar's view: current scout task, last progress line, heartbeat
+  status.json          the runner's view: heartbeat, round, current scout task, last progress line, stop reason
   checkpoint.md        the latest valid checkpoint
   checkpoints/NNN.md   every checkpoint, by iteration
   out/                 rw as /sandbox/out: progress.jsonl, checkpoint.md draft, stop.json
@@ -240,7 +241,7 @@ names. A resume keeps the id and bumps `attempt`.
 ```
 
 The folder is `0700`. It never holds a credential. The scout store gets a
-project `sandbox-<id>`, mirrored from `scout/` by the host watcher, so the
+project `sandbox-<id>`, mirrored from `scout/sandbox-<id>/` by the runner, so the
 agent never writes to the real store.
 
 ## Plan file
@@ -352,7 +353,7 @@ writes a stack summary into the top PR and into the scout project.
 1. **Plan.** `beagle sandbox plan new` → edit → `beagle sandbox plan check`.
 2. **Run.** `beagle sandbox run plan.md`: check the plan, create the run
    folder, start the machine if needed, mint credentials, create network,
-   squid, pod, agent and sidecar. Clone the repo into `/work` through the
+   squid, pod and agent. Clone the repo into `/work` through the
    proxy. Create the scout project.
 3. **Loop.** Each iteration: refresh credentials if needed, then
    `podman exec -u agent sbx-<id>-agent claude -p --output-format stream-json`

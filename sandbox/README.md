@@ -3,8 +3,8 @@
 > **Status: in progress.** Built: the plan file, the agent image, the
 > egress proxy, the credentials (`auth set-claude`, `set-github`,
 > `set-aws`), the runner (`run`, `ls`, `logs`, `stop`, `doctor`), its
-> graceful stop (final checkpoint, WIP push) and `resume`. Still to come:
-> the sidecar and scout mirroring.
+> graceful stop (final checkpoint, WIP push), `resume`, and progress in
+> scout (the `sandbox-<id>` mirror and `status.json`).
 
 `beagle sandbox run plan.md` starts a Claude agent inside a small,
 locked Linux container and leave it working on one plan until the plan's
@@ -142,6 +142,45 @@ missing image, the clone) ends `failed` with exit 1.
 runner's checkpoint, push and teardown. If the
 runner is gone (killed, the Mac restarted), `stop` tears the sandbox down
 itself and records `killed`; `ls` shows such a run as `orphaned`.
+
+### Progress in scout
+
+The agent keeps its own scout project in
+`/sandbox/scout/sandbox-<id>/` (`<run>/scout/sandbox-<id>/`): the
+runner makes `project.md` from the plan's title, and the prompt tells the
+agent the format for `tasks/NN-slug.md` and `log.md`. There is no
+`beagle` in the image, so the agent writes the files itself.
+
+The runner mirrors that project into your scout store (wherever
+`beagle scout root` points) as project `sandbox-<id>`, after every
+`state.json` write and every 10 s while a round runs, so
+`beagle scout show sandbox-<id>`, the scout TUI and the phone follow it.
+Before copying it checks what the agent wrote: only `project.md`,
+`log.md` and `tasks/NN-slug.md`, regular files (no symlinks), 256 KiB
+each (2 MiB for `log.md`), at most 200 tasks, and frontmatter with
+exactly scout's keys and statuses. Anything else is left out and said
+once in `runner.log`. The mirror is a read-only copy marked by the link
+`beagle://sandbox/<id>` in its `links`; a `sandbox-<id>` folder without
+that link is never overwritten. Its `log.md` is the agent's log merged by
+time with the runner's events (`logs/scout-events.log`: attempt start,
+each round, the stop and its push) and the `net block`/`allow` changes
+(`logs/net-changes.jsonl`).
+
+`<run>/status.json`, rewritten at the same times:
+
+```json
+{ "id": "fix-retry-3f9a", "heartbeat": "2026-12-10T10:31:20Z",
+  "status": "running", "attempt": 1, "round": 3, "max_rounds": 30,
+  "cost_usd": 1.84,
+  "task": { "id": "02-add-retry", "title": "Add retry", "status": "working" },
+  "tasks": [1, 4], "progress": "retry added to the client",
+  "stop_reason": null, "detail": null,
+  "scout_project": "sandbox-fix-retry-3f9a", "mirror_error": null }
+```
+
+A `heartbeat` more than a minute old while `status` is `running` means
+the runner is gone. The file is outside `out/`, so the agent can't write
+it.
 
 ## Resuming a stopped run
 

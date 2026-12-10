@@ -23,6 +23,7 @@ use super::folder::{write_state, Layout, Log, State, Status};
 use super::hooks::{Clock, OnStop, StopReport, Stopping};
 use super::plan_info::{done_items, DoneItem, Repo};
 use super::progress::{self, Progress};
+use super::report::Reporter;
 use super::{check, prompt, signals};
 use crate::budget::{Limits, Tracker};
 use crate::image::Runtime;
@@ -65,6 +66,8 @@ pub(crate) struct Runner<'a> {
     /// The agent can't take a checkpoint turn (a signal, or Claude stops
     /// answering).
     pub hard: bool,
+    /// `status.json` and the scout mirror.
+    pub report: Reporter,
 }
 
 impl Runner<'_> {
@@ -288,6 +291,7 @@ impl Runner<'_> {
         if let Err(e) = write_state(&self.layout, &mut self.state) {
             self.log.line(&format!("couldn't write state.json: {e}"));
         }
+        self.report.saved(&self.layout, &self.state, &self.log);
     }
 
     fn finish(mut self, reason: StopReason) -> Outcome {
