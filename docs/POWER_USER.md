@@ -350,9 +350,9 @@ wait = "tailscale ip -4"
 timeout = 60
 ```
 
-On the phone, the home screen shows server mode and the time left.
-Extending from the phone is coming in an app update; until then, run
-`beagle server-mode extend` on the Mac. Pushes
+On the phone, the home screen shows server mode and the time left. Tap the
+timer to extend a timed session from the phone; it does what
+`beagle server-mode extend` does on the Mac (needs `beagle` 0.20.0). Pushes
 for server mode are in [§11](#11-push-notifications-end-to-end). Every flag
 and key is in [`server-mode/README.md`](../server-mode/README.md).
 
@@ -472,17 +472,18 @@ own key. There's no relay and no third party.
 
 | Tool | Kind | Default | Since |
 |---|---|---|---|
-| scout | `blocked` (a task needs you, with sound), `project_started`, `project_done`, `task_paused` | on | released |
-| scout | `task_done`, `task_started` | off | released |
-| rex | `blocked` (with sound), `done`; `notification` (noisy) | on, on; off | released |
-| agent | `run_failed`: a run failed or timed out | on | released |
-| rca | `fix_pr_opened`, `gave_up` (with sound) | on | released |
-| server-mode | `ending_soon`: 15 minutes left (with sound) | on | released |
-| server-mode | `stopped`, `not_ready` | on | next release |
-| tandem | `review_ready`, `review_failed` | on | next release |
-| standup | `ready` (from `beagle standup done`) | on | next release |
+| scout | `blocked` (a task needs you, with sound), `project_started`, `project_done`, `task_paused` | on | 0.18.0 |
+| scout | `task_done`, `task_started` | off | 0.18.0 |
+| rex | `blocked` (with sound), `done`; `notification` (noisy) | on, on; off | 0.18.0 |
+| agent | `run_failed`: a run failed or timed out | on | 0.18.0 |
+| rca | `fix_pr_opened`, `gave_up` (with sound) | on | 0.18.0 |
+| server-mode | `ending_soon`: 15 minutes left (with sound); tap opens the extend sheet | on | 0.18.0 |
+| server-mode | `stopped`, `not_ready` | on | 0.19.0 |
+| tandem | `review_ready`, `review_failed` | on | 0.19.0 |
+| standup | `ready` (from `beagle standup done`) | on | 0.19.0 |
+| recap | `pr_closed`, `new_comments`, `ready` | on | 0.20.0 |
 
-"Released" means in `beagle` 0.18.0. The phone's settings screen lists
+"Since" is the first `beagle` release with that push. The phone's settings screen lists
 whatever the Mac's `beagle serve` offers.
 
 **Limits.** Pushes go out only while the Mac is awake and `beagle serve`
@@ -633,7 +634,8 @@ beagle server-mode status            # the checklist: serve, certificate, push, 
 ```
 
 Close the lid and go. Before the end you get "Server mode · ends in 15 min"
-on the phone; to keep going, run `beagle server-mode extend 4` on the Mac.
+on the phone; tap it to extend from the phone, or run
+`beagle server-mode extend 4` on the Mac.
 When it ends, the Mac stops serving, lid sleep comes back, and it can sleep
 again. If it rebooted in the night, `beagle server-mode status` or
 `beagle doctor` offers to restore lid sleep.
