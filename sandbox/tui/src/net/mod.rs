@@ -12,11 +12,19 @@
 //! plan. [`podman`] turns them into podman commands behind the
 //! [`crate::image::Runtime`] seam, and backs the hidden
 //! `beagle sandbox net up|down <id>` used to check the network by hand.
+//! [`watch`] tails a run's access log (`beagle sandbox net <id>`), and
+//! [`rules`] blocks or allows a domain mid-run (`net <id> block|allow`).
 
 pub(crate) mod podman;
+pub(crate) mod rules;
+pub(crate) mod watch;
 
 #[cfg(test)]
+mod rules_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod watch_tests;
 
 use crate::plan;
 
@@ -145,7 +153,7 @@ fn strip_comments(line: &str) -> String {
 /// A host name squid's `dstdomain` takes: lowercase labels of letters,
 /// digits and `-`, at least two, optionally led by `.` for "and every
 /// subdomain". IP addresses are refused; allow names, not addresses.
-fn valid_host(host: &str) -> bool {
+pub(crate) fn valid_host(host: &str) -> bool {
     let name = host.strip_prefix('.').unwrap_or(host);
     let labels: Vec<&str> = name.split('.').collect();
     labels.len() >= 2

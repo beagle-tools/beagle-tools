@@ -7,13 +7,16 @@
 //! with podman (and, with `--browser`, the Playwright variant plans opt
 //! into with `browser = true`). The hidden `net up|down <id>` brings a
 //! sandbox's network, proxy and agent pod up and down by hand until `run`
-//! exists.
+//! exists; `net <id>` watches its traffic and `net <id> block|allow`
+//! changes what it may reach without a restart.
 //!
 //! ```text
 //! run ──▶ cli (parse, pure) ──▶ plan new    ──▶ plan::template ──▶ <name>.md
 //!                           ├─▶ plan check  ──▶ plan::check    ──▶ problems, exit 1
 //!                           ├─▶ image build ──▶ image::build   ──▶ podman build
-//!                           └─▶ net up|down ──▶ net::podman    ──▶ podman network/run/pod
+//!                           ├─▶ net up|down ──▶ net::podman    ──▶ podman network/run/pod
+//!                           ├─▶ net <id>    ──▶ net::watch     ──▶ logs/proxy-access.log
+//!                           └─▶ net <id> block|allow|rules ──▶ net::rules ──▶ squid -k reconfigure
 //! ```
 
 mod cli;
@@ -26,8 +29,8 @@ mod tests;
 
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, Write};
-use std::path::Path;
+use std::io::{self, IsTerminal, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use cli::Command;
@@ -51,6 +54,15 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
   beagle sandbox image build --browser
                                      also build beagle-sandbox-browser:<version>
                                      (Playwright + headless Chromium) on it
+  beagle sandbox net <id> [--follow|--no-follow] [--json]
+                                     a running sandbox's traffic: time, method,
+                                     host, status, bytes, allowed/DENIED
+                                     (follows by default on a terminal)
+  beagle sandbox net <id> block <domain>
+  beagle sandbox net <id> allow <domain>
+                                     refuse / allow a domain right away, no
+                                     restart; `.example.com` covers subdomains
+  beagle sandbox net <id> rules      the sandbox's allow and block lists
   beagle sandbox version
 
 A plan is Markdown: TOML frontmatter (`title`, and `browser = true` to
@@ -101,6 +113,86 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                 return ExitCode::from(2);
             }
             net::podman::down(&mut image::System, &id, &mut out, &mut err)
+        }
+        Command::NetWatch { id, follow, json } => {
+            let opts = net::watch::Options {
+                follow: follow.unwrap_or_else(|| io::stdout().is_terminal()),
+                json,
+            };
+            net_watch(&id, opts, &mut out, &mut err)
+        }
+        Command::NetChange { id, action, domain } => match net_run_dir(&id, &mut err) {
+            Ok(run) => {
+                let change = net::rules::Change {
+                    run: &run,
+                    id: &id,
+                    action,
+                    input: &domain,
+                };
+                let settle = std::time::Duration::from_millis(1500);
+                net::rules::change(&mut image::System, change, settle, &mut out, &mut err)
+            }
+            Err(code) => code,
+        },
+        Command::NetRules { id } => match net_run_dir(&id, &mut err) {
+            Ok(run) => net::rules::rules(&run, &mut out, &mut err),
+            Err(code) => code,
+        },
+    }
+}
+
+/// A sandbox's run folder, which must have its `net/` lists (`net up`
+/// writes them); `Err` is the exit code after printing why.
+fn net_run_dir(id: &str, err: &mut dyn Write) -> Result<PathBuf, ExitCode> {
+    if !plan::valid_name(id) {
+        let _ = writeln!(err, "{PROGRAM}: `{id}` is not a sandbox id");
+        return Err(ExitCode::from(2));
+    }
+    let Some(home) = std::env::var_os("HOME") else {
+        let _ = writeln!(err, "{PROGRAM}: HOME is not set");
+        return Err(ExitCode::FAILURE);
+    };
+    let run = net::podman::run_dir(Path::new(&home), id);
+    if !run.join("net").is_dir() {
+        let _ = writeln!(
+            err,
+            "{PROGRAM}: no sandbox `{id}` ({} has no net/)",
+            run.display()
+        );
+        return Err(ExitCode::FAILURE);
+    }
+    Ok(run)
+}
+
+/// `net <id>`: prints (and with `follow`, keeps printing) the access log.
+fn net_watch(
+    id: &str,
+    opts: net::watch::Options,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> ExitCode {
+    let run = match net_run_dir(id, err) {
+        Ok(run) => run,
+        Err(code) => return code,
+    };
+    let log = run.join(net::watch::ACCESS_LOG);
+    let mut wait = || {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        true
+    };
+    match net::watch::tail(&log, opts, out, &mut wait) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let _ = writeln!(
+                err,
+                "{PROGRAM}: no traffic yet ({} doesn't exist)",
+                log.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: read {}: {e}", log.display());
+            ExitCode::FAILURE
         }
     }
 }
@@ -223,7 +315,7 @@ fn plan_check(file: &Path, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode
 }
 
 /// Now, as RFC 3339 UTC to the second.
-fn now_rfc3339() -> String {
+pub(crate) fn now_rfc3339() -> String {
     let now = time::OffsetDateTime::now_utc();
     let now = now.replace_nanosecond(0).unwrap_or(now);
     now.format(&time::format_description::well_known::Rfc3339)

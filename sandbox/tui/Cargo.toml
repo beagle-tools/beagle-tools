@@ -12,6 +12,7 @@ name = "sandbox"
 path = "src/lib.rs"
 
 [dependencies]
+serde_json.workspace = true
 tempfile.workspace = true
 time.workspace = true
 toml.workspace = true

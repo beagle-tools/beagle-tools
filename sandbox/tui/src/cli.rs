@@ -2,6 +2,8 @@
 
 use std::ffi::OsString;
 
+use crate::net::rules::Action;
+
 /// What `beagle sandbox` was asked to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -34,6 +36,29 @@ pub(crate) enum Command {
     },
     /// `net down <id>` (hidden): removes what `net up` made.
     NetDown {
+        /// The sandbox id.
+        id: String,
+    },
+    /// `net <id> [--follow|--no-follow] [--json]`: the proxy access log.
+    NetWatch {
+        /// The sandbox id.
+        id: String,
+        /// `--follow` / `--no-follow`; `None` = follow when stdout is a TTY.
+        follow: Option<bool>,
+        /// JSON lines instead of rows.
+        json: bool,
+    },
+    /// `net <id> block|allow <domain>`.
+    NetChange {
+        /// The sandbox id.
+        id: String,
+        /// Block or allow.
+        action: Action,
+        /// The domain as typed; checked by `net::rules::parse_host`.
+        domain: String,
+    },
+    /// `net <id> rules`: the allow and block lists.
+    NetRules {
         /// The sandbox id.
         id: String,
     },
@@ -70,8 +95,16 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["net", "down", id] if !id.starts_with('-') => Ok(Command::NetDown {
             id: (*id).to_owned(),
         }),
+        ["net", id, rest @ ..] if !id.starts_with('-') && !matches!(*id, "up" | "down") => {
+            net_on(id, rest).ok_or_else(|| {
+                format!(
+                    "net: expected `<id> [--follow|--no-follow] [--json]`, `<id> block|allow <domain>` or `<id> rules`, got `{}`",
+                    words[1..].join(" ")
+                )
+            })
+        }
         ["net", ..] => Err(format!(
-            "net: expected `up <id> [<plan>]` or `down <id>`, got `{}`",
+            "net: expected `<id>`, `<id> block|allow <domain>` or `<id> rules`, got `{}`",
             words[1..].join(" ")
         )),
         ["image", ..] => Err(format!(
@@ -89,6 +122,36 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
             words[1..].join(" ")
         )),
         [other, ..] => Err(format!("unknown command `{other}`")),
+    }
+}
+
+/// `net <id> …` after the id; `None` when it isn't one of them.
+fn net_on(id: &str, rest: &[&str]) -> Option<Command> {
+    let id = id.to_owned();
+    match rest {
+        ["block", domain] => Some(Command::NetChange {
+            id,
+            action: Action::Block,
+            domain: (*domain).to_owned(),
+        }),
+        ["allow", domain] => Some(Command::NetChange {
+            id,
+            action: Action::Allow,
+            domain: (*domain).to_owned(),
+        }),
+        ["rules"] => Some(Command::NetRules { id }),
+        flags => {
+            let (mut follow, mut json) = (None, false);
+            for flag in flags {
+                match *flag {
+                    "--follow" | "-f" => follow = Some(true),
+                    "--no-follow" => follow = Some(false),
+                    "--json" => json = true,
+                    _ => return None,
+                }
+            }
+            Some(Command::NetWatch { id, follow, json })
+        }
     }
 }
 
