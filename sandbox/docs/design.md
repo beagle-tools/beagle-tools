@@ -29,7 +29,7 @@ per sandbox. Names below use `<id>`, the sandbox id (see
 | Component | Runs where | What it does |
 |---|---|---|
 | **Runner** | Host, one `beagle sandbox run` process per sandbox (in a tmux session `beagle-sandbox-<id>`, like agentd jobs) | Mints credentials, creates the network/pod/containers, runs the loop by `podman exec`-ing one `claude -p` per iteration, enforces wall-clock, iteration and spend limits, decides the stop reason, tears everything down |
-| **Agent container** `sbx-<id>-agent` | In pod `sbx-<id>` | User `agent` (uid 1000, no sudo). `claude`, git, gh, aws CLI v2, node, Playwright + headless Chromium. The repo lives in `/work`, inside the container only. Claude Code's policy hook runs here |
+| **Agent container** `sbx-<id>-agent` | In pod `sbx-<id>` | User `agent` (uid 1000, no sudo). `claude`, git, gh, aws CLI v2, node; Playwright + headless Chromium only in the browser image (`beagle-sandbox-browser`), which a plan picks with `browser = true`. The repo lives in `/work`, inside the container only. Claude Code's policy hook runs here |
 | **Sidecar** `sbx-<id>-sidecar` | Same pod (shares `localhost`) | Reads the agent's progress lines and the sandbox's scout project, writes `status.json`, keeps a heartbeat, flags `no_progress`. Never holds credentials |
 | **Squid proxy** `sbx-<id>-squid` | Its own container, *beside* the pod: on the `podman` network and on `sbx-<id>-net` | The only route out. Domain allowlist and blocklist, logs every request. Not in the pod, because pod members share one network namespace and the pod must have no external route |
 | **Host watcher** | Host, a thread of the runner | Mirrors `status.json` into the scout store, appends to `events/sandbox.jsonl` (push), tails the proxy log for `beagle sandbox net` |
@@ -223,8 +223,11 @@ agent never writes to the real store.
 
 ## Plan file
 
-Markdown with fixed `##` headings. `beagle sandbox plan new` writes the
-template; `beagle sandbox plan check` fails on any missing or empty one.
+Markdown with TOML frontmatter (`title`; optional `browser = true` to run
+in the browser image, Playwright + headless Chromium on top of the base)
+and fixed `##` headings. `beagle sandbox plan new` writes the template;
+`beagle sandbox plan check` fails on any missing or empty one, and on a
+`browser` that isn't a boolean.
 
 | Section | Holds |
 |---|---|

@@ -19,8 +19,11 @@ pub(crate) enum Command {
         /// The plan file.
         file: OsString,
     },
-    /// `image build`.
-    ImageBuild,
+    /// `image build [--browser]`.
+    ImageBuild {
+        /// Also build the browser variant on top of the base.
+        browser: bool,
+    },
 }
 
 /// Parses the arguments after `sandbox`.
@@ -39,9 +42,10 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["plan", "check", file] if !file.starts_with('-') => {
             Ok(Command::PlanCheck { file: third(args) })
         }
-        ["image", "build"] => Ok(Command::ImageBuild),
+        ["image", "build"] => Ok(Command::ImageBuild { browser: false }),
+        ["image", "build", "--browser"] => Ok(Command::ImageBuild { browser: true }),
         ["image", ..] => Err(format!(
-            "image: expected `build`, got `{}`",
+            "image: expected `build` or `build --browser`, got `{}`",
             words[1..].join(" ")
         )),
         ["plan", "new"] => {

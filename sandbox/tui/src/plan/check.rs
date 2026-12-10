@@ -93,7 +93,8 @@ pub fn check(text: &str) -> Vec<Problem> {
     problems
 }
 
-/// The frontmatter must parse as TOML and give the plan a `title`.
+/// The frontmatter must parse as TOML and give the plan a `title`; an
+/// optional `browser` must be a boolean.
 fn frontmatter_problems(frontmatter: Option<&str>) -> Vec<Problem> {
     let Some(source) = frontmatter else {
         return vec![Problem::at(
@@ -110,6 +111,20 @@ fn frontmatter_problems(frontmatter: Option<&str>) -> Vec<Problem> {
             )]
         }
     };
+    let mut problems = title_problems(&table);
+    match table.get("browser") {
+        None | Some(toml::Value::Boolean(_)) => {}
+        Some(_) => problems.push(Problem::at(
+            1,
+            "frontmatter: `browser` must be `true` or `false` (true runs the plan in the browser image)"
+                .to_owned(),
+        )),
+    }
+    problems
+}
+
+/// The frontmatter's `title`: a string, not empty, no placeholder.
+fn title_problems(table: &toml::Table) -> Vec<Problem> {
     match table.get("title") {
         Some(toml::Value::String(title)) if title.trim().is_empty() => {
             vec![Problem::at(1, "frontmatter: `title` is empty".to_owned())]

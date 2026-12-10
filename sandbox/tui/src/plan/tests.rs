@@ -255,3 +255,28 @@ fn plan_names() {
         assert!(!valid_name(bad), "{bad:?}");
     }
 }
+
+#[test]
+fn browser_must_be_a_boolean() {
+    let with = |line: &str| EXAMPLE.replacen("+++\n", &format!("+++\n{line}\n"), 1);
+    for ok in ["browser = true", "browser = false"] {
+        assert_eq!(messages(&with(ok)), Vec::<String>::new(), "{ok}");
+    }
+    for bad in ["browser = \"yes\"", "browser = 1"] {
+        assert_eq!(
+            messages(&with(bad)),
+            vec!["line 1: frontmatter: `browser` must be `true` or `false` (true runs the plan in the browser image)"],
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn browser_is_read_from_the_frontmatter() {
+    let with = |line: &str| EXAMPLE.replacen("+++\n", &format!("+++\n{line}\n"), 1);
+    assert!(browser(&with("browser = true")));
+    assert!(!browser(&with("browser = false")));
+    assert!(!browser(&with("browser = \"true\"")));
+    assert!(!browser(EXAMPLE));
+    assert!(!browser("no frontmatter"));
+}
