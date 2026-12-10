@@ -48,13 +48,15 @@ pub struct Claimed {
 
 /// Claims the oldest pending job, fetches its PR, and writes
 /// `<out>/context.md` for the reviewer. A job whose PR cannot be fetched
-/// is failed (the TUI shows why) and the next one is tried.
+/// is failed (the TUI shows why), pushes "review failed" through the
+/// spools in `events`, and the next one is tried.
 pub async fn claim(
     cache: &Cache,
     client: &GithubClient,
     out: &Path,
     agent: &str,
     program: &str,
+    events: Option<&Path>,
 ) -> Result<Option<Claimed>> {
     while let Some(job) = cache.claim_review_job()? {
         let run_id = uuid::Uuid::new_v4().to_string();
@@ -95,15 +97,29 @@ pub async fn claim(
             Err(e) => {
                 let error = format!("could not fetch {}: {e}", pr.label());
                 eprintln!("{error}");
-                run.status = RunStatus::Failed;
-                run.finished_at = Some(Utc::now());
-                run.error = Some(error.clone());
-                cache.put_agent_run(&run)?;
-                cache.finish_review_job(&job.id, Some(&run_id), Some(&error))?;
+                unfetched(cache, run, &job.id, &error, events)?;
             }
         }
     }
     Ok(None)
+}
+
+/// Fails `run`, whose PR could not be fetched, finishes its job `job_id`
+/// with `error`, and pushes "review failed" through the spools in `events`.
+fn unfetched(
+    cache: &Cache,
+    mut run: AgentRun,
+    job_id: &str,
+    error: &str,
+    events: Option<&Path>,
+) -> Result<()> {
+    run.status = RunStatus::Failed;
+    run.finished_at = Some(Utc::now());
+    run.error = Some(error.to_owned());
+    cache.put_agent_run(&run)?;
+    cache.finish_review_job(job_id, Some(&run.run_id), Some(error))?;
+    notify(&run, push::Outcome::Failed { error }, events);
+    Ok(())
 }
 
 async fn prepare(

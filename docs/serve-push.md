@@ -681,8 +681,8 @@ CLI queue pushes: the Tandem desktop app's own reviews do not.
 - `review_ready`: once `ingest` has stored the review and marked the run
   succeeded. A review `ingest` refuses (bad lines, an unknown run, or one
   already loaded) pushes nothing.
-- `review_failed`: once `fail` has marked the run failed. A run `claim`
-  fails itself (the PR could not be fetched) pushes nothing.
+- `review_failed`: once `fail` has marked the run failed, or `claim` has
+  failed one itself because its PR could not be fetched.
 - Best effort: the write never fails or delays the command, and
   `BEAGLE_EVENTS=0` turns it off.
 
