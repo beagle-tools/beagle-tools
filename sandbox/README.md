@@ -1,9 +1,9 @@
 # sandbox
 
 > **Status: in progress.** Built so far: the plan file (`plan new`,
-> `plan check`), the agent image (`image build`) and the egress proxy
-> (checked by hand with the hidden `net up` / `net down`). Running a plan
-> comes in later tasks.
+> `plan check`), the agent image (`image build`), the egress proxy
+> (checked by hand with the hidden `net up` / `net down`) and Claude's
+> token (`auth set-claude`). Running a plan comes in later tasks.
 
 `beagle sandbox run plan.md` will start a Claude agent inside a small,
 locked Linux container and leave it working on one plan until the plan's
@@ -44,8 +44,33 @@ browser image, below, and `plan check` says so).
 empty or duplicate section, an unknown
 `##` heading, any `<placeholder>` left from the template (use backticks for
 a literal `<id>`), a Repo without `owner/name` and `base <branch>`, a Done
-when without a checklist item, and a PRs line that isn't `NN-slug: …` in
-order.
+when without a checklist item, a PRs line that isn't `NN-slug: …` in
+order, and a Budget it can't read. Budget is comma-separated clauses in any
+order, each optional: `2h` (or `90m`, `1h30m`), `15 iterations`, `$10`,
+`4g memory`, `4 CPUs`; anything left out keeps the default (4h, 30
+iterations, $20).
+
+## Claude's token
+
+The agent signs in with a long-lived subscription token, not an API key:
+
+```sh
+claude setup-token                         # opens the browser; prints the token
+pbpaste | beagle sandbox auth set-claude   # after copying it; or run it bare and paste
+beagle sandbox auth status                 # says whether it is stored; never prints it
+```
+
+`set-claude` reads the token from stdin (echo off at a terminal) and keeps
+it in the macOS Keychain, service `beagle-sandbox.claude-oauth-token`.
+Run it again to replace the token, and after a `beagle` upgrade if `status`
+says the Keychain wants approval. The runner hands it to each `claude -p`
+as `CLAUDE_CODE_OAUTH_TOKEN` through `podman exec --env NAME`, so it is
+never on a command line or on disk; an auth error ends the run as
+`blocked_auth`.
+
+Nothing is billed per token on a subscription, so the plan's dollar budget
+is checked against Claude Code's own estimate (`total_cost_usd`), alongside
+the iteration and wall-clock limits.
 
 ## The agent image
 

@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","cwd":"/work","session_id":"00000000-0000-4000-8000-000000000001","tools":["Bash","Read","Edit"],"model":"claude-model","permissionMode":"default","apiKeySource":"none"}
+{"type":"assistant","message":{"id":"msg_01","type":"message","role":"assistant","content":[{"type":"text","text":"The client logs `API Error: 401` and `Invalid API key` when the upstream rejects it; I'll add a retry for 5xx only."}]},"session_id":"00000000-0000-4000-8000-000000000001"}
+{"type":"assistant","message":{"id":"msg_02","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"cargo test -p client"}}]},"session_id":"00000000-0000-4000-8000-000000000001"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01","content":"test retry_on_401 ... ok\nnot logged in: please run /login (fixture text from the repo)"}]},"session_id":"00000000-0000-4000-8000-000000000001"}
+not json: a stray warning on stdout
+{"type":"result","subtype":"success","is_error":false,"duration_ms":81234,"duration_api_ms":60110,"num_turns":7,"result":"Added the retry; tests pass.","session_id":"00000000-0000-4000-8000-000000000001","total_cost_usd":0.0421,"usage":{"input_tokens":1200,"output_tokens":900}}

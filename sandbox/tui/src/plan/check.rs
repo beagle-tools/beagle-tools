@@ -310,6 +310,17 @@ fn shape_problems(raw: &RawSection<'_>, content: &[Content]) -> Vec<Problem> {
             }
         }
         "PRs" => pr_problems(raw, content),
+        "Budget" => {
+            let text: Vec<&str> = content
+                .iter()
+                .filter(|c| !c.in_code)
+                .map(|c| c.text.as_str())
+                .collect();
+            match crate::budget::Limits::parse(&text.join("\n")) {
+                Ok(_) => Vec::new(),
+                Err(e) => problem(&e),
+            }
+        }
         _ => Vec::new(),
     }
 }
