@@ -310,6 +310,7 @@ dependencies = [
  "beagle",
  "beagle-agent",
  "beagle-recap",
+ "beagle-sandbox",
  "beagle-scout",
  "beagle-standup",
  "beagle-tui",

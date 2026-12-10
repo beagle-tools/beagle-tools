@@ -37,6 +37,7 @@ mod help;
 mod image;
 mod net;
 pub mod plan;
+pub mod push;
 mod run;
 pub mod stop;
 pub mod stream;

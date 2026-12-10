@@ -39,7 +39,8 @@ struct RootView: View {
       if path.count > 1 { path = NavigationPath() }
     }
     // A tool's link (a tapped notification, or `beagle://scout/projects/…`) opens its screen;
-    // `beagle://server-mode/extend` opens home with server mode's extend sheet.
+    // `beagle://server-mode/extend` opens home with server mode's extend sheet, and a link from
+    // a tool with no screen for it yet (`beagle://sandbox/<id>`) opens home.
     // Anything else is a pairing link: scanning the QR code with the iPhone Camera app opens it
     // here, and pairing still waits for a tap on Pair, so a stray link can't repoint the app.
     .onOpenURL(perform: open)
@@ -65,6 +66,10 @@ struct RootView: View {
     } else if let toolPath = Tools.path(for: url) {
       openedLink = nil
       path = toolPath
+    } else if Tools.opensHome(url) {
+      // A push from a tool with no screen for its link yet (Sandbox, Recap, RCA…).
+      openedLink = nil
+      path = NavigationPath()
     } else {
       openedLink = OpenedLink(text: url.absoluteString)
     }

@@ -34,10 +34,12 @@ nonisolated struct ToolIcon: Equatable, Sendable {
     id: "standup", name: "Standup", systemImage: "person.3", tint: [0.88, 0.30, 0.58])
   static let serverMode = ToolIcon(
     id: "server-mode", name: "Server mode", systemImage: "server.rack", tint: [0.40, 0.45, 0.53])
+  static let sandbox = ToolIcon(
+    id: "sandbox", name: "Sandbox", systemImage: "shippingbox", tint: [0.62, 0.42, 0.24])
 
   /// Every tool a push can name.
   static let all: [ToolIcon] = [
-    scout, rex, agent, rca, tandem, recap, standup, serverMode, beagle,
+    scout, rex, agent, rca, tandem, recap, standup, serverMode, sandbox, beagle,
   ]
 
   /// The tool a push's `beagle.tool` names; nil for one the app doesn't know.

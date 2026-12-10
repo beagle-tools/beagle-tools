@@ -12,7 +12,8 @@ struct ToolIconTests {
       ("scout", "Scout", "binoculars"), ("agent", "Agent", "cpu"), ("rex", "Rex", "terminal"),
       ("rca", "RCA", "stethoscope"), ("tandem", "Tandem", "arrow.triangle.pull"),
       ("recap", "Recap", "doc.text.magnifyingglass"), ("standup", "Standup", "person.3"),
-      ("server-mode", "Server mode", "server.rack"), ("beagle", "Beagle", "pawprint.fill"),
+      ("server-mode", "Server mode", "server.rack"), ("sandbox", "Sandbox", "shippingbox"),
+      ("beagle", "Beagle", "pawprint.fill"),
     ]
     for (id, name, symbol) in expected {
       let icon = try #require(ToolIcon.named(id), "\(id)")
@@ -52,6 +53,7 @@ struct ToolIconTests {
     #expect(ToolNotification.tool(in: ["beagle": ["tool": "scout", "kind": "blocked"]]) == .scout)
     #expect(ToolNotification.tool(in: ["beagle": ["tool": "beagle"]]) == .beagle)
     #expect(ToolNotification.tool(in: ["beagle": ["tool": "tandem"]]) == .tandem)
+    #expect(ToolNotification.tool(in: ["beagle": ["tool": "sandbox"]]) == .sandbox)
     #expect(ToolNotification.tool(in: ["beagle": ["tool": "made-up-tool"]]) == nil)
     #expect(ToolNotification.tool(in: ["beagle": ["kind": "blocked"]]) == nil)
     #expect(ToolNotification.tool(in: ["beagle": ["tool": 1]]) == nil)

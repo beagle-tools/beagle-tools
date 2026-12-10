@@ -365,7 +365,8 @@ Tandem's review queue's from its crate ([Tandem](#tandem): a queued review
 is ready, or failed), Standup's by `beagle standup done`
 ([Standup](#standup): a report is ready), and Recap's from its crate
 ([Recap](#recap): a PR merged or closed, new comments, or a write-up is
-ready).
+ready), and the sandbox's from its crate ([Sandbox](#sandbox): a run is
+blocked, done, or failed).
 
 The app needs no list change: the catalog drives the settings screen, and
 the tool's module handles its `link`.
@@ -777,6 +778,62 @@ command (or the open TUI) that notices.
   `BEAGLE_EVENTS=0` turns it off. A recap `Store` writes events only when
   given an events directory (`Store::with_events`), which only the
   `beagle recap` command does, so tests never touch the real spool.
+
+## Sandbox
+
+The sandbox (`beagle sandbox`, one Claude agent on one plan in a locked
+container) pushes when a run stops and needs you, finishes, or fails, so
+you can walk away. The record and the catalog live in `sandbox::push`
+(`sandbox/tui/src/push.rs`); the runner calls `sandbox::push::notify` at
+start and at each stop (`sandbox/docs/design.md`, "Stop reasons").
+
+**Kinds** (the app's Sandbox section; thread-id `sandbox-<id>`):
+
+| Kind | Stop reasons | Label | Default | Sound | Priority |
+|---|---|---|---|---|---|
+| `blocked` | `blocked_auth`, `critical_command`, `agent_blocked`, `no_progress` | A run is blocked (needs you) | on | yes | 10 |
+| `done` | `done` | A run is done | on | no | 5 |
+| `failed` | `budget`, `timeout`, or the runner crashed | A run hit a limit or crashed | on | yes | 5 |
+| `started` | (a run starts or resumes) | A run starts | off | no | 5 |
+
+`killed` (`beagle sandbox stop`, a signal) sends nothing: you did it.
+
+**Fields.** The shared record, in `events/sandbox.jsonl`:
+
+```json
+{"v":1,"id":"3c1d…","time":"2026-12-10T15:00:00Z","tool":"sandbox","kind":"blocked",
+ "project":"fix-retry-3f9a","project_title":"Retry the uploader",
+ "task":"attempt-1","task_title":null,
+ "title":"Sandbox · blocked","subtitle":"fix-retry-3f9a",
+ "body":"Needs a login: AWS SSO session expired.\nNext: sign in again (`beagle sandbox auth status`), then `beagle sandbox resume fix-retry-3f9a`.",
+ "link":"beagle://sandbox/fix-retry-3f9a"}
+```
+
+- `project` and `subtitle` are the sandbox id, `project_title` the plan's
+  title, `task` the attempt (`attempt-<n>`). `title` is `Sandbox · <kind>`.
+- `body` for `blocked` and `failed` is the reason in plain words, the
+  stop's own summary when there is one, and the next step. For `done` it
+  is the plan's title, how many draft PRs, and the first PR's URL. For
+  `started`, the plan's title and the attempt.
+- A summary is scrubbed before it lands: terminal escapes and newlines
+  gone, anything shaped like a credential (`ghs_…`, `sk-…`, `AKIA…`, a
+  JWT, a long letters-and-digits run, `key=value` for token, secret,
+  password, key or auth, the word after `Bearer`) replaced with
+  `[redacted]`, long paths cut to their last two parts, and the whole cut
+  to 120 characters. Never a log, a diff or an environment.
+- `link` is `beagle://sandbox/<id>`. The app has no Sandbox screens yet,
+  so a tap opens its home screen.
+
+**When it's written.**
+
+- By the runner: `started` when the loop starts, then one record at the
+  stop (step 4 of "What every stop does").
+- **Once per kind per attempt.** Before appending, the sandbox checks
+  `sandbox.jsonl` and `sandbox.jsonl.1` for a record of the same kind for
+  the same sandbox and attempt, so a stop handled twice doesn't push twice;
+  a resume (the next attempt) pushes again.
+- Best effort: the write never fails or delays the run, and
+  `BEAGLE_EVENTS=0` turns it off.
 
 ## One-time Apple setup (each developer)
 
