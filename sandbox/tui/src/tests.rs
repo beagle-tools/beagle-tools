@@ -119,23 +119,33 @@ fn check_reports_an_unreadable_file() {
 
 #[test]
 fn parses_image_build() {
-    assert_eq!(p(&["image", "build"]), Ok(Command::ImageBuild));
+    assert_eq!(
+        p(&["image", "build"]),
+        Ok(Command::ImageBuild { browser: false })
+    );
+    assert_eq!(
+        p(&["image", "build", "--browser"]),
+        Ok(Command::ImageBuild { browser: true })
+    );
     assert!(p(&["image"]).unwrap_err().contains("expected `build`"));
+    assert!(p(&["image", "build", "--chrome"])
+        .unwrap_err()
+        .contains("got `build --chrome`"));
     assert!(p(&["image", "push"]).unwrap_err().contains("got `push`"));
 }
 
 /// Records each call; answers with `result` instead of running anything.
 struct FakeRuntime {
     calls: Vec<(String, Vec<OsString>)>,
-    /// The Containerfile as it was in the build dir during the call.
-    seen: Option<String>,
+    /// Each call's Containerfile as it was in the build dir during the call.
+    seen: Vec<String>,
     result: fn() -> std::io::Result<Option<i32>>,
 }
 
 impl image::Runtime for FakeRuntime {
     fn run(&mut self, program: &str, args: &[OsString]) -> std::io::Result<Option<i32>> {
         let file = args.iter().skip_while(|a| *a != "--file").nth(1).unwrap();
-        self.seen = fs::read_to_string(file).ok();
+        self.seen.push(fs::read_to_string(file).unwrap_or_default());
         self.calls.push((program.to_owned(), args.to_vec()));
         (self.result)()
     }
@@ -144,7 +154,7 @@ impl image::Runtime for FakeRuntime {
 fn fake(result: fn() -> std::io::Result<Option<i32>>) -> FakeRuntime {
     FakeRuntime {
         calls: Vec::new(),
-        seen: None,
+        seen: Vec::new(),
         result,
     }
 }
@@ -152,7 +162,7 @@ fn fake(result: fn() -> std::io::Result<Option<i32>>) -> FakeRuntime {
 #[test]
 fn image_build_runs_podman_with_the_versioned_tag() {
     let mut rt = fake(|| Ok(Some(0)));
-    let (code, out, err) = capture(|o, e| image::build(&mut rt, o, e));
+    let (code, out, err) = capture(|o, e| image::build(&mut rt, false, o, e));
     assert_eq!(code, ExitCode::SUCCESS, "{err}");
     let tag = format!("beagle-sandbox:{}", env!("CARGO_PKG_VERSION"));
     assert_eq!(image::tag(), tag);
@@ -163,7 +173,7 @@ fn image_build_runs_podman_with_the_versioned_tag() {
     assert_eq!(program, "podman");
     assert_eq!(args[..3], ["build", "--tag", tag.as_str()]);
     let context = args.last().unwrap();
-    assert_eq!(rt.seen.as_deref(), Some(image::CONTAINERFILE));
+    assert_eq!(rt.seen, [image::CONTAINERFILE]);
     assert!(
         !std::path::Path::new(context).exists(),
         "temp build dir should be removed"
@@ -173,7 +183,7 @@ fn image_build_runs_podman_with_the_versioned_tag() {
 #[test]
 fn image_build_reports_a_failed_build() {
     let mut rt = fake(|| Ok(Some(125)));
-    let (code, _, err) = capture(|o, e| image::build(&mut rt, o, e));
+    let (code, _, err) = capture(|o, e| image::build(&mut rt, false, o, e));
     assert_eq!(code, ExitCode::FAILURE);
     assert!(err.contains("exited 125"), "{err}");
     assert!(err.contains("podman machine start"), "{err}");
@@ -182,9 +192,92 @@ fn image_build_reports_a_failed_build() {
 #[test]
 fn image_build_explains_a_missing_podman() {
     let mut rt = fake(|| Err(std::io::ErrorKind::NotFound.into()));
-    let (code, _, err) = capture(|o, e| image::build(&mut rt, o, e));
+    let (code, _, err) = capture(|o, e| image::build(&mut rt, false, o, e));
     assert_eq!(code, ExitCode::FAILURE);
     assert!(err.contains("podman not found"), "{err}");
+}
+
+#[test]
+fn image_build_browser_builds_the_base_then_the_browser_image_on_it() {
+    let mut rt = fake(|| Ok(Some(0)));
+    let (code, out, err) = capture(|o, e| image::build(&mut rt, true, o, e));
+    assert_eq!(code, ExitCode::SUCCESS, "{err}");
+    let version = env!("CARGO_PKG_VERSION");
+    let base = format!("beagle-sandbox:{version}");
+    let browser = format!("beagle-sandbox-browser:{version}");
+    assert_eq!(image::Variant::Browser.tag(), browser);
+    let [(_, first), (program, args)] = rt.calls.as_slice() else {
+        panic!("two calls expected: {:?}", rt.calls)
+    };
+    assert_eq!(first[..3], ["build", "--tag", base.as_str()]);
+    assert_eq!(program, "podman");
+    let base_arg = format!("BASE=localhost/{base}");
+    assert_eq!(
+        args[..5],
+        [
+            "build",
+            "--tag",
+            browser.as_str(),
+            "--build-arg",
+            base_arg.as_str()
+        ]
+    );
+    assert_eq!(
+        rt.seen,
+        [image::CONTAINERFILE, image::CONTAINERFILE_BROWSER]
+    );
+    assert!(out.contains(&format!("built {base}")), "{out}");
+    assert!(out.contains(&format!("built {browser}")), "{out}");
+}
+
+#[test]
+fn image_build_browser_stops_when_the_base_fails() {
+    let mut rt = fake(|| Ok(Some(1)));
+    let (code, _, err) = capture(|o, e| image::build(&mut rt, true, o, e));
+    assert_eq!(code, ExitCode::FAILURE);
+    assert_eq!(
+        rt.calls.len(),
+        1,
+        "browser build must not run on a failed base"
+    );
+    assert!(err.contains("build of beagle-sandbox:"), "{err}");
+}
+
+#[test]
+fn a_plan_picks_its_image() {
+    assert_eq!(image::Variant::for_plan(false), image::Variant::Base);
+    assert_eq!(image::Variant::for_plan(true), image::Variant::Browser);
+}
+
+#[test]
+fn check_names_the_browser_image_for_a_browser_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ui.md");
+    let text = EXAMPLE.replacen("+++\n", "+++\nbrowser = true\n", 1);
+    fs::write(&path, text).unwrap();
+    let (code, out, err) = capture(|o, e| plan_check(&path, o, e));
+    assert_eq!(code, ExitCode::SUCCESS, "{err}");
+    let tag = format!("beagle-sandbox-browser:{}", env!("CARGO_PKG_VERSION"));
+    assert_eq!(out, format!("{}: ok (runs in {tag})\n", path.display()));
+}
+
+#[test]
+fn browser_containerfile_keeps_its_promises() {
+    let c = image::CONTAINERFILE_BROWSER;
+    assert!(c.contains("FROM ${BASE}"), "built on the base image");
+    assert!(c.contains("PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright"));
+    assert!(c.contains("--only-shell chromium"), "headless shell only");
+    assert!(
+        c.trim_end().lines().any(|l| l == "USER agent"),
+        "back to agent"
+    );
+    for line in c.lines().filter(|l| !l.trim_start().starts_with('#')) {
+        assert!(!line.contains("sudo"), "sudo must not be installed: {line}");
+        assert!(
+            !line.to_ascii_uppercase().contains("_PROXY"),
+            "proxy is set at run time, not baked in: {line}"
+        );
+    }
 }
 
 #[test]

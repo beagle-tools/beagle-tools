@@ -3,7 +3,9 @@
 //!
 //! In progress. Built so far: the plan file and the agent image. `plan new`
 //! writes the template, `plan check` lists everything that would stop it
-//! from running, `image build` builds the agent image with podman.
+//! from running, `image build` builds the agent image with podman (and,
+//! with `--browser`, the Playwright variant plans opt into with
+//! `browser = true`).
 //!
 //! ```text
 //! run ──▶ cli (parse, pure) ──▶ plan new    ──▶ plan::template ──▶ <name>.md
@@ -42,9 +44,13 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      sections; exit 1 if there are any
   beagle sandbox image build         build the agent image with podman,
                                      tagged beagle-sandbox:<version>
+  beagle sandbox image build --browser
+                                     also build beagle-sandbox-browser:<version>
+                                     (Playwright + headless Chromium) on it
   beagle sandbox version
 
-A plan is Markdown: TOML frontmatter (`title`) between `+++` lines, then
+A plan is Markdown: TOML frontmatter (`title`, and `browser = true` to
+run in the browser image) between `+++` lines, then
 these `##` sections, each filled in: Goal, Repo, Context, Done when, May,
 May not, Stop when, PRs, Network, Budget. The template puts a one-line
 example in each, inside <…>; `plan check` fails until every one is
@@ -81,7 +87,9 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             plan_new(Path::new(&name), &created, &mut out, &mut err)
         }
         Command::PlanCheck { file } => plan_check(Path::new(&file), &mut out, &mut err),
-        Command::ImageBuild => image::build(&mut image::System, &mut out, &mut err),
+        Command::ImageBuild { browser } => {
+            image::build(&mut image::System, browser, &mut out, &mut err)
+        }
     }
 }
 
@@ -134,7 +142,8 @@ fn plan_new(name: &Path, created: &str, out: &mut dyn Write, err: &mut dyn Write
     }
 }
 
-/// `plan check`: prints `<file>: ok`, or every problem and exits 1.
+/// `plan check`: prints `<file>: ok` (naming the browser image when the
+/// plan asks for it), or every problem and exits 1.
 fn plan_check(file: &Path, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     let text = match fs::read_to_string(file) {
         Ok(text) => text,
@@ -145,7 +154,12 @@ fn plan_check(file: &Path, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode
     };
     let problems = plan::check(&text);
     if problems.is_empty() {
-        let _ = writeln!(out, "{}: ok", file.display());
+        if plan::browser(&text) {
+            let tag = image::Variant::for_plan(true).tag();
+            let _ = writeln!(out, "{}: ok (runs in {tag})", file.display());
+        } else {
+            let _ = writeln!(out, "{}: ok", file.display());
+        }
         return ExitCode::SUCCESS;
     }
     for p in &problems {

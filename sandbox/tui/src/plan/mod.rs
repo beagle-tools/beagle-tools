@@ -82,6 +82,18 @@ pub fn template(title: &str, created: &str) -> String {
     out
 }
 
+/// Whether the plan asks for the browser image: `browser = true` in its
+/// frontmatter. Anything else (absent, `false`, not a boolean, no
+/// frontmatter) is `false`; [`check`] reports the malformed cases.
+#[must_use]
+pub fn browser(text: &str) -> bool {
+    parse::parse(text)
+        .frontmatter
+        .and_then(|f| f.parse::<toml::Table>().ok())
+        .and_then(|t| t.get("browser").and_then(toml::Value::as_bool))
+        .unwrap_or(false)
+}
+
 /// `s` as a TOML basic string.
 fn toml_string(s: &str) -> String {
     toml::Value::String(s.to_owned()).to_string()

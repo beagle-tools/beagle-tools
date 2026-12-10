@@ -1,12 +1,15 @@
-//! `beagle sandbox image build`: builds the agent image from the
-//! Containerfile embedded in this binary (`sandbox/deploy/Containerfile`),
-//! so an installed `beagle` needs no checkout.
+//! `beagle sandbox image build [--browser]`: builds the agent image from
+//! the Containerfiles embedded in this binary (`sandbox/deploy/`), so an
+//! installed `beagle` needs no checkout. `--browser` also builds the
+//! browser variant on top of the base, for plans with `browser = true`.
 //!
 //! ```text
-//! image build ──▶ temp dir ◀── CONTAINERFILE (include_str!)
+//! image build ──▶ temp dir ◀── CONTAINERFILE (+ CONTAINERFILE_BROWSER)
 //!                   │
 //!                   ▼
 //!   Runtime::run("podman", build --tag beagle-sandbox:<version> …)
+//!   Runtime::run("podman", build --tag beagle-sandbox-browser:<version>
+//!                          --build-arg BASE=localhost/beagle-sandbox:<version> …)
 //! ```
 //!
 //! The container runtime sits behind [`Runtime`] so tests use a fake and
@@ -23,8 +26,14 @@ use super::PROGRAM;
 /// The Containerfile, embedded at compile time.
 pub(crate) const CONTAINERFILE: &str = include_str!("../../deploy/Containerfile");
 
+/// The browser variant's Containerfile (`FROM` the base image).
+pub(crate) const CONTAINERFILE_BROWSER: &str = include_str!("../../deploy/Containerfile.browser");
+
 /// The image name; the tag is the beagle version.
 const IMAGE: &str = "beagle-sandbox";
+
+/// The browser variant's image name, same tag.
+const BROWSER_IMAGE: &str = "beagle-sandbox-browser";
 
 /// The runtime binary (Podman, chosen in scout task 1).
 const PODMAN: &str = "podman";
@@ -51,22 +60,64 @@ impl Runtime for System {
     }
 }
 
-/// The `podman build` arguments for a context dir holding `Containerfile`.
-pub(crate) fn build_args(context: &Path, tag: &str) -> Vec<OsString> {
-    vec![
-        "build".into(),
-        "--tag".into(),
-        tag.into(),
-        "--file".into(),
-        context.join("Containerfile").into_os_string(),
-        context.as_os_str().to_owned(),
-    ]
+/// One image `image build` can make.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Variant {
+    /// `beagle-sandbox`: the agent image.
+    Base,
+    /// `beagle-sandbox-browser`: the base plus Playwright and headless
+    /// Chromium, built `FROM` the base.
+    Browser,
 }
 
-/// `image build`: writes the Containerfile to a temp build context and
-/// runs `podman build` on it. The temp dir is removed afterwards.
+impl Variant {
+    /// The image a plan runs in: [`Variant::Browser`] when its frontmatter
+    /// has `browser = true`.
+    pub(crate) fn for_plan(browser: bool) -> Self {
+        if browser {
+            Self::Browser
+        } else {
+            Self::Base
+        }
+    }
+
+    /// The image reference, e.g. `beagle-sandbox-browser:0.1.0`.
+    pub(crate) fn tag(self) -> String {
+        match self {
+            Self::Base => tag(),
+            Self::Browser => format!("{BROWSER_IMAGE}:{}", env!("CARGO_PKG_VERSION")),
+        }
+    }
+
+    /// The Containerfile's name in the build dir, and its text.
+    fn containerfile(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Base => ("Containerfile", CONTAINERFILE),
+            Self::Browser => ("Containerfile.browser", CONTAINERFILE_BROWSER),
+        }
+    }
+}
+
+/// The `podman build` arguments for `variant`, from a context dir holding
+/// its Containerfile. The browser image is told which base to build on.
+pub(crate) fn build_args(context: &Path, variant: Variant) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec!["build".into(), "--tag".into(), variant.tag().into()];
+    if variant == Variant::Browser {
+        args.push("--build-arg".into());
+        args.push(format!("BASE=localhost/{}", Variant::Base.tag()).into());
+    }
+    args.push("--file".into());
+    args.push(context.join(variant.containerfile().0).into_os_string());
+    args.push(context.as_os_str().to_owned());
+    args
+}
+
+/// `image build`: writes the Containerfiles to a temp build context and
+/// runs `podman build` on it: the base, then (with `--browser`) the browser
+/// image on top of it. The temp dir is removed afterwards.
 pub(crate) fn build(
     runtime: &mut dyn Runtime,
+    browser: bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> ExitCode {
@@ -80,36 +131,60 @@ pub(crate) fn build(
             return ExitCode::FAILURE;
         }
     };
-    if let Err(e) = fs::write(context.path().join("Containerfile"), CONTAINERFILE) {
-        let _ = writeln!(err, "{PROGRAM}: write the Containerfile: {e}");
-        return ExitCode::FAILURE;
+    let variants: &[Variant] = if browser {
+        &[Variant::Base, Variant::Browser]
+    } else {
+        &[Variant::Base]
+    };
+    for &variant in variants {
+        let (name, text) = variant.containerfile();
+        if let Err(e) = fs::write(context.path().join(name), text) {
+            let _ = writeln!(err, "{PROGRAM}: write the {name}: {e}");
+            return ExitCode::FAILURE;
+        }
     }
-    let tag = tag();
+    for &variant in variants {
+        if !build_one(runtime, context.path(), variant, out, err) {
+            return ExitCode::FAILURE;
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// Runs one `podman build`; `false` (after saying why) when it fails.
+fn build_one(
+    runtime: &mut dyn Runtime,
+    context: &Path,
+    variant: Variant,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> bool {
+    let tag = variant.tag();
     let _ = writeln!(out, "building {tag} with {PODMAN}");
     let _ = out.flush();
-    match runtime.run(PODMAN, &build_args(context.path(), &tag)) {
+    match runtime.run(PODMAN, &build_args(context, variant)) {
         Ok(Some(0)) => {
             let _ = writeln!(out, "built {tag}");
-            ExitCode::SUCCESS
+            true
         }
         Ok(code) => {
             let how = code.map_or_else(|| "was killed".to_owned(), |c| format!("exited {c}"));
             let _ = writeln!(
                 err,
-                "{PROGRAM}: {PODMAN} build {how}; is the machine up? `{PODMAN} machine start`"
+                "{PROGRAM}: {PODMAN} build of {tag} {how}; is the machine up? `{PODMAN} machine start`"
             );
-            ExitCode::FAILURE
+            false
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let _ = writeln!(
                 err,
                 "{PROGRAM}: {PODMAN} not found; install it (`brew install podman`), then `{PODMAN} machine init` and `{PODMAN} machine start`"
             );
-            ExitCode::FAILURE
+            false
         }
         Err(e) => {
             let _ = writeln!(err, "{PROGRAM}: run {PODMAN}: {e}");
-            ExitCode::FAILURE
+            false
         }
     }
 }

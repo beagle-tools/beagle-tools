@@ -21,8 +21,10 @@ $EDITOR fix-retry.md                       # replace every <example> line
 beagle sandbox plan check fix-retry.md     # lists what's missing; exit 0 when ready
 ```
 
-A plan is Markdown: TOML frontmatter (`title`) between `+++` lines, then
-these `##` sections, each filled in:
+A plan is Markdown: TOML frontmatter between `+++` lines, then these `##`
+sections, each filled in. The frontmatter needs `title`; add
+`browser = true` when the plan has to drive a web page (it then runs in the
+browser image, below, and `plan check` says so).
 
 | Section | Holds |
 |---|---|
@@ -37,7 +39,8 @@ these `##` sections, each filled in:
 | `## Network` | Extra hosts to allow beyond the defaults |
 | `## Budget` | Wall clock, iterations, spend in USD, memory, CPUs |
 
-`plan check` fails on a missing, empty or duplicate section, an unknown
+`plan check` fails on a `browser` that isn't `true` or `false`, a missing,
+empty or duplicate section, an unknown
 `##` heading, any `<placeholder>` left from the template (use backticks for
 a literal `<id>`), a Repo without `owner/name` and `base <branch>`, a Done
 when without a checklist item, and a PRs line that isn't `NN-slug: …` in
@@ -61,6 +64,37 @@ It sets no proxy either: the runner passes `HTTP_PROXY`, `HTTPS_PROXY` and
 `NO_PROXY` (plus the lowercase forms) on `podman run`, pointing at the
 sandbox's squid, and pipes credentials into the tmpfs `/run/creds`.
 
+### The browser image
+
+```sh
+beagle sandbox image build --browser       # the base, then beagle-sandbox-browser:<version> on it
+```
+
+[`deploy/Containerfile.browser`](deploy/Containerfile.browser) adds
+Playwright (pinned, global, `require("playwright")` works from any script)
+and Chromium's headless shell to the base, about 1.4 GB in all. It is a
+separate image so plans that don't need a browser keep the 1 GB one; a plan
+opts in with `browser = true`. Chromium takes its proxy from
+`HTTPS_PROXY`, like everything else in the image.
+
+Smoke test (run as `agent`, hardened as the runner will run it):
+
+```sh
+mkdir -p out && cat > shot.js <<'JS'
+const { chromium } = require("playwright");
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  await page.goto("https://example.com");
+  await page.screenshot({ path: "/out/example.png" });
+  await browser.close();
+})();
+JS
+podman run --rm --read-only --cap-drop=all --security-opt no-new-privileges \
+  --tmpfs /tmp --tmpfs /home/agent:U -v "$PWD/shot.js:/shot.js:ro" -v "$PWD/out:/out:U" \
+  beagle-sandbox-browser:<version> node /shot.js   # writes out/example.png
+```
+
 A filled plan: [`examples/plan.md`](examples/plan.md). The whole design
 (containers, network, identities, stop reasons, checkpoints):
 [`docs/design.md`](docs/design.md).
@@ -71,9 +105,9 @@ A filled plan: [`examples/plan.md`](examples/plan.md). The whole design
 tui/            the beagle-sandbox crate (lib `sandbox`), CLI only
   src/lib.rs    ABOUT, run, help; plan new / plan check
   src/cli.rs    arguments → Command (pure)
-  src/image.rs  image build: the embedded Containerfile, podman behind a trait
+  src/image.rs  image build: the embedded Containerfiles, podman behind a trait
   src/plan/     the template (mod.rs), splitting (parse.rs), check.rs, tests
-deploy/         the agent image's Containerfile
+deploy/         the agent image's Containerfile, and Containerfile.browser
 docs/design.md  the design and threat model
 examples/       a filled plan
 ```

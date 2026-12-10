@@ -1,0 +1,55 @@
+# The browser variant of the agent image: the base image plus Playwright and
+# headless Chromium, for plans that set `browser = true` in their frontmatter.
+# Built by `beagle sandbox image build --browser` (tag
+# `beagle-sandbox-browser:<beagle version>`), which builds the base first and
+# passes it in as BASE. A separate image so the base stays near 1 GB.
+#
+# - Playwright is installed globally as root, and its browser goes to the
+#   root-owned /opt/ms-playwright (PLAYWRIGHT_BROWSERS_PATH): the agent can
+#   run it, not swap it, and it works under a read-only root filesystem.
+# - Only Chromium's headless shell (`--only-shell`): what headless runs use,
+#   without the full browser.
+# - Its libraries are apt-installed here, not with `playwright install
+#   --with-deps`: that also brings xvfb, and through it Mesa and LLVM
+#   (~200 MB a headless run never loads). The list is Playwright's own
+#   debian12 lists (playwright-core's nativeDeps): chromium's libraries,
+#   plus fontconfig and the fonts from its tools list, so pages in CJK,
+#   Arabic or Thai render as in Playwright's own images, not as boxes. If a
+#   Playwright bump needs another library, the smoke test in the README
+#   fails with the missing .so; add it here.
+# - NODE_PATH lets a plain `node script.js` `require("playwright")` without
+#   a local install. A repo with its own @playwright/test pin should match
+#   PLAYWRIGHT_VERSION, or it will look for a browser build that isn't here.
+# - Proxy: none baked in, as in the base. The runner sets HTTPS_PROXY (and
+#   friends) at run time; on Linux, Chromium reads those variables itself
+#   when no proxy is passed to `launch()`, so every page load goes through
+#   the sandbox's squid.
+# - Chromium runs with Playwright's default `--no-sandbox` (chromiumSandbox
+#   false): its own sandbox needs user namespaces, which `--cap-drop=all`
+#   takes away. The container is the sandbox.
+
+# BASE has no default: `image build --browser` passes the base it just built.
+ARG BASE
+
+FROM ${BASE}
+ARG PLAYWRIGHT_VERSION=1.65.2
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
+    NODE_PATH=/usr/local/lib/node_modules
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libasound2 libatk-bridge2.0-0 libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 \
+      libdbus-1-3 libdrm2 libgbm1 libglib2.0-0 libnspr4 libnss3 libpango-1.0-0 \
+      libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 \
+      libxkbcommon0 libxrandr2 \
+      libfontconfig1 libfreetype6 fonts-liberation fonts-noto-color-emoji \
+      fonts-unifont fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf \
+      fonts-freefont-ttf \
+ && npm install -g --no-fund --no-audit "playwright@${PLAYWRIGHT_VERSION}" \
+ && playwright install --only-shell chromium \
+ && npm cache clean --force \
+ && rm -rf /root/.npm /root/.cache /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* \
+ && chmod -R a+rX "${PLAYWRIGHT_BROWSERS_PATH}"
+USER agent
+WORKDIR /work
+CMD ["sleep", "infinity"]
