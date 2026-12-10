@@ -60,6 +60,7 @@ final class TandemScreensTests: XCTestCase {
     XCTAssertFalse(app.sheets.firstMatch.exists)
   }
 
+  @MainActor
   private func keep(_ app: XCUIApplication, _ name: String) {
     let shot = XCTAttachment(screenshot: app.screenshot())
     shot.name = name
