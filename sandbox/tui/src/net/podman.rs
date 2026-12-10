@@ -119,6 +119,12 @@ pub(crate) fn pod_create(n: &Names) -> Vec<OsString> {
 /// The agent container, in the pod, hardened, with the proxy set in both
 /// spellings tools read.
 pub(crate) fn agent_run(n: &Names, agent_image: &str) -> Vec<OsString> {
+    agent_run_with(n, agent_image, &[])
+}
+
+/// [`agent_run`] with `extra` options (the runner's mounts, limits and
+/// environment) before the image.
+pub(crate) fn agent_run_with(n: &Names, agent_image: &str, extra: &[OsString]) -> Vec<OsString> {
     let proxy = n.proxy_url();
     let mut a = args(&[
         "run",
@@ -144,21 +150,25 @@ pub(crate) fn agent_run(n: &Names, agent_image: &str) -> Vec<OsString> {
         a.push("--env".into());
         a.push(format!("{key}=localhost,127.0.0.1").into());
     }
+    a.extend_from_slice(extra);
     a.push(agent_image.into());
     a
 }
 
-/// Teardown, in order; each ignores what is already gone.
+/// Teardown, in order; each ignores what is already gone. `--time 1`:
+/// nothing in the containers needs a clean shutdown (the repo volume goes
+/// too, and squid would wait 30 s for open tunnels).
 pub(crate) fn down_commands(n: &Names) -> Vec<Vec<OsString>> {
     vec![
-        args(&["pod", "rm", "--force", "--ignore", &n.pod()]),
-        args(&["rm", "--force", "--ignore", &n.squid()]),
+        args(&["pod", "rm", "--force", "--ignore", "--time", "1", &n.pod()]),
+        args(&["rm", "--force", "--ignore", "--time", "1", &n.squid()]),
         args(&["network", "rm", "--force", &n.network()]),
     ]
 }
 
-/// Writes `net/squid.conf`, `net/allow.txt`, a fresh `net/block.txt` unless
-/// one exists (a live block survives a restart) and `logs/`.
+/// Writes `net/squid.conf`, and `net/allow.txt` (seeded from the defaults
+/// and the plan) and `net/block.txt` unless they exist, so a domain allowed
+/// or blocked live survives a restart, and `logs/`.
 pub(crate) fn write_run_files(run: &Path, id: &str, extra: &[String]) -> io::Result<()> {
     let net = run.join("net");
     fs::create_dir_all(&net)?;
@@ -169,7 +179,10 @@ pub(crate) fn write_run_files(run: &Path, id: &str, extra: &[String]) -> io::Res
         fs::set_permissions(run, fs::Permissions::from_mode(0o700))?;
     }
     fs::write(net.join("squid.conf"), squid_conf(id))?;
-    fs::write(net.join("allow.txt"), allowlist(extra))?;
+    let allow = net.join("allow.txt");
+    if !allow.exists() {
+        fs::write(allow, allowlist(extra))?;
+    }
     let block = net.join("block.txt");
     if !block.exists() {
         fs::write(block, EMPTY_BLOCKLIST)?;
@@ -178,7 +191,7 @@ pub(crate) fn write_run_files(run: &Path, id: &str, extra: &[String]) -> io::Res
 }
 
 /// Runs podman; `Err` carries the message to print.
-fn podman(runtime: &mut dyn Runtime, a: &[OsString]) -> Result<(), String> {
+pub(crate) fn podman(runtime: &mut dyn Runtime, a: &[OsString]) -> Result<(), String> {
     let shown = || {
         a.iter()
             .map(|s| s.to_string_lossy())
@@ -200,7 +213,7 @@ fn podman(runtime: &mut dyn Runtime, a: &[OsString]) -> Result<(), String> {
 }
 
 /// Builds the proxy image unless it exists.
-fn ensure_proxy_image(runtime: &mut dyn Runtime, tag: &str) -> Result<(), String> {
+pub(crate) fn ensure_proxy_image(runtime: &mut dyn Runtime, tag: &str) -> Result<(), String> {
     if matches!(
         runtime.run(PODMAN, &args(&["image", "exists", tag])),
         Ok(Some(0))
@@ -220,6 +233,17 @@ fn ensure_proxy_image(runtime: &mut dyn Runtime, tag: &str) -> Result<(), String
     podman(runtime, &build)
 }
 
+/// The hosts a plan adds to the defaults: its `## Network`, and for a plan
+/// with an `AWS:` line in `## May`, its regions' STS and service endpoints
+/// (`crate::aws::plan`).
+pub(crate) fn plan_allow(text: &str) -> Result<Vec<String>, String> {
+    let mut hosts = plan_hosts(text)?;
+    if let Some(access) = crate::aws::plan::access(text)? {
+        hosts.extend(access.hosts());
+    }
+    Ok(hosts)
+}
+
 /// `net up <id> [plan]`: the run files, then the network, proxy, pod and
 /// agent. On a failure it tears down what it made.
 pub(crate) fn up(
@@ -230,16 +254,7 @@ pub(crate) fn up(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> ExitCode {
-    let hosts = |text: &str| -> Result<Vec<String>, String> {
-        let mut hosts = plan_hosts(text)?;
-        // A plan with an `AWS:` line in `## May` reaches its regions' STS
-        // and service endpoints (`crate::aws::plan`).
-        if let Some(access) = crate::aws::plan::access(text)? {
-            hosts.extend(access.hosts());
-        }
-        Ok(hosts)
-    };
-    let extra = match plan_text.map(hosts).transpose() {
+    let extra = match plan_text.map(plan_allow).transpose() {
         Ok(hosts) => hosts.unwrap_or_default(),
         Err(e) => {
             let _ = writeln!(err, "{PROGRAM}: {e}");

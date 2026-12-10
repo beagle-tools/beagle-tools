@@ -94,6 +94,19 @@ pub fn browser(text: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// The frontmatter's `title`, when there is one.
+#[must_use]
+pub fn title(text: &str) -> Option<String> {
+    parse::parse(text)
+        .frontmatter
+        .and_then(|f| f.parse::<toml::Table>().ok())
+        .and_then(|t| {
+            t.get("title")
+                .and_then(toml::Value::as_str)
+                .map(str::to_owned)
+        })
+}
+
 /// `s` as a TOML basic string.
 fn toml_string(s: &str) -> String {
     toml::Value::String(s.to_owned()).to_string()

@@ -16,12 +16,16 @@ path = "src/lib.rs"
 # reqwest for the token exchange. All three are already in the lockfile
 # (beagle serve, server-mode), so no new crates.
 base64.workspace = true
+beagle-utils.workspace = true
 reqwest = { workspace = true, features = ["blocking"] }
 ring = "0.17"
+serde.workspace = true
 serde_json.workspace = true
+signal-hook.workspace = true
 tempfile.workspace = true
 time.workspace = true
 toml.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 beagle-sandbox-policy.workspace = true

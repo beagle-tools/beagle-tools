@@ -53,7 +53,10 @@ fn parses_the_commands() {
     assert!(p(&["plan", "run", "x"])
         .unwrap_err()
         .contains("expected `new <name>` or `check <file>`"));
-    assert!(p(&["run"]).unwrap_err().contains("unknown command `run`"));
+    assert!(p(&["run"]).unwrap_err().contains("give the plan file"));
+    assert!(p(&["launch"])
+        .unwrap_err()
+        .contains("unknown command `launch`"));
     assert_eq!(
         p(&["net", "up", "demo"]),
         Ok(Command::NetUp {

@@ -1,21 +1,22 @@
 //! `beagle sandbox` — run a Claude agent on one plan inside a locked
 //! container, then walk away (`sandbox/docs/design.md`).
 //!
-//! In progress. Built so far: the plan file, the agent image and the
-//! network. `plan new` writes the template, `plan check` lists everything
-//! that would stop it from running, `image build` builds the agent image
-//! with podman (and, with `--browser`, the Playwright variant plans opt
-//! into with `browser = true`). The hidden `net up|down <id>` brings a
-//! sandbox's network, proxy and agent pod up and down by hand until `run`
-//! exists; `net <id>` watches its traffic and `net <id> block|allow`
-//! changes what it may reach without a restart. `auth set-claude` keeps
-//! Claude's token in the Keychain; the runner will inject it with
-//! [`auth::Token::inject`] and stop on [`budget::Tracker::check`].
-//! `auth set-github` stores the sandbox's GitHub App there too, and
-//! [`github`] mints its one-repo installation tokens.
+//! `run <plan>` is the runner ([`run`]): it checks the plan, brings up
+//! the network, proxy and agent pod, clones the repo inside, and runs one
+//! `claude -p` round after another until a stop reason, then tears
+//! everything down; `ls`, `logs`, `stop` and `doctor` sit around it.
+//! `plan new` writes the template, `plan check` lists everything that
+//! would stop it from running, `image build` builds the agent image with
+//! podman (and, with `--browser`, the Playwright variant plans opt into
+//! with `browser = true`). `net <id>` watches a sandbox's traffic and
+//! `net <id> block|allow` changes what it may reach without a restart.
+//! `auth set-claude|set-github|set-aws` keep the credentials in the
+//! Keychain; the runner hands them to each round. The hidden
+//! `net up|down <id>` still brings a network up by hand.
 //!
 //! ```text
-//! run ──▶ cli (parse, pure) ──▶ plan new    ──▶ plan::template ──▶ <name>.md
+//! run ──▶ cli (parse, pure) ──▶ run|ls|logs|stop|doctor ──▶ run ──▶ podman, tmux, run folder
+//!                           ├─▶ plan new    ──▶ plan::template ──▶ <name>.md
 //!                           ├─▶ plan check  ──▶ plan::check    ──▶ problems, exit 1
 //!                           ├─▶ image build ──▶ image::build   ──▶ podman build
 //!                           ├─▶ net up|down ──▶ net::podman    ──▶ podman network/run/pod
@@ -30,9 +31,11 @@ pub mod aws;
 pub mod budget;
 mod cli;
 pub mod github;
+mod help;
 mod image;
 mod net;
 pub mod plan;
+mod run;
 pub mod stop;
 pub mod stream;
 
@@ -46,66 +49,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use cli::Command;
+use help::HELP;
 
 /// One line for `beagle help`.
-pub const ABOUT: &str =
-    "run an agent on one plan in a locked container (in progress: plans, image)";
+pub const ABOUT: &str = "run an agent on one plan in a locked container until it is done";
 
 /// Prefix for every error line.
 pub(crate) const PROGRAM: &str = "beagle sandbox";
-
-/// `beagle sandbox --help`.
-const HELP: &str = "\
-beagle sandbox — run a Claude agent on one plan inside a locked container.
-
-  beagle sandbox plan new <name>     write <name>.md, the plan template
-  beagle sandbox plan check <file>   list missing, empty and placeholder
-                                     sections; exit 1 if there are any
-  beagle sandbox image build         build the agent image with podman,
-                                     tagged beagle-sandbox:<version>
-  beagle sandbox image build --browser
-                                     also build beagle-sandbox-browser:<version>
-                                     (Playwright + headless Chromium) on it
-  beagle sandbox net <id> [--follow|--no-follow] [--json]
-                                     a running sandbox's traffic: time, method,
-                                     host, status, bytes, allowed/DENIED
-                                     (follows by default on a terminal)
-  beagle sandbox net <id> block <domain>
-  beagle sandbox net <id> allow <domain>
-                                     refuse / allow a domain right away, no
-                                     restart; `.example.com` covers subdomains
-  beagle sandbox net <id> rules      the sandbox's allow and block lists
-  beagle sandbox auth set-claude     store Claude's token (from `claude
-                                     setup-token`, read from stdin) in the
-                                     Keychain
-  beagle sandbox auth status         which credentials are stored (never
-                                     prints them)
-  beagle sandbox auth set-github --app-id <n> --installation-id <n> --key <file.pem>
-                                     store the sandbox's GitHub App in the
-                                     Keychain (sandbox/docs/github-setup.md);
-                                     then delete the .pem
-  beagle sandbox auth set-aws        store the AWS assumer key, piped from `aws iam
-                                     create-access-key` (sandbox/docs/aws-setup.md)
-  beagle sandbox auth aws [--region <r>] <aws args…>
-                                     run one aws command as the read-only role
-  beagle sandbox auth check-github <owner/repo> [-- <command> …]
-                                     mint a token for that repo only and show
-                                     what it can do; with a command, run it
-                                     with the sandbox's git/gh credentials
-  beagle sandbox version
-
-A plan is Markdown: TOML frontmatter (`title`, and `browser = true` to
-run in the browser image) between `+++` lines, then
-these `##` sections, each filled in: Goal, Repo, Context, Done when, May,
-May not, Stop when, PRs, Network, Budget. The template puts a one-line
-example in each, inside <…>; `plan check` fails until every one is
-replaced. In progress: running a plan comes later. The design:
-sandbox/docs/design.md; a filled plan: sandbox/examples/plan.md.
-
-`image build` needs podman with its machine running (`podman machine
-start`). The image (sandbox/deploy/Containerfile) runs as user `agent`,
-has no sudo and no credentials; the runner sets the proxy at run time.
-";
 
 /// Runs `beagle sandbox` with the arguments after `sandbox`.
 pub fn run(args: Vec<OsString>) -> ExitCode {
@@ -182,6 +132,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             }
             Err(code) => code,
         },
+        Command::Run(cmd) => run::main(cmd, &mut out, &mut err),
         Command::NetRules { id } => match net_run_dir(&id, &mut err) {
             Ok(run) => net::rules::rules(&run, &mut out, &mut err),
             Err(code) => code,

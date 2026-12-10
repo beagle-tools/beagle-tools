@@ -1,11 +1,12 @@
 # sandbox
 
-> **Status: in progress.** Built so far: the plan file (`plan new`,
-> `plan check`), the agent image (`image build`), the egress proxy
-> (checked by hand with the hidden `net up` / `net down`), Claude's
-> token (`auth set-claude`) and the GitHub App (`auth set-github`). Running a plan comes in later tasks.
+> **Status: in progress.** Built: the plan file, the agent image, the
+> egress proxy, the credentials (`auth set-claude`, `set-github`,
+> `set-aws`) and the runner (`run`, `ls`, `logs`, `stop`, `doctor`).
+> Still to come: the graceful stop (final checkpoint, WIP push), resume,
+> the sidecar and scout mirroring.
 
-`beagle sandbox run plan.md` will start a Claude agent inside a small,
+`beagle sandbox run plan.md` starts a Claude agent inside a small,
 locked Linux container and leave it working on one plan until the plan's
 "done when" holds: read-only cloud access, a GitHub identity that can only
 push sandbox branches and open draft PRs, and a network whose only exit is
@@ -49,6 +50,66 @@ order, and a Budget it can't read. Budget is comma-separated clauses in any
 order, each optional: `2h` (or `90m`, `1h30m`), `15 iterations`, `$10`,
 `4g memory`, `4 CPUs`; anything left out keeps the default (4h, 30
 iterations, $20).
+
+## Running a plan
+
+```sh
+beagle sandbox doctor                      # podman, the machine, images, tmux, Claude's token
+beagle sandbox run fix-retry.md            # in the foreground; exit code = the stop reason
+beagle sandbox run fix-retry.md --detach   # in tmux session beagle-sandbox-<id>; survives the terminal
+beagle sandbox run fix-retry.md --max-rounds 1   # cap the plan's iterations for a quick try
+beagle sandbox ls                          # every run: status, round, spend, stop reason
+beagle sandbox logs fix-retry-3f9a -f      # the runner's log, with the agent's text and tool calls
+beagle sandbox stop fix-retry-3f9a         # end the round, tear down; the reason is `killed`
+```
+
+`run` checks the plan and that Claude's token is stored (if not: exit 10,
+`blocked_auth`, before anything starts), then makes the id
+`<plan slug>-<4 hex>` and the run folder
+`~/.local/state/beagle/sandbox/<id>/` (`plan.md`, `run.toml`,
+`state.json`, `checkpoint.md`, `checkpoints/`, `out/`, `scout/`, `net/`,
+`logs/`). The runner starts the podman machine if it is down, builds the
+proxy image if missing (the agent image must be built), and brings up the
+network, squid and the pod. The agent container gets `out/` and `scout/`
+read-write at `/sandbox/out` and `/sandbox/scout`, the plan read-only at
+`/sandbox/plan.md`, a `sbx-<id>-work` volume at `/work`, and 4g / 4 CPUs /
+512 pids (the plan's Budget can change memory and CPUs). The repo is
+cloned into `/work` over HTTPS through the proxy; your own checkout is
+never mounted.
+
+Each round is one `podman exec -u agent … claude -p --output-format
+stream-json --verbose`, the prompt on stdin: the rules (one step per
+round; write `out/checkpoint.md` and `out/progress.jsonl`; push only
+`sandbox/<id>/NN-…` branches, draft PRs only; how to declare done or
+blocked), the time and spend left, the plan, the latest checkpoint and
+any note from the runner. Credentials go in as `--env NAME` with the
+values only in podman's environment: Claude's token always, the GitHub
+App's one-repo token when the App is stored (without it only public
+repos clone and nothing can be pushed), and the read-only AWS role's keys
+when the plan has an `AWS:` line; both refresh before a round when they
+have under 15 minutes left. The stream goes to `logs/round-NNN.jsonl`, the
+budget tally and the auth-failure check; a 401 cuts the round at once.
+
+After each round the runner reads, in order: an auth failure
+(`blocked_auth`); a `"decision":"stop"` line in `out/hook.jsonl`
+(`critical_command`, even if the agent deleted `stop.json`; the hook log
+then moves to `logs/hook.jsonl`); and `out/stop.json`. The agent may set
+`done`, `agent_blocked`, `blocked_auth` or `critical_command`. For `done`
+the runner runs every Done-when item that is one code span
+(`` `cargo test -p widgets-client` ``) in `/work`; if one fails, the
+claim is dropped and its output goes into the next prompt. Before each
+round it checks `beagle sandbox stop` (`stop.request`), SIGINT/SIGTERM/
+SIGHUP (`killed`), the round and spend limits (`budget`) and the wall
+clock (`timeout`, also checked while a round runs). `state.json` (status,
+round, turns, spend, stop reason, exit code, detail) is rewritten after
+every change. At the end it removes the pod, squid, the network and the
+volume, and stops the podman machine when no other `sbx-*` pod is left
+(the log says why not otherwise). A run that can't start (podman, a
+missing image, the clone) ends `failed` with exit 1.
+
+`stop` writes `stop.request` and waits for the runner's teardown. If the
+runner is gone (killed, the Mac restarted), `stop` tears the sandbox down
+itself and records `killed`; `ls` shows such a run as `orphaned`.
 
 ## Claude's token
 
@@ -216,7 +277,13 @@ can't read the file and blocks nothing), run `squid -k reconfigure` in the
 proxy, check its log for an unreadable list, and append the change to
 `logs/net-changes.jsonl` in the run folder.
 
-Until `run` exists, the network can be brought up by hand (hidden from
+`run` writes `net/allow.txt` only when the run folder has none, so the
+run owns the list: domains allowed mid-run survive the network coming up
+again. Squid resolves names through gvproxy only (`dns_nameservers`):
+podman also hands it the internal network's DNS, which refuses outside
+names.
+
+The network can still be brought up on its own by hand (hidden from
 `--help`):
 
 ```sh
@@ -266,6 +333,12 @@ tui/            the beagle-sandbox crate (lib `sandbox`), CLI only
   src/net/      allowlist + squid.conf from a plan (mod.rs); podman commands,
                 hidden net up/down (podman.rs); tests
   src/plan/     the template (mod.rs), splitting (parse.rs), check.rs, tests
+  src/run/      the runner: run/ls/logs/stop/doctor (mod.rs, control.rs), the
+                run folder and state.json (folder.rs), the loop (runner.rs),
+                its seams (hooks.rs: clock, OnStop), podman (engine.rs),
+                credential providers (creds.rs, providers.rs), the prompt,
+                stop signals and Done-when checks; tests with a fake podman
+                and a fake claude stream (fake.rs, tests_loop.rs)
   src/aws/      the plan's AWS: line and endpoints (plan.rs), the assumer key
                 in the Keychain via auth (store.rs), STS via the aws CLI
                 and refresh (sts.rs)

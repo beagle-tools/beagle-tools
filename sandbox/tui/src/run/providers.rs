@@ -1,0 +1,125 @@
+//! The AWS and GitHub identities as [`Credential`] providers, on top of
+//! [`crate::aws`] (an STS session for the read-only role) and
+//! [`crate::github`] (a one-repo installation token).
+//!
+//! ```text
+//! github: Minter::current(now) ─▶ GH_TOKEN + git's env-only credential helper
+//! aws:    Session::start / refresh_if_needed ─▶ AWS_ACCESS_KEY_ID, …, AWS_REGION, …
+//! ```
+
+use std::time::Duration;
+
+use time::OffsetDateTime;
+
+use super::creds::Credential;
+use crate::aws::store::UserKey;
+use crate::aws::sts::{Session, Sts};
+use crate::aws::Access;
+use crate::github::{self, Minter};
+
+/// The sandbox's GitHub App for the plan's repo.
+pub(crate) struct Github<'a> {
+    minter: Minter<'a>,
+    vars: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for Github<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Github").finish_non_exhaustive()
+    }
+}
+
+impl<'a> Github<'a> {
+    pub(crate) fn new(minter: Minter<'a>) -> Self {
+        Self {
+            minter,
+            vars: Vec::new(),
+        }
+    }
+}
+
+impl Credential for Github<'_> {
+    fn name(&self) -> &'static str {
+        "github"
+    }
+
+    fn refresh(&mut self, now: OffsetDateTime, _: Duration) -> Result<bool, String> {
+        let grant = self.minter.current(now)?;
+        let vars: Vec<(String, String)> = github::env::vars(grant)
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect();
+        let changed = vars != self.vars;
+        self.vars = vars;
+        Ok(changed)
+    }
+
+    fn env(&self) -> Vec<(String, String)> {
+        self.vars.clone()
+    }
+}
+
+/// The read-only AWS role, for a plan with an `AWS:` line in `## May`.
+pub(crate) struct Aws<'a> {
+    sts: &'a dyn Sts,
+    key: UserKey,
+    id: String,
+    access: Access,
+    session: Option<Session>,
+}
+
+impl std::fmt::Debug for Aws<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Aws")
+            .field("id", &self.id)
+            .field("access", &self.access)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> Aws<'a> {
+    pub(crate) fn new(sts: &'a dyn Sts, key: UserKey, id: &str, access: Access) -> Self {
+        Self {
+            sts,
+            key,
+            id: id.to_owned(),
+            access,
+            session: None,
+        }
+    }
+}
+
+impl Credential for Aws<'_> {
+    fn name(&self) -> &'static str {
+        "aws"
+    }
+
+    fn refresh(&mut self, now: OffsetDateTime, wall_left: Duration) -> Result<bool, String> {
+        if let Some(s) = &mut self.session {
+            return s.refresh_if_needed(self.sts, &self.key, now, wall_left);
+        }
+        let s = Session::start(self.sts, &self.key, &self.id, &self.access, wall_left)?;
+        self.session = Some(s);
+        Ok(true)
+    }
+
+    fn env(&self) -> Vec<(String, String)> {
+        let mut vars: Vec<(String, String)> = self
+            .access
+            .env()
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect();
+        if let Some(s) = &self.session {
+            let c = &s.credentials;
+            for (k, v) in [
+                ("AWS_ACCESS_KEY_ID", &c.access_key_id),
+                ("AWS_SECRET_ACCESS_KEY", &c.secret_access_key),
+                ("AWS_SESSION_TOKEN", &c.session_token),
+            ] {
+                vars.push((k.to_owned(), v.clone()));
+            }
+        }
+        vars
+    }
+}

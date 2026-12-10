@@ -83,6 +83,8 @@ pub(crate) enum Command {
         /// The sandbox id.
         id: String,
     },
+    /// `run`, `ls`, `logs`, `stop`, `doctor` (and the hidden `runner`).
+    Run(crate::run::Cmd),
 }
 
 /// Parses the arguments after `sandbox`.
@@ -92,6 +94,9 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    if let Some(cmd) = crate::run::parse(&args) {
+        return cmd.map(Command::Run);
+    }
     match words.as_slice() {
         [] | ["help" | "--help" | "-h"] => Ok(Command::Help),
         ["version" | "--version" | "-V"] => Ok(Command::Version),

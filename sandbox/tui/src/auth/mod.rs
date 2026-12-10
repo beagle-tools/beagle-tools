@@ -118,6 +118,12 @@ impl Token {
         Ok(Self(token.to_owned()))
     }
 
+    /// The token, for the runner's credential provider, which hands it to
+    /// podman the same way [`Token::inject`] does.
+    pub(crate) fn expose(&self) -> &str {
+        &self.0
+    }
+
     /// Adds `--env CLAUDE_CODE_OAUTH_TOKEN` to a `podman exec` being built
     /// and puts the value in that one process's environment, where podman
     /// reads it. Call it among the exec options, before the container name.
