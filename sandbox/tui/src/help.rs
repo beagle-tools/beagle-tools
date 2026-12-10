@@ -12,7 +12,18 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      15 agent_blocked, 16 killed, 1 couldn't
                                      start. --detach: in tmux session
                                      beagle-sandbox-<id>
-  beagle sandbox ls                  every run: status, round, spend, reason
+  beagle sandbox resume <id> [--plan <edited.md>] [--max-rounds <n>] [--detach]
+                                     continue a stopped run (not one that is
+                                     running or ended done) as its next
+                                     attempt: fresh credentials and
+                                     containers, its checkpoint branch (from
+                                     origin, or out/wip.bundle if never
+                                     pushed). Rounds, spend and wall clock
+                                     count across attempts; --plan applies an
+                                     edited plan's Budget (same repo),
+                                     --max-rounds allows n more rounds
+  beagle sandbox ls                  every run: status, attempt, round,
+                                     spend, reason
   beagle sandbox logs <id> [-f]      the runner's log (-f: until it ends)
   beagle sandbox stop <id>           end the round, tear down (killed)
   beagle sandbox doctor              podman, its machine, the images, tmux

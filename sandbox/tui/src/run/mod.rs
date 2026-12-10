@@ -23,6 +23,8 @@ pub(crate) mod creds;
 pub(crate) mod engine;
 #[cfg(test)]
 mod fake;
+#[cfg(test)]
+mod fake_git;
 pub(crate) mod folder;
 mod graceful;
 pub(crate) mod hooks;
@@ -31,6 +33,8 @@ pub(crate) mod plan_info;
 mod progress;
 pub(crate) mod prompt;
 pub(crate) mod providers;
+mod restore;
+pub(crate) mod resume;
 mod round;
 pub(crate) mod runner;
 pub(crate) mod signals;
@@ -42,6 +46,8 @@ mod tests;
 mod tests_loop;
 #[cfg(test)]
 mod tests_reasons;
+#[cfg(test)]
+mod tests_resume;
 #[cfg(test)]
 mod tests_stop;
 
@@ -72,6 +78,13 @@ pub(crate) enum Cmd {
         detach: bool,
         max_rounds: Option<u32>,
     },
+    /// `resume <id> [--plan edited.md] [--max-rounds N] [--detach]`.
+    Resume {
+        id: String,
+        plan: Option<OsString>,
+        max_rounds: Option<u32>,
+        detach: bool,
+    },
     /// `runner <id>` (hidden): the detached runner, started by tmux.
     Runner { id: String },
     /// `ls`.
@@ -100,6 +113,7 @@ pub(crate) fn parse(args: &[OsString]) -> Option<Result<Cmd, String>> {
     };
     Some(match words.as_slice() {
         ["run", rest @ ..] => parse_run(args, rest),
+        ["resume", rest @ ..] => resume::parse(args, rest),
         ["runner", one] => id(one).map(|id| Cmd::Runner { id }),
         ["ls"] => Ok(Cmd::Ls),
         ["logs", one] => id(one).map(|id| Cmd::Logs { id, follow: false }),
@@ -158,6 +172,18 @@ pub(crate) fn main(cmd: Cmd, out: &mut dyn Write, err: &mut dyn Write) -> ExitCo
             detach,
             max_rounds,
         } => start(&home, Path::new(&plan), detach, max_rounds, out, err),
+        Cmd::Resume {
+            id,
+            plan,
+            max_rounds,
+            detach,
+        } => {
+            let req = resume::Request {
+                plan: plan.as_deref().map(Path::new),
+                max_rounds,
+            };
+            resume::main(&home, &id, req, detach, out, err)
+        }
         Cmd::Runner { id } => code(run_id(&home, &id, false, err)),
         Cmd::Ls => control::ls(&home, out),
         Cmd::Logs { id, follow } => control::logs(&home, &id, follow, out, err),
@@ -298,16 +324,15 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
     ] {
         let _ = signal_hook::flag::register(sig, Arc::clone(&signal));
     }
-    let max_rounds = run.max_rounds.map_or(checked.limits.iterations, |m| {
-        m.min(checked.limits.iterations)
-    });
+    let max_rounds = resume::cap(run.max_rounds, checked.limits.iterations);
+    let state = resume::state_for(&layout, run.attempt, max_rounds, &checked.limits);
     let http = crate::github::token::Reqwest::new();
-    let creds = match providers(&checked, id, http.as_ref().ok(), &log) {
+    let creds = match providers::for_run(&checked, id, http.as_ref().ok(), &log) {
         Ok(c) => c,
         Err(e) => {
             let _ = writeln!(err, "{PROGRAM}: blocked_auth: {e}");
             log.line(&format!("blocked_auth: {e}"));
-            let mut state = initial_state(id, max_rounds, &checked.limits);
+            let mut state = state;
             state.status = folder::Status::Stopped;
             state.stop_reason = Some("blocked_auth".to_owned());
             state.detail = Some(e);
@@ -316,7 +341,13 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
             return 10;
         }
     };
-    let clock = WallClock(Instant::now());
+    // A resume's wall clock goes on from the earlier attempts'.
+    let before = std::time::Duration::from_secs(state.elapsed_before);
+    let clock = WallClock(
+        Instant::now()
+            .checked_sub(before)
+            .unwrap_or_else(Instant::now),
+    );
     let mut rt = image::System;
     let mut on_stop = Graceful::default();
     let runner = Runner {
@@ -326,7 +357,7 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
         repo: checked.repo,
         image: run.image,
         max_rounds,
-        state: initial_state(id, max_rounds, &checked.limits),
+        state,
         limits: checked.limits,
         creds,
         clock: &clock,
@@ -349,38 +380,6 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
     }
 }
 
-/// The run's credentials: Claude always; GitHub when its App is stored
-/// (without it only public repos clone and nothing can be pushed); AWS
-/// when the plan has an `AWS:` line. `Err` is a `blocked_auth` reason.
-fn providers<'a>(
-    checked: &Checked,
-    id: &str,
-    http: Option<&'a crate::github::token::Reqwest>,
-    log: &Log,
-) -> Result<Vec<Box<dyn creds::Credential + 'a>>, String> {
-    let mut list: Vec<Box<dyn creds::Credential + 'a>> =
-        vec![Box::new(creds::Claude::load(&auth::keychain())?)];
-    match crate::github::load(&crate::github::keychain()) {
-        Ok(app) => {
-            let http = http.ok_or("github: can't start an HTTPS client")?;
-            let repo = crate::github::Repo::parse(&checked.repo.full())?;
-            let minter = crate::github::Minter::new(http, app, repo);
-            list.push(Box::new(providers::Github::new(minter)));
-        }
-        Err(e) if e.starts_with("no GitHub App stored") => {
-            log.line("no GitHub App stored: the agent can clone a public repo but not push");
-        }
-        Err(e) => return Err(format!("github: {e}")),
-    }
-    if let Some(access) = crate::aws::plan::access(&checked.text)? {
-        let key = crate::aws::store::load(&crate::aws::store::keychain())
-            .map_err(|e| format!("aws: {e}"))?;
-        let sts: &'a crate::aws::sts::AwsCli = &crate::aws::sts::AwsCli;
-        list.push(Box::new(providers::Aws::new(sts, key, id, access)));
-    }
-    Ok(list)
-}
-
 /// `state.json` before the first round.
 pub(crate) fn initial_state(id: &str, max_rounds: u32, limits: &Limits) -> State {
     State {
@@ -389,6 +388,7 @@ pub(crate) fn initial_state(id: &str, max_rounds: u32, limits: &Limits) -> State
         max_usd: limits.usd,
         started: crate::now_rfc3339(),
         pid: std::process::id(),
+        attempt: 1,
         ..State::default()
     }
 }
