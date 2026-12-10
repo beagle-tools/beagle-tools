@@ -5,6 +5,7 @@
 //!
 //! ```text
 //! image build ──▶ temp dir ◀── CONTAINERFILE (+ CONTAINERFILE_BROWSER)
+//!                   │       ◀── policy/ (managed settings + hook source)
 //!                   │
 //!                   ▼
 //!   Runtime::run("podman", build --tag beagle-sandbox:<version> …)
@@ -22,6 +23,8 @@ use std::path::Path;
 use std::process::{Command, ExitCode};
 
 use super::PROGRAM;
+
+pub(crate) mod policy;
 
 /// The Containerfile, embedded at compile time.
 pub(crate) const CONTAINERFILE: &str = include_str!("../../deploy/Containerfile");
@@ -136,6 +139,10 @@ pub(crate) fn build(
     } else {
         &[Variant::Base]
     };
+    if let Err(e) = policy::write(context.path()) {
+        let _ = writeln!(err, "{PROGRAM}: write the command policy: {e}");
+        return ExitCode::FAILURE;
+    }
     for &variant in variants {
         let (name, text) = variant.containerfile();
         if let Err(e) = fs::write(context.path().join(name), text) {

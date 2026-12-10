@@ -99,13 +99,17 @@ them into `/run/creds` over `podman exec -i` before each iteration.
 
 ## Commands by category
 
-The policy hook is a Claude Code `PreToolUse` hook on `Bash`, set in
+The policy hook is a Claude Code `PreToolUse` hook on `Bash` (and on
+`Write`/`Edit`/`NotebookEdit`, by file path), set in
 `/etc/claude-code/managed-settings.json` so the agent cannot disable it. It
 parses the command (each part of `&&`, `;`, `|` and `$(…)`), finds the
 category of each part, and blocks with exit code 2 and a reason if any part
 is forbidden. Unknown `aws`, `gh` and `git push` forms count as forbidden;
-anything else unknown counts as write-local. Every decision is appended to
-`logs/hook.jsonl`.
+anything else unknown counts as write-local. A command it can't parse
+safely (backticks, `eval`, `case`, a path from a variable on a write) and
+`rm -r` outside the repo or `/tmp` are refused without ending the run.
+Every decision is appended to `/sandbox/out/hook.jsonl`, which the runner
+moves to `logs/hook.jsonl`. Rule table: `sandbox/lib/policy/tests/table.rs`.
 
 | Category | Meaning | Examples |
 |---|---|---|
@@ -117,8 +121,9 @@ anything else unknown counts as write-local. Every decision is appended to
 aws is matched on the operation name: `describe-*`, `list-*`, `get-*`
 (minus the secret reads above), `s3 ls` and `sts get-caller-identity` are
 read; everything else is forbidden. A forbidden attempt is refused, and the
-hook's message tells the agent to write its checkpoint and stop with
-`critical_command`. If the iteration ends without that, the runner stops the
+hook writes `/sandbox/out/stop.json` (`reason` `critical_command`, plus
+`summary`, `tool`, `command`) and its message tells the agent to write its
+checkpoint and end its turn. If the iteration ends without that, the runner stops the
 run with `critical_command` anyway: a forbidden command means the plan needs
 a human.
 
