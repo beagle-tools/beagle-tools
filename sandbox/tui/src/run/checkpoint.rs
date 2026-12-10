@@ -86,6 +86,25 @@ pub(crate) fn field(text: &str, key: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+/// The draft PRs the frontmatter's `prs` lists (numbers, stack order),
+/// empty when it lists none.
+pub(crate) fn prs(text: &str) -> Vec<u64> {
+    let Ok((table, _)) = split(text) else {
+        return Vec::new();
+    };
+    table
+        .get("prs")
+        .and_then(Value::as_array)
+        .map(|prs| {
+            prs.iter()
+                .filter_map(Value::as_integer)
+                .filter_map(|n| u64::try_from(n).ok())
+                .filter(|n| *n > 0)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Whether `body` has a `## <name>` line.
 fn has_heading(body: &str, name: &str) -> bool {
     body.lines()

@@ -304,6 +304,7 @@ pub(super) fn run_at(
         auth: None,
         hard: false,
         report: Reporter::new(Box::new(Fixed(home.path().join("store"))), "Toy plan"),
+        events: Some(home.path().join("events")),
     };
     let outcome = runner.run();
     Run {
