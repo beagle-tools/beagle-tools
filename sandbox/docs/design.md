@@ -4,8 +4,11 @@
 > `beagle sandbox` tasks implement, one box at a time. Built so far: the
 > [plan file](#plan-file) (`beagle sandbox plan new` / `plan check`), the
 > agent image (`image build`), the squid egress proxy
-> (`sandbox/deploy/proxy/`), Claude's token (`auth set-claude`) and the
-> budget tally the runner will use.
+> (`sandbox/deploy/proxy/`), the three identities (`auth set-claude`,
+> `set-github`, `set-aws`) and the runner (`run`, `ls`, `logs`, `stop`,
+> `doctor`; `sandbox/README.md`, "Running a plan"). Not yet: the graceful
+> stop steps 1-4 below (today a stop records its reason and tears down),
+> resume, the sidecar and the host watcher.
 
 `beagle sandbox run plan.md` starts a Claude agent inside a small Linux
 container and leaves it working on one plan until the plan's "done when"
@@ -144,6 +147,11 @@ scout and the push event. Exit code is the runner's.
 | `agent_blocked` | agent | Needs a decision or something outside its reach that isn't auth (an unclear plan, a failing dependency it may not fix) | 15 |
 | `killed` | runner | `beagle sandbox stop <id>`, a signal to the runner, or the container died | 16 |
 
+**Done.** The agent claims it by writing `stop.json` with reason
+`done`. The runner then runs every Done-when item that is a single code
+span in `/work`; all must exit 0. If one fails, the claim is dropped and
+the command's output goes into the next round's prompt.
+
 **How the agent stops.** It writes `/sandbox/out/stop.json`
 (`{"reason":"agent_blocked","summary":"…"}`) and its checkpoint, then ends
 its turn. Reasons the agent may set are `done`, `blocked_auth`,
@@ -211,7 +219,8 @@ names. A resume keeps the id and bumps `attempt`.
 ~/.local/state/beagle/sandbox/<id>/
   plan.md              the plan as it was at `run` (mounted read-only)
   run.toml             id, plan path, repo, limits, attempt, versions (podman, image digest)
-  state.json           runner state: phase, iteration, spend, started, stop_reason
+  state.json           runner state: status, round, turns, spend, started, stop_reason, exit_code, detail, pid
+  stop.request         written by `beagle sandbox stop`; the runner ends the round and stops (`killed`)
   status.json          sidecar's view: current scout task, last progress line, heartbeat
   checkpoint.md        the latest valid checkpoint
   checkpoints/NNN.md   every checkpoint, by iteration
@@ -219,7 +228,9 @@ names. A resume keeps the id and bumps `attempt`.
   scout/               rw as /sandbox/scout: the sandbox's own scout project
   net/allow.txt        squid allowlist (ro mount); defaults + the plan's extra hosts
   net/block.txt        domains blocked live by `beagle sandbox net block`
-  logs/iteration-NNN.jsonl   claude stream-json output, one file per iteration
+  logs/round-NNN.jsonl       claude stream-json output, one file per round (iteration)
+  logs/exec-stderr.log       stderr of every podman exec (clone, rounds, checks)
+  logs/done-checks.log       the Done-when commands' output
   logs/proxy-access.log      squid access log
   logs/hook.jsonl            every policy-hook decision
   logs/runner.log            runner's own log
@@ -376,7 +387,8 @@ effect without a restart.
    in the Keychain that can do nothing but assume the role.
 6. **Domain allowlist defaults:** `*.amazonaws.com` is broad; narrow to STS
    and the plan's regions/services?
-7. **Runner home:** its own tmux session, or an agentd job type sharing
-   agentd's state and its TUI.
+7. ~~**Runner home**~~: decided in task 13, its own tmux session
+   (`run --detach`, as agentd starts its runs): no plist, survives the
+   terminal closing, `tmux attach` shows it live. Not an agentd job type.
 8. **Lid closed:** the runner relies on server mode keeping the Mac awake;
    confirm Podman's VM keeps running with the lid closed.

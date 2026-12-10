@@ -88,6 +88,7 @@ serde = { version = "1", features = ["derive"] }
 # ~/.claude/settings.json) add `features = ["preserve_order"]` themselves.
 serde_json = "1"
 serde_yaml = "0.9"
+signal-hook = "0.3"
 tempfile = "3"
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "macros", "parsing", "serde-well-known"] }

@@ -25,6 +25,7 @@ use std::process::{Command, ExitCode};
 use super::PROGRAM;
 
 pub(crate) mod policy;
+mod stream;
 
 /// The Containerfile, embedded at compile time.
 pub(crate) const CONTAINERFILE: &str = include_str!("../../deploy/Containerfile");
@@ -59,6 +60,52 @@ pub(crate) trait Runtime {
     fn output(&mut self, program: &str, args: &[OsString]) -> io::Result<(Option<i32>, String)> {
         self.run(program, args).map(|code| (code, String::new()))
     }
+
+    /// Runs a long command whose stdout is read line by line, such as one
+    /// `claude -p` round through `podman exec`. `on_line` gets each line
+    /// as `Some`, and `None` about once a second while the command is
+    /// quiet; when it returns `false` the command is killed. A fake that
+    /// only implements [`Runtime::output`] streams that output.
+    fn stream(
+        &mut self,
+        program: &str,
+        exec: &Exec,
+        on_line: &mut dyn FnMut(Option<&str>) -> bool,
+    ) -> io::Result<Option<i32>> {
+        let (code, text) = self.output(program, &exec.args)?;
+        for line in text.lines() {
+            if !on_line(Some(line)) {
+                break;
+            }
+        }
+        Ok(code)
+    }
+}
+
+/// One streamed command: its arguments, the environment it alone gets
+/// (credentials: podman reads a value for each `--env NAME` in `args`
+/// from here, so no value is on a command line), what to write to its
+/// stdin, and where its stderr goes.
+#[derive(Clone, Default)]
+pub(crate) struct Exec {
+    /// The arguments after the program.
+    pub args: Vec<OsString>,
+    /// `(name, value)` set on this process only. Never logged.
+    pub env: Vec<(String, String)>,
+    /// Written to stdin, which is then closed.
+    pub stdin: String,
+    /// Appends stderr to this file; `None` discards it.
+    pub stderr: Option<std::path::PathBuf>,
+}
+
+impl std::fmt::Debug for Exec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&str> = self.env.iter().map(|(n, _)| n.as_str()).collect();
+        f.debug_struct("Exec")
+            .field("args", &self.args)
+            .field("env", &names)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The real runtime: spawns the process and waits for it.
@@ -74,6 +121,15 @@ impl Runtime for System {
         let mut text = String::from_utf8_lossy(&o.stdout).into_owned();
         text.push_str(&String::from_utf8_lossy(&o.stderr));
         Ok((o.status.code(), text))
+    }
+
+    fn stream(
+        &mut self,
+        program: &str,
+        exec: &Exec,
+        on_line: &mut dyn FnMut(Option<&str>) -> bool,
+    ) -> io::Result<Option<i32>> {
+        stream::run(program, exec, on_line)
     }
 }
 

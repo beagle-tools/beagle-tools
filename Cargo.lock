@@ -263,13 +263,17 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "beagle-sandbox-policy",
+ "beagle-utils",
  "reqwest",
  "ring",
  "security-framework",
+ "serde",
  "serde_json",
+ "signal-hook",
  "tempfile",
  "time",
  "toml",
+ "uuid",
 ]
 
 [[package]]

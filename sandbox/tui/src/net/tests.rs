@@ -115,6 +115,10 @@ fn allowlist_has_the_defaults_then_the_plan_hosts_without_overlaps() {
 #[test]
 fn squid_conf_denies_by_default_and_logs_json() {
     let conf = squid_conf("demo-1a2b");
+    assert!(
+        conf.contains(&format!("\ndns_nameservers {PODMAN_DNS}\n")),
+        "squid must not ask the internal network's DNS"
+    );
     assert!(!conf.contains("@SANDBOX_ID@"));
     assert!(conf.contains("visible_hostname sbx-demo-1a2b-squid"));
     let access: Vec<&str> = conf
@@ -315,8 +319,8 @@ fn net_down_removes_pod_proxy_and_network() {
     assert_eq!(
         rt.calls,
         [
-            vec!["pod", "rm", "--force", "--ignore", "sbx-demo"],
-            vec!["rm", "--force", "--ignore", "sbx-demo-squid"],
+            vec!["pod", "rm", "--force", "--ignore", "--time", "1", "sbx-demo"],
+            vec!["rm", "--force", "--ignore", "--time", "1", "sbx-demo-squid"],
             vec!["network", "exists", "sbx-demo-net"],
             vec!["network", "rm", "--force", "sbx-demo-net"],
         ]
