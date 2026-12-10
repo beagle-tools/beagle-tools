@@ -9,9 +9,9 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      Done when holds or a limit stops it; exit
                                      0 done, 10 blocked_auth, 11
                                      critical_command, 12 budget, 13 timeout,
-                                     15 agent_blocked, 16 killed, 1 couldn't
-                                     start. --detach: in tmux session
-                                     beagle-sandbox-<id>
+                                     14 no_progress, 15 agent_blocked, 16
+                                     killed, 1 couldn't start. --detach: in
+                                     tmux session beagle-sandbox-<id>
   beagle sandbox resume <id> [--plan <edited.md>] [--max-rounds <n>] [--detach]
                                      continue a stopped run (not one that is
                                      running or ended done) as its next
@@ -29,8 +29,9 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      spend, reason
   beagle sandbox logs <id> [-f]      the runner's log (-f: until it ends)
   beagle sandbox stop <id>           end the round, tear down (killed)
-  beagle sandbox doctor              podman, its machine, the images, tmux
-                                     and Claude's token
+  beagle sandbox doctor              podman, its machine, the images, tmux,
+                                     Claude's token, the GitHub App and the
+                                     AWS key (optional)
   beagle sandbox plan new <name>     write <name>.md, the plan template
   beagle sandbox plan check <file>   list missing, empty and placeholder
                                      sections; exit 1 if there are any
@@ -39,6 +40,10 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
   beagle sandbox image build --browser
                                      also build beagle-sandbox-browser:<version>
                                      (Playwright + headless Chromium) on it
+  beagle sandbox image build --toolchains
+                                     also build beagle-sandbox-toolchains:<version>
+                                     (Rust + Python) on it; with --browser too,
+                                     beagle-sandbox-browser-toolchains:<version>
   beagle sandbox net <id> [--follow|--no-follow] [--json]
                                      a running sandbox's traffic: time, method,
                                      host, status, bytes, allowed/DENIED
@@ -67,8 +72,9 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      with the sandbox's git/gh credentials
   beagle sandbox version
 
-A plan is Markdown: TOML frontmatter (`title`, and `browser = true` to
-run in the browser image) between `+++` lines, then
+A plan is Markdown: TOML frontmatter (`title`; `browser = true` to run
+in the browser image; `toolchains = [\"rust\", \"python\"]` (either or
+both) to run in the toolchains image) between `+++` lines, then
 these `##` sections, each filled in: Goal, Repo, Context, Done when, May,
 May not, Stop when, PRs, Network, Budget. The template puts a one-line
 example in each, inside <…>; `plan check` fails until every one is

@@ -99,6 +99,7 @@ fn allowlist_has_the_defaults_then_the_plan_hosts_without_overlaps() {
         "pypi.org",
         "files.pythonhosted.org",
         "crates.io",
+        "index.crates.io",
         "static.crates.io",
         "docs.rs",
         ".amazonaws.com",

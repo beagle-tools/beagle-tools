@@ -262,7 +262,7 @@ fn start(
         let _ = writeln!(err, "{PROGRAM}: blocked_auth: {e}");
         return code(crate::stop::StopReason::BlockedAuth.exit_code());
     }
-    let image = Variant::for_plan(plan::browser(&checked.text)).tag();
+    let image = Variant::for_plan(&checked.text).tag();
     let (id, layout) = loop {
         let id = folder::new_id(&checked.slug, &folder::random_hex4());
         let layout = Layout::new(home, &id);

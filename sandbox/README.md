@@ -66,12 +66,16 @@ AWS.
    podman machine start                     # needed for image build
    ```
 
-2. **The images** (about 1 GB; `--browser` adds Playwright and headless
-   Chromium, 1.4 GB, for plans with `browser = true`):
+2. **The images.** The base is about 1 GB and has no compilers.
+   `--browser` adds Playwright and headless Chromium (1.4 GB, for plans
+   with `browser = true`); `--toolchains` adds Rust and Python (1.8 GB,
+   for plans with `toolchains = ["rust"]`, `["python"]` or both). With
+   both flags you also get the image for plans that set both (2.2 GB):
 
    ```sh
    beagle sandbox image build               # beagle-sandbox:<version>
    beagle sandbox image build --browser     # also beagle-sandbox-browser:<version>
+   beagle sandbox image build --toolchains  # also beagle-sandbox-toolchains:<version>
    ```
 
    The proxy image is built on the first run. Rebuild after upgrading
@@ -122,7 +126,9 @@ skill asks a few questions, writes and fills the plan, runs `plan check`
 until it passes, and prints the `run` command (it never starts the run).
 
 A plan is Markdown: TOML frontmatter between `+++` lines (`title`; add
-`browser = true` to run in the browser image), then these ten sections,
+`browser = true` to run in the browser image, and `toolchains = ["rust",
+"python"]`, either or both, for a repo that needs `cargo` or `pip`), then
+these ten sections,
 every one filled in. The plan is the agent's whole brief, so be concrete. A
 filled example: [`examples/plan.md`](examples/plan.md).
 
@@ -143,9 +149,11 @@ filled example: [`examples/plan.md`](examples/plan.md).
 leftover `<placeholder>` text (write a literal `<id>` in backticks), a Repo
 without `owner/name` and `base <branch>`, a Done when without a `- [ ]`
 item, PRs lines out of order, a Budget it can't read, a bad `AWS:` line,
-and a `browser` that isn't `true` or `false`. It prints `<file>: ok` and
-exits 0 when the plan can run. It doesn't check the hosts in `## Network`:
-an IP or a malformed host there is refused only when `run` starts.
+a host in `## Network` that `net allow` would refuse (an IP, a port, a
+stray character), a `browser` that isn't `true` or `false`, and a
+`toolchains` that isn't a list of `"rust"` and `"python"`. It prints
+`<file>: ok` (naming the image when it isn't the base) and exits 0 when the
+plan can run.
 
 ## Run it
 
@@ -339,11 +347,12 @@ the App can't.
   wall-clock limits are exact.
 - **`run --max-rounds 1` can't resume** without `--max-rounds` or `--plan`:
   the cap is saved with the run.
-- **The image has Node, not other toolchains.** It carries git, gh, the
-  AWS CLI, Node and npm, jq, ripgrep and curl; there is no Rust, Python,
-  Go or C compiler, and the agent can't apt-install (no root, read-only
-  root). So Done-when commands like the example plan's `cargo test` can't
-  run yet. Node repos work (`npm ci` through the default allowlist).
+- **Toolchains: Node in every image, Rust and Python on request.** The
+  base carries git, gh, the AWS CLI, Node and npm, jq, ripgrep and curl,
+  and the agent can't apt-install (no root, read-only root). Rust (stable)
+  and Python 3 come with `toolchains = [...]`; Go, Java and the rest
+  aren't in any image yet, and a repo whose `rust-toolchain.toml` pins
+  another Rust can't fetch it (rustup's host isn't allowed).
 - **Done-when statements aren't checked by the runner**, only items that
   are one code span. Write commands where you can.
 - **AWS read-only still reads some secrets:** `ReadOnlyAccess` returns
@@ -352,8 +361,6 @@ the App can't.
   to plans that need it.
 - **A dev build of `beagle` loses Keychain access** after every rebuild
   ("wants approval"): run the `auth set-*` commands again.
-- **`doctor` doesn't check the GitHub App or the AWS key**; use
-  `auth status` and `auth check-github`.
 - **Runs as you on the Mac.** The planned dedicated macOS user for podman
   isn't done; the VM, the non-root container and the proxy are the
   boundary.
@@ -365,8 +372,6 @@ the App can't.
   written into the top PR beyond the stack table in every body.
 - **Phone:** progress and notifications only; there is no sandbox screen
   in the iPhone app yet.
-- **`plan check` doesn't check `## Network` hosts**; a bad one fails at
-  `run`. `--help`'s exit-code list also leaves out 14 (`no_progress`).
 - **`net` ids:** a sandbox can't be called `up` or `down`.
 
 ## Troubleshooting
@@ -375,7 +380,8 @@ the App can't.
 |---|---|
 | `run` exits 10 at once with a `set-claude` hint | No Claude token stored: `claude setup-token`, then `beagle sandbox auth set-claude`. |
 | `auth status` or `doctor` says the Keychain wants approval | `beagle` was upgraded or rebuilt: run the `auth set-*` commands again. |
-| `run` fails: image not built | `beagle sandbox image build` (`--browser` for `browser = true` plans); rebuild after upgrading `beagle`. |
+| `run` fails: image not built | `beagle sandbox image build` (`--browser` for `browser = true` plans, `--toolchains` for `toolchains` plans); rebuild after upgrading `beagle`. |
+| `cargo`/`python3` not found in a run | Add `toolchains = ["rust"]` (or `"python"`) to the plan's frontmatter and `image build --toolchains`. |
 | `doctor`: `podman machine: none` | `podman machine init`. A stopped machine is fine: `run` starts it. |
 | `run --detach`: tmux not found | `brew install tmux`. |
 | `run` ends `failed` at the clone | A private repo without the App: install the App on the repo (`docs/github-setup.md` step 3) and check `auth check-github <owner/repo>`. |

@@ -7,8 +7,8 @@
 //! everything down; `ls`, `logs`, `stop` and `doctor` sit around it.
 //! `plan new` writes the template, `plan check` lists everything that
 //! would stop it from running, `image build` builds the agent image with
-//! podman (and, with `--browser`, the Playwright variant plans opt into
-//! with `browser = true`). `net <id>` watches a sandbox's traffic and
+//! podman (and, with `--browser` / `--toolchains`, the variants plans opt
+//! into with `browser = true` / `toolchains = [...]`). `net <id>` watches a sandbox's traffic and
 //! `net <id> block|allow` changes what it may reach without a restart.
 //! `auth set-claude|set-github|set-aws` keep the credentials in the
 //! Keychain; the runner hands them to each round. The hidden
@@ -89,9 +89,10 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             plan_new(Path::new(&name), &created, &mut out, &mut err)
         }
         Command::PlanCheck { file } => plan_check(Path::new(&file), &mut out, &mut err),
-        Command::ImageBuild { browser } => {
-            image::build(&mut image::System, browser, &mut out, &mut err)
-        }
+        Command::ImageBuild {
+            browser,
+            toolchains,
+        } => image::build(&mut image::System, browser, toolchains, &mut out, &mut err),
         Command::AuthSetClaude => {
             let quiet = auth::NoEcho::new();
             let raw = auth::read_input(&mut io::stdin().lock(), quiet.interactive());
@@ -312,8 +313,8 @@ fn plan_new(name: &Path, created: &str, out: &mut dyn Write, err: &mut dyn Write
     }
 }
 
-/// `plan check`: prints `<file>: ok` (naming the browser image when the
-/// plan asks for it), or every problem and exits 1.
+/// `plan check`: prints `<file>: ok` (naming the variant image when the
+/// plan asks for one), or every problem and exits 1.
 fn plan_check(file: &Path, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     let text = match fs::read_to_string(file) {
         Ok(text) => text,
@@ -324,11 +325,13 @@ fn plan_check(file: &Path, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode
     };
     let problems = plan::check(&text);
     if problems.is_empty() {
-        if plan::browser(&text) {
-            let tag = image::Variant::for_plan(true).tag();
-            let _ = writeln!(out, "{}: ok (runs in {tag})", file.display());
-        } else {
-            let _ = writeln!(out, "{}: ok", file.display());
+        match image::Variant::for_plan(&text) {
+            image::Variant::Base => {
+                let _ = writeln!(out, "{}: ok", file.display());
+            }
+            v => {
+                let _ = writeln!(out, "{}: ok (runs in {})", file.display(), v.tag());
+            }
         }
         return ExitCode::SUCCESS;
     }

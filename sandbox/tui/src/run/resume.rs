@@ -186,7 +186,7 @@ pub(crate) fn prepare(
         run.plan = file.display().to_string();
     }
     run.attempt = old.attempt.max(run.attempt) + 1;
-    run.image = Variant::for_plan(plan::browser(&checked.text)).tag();
+    run.image = Variant::for_plan(&checked.text).tag();
     let text = toml::to_string(&run).map_err(|e| e.to_string())?;
     beagle_utils::fs::write_atomic(layout.run_toml(), text.as_bytes())
         .map_err(|e| format!("write {}: {e}", layout.run_toml().display()))?;
