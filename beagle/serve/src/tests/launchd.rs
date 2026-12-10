@@ -9,10 +9,15 @@ use crate::error::Error;
 
 /// A fake launchd for one agent: loaded? running? disabled? Records every
 /// call. Never runs the real `launchctl`.
+///
+/// Like launchd, `bootstrap` only queues the `RunAtLoad` launch: a
+/// `disable` straight after it drops the launch; any other call lets it
+/// happen first.
 #[derive(Default)]
 struct Fake {
     loaded: RefCell<bool>,
     running: RefCell<bool>,
+    pending: RefCell<bool>,
     disabled: RefCell<bool>,
     calls: RefCell<Vec<String>>,
 }
@@ -24,6 +29,9 @@ impl Launchctl for Fake {
 
     fn run(&self, args: &[&str]) -> Result<Out> {
         self.calls.borrow_mut().push(args[0].to_owned());
+        if self.pending.replace(false) && args[0] != "disable" {
+            *self.running.borrow_mut() = true;
+        }
         let ok = |stdout: String| Out {
             ok: true,
             stdout,
@@ -49,8 +57,12 @@ impl Launchctl for Fake {
                 ok(String::new())
             }
             "bootstrap" if *self.disabled.borrow() => fail,
-            "bootstrap" | "kickstart" => {
+            "bootstrap" => {
                 *self.loaded.borrow_mut() = true;
+                *self.pending.borrow_mut() = true;
+                ok(String::new())
+            }
+            "kickstart" if *self.loaded.borrow() => {
                 *self.running.borrow_mut() = true;
                 ok(String::new())
             }
@@ -191,4 +203,31 @@ fn a_disabled_unloaded_agent_is_not_reported_as_broken() {
     let line = Status::ServerModeOnly(PathBuf::from("/p")).describe();
     assert!(line.contains("server mode"), "{line}");
     assert!(!line.contains("install"), "{line}");
+}
+
+#[test]
+fn a_fresh_load_is_kickstarted_after_it_is_disabled() {
+    let (_dir, plist) = plist();
+    let lc = Fake::default();
+    start(&lc, &plist, installer(&lc, &plist)).unwrap();
+    let calls = lc.calls.borrow();
+    let at = |name: &str| calls.iter().rposition(|c| c == name).unwrap();
+    assert!(at("bootstrap") < at("disable") && at("disable") < at("kickstart"));
+    assert!(*lc.running.borrow());
+}
+
+#[test]
+fn a_running_agent_is_not_kickstarted() {
+    let (_dir, plist) = plist();
+    let lc = Fake::default();
+    *lc.loaded.borrow_mut() = true;
+    *lc.running.borrow_mut() = true;
+    assert_eq!(
+        start(&lc, &plist, || Err(Error::Service(
+            "must not reinstall".into()
+        )))
+        .unwrap(),
+        "already running"
+    );
+    assert!(!lc.calls.borrow().contains(&"kickstart".to_owned()));
 }

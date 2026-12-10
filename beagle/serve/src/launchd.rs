@@ -116,6 +116,10 @@ pub fn load(lc: &dyn Launchctl, plist: &Path) -> Result<()> {
 /// loaded one that isn't running, leaves a running one alone. Returns
 /// what it did.
 ///
+/// A freshly loaded agent is kickstarted too: its `RunAtLoad` launch is
+/// asynchronous, and the `disable` right after `bootstrap` can drop it,
+/// leaving the agent loaded but never run.
+///
 /// # Errors
 /// As [`status`] and `install`; [`Error::Service`] when `kickstart` or
 /// `disable` fails.
@@ -124,15 +128,17 @@ pub fn start(
     plist: &Path,
     install: impl FnOnce() -> Result<String>,
 ) -> Result<String> {
-    let did = match status(lc, plist)? {
-        Status::NotInstalled | Status::NotLoaded(_) | Status::ServerModeOnly(_) => install()?,
-        Status::Loaded { pid: Some(_), .. } => "already running".to_owned(),
-        Status::Loaded { .. } => {
-            checked(lc, &["kickstart", &target(lc)?])?;
-            "started".to_owned()
+    let (did, kick) = match status(lc, plist)? {
+        Status::NotInstalled | Status::NotLoaded(_) | Status::ServerModeOnly(_) => {
+            (install()?, true)
         }
+        Status::Loaded { pid: Some(_), .. } => ("already running".to_owned(), false),
+        Status::Loaded { .. } => ("started".to_owned(), true),
     };
     checked(lc, &["disable", &target(lc)?])?;
+    if kick {
+        checked(lc, &["kickstart", &target(lc)?])?;
+    }
     Ok(did)
 }
 
