@@ -54,6 +54,25 @@ fn parses_the_commands() {
         .unwrap_err()
         .contains("expected `new <name>` or `check <file>`"));
     assert!(p(&["run"]).unwrap_err().contains("unknown command `run`"));
+    assert_eq!(
+        p(&["net", "up", "demo"]),
+        Ok(Command::NetUp {
+            id: "demo".into(),
+            plan: None
+        })
+    );
+    assert_eq!(
+        p(&["net", "up", "demo", "demo.md"]),
+        Ok(Command::NetUp {
+            id: "demo".into(),
+            plan: Some("demo.md".into())
+        })
+    );
+    assert_eq!(
+        p(&["net", "down", "demo"]),
+        Ok(Command::NetDown { id: "demo".into() })
+    );
+    assert!(p(&["net", "up"]).unwrap_err().contains("expected `up <id>"));
 }
 
 #[test]

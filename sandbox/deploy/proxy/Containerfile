@@ -1,0 +1,22 @@
+# The sandbox egress proxy: squid, the only route out of a sandbox's
+# internal network (sandbox/docs/design.md, "Components"). Built on first
+# use by `beagle sandbox`, tagged `beagle-sandbox-proxy:<beagle version>`.
+#
+# - Debian's squid, not an upstream image: the ubuntu/squid "rock" images
+#   start through pebble and ship no shell, which makes
+#   `squid -k reconfigure` from `podman exec` awkward.
+# - Runs as `proxy` (uid 13), so the container needs no capabilities.
+# - Holds no config: the runner mounts the rendered squid.conf, allow.txt
+#   and block.txt read-only at /etc/squid/beagle, and the run's logs/
+#   folder read-write at /var/log/beagle. /etc/squid/squid.conf points at
+#   the mounted config, so a bare `squid -k reconfigure` reloads it.
+# - Start it with `--init`: as PID 1 squid refuses `-k reconfigure`.
+
+FROM docker.io/library/debian:bookworm-20261123-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends squid \
+ && rm -rf /var/lib/apt/lists/* \
+ && ln -sf /etc/squid/beagle/squid.conf /etc/squid/squid.conf
+USER proxy
+EXPOSE 3128
+ENTRYPOINT ["squid", "-N", "-f", "/etc/squid/beagle/squid.conf"]

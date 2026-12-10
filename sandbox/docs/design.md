@@ -2,7 +2,9 @@
 
 > **Status: design, being built.** This is the blueprint the
 > `beagle sandbox` tasks implement, one box at a time. Built so far: the
-> [plan file](#plan-file) (`beagle sandbox plan new` / `plan check`).
+> [plan file](#plan-file) (`beagle sandbox plan new` / `plan check`), the
+> agent image (`image build`) and the squid egress proxy
+> (`sandbox/deploy/proxy/`).
 
 `beagle sandbox run plan.md` starts a Claude agent inside a small Linux
 container and leaves it working on one plan until the plan's "done when"

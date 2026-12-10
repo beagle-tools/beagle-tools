@@ -99,6 +99,17 @@ fn toml_string(s: &str) -> String {
     toml::Value::String(s.to_owned()).to_string()
 }
 
+/// The body lines of the plan's first `## <heading>` section, `None` when
+/// it has none. Headings inside fenced code blocks don't count.
+#[must_use]
+pub fn section<'a>(text: &'a str, heading: &str) -> Option<Vec<&'a str>> {
+    parse::parse(text)
+        .sections
+        .into_iter()
+        .find(|s| s.heading == heading)
+        .map(|s| s.body)
+}
+
 /// Whether `name` is a plan name: lowercase letters, digits and `-`,
 /// starting with a letter or digit. It becomes part of the sandbox id and
 /// its branch names, so it stays short and plain.

@@ -24,6 +24,19 @@ pub(crate) enum Command {
         /// Also build the browser variant on top of the base.
         browser: bool,
     },
+    /// `net up <id> [<plan>]` (hidden): the network, proxy and agent pod,
+    /// to check the network by hand until `run` exists.
+    NetUp {
+        /// The sandbox id.
+        id: String,
+        /// The plan whose `## Network` hosts to allow, if any.
+        plan: Option<OsString>,
+    },
+    /// `net down <id>` (hidden): removes what `net up` made.
+    NetDown {
+        /// The sandbox id.
+        id: String,
+    },
 }
 
 /// Parses the arguments after `sandbox`.
@@ -44,6 +57,23 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         }
         ["image", "build"] => Ok(Command::ImageBuild { browser: false }),
         ["image", "build", "--browser"] => Ok(Command::ImageBuild { browser: true }),
+        ["net", "up", id] if !id.starts_with('-') => Ok(Command::NetUp {
+            id: (*id).to_owned(),
+            plan: None,
+        }),
+        ["net", "up", id, plan] if !id.starts_with('-') && !plan.starts_with('-') => {
+            Ok(Command::NetUp {
+                id: (*id).to_owned(),
+                plan: args.into_iter().nth(3),
+            })
+        }
+        ["net", "down", id] if !id.starts_with('-') => Ok(Command::NetDown {
+            id: (*id).to_owned(),
+        }),
+        ["net", ..] => Err(format!(
+            "net: expected `up <id> [<plan>]` or `down <id>`, got `{}`",
+            words[1..].join(" ")
+        )),
         ["image", ..] => Err(format!(
             "image: expected `build` or `build --browser`, got `{}`",
             words[1..].join(" ")
