@@ -1,20 +1,24 @@
 //! `beagle sandbox` — run a Claude agent on one plan inside a locked
 //! container, then walk away (`sandbox/docs/design.md`).
 //!
-//! In progress. Built so far: the plan file and the agent image. `plan new`
-//! writes the template, `plan check` lists everything that would stop it
-//! from running, `image build` builds the agent image with podman (and,
-//! with `--browser`, the Playwright variant plans opt into with
-//! `browser = true`).
+//! In progress. Built so far: the plan file, the agent image and the
+//! network. `plan new` writes the template, `plan check` lists everything
+//! that would stop it from running, `image build` builds the agent image
+//! with podman (and, with `--browser`, the Playwright variant plans opt
+//! into with `browser = true`). The hidden `net up|down <id>` brings a
+//! sandbox's network, proxy and agent pod up and down by hand until `run`
+//! exists.
 //!
 //! ```text
 //! run ──▶ cli (parse, pure) ──▶ plan new    ──▶ plan::template ──▶ <name>.md
 //!                           ├─▶ plan check  ──▶ plan::check    ──▶ problems, exit 1
-//!                           └─▶ image build ──▶ image::build   ──▶ podman build
+//!                           ├─▶ image build ──▶ image::build   ──▶ podman build
+//!                           └─▶ net up|down ──▶ net::podman    ──▶ podman network/run/pod
 //! ```
 
 mod cli;
 mod image;
+mod net;
 pub mod plan;
 
 #[cfg(test)]
@@ -90,7 +94,50 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Command::ImageBuild { browser } => {
             image::build(&mut image::System, browser, &mut out, &mut err)
         }
+        Command::NetUp { id, plan } => net_up(&id, plan.as_deref(), &mut out, &mut err),
+        Command::NetDown { id } => {
+            if !plan::valid_name(&id) {
+                let _ = writeln!(err, "{PROGRAM}: `{id}` is not a sandbox id");
+                return ExitCode::from(2);
+            }
+            net::podman::down(&mut image::System, &id, &mut out, &mut err)
+        }
     }
+}
+
+/// `net up <id> [<plan>]` (hidden; see [`net::podman`]).
+fn net_up(
+    id: &str,
+    plan_file: Option<&std::ffi::OsStr>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> ExitCode {
+    if !plan::valid_name(id) {
+        let _ = writeln!(
+            err,
+            "{PROGRAM}: `{id}` is not a sandbox id: lowercase letters, digits and `-`"
+        );
+        return ExitCode::from(2);
+    }
+    let Some(home) = std::env::var_os("HOME") else {
+        let _ = writeln!(err, "{PROGRAM}: HOME is not set");
+        return ExitCode::FAILURE;
+    };
+    let text = match plan_file.map(fs::read_to_string).transpose() {
+        Ok(text) => text,
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: read the plan: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    net::podman::up(
+        &mut image::System,
+        Path::new(&home),
+        id,
+        text.as_deref(),
+        out,
+        err,
+    )
 }
 
 /// `plan new`: writes the template to `<name>.md` (or `name` itself when it

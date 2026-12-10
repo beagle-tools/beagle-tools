@@ -1,8 +1,9 @@
 # sandbox
 
 > **Status: in progress.** Built so far: the plan file (`plan new`,
-> `plan check`) and the agent image (`image build`). Running a plan comes
-> in later tasks.
+> `plan check`), the agent image (`image build`) and the egress proxy
+> (checked by hand with the hidden `net up` / `net down`). Running a plan
+> comes in later tasks.
 
 `beagle sandbox run plan.md` will start a Claude agent inside a small,
 locked Linux container and leave it working on one plan until the plan's
@@ -93,6 +94,40 @@ JS
 podman run --rm --read-only --cap-drop=all --security-opt no-new-privileges \
   --tmpfs /tmp --tmpfs /home/agent:U -v "$PWD/shot.js:/shot.js:ro" -v "$PWD/out:/out:U" \
   beagle-sandbox-browser:<version> node /shot.js   # writes out/example.png
+
+## The network
+
+The agent's pod sits on an `--internal` podman network, `sbx-<id>-net`,
+with no route out. Its only exit is a squid container, `sbx-<id>-squid`,
+beside the pod on both that network and `podman`
+([`deploy/proxy/`](deploy/proxy/)). Squid allows `CONNECT host:443` to the
+hosts in `net/allow.txt` and refuses everything else, including plain HTTP
+and any private or loopback address (the Mac, the LAN). It never decrypts
+TLS: the host name is all it sees. Every request is one JSON line in the
+run folder's `logs/proxy-access.log`:
+
+```json
+{"time":"2026-12-10T17:39:02Z","client":"10.89.0.3","method":"CONNECT","host":"example.com","port":"443","status":"403","result":"TCP_DENIED","req_bytes":114,"reply_bytes":3482,"ms":165}
+```
+
+`allow.txt` is the defaults (github.com, api.github.com,
+.githubusercontent.com, api.anthropic.com, registry.npmjs.org, pypi.org,
+files.pythonhosted.org, crates.io, static.crates.io, sts.amazonaws.com)
+plus every host in the plan's `## Network` section (`*.example.com` or
+`.example.com` allows a domain and its subdomains). AWS service endpoints
+the agent may read (`ec2.us-east-1.amazonaws.com`) go there too.
+`net/block.txt` refuses hosts even when allowed. Edit either one in place
+(not by renaming a new file over it: squid then sometimes can't read it),
+then `podman exec sbx-<id>-squid squid -k reconfigure`.
+
+Until `run` exists, the network can be brought up by hand (hidden from
+`--help`):
+
+```sh
+beagle sandbox net up demo [plan.md]   # run folder, proxy image, network, squid, pod + agent
+podman exec sbx-demo-agent curl -sS https://api.github.com/zen   # allowed
+podman exec sbx-demo-agent curl -sS https://example.com          # 403 from squid
+beagle sandbox net down demo            # removes pod, squid, network; keeps the run folder
 ```
 
 A filled plan: [`examples/plan.md`](examples/plan.md). The whole design
@@ -106,8 +141,11 @@ tui/            the beagle-sandbox crate (lib `sandbox`), CLI only
   src/lib.rs    ABOUT, run, help; plan new / plan check
   src/cli.rs    arguments → Command (pure)
   src/image.rs  image build: the embedded Containerfiles, podman behind a trait
+  src/net/      allowlist + squid.conf from a plan (mod.rs); podman commands,
+                hidden net up/down (podman.rs); tests
   src/plan/     the template (mod.rs), splitting (parse.rs), check.rs, tests
 deploy/         the agent image's Containerfile, and Containerfile.browser
+  proxy/        the squid image's Containerfile and squid.conf template
 docs/design.md  the design and threat model
 examples/       a filled plan
 ```
