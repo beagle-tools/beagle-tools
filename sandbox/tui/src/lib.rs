@@ -1,0 +1,159 @@
+//! `beagle sandbox` — run a Claude agent on one plan inside a locked
+//! container, then walk away (`sandbox/docs/design.md`).
+//!
+//! In progress. Built so far: the plan file. `plan new` writes the
+//! template, `plan check` lists everything that would stop it from running.
+//!
+//! ```text
+//! run ──▶ cli (parse, pure) ──▶ plan new  ──▶ plan::template ──▶ <name>.md
+//!                           └─▶ plan check ──▶ plan::check   ──▶ problems, exit 1
+//! ```
+
+mod cli;
+pub mod plan;
+
+#[cfg(test)]
+mod tests;
+
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Write};
+use std::path::Path;
+use std::process::ExitCode;
+
+use cli::Command;
+
+/// One line for `beagle help`.
+pub const ABOUT: &str = "run an agent on one plan in a locked container (in progress: plans)";
+
+/// Prefix for every error line.
+const PROGRAM: &str = "beagle sandbox";
+
+/// `beagle sandbox --help`.
+const HELP: &str = "\
+beagle sandbox — run a Claude agent on one plan inside a locked container.
+
+  beagle sandbox plan new <name>     write <name>.md, the plan template
+  beagle sandbox plan check <file>   list missing, empty and placeholder
+                                     sections; exit 1 if there are any
+  beagle sandbox version
+
+A plan is Markdown: TOML frontmatter (`title`) between `+++` lines, then
+these `##` sections, each filled in: Goal, Repo, Context, Done when, May,
+May not, Stop when, PRs, Network, Budget. The template puts a one-line
+example in each, inside <…>; `plan check` fails until every one is
+replaced. In progress: running a plan comes later. The design:
+sandbox/docs/design.md; a filled plan: sandbox/examples/plan.md.
+";
+
+/// Runs `beagle sandbox` with the arguments after `sandbox`.
+pub fn run(args: Vec<OsString>) -> ExitCode {
+    let command = match cli::parse(args) {
+        Ok(command) => command,
+        Err(message) => {
+            eprintln!("{PROGRAM}: {message}\n\n{HELP}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut out = io::stdout().lock();
+    let mut err = io::stderr().lock();
+    match command {
+        Command::Help => {
+            let _ = out.write_all(HELP.as_bytes());
+            ExitCode::SUCCESS
+        }
+        Command::Version => {
+            let _ = writeln!(out, "{PROGRAM} {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        Command::PlanNew { name } => {
+            let created = now_rfc3339();
+            plan_new(Path::new(&name), &created, &mut out, &mut err)
+        }
+        Command::PlanCheck { file } => plan_check(Path::new(&file), &mut out, &mut err),
+    }
+}
+
+/// `plan new`: writes the template to `<name>.md` (or `name` itself when it
+/// already ends in `.md`). Refuses to overwrite.
+fn plan_new(name: &Path, created: &str, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
+    let path = if name.extension().is_some_and(|e| e == "md") {
+        name.to_path_buf()
+    } else {
+        name.with_extension("md")
+    };
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    if !plan::valid_name(stem) {
+        let _ = writeln!(
+            err,
+            "{PROGRAM}: `{stem}` is not a plan name: use lowercase letters, digits and `-` (at most 40), e.g. fix-retry"
+        );
+        return ExitCode::from(2);
+    }
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path);
+    let written = file.and_then(|mut f| f.write_all(plan::template(stem, created).as_bytes()));
+    match written {
+        Ok(()) => {
+            let _ = writeln!(
+                out,
+                "wrote {}: fill in every section, then `beagle sandbox plan check {}`",
+                path.display(),
+                path.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            let _ = writeln!(
+                err,
+                "{PROGRAM}: {} already exists; not overwriting it",
+                path.display()
+            );
+            ExitCode::FAILURE
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: write {}: {e}", path.display());
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `plan check`: prints `<file>: ok`, or every problem and exits 1.
+fn plan_check(file: &Path, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
+    let text = match fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: read {}: {e}", file.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let problems = plan::check(&text);
+    if problems.is_empty() {
+        let _ = writeln!(out, "{}: ok", file.display());
+        return ExitCode::SUCCESS;
+    }
+    for p in &problems {
+        let _ = writeln!(err, "{}: {p}", file.display());
+    }
+    let _ = writeln!(
+        err,
+        "{}: {} problem{}; the plan can't run until they are fixed",
+        file.display(),
+        problems.len(),
+        if problems.len() == 1 { "" } else { "s" }
+    );
+    ExitCode::FAILURE
+}
+
+/// Now, as RFC 3339 UTC to the second.
+fn now_rfc3339() -> String {
+    let now = time::OffsetDateTime::now_utc();
+    let now = now.replace_nanosecond(0).unwrap_or(now);
+    now.format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default()
+}

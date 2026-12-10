@@ -19,6 +19,7 @@ agentctl.workspace = true
 beagle-agentd.workspace = true
 beagle-rca.workspace = true
 beagle-recap.workspace = true
+beagle-sandbox.workspace = true
 beagle-scout.workspace = true
 beagle-serve.workspace = true
 beagle-server-mode.workspace = true

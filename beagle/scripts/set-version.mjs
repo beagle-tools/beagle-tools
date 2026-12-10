@@ -49,6 +49,7 @@ export const CRATES = [
   ".",
   "serve",
   "../recap/tui",
+  "../sandbox/tui",
   "../scout/tui",
   "../server-mode/tui",
   "../standup/tui",

@@ -21,6 +21,8 @@ server-mode/     beagle server-mode
   tui/           CLI only (macOS): on, off, status, log, lock
 standup/         beagle standup
   tui/
+sandbox/         beagle sandbox (in progress)
+  tui/           the plan format today; the runner comes later
 rca/             beagle rca
   tui/           the beagle rca crate (TUI + CLI)
   daemon/        beagle rca agentd

@@ -37,6 +37,11 @@ pub const TOOLS: &[Tool] = &[
         run: recap::run,
     },
     Tool {
+        name: "sandbox",
+        about: sandbox::ABOUT,
+        run: sandbox::run,
+    },
+    Tool {
         name: "scout",
         about: beagle_scout::ABOUT,
         run: beagle_scout::run,
@@ -141,6 +146,7 @@ mod tests {
             "agent",
             "rca",
             "recap",
+            "sandbox",
             "scout",
             "serve",
             "server-mode",
