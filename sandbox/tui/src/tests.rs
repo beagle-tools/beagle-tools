@@ -72,7 +72,7 @@ fn parses_the_commands() {
         p(&["net", "down", "demo"]),
         Ok(Command::NetDown { id: "demo".into() })
     );
-    assert!(p(&["net", "up"]).unwrap_err().contains("expected `up <id>"));
+    assert!(p(&["net", "up"]).unwrap_err().contains("expected `<id>`"));
 }
 
 #[test]

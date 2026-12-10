@@ -52,6 +52,13 @@ pub(crate) trait Runtime {
     /// Runs `program args…` and returns its exit code (`None` when killed
     /// by a signal). `Err` when it can't be started at all.
     fn run(&mut self, program: &str, args: &[OsString]) -> io::Result<Option<i32>>;
+
+    /// Like [`Runtime::run`], but captures stdout and stderr (together)
+    /// instead of showing them. A fake that only records calls gets
+    /// empty output.
+    fn output(&mut self, program: &str, args: &[OsString]) -> io::Result<(Option<i32>, String)> {
+        self.run(program, args).map(|code| (code, String::new()))
+    }
 }
 
 /// The real runtime: spawns the process and waits for it.
@@ -60,6 +67,13 @@ pub(crate) struct System;
 impl Runtime for System {
     fn run(&mut self, program: &str, args: &[OsString]) -> io::Result<Option<i32>> {
         Command::new(program).args(args).status().map(|s| s.code())
+    }
+
+    fn output(&mut self, program: &str, args: &[OsString]) -> io::Result<(Option<i32>, String)> {
+        let o = Command::new(program).args(args).output()?;
+        let mut text = String::from_utf8_lossy(&o.stdout).into_owned();
+        text.push_str(&String::from_utf8_lossy(&o.stderr));
+        Ok((o.status.code(), text))
     }
 }
 

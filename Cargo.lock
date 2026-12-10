@@ -262,6 +262,7 @@ name = "beagle-sandbox"
 version = "0.1.0"
 dependencies = [
  "beagle-sandbox-policy",
+ "serde_json",
  "tempfile",
  "time",
  "toml",

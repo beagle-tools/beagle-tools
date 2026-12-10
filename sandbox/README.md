@@ -146,9 +146,26 @@ files.pythonhosted.org, crates.io, static.crates.io, sts.amazonaws.com)
 plus every host in the plan's `## Network` section (`*.example.com` or
 `.example.com` allows a domain and its subdomains). AWS service endpoints
 the agent may read (`ec2.us-east-1.amazonaws.com`) go there too.
-`net/block.txt` refuses hosts even when allowed. Edit either one in place
-(not by renaming a new file over it: squid then sometimes can't read it),
-then `podman exec sbx-<id>-squid squid -k reconfigure`.
+`net/block.txt` refuses hosts even when allowed.
+
+Watch a running sandbox's traffic, and block or allow a domain without a
+restart:
+
+```sh
+beagle sandbox net demo                  # the access log as rows; follows on a terminal
+beagle sandbox net demo --json           # JSON lines, with "allowed": true/false added
+beagle sandbox net demo --no-follow      # print what is there and exit (--follow to keep going)
+beagle sandbox net demo block api.github.com   # refused from the next request on
+beagle sandbox net demo allow api.github.com   # lifts the block (and allows a new host)
+beagle sandbox net demo rules            # the allow and block lists
+```
+
+A domain is a host name or `.example.com` for a domain and its
+subdomains; nothing else is accepted. `block`/`allow` rewrite the lists in
+place (never by renaming a new file over them: squid then sometimes
+can't read the file and blocks nothing), run `squid -k reconfigure` in the
+proxy, check its log for an unreadable list, and append the change to
+`logs/net-changes.jsonl` in the run folder.
 
 Until `run` exists, the network can be brought up by hand (hidden from
 `--help`):
