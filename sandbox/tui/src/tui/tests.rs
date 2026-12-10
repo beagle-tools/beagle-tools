@@ -279,3 +279,21 @@ fn the_feed_holds_back_a_partial_line_and_restarts_after_truncation() {
     assert_eq!(feed.lines.len(), 1);
     assert!(!feed.lines[0].allowed);
 }
+
+#[test]
+fn a_live_stack_json_is_the_pr_stack() {
+    let home = tempfile::tempdir().unwrap();
+    three_runs(home.path());
+    let out = home
+        .path()
+        .join(".local/state/beagle/sandbox/fix-retry-3f9a/out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(
+        out.join("stack.json"),
+        r#"{"sandbox":"fix-retry-3f9a","prs":[{"name":"01-extract-client","branch":"sandbox/fix-retry-3f9a/01-extract-client","number":101,"url":"https://github.com/acme/widgets/pull/101"}]}"#,
+    )
+    .unwrap();
+    let detail = super::data::detail(home.path(), "fix-retry-3f9a", 5);
+    assert_eq!(detail.stack, ["#101 01-extract-client"], "{detail:?}");
+    assert!(!detail.stack_planned);
+}

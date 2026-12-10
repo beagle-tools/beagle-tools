@@ -203,7 +203,8 @@ folders every 2 seconds.
   round, spend against the budget, runtime across attempts and the newest
   `runner.log` line.
 - **`enter`**: the run's overview: `state.json` and `status.json` fields,
-  the PR stack (the checkpoint's `prs`, else the plan's `## PRs` marked
+  the PR stack (`out/stack.json` while it runs, else the last stop's
+  `stack`, else the checkpoint's `prs`, else the plan's `## PRs` marked
   planned), the latest `checkpoint.md` rendered, and the tail of
   `runner.log`.
 - **`n`** (or `tab`): its traffic, the same rows as `net <id>`, live.

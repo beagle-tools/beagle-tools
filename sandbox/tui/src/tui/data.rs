@@ -204,13 +204,7 @@ pub(crate) fn detail(home: &Path, id: &str, log_lines: usize) -> Detail {
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
     let checkpoint = fs::read_to_string(layout.checkpoint()).ok();
-    let from_checkpoint = checkpoint.as_deref().map(prs).unwrap_or_default();
-    let (stack, stack_planned) = if from_checkpoint.is_empty() {
-        let plan = fs::read_to_string(layout.plan()).unwrap_or_default();
-        (planned_prs(&plan), true)
-    } else {
-        (from_checkpoint, false)
-    };
+    let (stack, stack_planned) = stack_of(&layout, id, checkpoint.as_deref());
     Detail {
         status,
         checkpoint,
@@ -220,8 +214,36 @@ pub(crate) fn detail(home: &Path, id: &str, log_lines: usize) -> Detail {
     }
 }
 
-/// The checkpoint frontmatter's `prs` (strings, or tables with `url` or
-/// `branch`), which the agent may add (`run::checkpoint`).
+/// The PR stack: what `sbx-pr` has recorded in `out/stack.json` (live),
+/// else `state.json`'s `stack` from the last stop, else the checkpoint's
+/// `prs`; failing all of those, the plan's `## PRs`, marked planned.
+fn stack_of(layout: &Layout, id: &str, checkpoint: Option<&str>) -> (Vec<String>, bool) {
+    let repo = folder::read_run_toml(layout)
+        .map(|r| r.repo)
+        .unwrap_or_default();
+    let mut opened = crate::run::stack::read(&layout.out(), id, &repo);
+    if opened.is_empty() {
+        opened = folder::read_state(layout)
+            .map(|s| s.stack)
+            .unwrap_or_default();
+    }
+    if !opened.is_empty() {
+        let rows = opened
+            .iter()
+            .map(|p| format!("#{} {}", p.number, p.name))
+            .collect();
+        return (rows, false);
+    }
+    let from_checkpoint = checkpoint.map(prs).unwrap_or_default();
+    if !from_checkpoint.is_empty() {
+        return (from_checkpoint, false);
+    }
+    let plan = fs::read_to_string(layout.plan()).unwrap_or_default();
+    (planned_prs(&plan), true)
+}
+
+/// The checkpoint frontmatter's `prs`: numbers (the runner's, from
+/// `sbx-pr`), or strings or tables the agent added (`run::checkpoint`).
 fn prs(checkpoint: &str) -> Vec<String> {
     let Some(rest) = checkpoint.trim_start().strip_prefix("+++") else {
         return Vec::new();
@@ -239,6 +261,7 @@ fn prs(checkpoint: &str) -> Vec<String> {
         .iter()
         .filter_map(|v| match v {
             toml::Value::String(s) => Some(s.clone()),
+            toml::Value::Integer(n) => Some(format!("#{n}")),
             toml::Value::Table(t) => ["url", "branch", "title"]
                 .iter()
                 .find_map(|k| t.get(*k).and_then(toml::Value::as_str))
