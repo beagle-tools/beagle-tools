@@ -17,7 +17,7 @@
 use std::time::Duration;
 
 use crate::stop::StopReason;
-use crate::stream::{self, Event};
+use crate::stream::{self, Event, Service};
 
 /// Wall clock when the plan doesn't say.
 pub const DEFAULT_WALL_CLOCK: Duration = Duration::from_hours(4);
@@ -25,6 +25,9 @@ pub const DEFAULT_WALL_CLOCK: Duration = Duration::from_hours(4);
 pub const DEFAULT_ITERATIONS: u32 = 30;
 /// Estimated USD when the plan doesn't say.
 pub const DEFAULT_USD: f64 = 20.0;
+/// Rounds in a row without progress before `no_progress`, when the plan
+/// doesn't say.
+pub const DEFAULT_NO_PROGRESS: u32 = 3;
 
 /// What a run may use. Memory and CPUs are passed to podman as written.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +42,9 @@ pub struct Limits {
     pub memory: Option<String>,
     /// Container CPUs, `None` for the default.
     pub cpus: Option<u32>,
+    /// Rounds in a row with no new commit, scout change or new `out/`
+    /// file before the run stops as `no_progress`.
+    pub no_progress: u32,
 }
 
 impl Default for Limits {
@@ -49,6 +55,7 @@ impl Default for Limits {
             usd: DEFAULT_USD,
             memory: None,
             cpus: None,
+            no_progress: DEFAULT_NO_PROGRESS,
         }
     }
 }
@@ -57,7 +64,7 @@ impl Limits {
     /// Reads a `## Budget` body: comma-, semicolon- or line-separated
     /// clauses, in any order, each one of `2h` / `90m` / `1h30m` (optionally
     /// "wall clock"), `15 iterations` (or rounds), `$10` (or `10 usd`),
-    /// `4g memory`, `4 CPUs`. Anything left out keeps its default, and a
+    /// `4g memory`, `4 CPUs`, `3 rounds without progress`. Anything left out keeps its default, and a
     /// clause that mentions "default" is skipped. A trailing `(…)` note is
     /// ignored.
     ///
@@ -86,7 +93,13 @@ impl Limits {
         if lower.contains("default") {
             return Ok(());
         }
-        if let Some(usd) = usd(&words) {
+        if lower.contains("progress") {
+            let n: u32 = words.iter().find_map(|w| w.parse().ok()).ok_or_else(bad)?;
+            if n == 0 {
+                return Err(format!("`{clause}`: at least 1 round without progress"));
+            }
+            self.no_progress = n;
+        } else if let Some(usd) = usd(&words) {
             if usd <= 0.0 {
                 return Err(format!("`{clause}`: the spend must be more than $0"));
             }
@@ -181,8 +194,11 @@ pub struct Tracker {
     pub turns: u64,
     /// `total_cost_usd` summed over iterations.
     pub cost_usd: f64,
-    /// Why Claude can't sign in, once the stream says so.
+    /// Why a credential stopped working, once the stream says so:
+    /// Claude's own, or one a failed tool call shows.
     pub auth_failure: Option<String>,
+    /// Whose credential that was.
+    pub auth_service: Option<Service>,
 }
 
 impl Tracker {
@@ -201,6 +217,7 @@ impl Tracker {
             turns,
             cost_usd,
             auth_failure: None,
+            auth_service: None,
         }
     }
 
@@ -213,14 +230,18 @@ impl Tracker {
                 self.turns += usage.turns;
                 self.cost_usd += usage.cost_usd;
             }
-            Event::AuthFailed(why) => {
-                if self.auth_failure.is_none() {
-                    self.auth_failure = Some(why.clone());
-                }
-            }
+            Event::AuthFailed(why) => self.auth_failed(Service::Claude, why),
+            Event::ToolAuthFailed(service, why) => self.auth_failed(*service, why),
             Event::Other => {}
         }
         event
+    }
+
+    fn auth_failed(&mut self, service: Service, why: &str) {
+        if self.auth_failure.is_none() {
+            self.auth_failure = Some(why.to_owned());
+            self.auth_service = Some(service);
+        }
     }
 
     /// Feeds a whole iteration's output.

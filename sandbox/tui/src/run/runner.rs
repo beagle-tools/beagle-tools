@@ -7,25 +7,28 @@
 //!                │  podman exec claude -p ◀─ prompt (plan, checkpoint, rules)
 //!                │    each line ─▶ logs/round-NNN.jsonl, Tracker, runner.log
 //!                │  auth failure? hook.jsonl stop? stop.json? done-when checks?
+//!                │  N rounds with no commit, scout or out/ change? (no_progress)
 //!                └──────────────── no ◀──┘
-//! finish: state stopping ─▶ OnStop (task 14) ─▶ teardown ─▶ state stopped ─▶ machine
+//! finish: state stopping ─▶ OnStop (graceful: checkpoint, WIP push) ─▶ teardown
+//!         ─▶ state stopped (+ checkpoint, push) ─▶ machine
 //! ```
 
-use std::fs::File;
-use std::io::Write;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use super::creds::{env_args, env_of, refresh_all, Credential};
-use super::engine::{self, exec_args, PODMAN};
+use super::creds::{env_of, refresh_all, Credential};
+use super::engine;
 use super::folder::{write_state, Layout, Log, State, Status};
-use super::hooks::{Clock, OnStop, Stopping};
+use super::hooks::{Clock, OnStop, StopReport, Stopping};
 use super::plan_info::{done_items, DoneItem, Repo};
+use super::progress::{self, Progress};
 use super::{check, prompt, signals};
 use crate::budget::{Limits, Tracker};
-use crate::image::{Exec, Runtime};
+use crate::image::Runtime;
 use crate::net::Names;
 use crate::stop::StopReason;
+use crate::stream::Service;
 
 /// How a run ended.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,6 +60,11 @@ pub(crate) struct Runner<'a> {
     pub check_timeout: Duration,
     /// The wait before a second clone attempt (doubled for a third).
     pub retry_wait: Duration,
+    /// For a `blocked_auth`: whose credential failed, when known.
+    pub auth: Option<Service>,
+    /// The agent can't take a checkpoint turn (a signal, or Claude stops
+    /// answering).
+    pub hard: bool,
 }
 
 impl Runner<'_> {
@@ -100,7 +108,7 @@ impl Runner<'_> {
             }
             Ok(_) => {}
             Err(e) => {
-                let reason = self.because(StopReason::BlockedAuth, &e);
+                let reason = self.auth_failed(&e);
                 return self.finish(reason);
             }
         }
@@ -111,37 +119,6 @@ impl Runner<'_> {
         self.save();
         let reason = self.rounds();
         self.finish(reason)
-    }
-
-    /// Clones the repo, trying three times: right after the proxy starts,
-    /// its first CONNECT can fail before squid's DNS is ready.
-    fn clone_repo(&mut self) -> Result<(), String> {
-        let env = env_of(&self.creds);
-        let cmd = engine::clone_cmd(&self.repo.clone_url(), &self.repo.base);
-        let cmd: Vec<&str> = cmd.iter().map(String::as_str).collect();
-        let exec = Exec {
-            args: exec_args(&self.names, &env_args(&env), &cmd),
-            env,
-            stdin: String::new(),
-            stderr: Some(self.layout.exec_stderr()),
-        };
-        let mut why = String::new();
-        for attempt in 1..=3 {
-            if attempt > 1 {
-                self.log
-                    .line(&format!("clone failed ({why}); trying again"));
-                std::thread::sleep(self.retry_wait * (attempt - 1));
-            }
-            why = match self.rt.stream(PODMAN, &exec, &mut |_| true) {
-                Ok(Some(0)) => return Ok(()),
-                Ok(code) => code.map_or_else(|| "was killed".to_owned(), |c| format!("exited {c}")),
-                Err(e) => return Err(format!("run podman: {e}")),
-            };
-        }
-        Err(format!(
-            "git clone of {} {why} (see logs/exec-stderr.log); is the repo public, or the GitHub identity set up?",
-            self.repo.full()
-        ))
     }
 
     /// A stop asked for from outside: a signal or `beagle sandbox stop`.
@@ -159,8 +136,11 @@ impl Runner<'_> {
         let items = done_items(&self.plan);
         let mut note: Option<String> = None;
         let mut without_result = 0;
+        let first = progress::mark(self.rt, &self.names, &self.layout);
+        let mut progress = Progress::new(first, self.limits.no_progress);
         loop {
             if self.interrupted() {
+                self.hard = self.signal.load(Ordering::Relaxed);
                 return self.because(StopReason::Killed, "asked to stop");
             }
             if self.state.round >= self.max_rounds {
@@ -181,7 +161,7 @@ impl Runner<'_> {
                         .line(&format!("refreshed credentials: {}", minted.join(", ")));
                 }
                 Ok(_) => {}
-                Err(e) => return self.because(StopReason::BlockedAuth, &e),
+                Err(e) => return self.auth_failed(&e),
             }
             self.state.round += 1;
             self.save();
@@ -210,15 +190,21 @@ impl Runner<'_> {
                 tracker.cost_usd
             ));
             if let Some((reason, why)) = cut {
+                self.hard = self.signal.load(Ordering::Relaxed);
+                if reason == StopReason::BlockedAuth {
+                    return self.auth_failed(&why);
+                }
                 return self.because(reason, &why);
             }
             if let Some(why) = tracker.auth_failure.clone() {
-                return self.because(StopReason::BlockedAuth, &format!("claude: {why}"));
+                let service = tracker.auth_service.unwrap_or(Service::Claude);
+                return self.auth_failed(&format!("{}: {why}", service.as_str()));
             }
             if tracker.iterations == results_before {
                 without_result += 1;
                 if without_result >= 2 {
                     let why = "claude ended two rounds in a row without a result (see logs/exec-stderr.log)";
+                    self.hard = true;
                     return self.because(StopReason::Killed, why);
                 }
             } else {
@@ -227,7 +213,19 @@ impl Runner<'_> {
             if let Some(reason) = self.after_round(round, &items, &mut note) {
                 return reason;
             }
+            let now = progress::mark(self.rt, &self.names, &self.layout);
+            if let Some(n) = progress.after_round(now) {
+                let why =
+                    format!("{n} rounds in a row without a new commit, scout change or out/ file");
+                return self.because(StopReason::NoProgress, &why);
+            }
         }
+    }
+
+    /// A credential error `name: why` as `blocked_auth`, noting whose.
+    fn auth_failed(&mut self, why: &str) -> StopReason {
+        self.auth = Service::from_prefix(why);
+        self.because(StopReason::BlockedAuth, why)
     }
 
     /// What the round left behind: the checkpoint, a hook stop, the
@@ -276,48 +274,6 @@ impl Runner<'_> {
         None
     }
 
-    /// Runs one `claude -p` round. Returns its exit and, when the runner
-    /// cut it short, why.
-    fn stream_round(
-        &mut self,
-        round: u32,
-        prompt: &str,
-        tracker: &mut Tracker,
-    ) -> (Option<i32>, Option<(StopReason, String)>) {
-        let env = env_of(&self.creds);
-        let exec = Exec {
-            args: exec_args(&self.names, &env_args(&env), engine::CLAUDE),
-            env,
-            stdin: prompt.to_owned(),
-            stderr: Some(self.layout.exec_stderr()),
-        };
-        let mut file = File::create(self.layout.round_log(round)).ok();
-        let mut cut: Option<(StopReason, String)> = None;
-        let (signal, layout, clock, log) = (self.signal, &self.layout, self.clock, &self.log);
-        let wall = self.limits.wall_clock;
-        let code = self.rt.stream(PODMAN, &exec, &mut |line| {
-            if let Some(line) = line {
-                if let Some(f) = file.as_mut() {
-                    let _ = writeln!(f, "{line}");
-                }
-                tracker.observe(line);
-                if let Some(note) = signals::narrate(line) {
-                    log.line(&note);
-                }
-            }
-            if signal.load(Ordering::Relaxed) || signals::stop_requested(layout) {
-                cut = Some((StopReason::Killed, "asked to stop".to_owned()));
-            } else if let Some(why) = &tracker.auth_failure {
-                // Claude Code retries a 401 for minutes; nothing will work.
-                cut = Some((StopReason::BlockedAuth, format!("claude: {why}")));
-            } else if clock.elapsed() >= wall {
-                cut = Some((StopReason::Timeout, "the wall clock ran out".to_owned()));
-            }
-            cut.is_none()
-        });
-        (code.ok().flatten(), cut)
-    }
-
     fn because(&mut self, reason: StopReason, why: &str) -> StopReason {
         self.state.detail = Some(why.to_owned());
         reason
@@ -336,14 +292,29 @@ impl Runner<'_> {
         let detail = self.state.detail.clone().unwrap_or_default();
         self.log.line(&format!("stopping: {reason} ({detail})"));
         let env = env_of(&self.creds);
-        self.on_stop.on_stop(Stopping {
+        let state = self.state.clone();
+        let stopping = Stopping {
             rt: self.rt,
             names: &self.names,
             layout: &self.layout,
             reason,
+            state: &state,
+            base: &self.repo.base,
             env: &env,
+            auth: self.auth,
+            hard: self.hard,
+            clock: self.clock,
+            signal: self.signal,
             log: &self.log,
-        });
+        };
+        let on_stop = &mut *self.on_stop;
+        // Teardown runs whatever the stop does, even a bug in it.
+        match catch_unwind(AssertUnwindSafe(|| on_stop.on_stop(stopping))) {
+            Ok(report) => self.record(report),
+            Err(_) => self
+                .log
+                .line("stop: the graceful stop failed; tearing down anyway"),
+        }
         self.teardown();
         self.state.status = Status::Stopped;
         self.state.exit_code = Some(reason.exit_code());
@@ -352,6 +323,17 @@ impl Runner<'_> {
             .line(&format!("stopped: {reason} (exit {})", reason.exit_code()));
         self.after();
         Outcome::Stopped(reason)
+    }
+
+    /// The stop's results into `state.json`.
+    fn record(&mut self, report: StopReport) {
+        self.state.turns += report.turns;
+        self.state.cost_usd += report.cost_usd;
+        self.state.checkpoint = report.checkpoint;
+        self.state.checkpoint_by = report.checkpoint_by.map(str::to_owned);
+        self.state.pushed = report.pushed;
+        self.state.push = report.push_note;
+        self.save();
     }
 
     fn fail(mut self, why: &str) -> Outcome {

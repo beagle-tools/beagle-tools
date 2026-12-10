@@ -37,12 +37,24 @@ fn a_done_claim_whose_checks_pass_stops_done() {
         .detail
         .unwrap()
         .contains("2 Done-when command(s) pass"));
-    // Clone, one round, the plan's two Done-when commands.
-    let execs: Vec<&Vec<String>> = r.fake.calls.iter().filter(|c| c[0] == "exec").collect();
-    assert_eq!(execs.len(), 4);
-    assert!(execs[0].contains(&"https://github.com/acme/widgets.git".to_owned()));
-    assert!(execs[2].contains(&"cargo test -p widgets-client".to_owned()));
-    for (call, names) in execs.iter().zip(&r.fake.env_names) {
+    // Clone, one round, the plan's two Done-when commands; the runner's
+    // own `git` reads (progress marks) get no credentials.
+    let with_env: Vec<(&Vec<String>, &Vec<String>)> = r
+        .fake
+        .calls
+        .iter()
+        .filter(|c| c[0] == "exec")
+        .zip(&r.fake.env_names)
+        .filter(|(_, names)| !names.is_empty())
+        .collect();
+    assert_eq!(with_env.len(), 4);
+    assert!(with_env[0]
+        .0
+        .contains(&"https://github.com/acme/widgets.git".to_owned()));
+    assert!(with_env[2]
+        .0
+        .contains(&"cargo test -p widgets-client".to_owned()));
+    for (call, names) in with_env {
         assert_eq!(names, &["FAKE_TOKEN"]);
         let at = call.iter().position(|a| a == "FAKE_TOKEN").unwrap();
         assert_eq!(call[at - 1], "--env", "the name only, value in the env");
@@ -213,4 +225,56 @@ fn two_rounds_without_a_result_stop_killed() {
     let r = run(rounds, Limits::default());
     assert_stopped(&r, StopReason::Killed);
     assert_eq!(r.fake.prompts.len(), 2);
+}
+
+fn idle() -> Round {
+    Box::new(|_: &Layout| result_line(0.01))
+}
+
+#[test]
+fn rounds_that_change_nothing_stop_with_no_progress() {
+    let r = run((0..5).map(|_| idle()).collect(), Limits::default());
+    assert_stopped(&r, StopReason::NoProgress);
+    assert_eq!(r.fake.prompts.len(), 3, "the default is 3 rounds");
+    let detail = folder::read_state(&r.layout).unwrap().detail.unwrap();
+    assert!(detail.starts_with("3 rounds in a row"), "{detail}");
+
+    let limits = Limits {
+        no_progress: 2,
+        ..Limits::default()
+    };
+    let r = run((0..5).map(|_| idle()).collect(), limits);
+    assert_stopped(&r, StopReason::NoProgress);
+    assert_eq!(r.fake.prompts.len(), 2);
+}
+
+#[test]
+fn progress_lines_scout_changes_and_commits_each_count() {
+    let limits = Limits {
+        iterations: 6,
+        ..Limits::default()
+    };
+    // Alternate: a progress line, a scout file, a new commit.
+    let refs = std::rc::Rc::new(std::cell::RefCell::new("aaaa\n".to_owned()));
+    let rounds: Vec<Round> = (0..6)
+        .map(|n| {
+            let refs = std::rc::Rc::clone(&refs);
+            Box::new(move |l: &Layout| {
+                match n % 3 {
+                    0 => {
+                        let path = l.out().join("progress.jsonl");
+                        let mut text = fs::read_to_string(&path).unwrap_or_default();
+                        text.push_str("{\"step\":1}\n");
+                        fs::write(path, text).unwrap();
+                    }
+                    1 => fs::write(l.scout().join(format!("task-{n}.md")), "x").unwrap(),
+                    _ => *refs.borrow_mut() = format!("commit{n}\n"),
+                }
+                result_line(0.01)
+            }) as Round
+        })
+        .collect();
+    let r = run_with(rounds, limits, move |f| f.git.refs = refs, false);
+    assert_stopped(&r, StopReason::Budget);
+    assert_eq!(r.fake.prompts.len(), 6);
 }

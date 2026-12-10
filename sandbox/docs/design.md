@@ -143,7 +143,7 @@ scout and the push event. Exit code is the runner's.
 | `critical_command` | agent or runner | A forbidden command was attempted, or a sandbox PR was found non-draft | 11 |
 | `budget` | runner | Spend or iteration limit reached | 12 |
 | `timeout` | runner | Wall-clock limit reached | 13 |
-| `no_progress` | runner (sidecar flags) | 3 iterations with no new commit, scout change or checkpoint change | 14 |
+| `no_progress` | runner | N iterations in a row (Budget, default 3) with no new commit, scout change or new/changed `out/` file | 14 |
 | `agent_blocked` | agent | Needs a decision or something outside its reach that isn't auth (an unclear plan, a failing dependency it may not fix) | 15 |
 | `killed` | runner | `beagle sandbox stop <id>`, a signal to the runner, or the container died | 16 |
 
@@ -160,10 +160,13 @@ its turn. Reasons the agent may set are `done`, `blocked_auth`,
 **What every stop does**, in order, even when the agent can't help:
 
 1. If the agent didn't write a checkpoint this iteration, the runner asks
-   for one (one short `claude -p` turn, 5-minute cap). If that fails too, it
-   writes a minimal one itself from `state.json` and the git log.
-2. Pushes the current branch as work in progress (write-remote-safe rules;
-   skipped for `blocked_auth` on GitHub).
+   for one (one short `claude -p` turn, 3-minute cap, skipped when Claude
+   can't run). If that fails too, it writes one itself from `state.json`,
+   `runner.log`, the hook record and git.
+2. Commits what is uncommitted as WIP and pushes `HEAD` to the current
+   `NN` branch, else `sandbox/<id>/wip` (write-remote-safe rules; skipped
+   without a GitHub token or for `blocked_auth` on GitHub, which leaves
+   the commits in `out/wip.bundle`).
 3. Copies the checkpoint to `checkpoint.md` and `checkpoints/NNN.md`.
 4. Writes the final `state.json`, the scout status (`done` or `blocked`
    with the reason) and one push event: "Sandbox · blocked: needs AWS

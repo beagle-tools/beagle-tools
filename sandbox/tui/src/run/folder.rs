@@ -172,6 +172,14 @@ pub(crate) struct State {
     pub detail: Option<String>,
     /// The runner's process id.
     pub pid: u32,
+    /// The saved `checkpoint.md` after a stop.
+    pub checkpoint: Option<String>,
+    /// Who wrote it: `agent` or `runner`.
+    pub checkpoint_by: Option<String>,
+    /// The branch the WIP was pushed to.
+    pub pushed: Option<String>,
+    /// What happened to the push, for a person.
+    pub push: Option<String>,
 }
 
 /// Creates run `layout`'s folder (0700, refusing one that exists) with

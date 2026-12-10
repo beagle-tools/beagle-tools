@@ -11,28 +11,39 @@
 //! ```
 //!
 //! The runner owns everything on the host side: the limits, the stop
-//! reason and the teardown. Credentials come from [`creds::Credential`]
+//! reason, the graceful stop ([`graceful`]: checkpoint, WIP push) and the
+//! teardown. Credentials come from [`creds::Credential`]
 //! providers; only Claude's is wired so far (AWS and GitHub plug in the
 //! same way).
 
 mod check;
+mod checkpoint;
 pub(crate) mod control;
 pub(crate) mod creds;
 pub(crate) mod engine;
 #[cfg(test)]
 mod fake;
 pub(crate) mod folder;
+mod graceful;
 pub(crate) mod hooks;
+mod notes;
 pub(crate) mod plan_info;
+mod progress;
 pub(crate) mod prompt;
 pub(crate) mod providers;
+mod round;
 pub(crate) mod runner;
 pub(crate) mod signals;
+mod wip;
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_loop;
+#[cfg(test)]
+mod tests_reasons;
+#[cfg(test)]
+mod tests_stop;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -43,7 +54,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use folder::{Layout, Log, RunToml, State};
-use hooks::{RecordOnly, WallClock};
+use graceful::Graceful;
+use hooks::WallClock;
 use runner::{Outcome, Runner};
 
 use crate::budget::Limits;
@@ -306,7 +318,7 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
     };
     let clock = WallClock(Instant::now());
     let mut rt = image::System;
-    let mut on_stop = RecordOnly;
+    let mut on_stop = Graceful::default();
     let runner = Runner {
         rt: &mut rt,
         names: Names::new(id),
@@ -325,6 +337,8 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
         manage_machine: true,
         check_timeout: check::CHECK_TIMEOUT,
         retry_wait: std::time::Duration::from_secs(3),
+        auth: None,
+        hard: false,
     };
     match runner.run() {
         Outcome::Stopped(reason) => reason.exit_code(),

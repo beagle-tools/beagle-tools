@@ -2,9 +2,9 @@
 
 > **Status: in progress.** Built: the plan file, the agent image, the
 > egress proxy, the credentials (`auth set-claude`, `set-github`,
-> `set-aws`) and the runner (`run`, `ls`, `logs`, `stop`, `doctor`).
-> Still to come: the graceful stop (final checkpoint, WIP push), resume,
-> the sidecar and scout mirroring.
+> `set-aws`), the runner (`run`, `ls`, `logs`, `stop`, `doctor`) and its
+> graceful stop (final checkpoint, WIP push). Still to come: resume, the
+> sidecar and scout mirroring.
 
 `beagle sandbox run plan.md` starts a Claude agent inside a small,
 locked Linux container and leave it working on one plan until the plan's
@@ -48,8 +48,8 @@ a literal `<id>`), a Repo without `owner/name` and `base <branch>`, a Done
 when without a checklist item, a PRs line that isn't `NN-slug: …` in
 order, and a Budget it can't read. Budget is comma-separated clauses in any
 order, each optional: `2h` (or `90m`, `1h30m`), `15 iterations`, `$10`,
-`4g memory`, `4 CPUs`; anything left out keeps the default (4h, 30
-iterations, $20).
+`4g memory`, `4 CPUs`, `3 rounds without progress`; anything left out
+keeps the default (4h, 30 iterations, $20, 3 rounds without progress).
 
 ## Running a plan
 
@@ -89,6 +89,9 @@ repos clone and nothing can be pushed), and the read-only AWS role's keys
 when the plan has an `AWS:` line; both refresh before a round when they
 have under 15 minutes left. The stream goes to `logs/round-NNN.jsonl`, the
 budget tally and the auth-failure check; a 401 cuts the round at once.
+Auth failures count from Claude's own errors and from a failed tool's
+output: AWS `ExpiredToken`/`InvalidClientTokenId`, GitHub `Bad
+credentials` from git or gh, a Claude 401.
 
 After each round the runner reads, in order: an auth failure
 (`blocked_auth`); a `"decision":"stop"` line in `out/hook.jsonl`
@@ -100,14 +103,42 @@ the runner runs every Done-when item that is one code span
 claim is dropped and its output goes into the next prompt. Before each
 round it checks `beagle sandbox stop` (`stop.request`), SIGINT/SIGTERM/
 SIGHUP (`killed`), the round and spend limits (`budget`) and the wall
-clock (`timeout`, also checked while a round runs). `state.json` (status,
+clock (`timeout`, also checked while a round runs). After it, N rounds
+in a row (the Budget's, default 3) with no new commit, no change under
+`scout/` and no new or changed file in `out/` stop it as `no_progress`.
+`state.json` (status,
 round, turns, spend, stop reason, exit code, detail) is rewritten after
-every change. At the end it removes the pod, squid, the network and the
+every change.
+
+Every stop ends the same way before teardown:
+
+1. **Checkpoint.** If the agent saved no valid checkpoint in the
+   stopping round and can still run (not `blocked_auth` on Claude, not a
+   signal, not a Claude that stopped answering), it gets one more
+   `claude -p` turn, through the same policy hook, capped at 3 minutes
+   and 6 turns, to write `out/checkpoint.md` in the design's format. If
+   it can't, or the turn fails, times out or writes something invalid,
+   the runner writes the checkpoint itself from `state.json`, the tail of
+   `runner.log`, the hook's refusals and git (`written_by = "runner"`).
+2. **WIP push.** Uncommitted work becomes one `WIP: sandbox <id> stopped
+   (<reason>)` commit, pushed with `git push origin
+   HEAD:refs/heads/<branch>` (no force): the current `sandbox/<id>/NN-…`
+   branch, else `sandbox/<id>/wip`, never the base. With no GitHub
+   token, or `blocked_auth` on GitHub, it is skipped; then, as after a
+   failed push, the commits go to `out/wip.bundle`. What happened is in
+   the log, the checkpoint (`## In progress`) and `state.json`.
+3. **Record.** The checkpoint is stamped (`sandbox`, `attempt`,
+   `iteration`, `time`, `stop_reason`, `branch`, `head`) and saved as
+   `checkpoint.md` and `checkpoints/NNN.md`; `state.json` gets
+   `checkpoint`, `checkpoint_by`, `pushed` and `push`.
+
+A failure in any step is logged and the teardown runs anyway: it removes the pod, squid, the network and the
 volume, and stops the podman machine when no other `sbx-*` pod is left
 (the log says why not otherwise). A run that can't start (podman, a
 missing image, the clone) ends `failed` with exit 1.
 
-`stop` writes `stop.request` and waits for the runner's teardown. If the
+`stop` writes `stop.request` and waits (up to 6 minutes) for the
+runner's checkpoint, push and teardown. If the
 runner is gone (killed, the Mac restarted), `stop` tears the sandbox down
 itself and records `killed`; `ls` shows such a run as `orphaned`.
 
