@@ -36,6 +36,8 @@ const EMBEDDED_PREFIXES = {
     "recap/tui/docs/",
     "standup/tui/docs/",
     "scout/tui/skills/",
+    // `beagle agent examples install` (agent/tui/src/examples/files.rs).
+    "agent/examples/",
   ],
 };
 /**

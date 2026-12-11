@@ -66,7 +66,9 @@ test("crates the unified cli links in release it too", () => {
   assert.deepEqual(changedApps(["rca/desktop/src-tauri/src/lib.rs"]), ["rca"]);
   assert.deepEqual(changedApps(["tandem/lib/agents/src/runner.rs"]), ["tandem"]);
   assert.deepEqual(changedApps(["agent/desktop/src/App.tsx"]), ["workflows"]);
-  assert.deepEqual(changedApps(["agent/examples/demo/fanout.yaml"]), ["workflows"]);
+  assert.deepEqual(changedApps(["agent/examples/demo/fanout.yaml"]), ["workflows", "cli"]);
+  // Embedded by `beagle agent examples`, prompts and job purposes included.
+  assert.deepEqual(changedApps(["agent/examples/recap/prompts/recap-write/00-recap.md"]), ["cli"]);
   assert.deepEqual(changedApps(["agent/scripts/agentman"]), ["workflows"]);
   assert.deepEqual(changedApps(["tandem/desktop/src-tauri/Cargo.lock"]), ["tandem"]);
   // Their docs don't release anything.

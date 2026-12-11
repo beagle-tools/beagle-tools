@@ -17,7 +17,7 @@ highest `beagle-<app>-v*` tag whose GitHub release is not a draft) to
 | tandem    | `tandem/**`                                                                                                                                                         |
 | rca       | `rca/**`, `skills/beagle/**`, `skills/beagle-review/**` (embedded in the binary)                                                                                    |
 | workflows | `agent/**`                                                                                                                                                      |
-| cli       | `beagle/**` (its folder); the tools that live only in `beagle`: `scout/**`, `recap/**`, `standup/**`; the crates it links from other apps: `rca/tui/**`, `rca/{daemon,lib/agent}/**`, `tandem/{tui,lib/core,lib/queue,lib/cache,lib/github}/**`, `agent/{tui,daemon,lib/core,lib/top}/**` (plus what agentctl embeds: `agent/{deploy,assets/notify}/**`, `agent/scripts/build-notifier.sh`); and the rca skills |
+| cli       | `beagle/**` (its folder); the tools that live only in `beagle`: `scout/**`, `recap/**`, `standup/**`; the crates it links from other apps: `rca/tui/**`, `rca/{daemon,lib/agent}/**`, `tandem/{tui,lib/core,lib/queue,lib/cache,lib/github}/**`, `agent/{tui,daemon,lib/core,lib/top}/**` (plus what agentctl embeds: `agent/{deploy,assets/notify,examples}/**`, `agent/scripts/build-notifier.sh`); and the rca skills |
 | all four  | `utils/**`, `rust-toolchain.toml`, the root `Cargo.toml` and `Cargo.lock` (the one cargo workspace; compiled into every app)                                          |
 
 `cli` is the unified `beagle` command. It compiles rca's CLI crate and

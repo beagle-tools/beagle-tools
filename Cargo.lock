@@ -30,6 +30,8 @@ dependencies = [
  "chrono",
  "clap",
  "serde_json",
+ "serde_yaml",
+ "tempfile",
 ]
 
 [[package]]

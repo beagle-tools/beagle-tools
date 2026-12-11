@@ -119,11 +119,34 @@ pub enum Command {
         #[arg(long, value_name = "DIR")]
         write: Option<PathBuf>,
     },
+    /// Ready-made projects compiled into this binary: list them, or install
+    /// one into the manifests root.
+    Examples {
+        #[command(subcommand)]
+        action: ExamplesAction,
+    },
     /// The daemon: run it, or manage it under launchd (macOS) — install,
     /// restart, or remove it.
     Daemon {
         #[command(subcommand)]
         action: DaemonAction,
+    },
+}
+
+/// `examples` actions.
+#[derive(Debug, Subcommand)]
+pub enum ExamplesAction {
+    /// Each example with its one-line description.
+    List,
+    /// Copy an example into `~/.config/agentd/manifests/<NAME>/` (or
+    /// `$AGENTD_MANIFESTS_DIR/<NAME>/`) and print what to do next.
+    Install {
+        /// The example to install (see `examples list`).
+        name: String,
+        /// Overwrite the example's files in an existing folder (files of
+        /// your own in it stay).
+        #[arg(long)]
+        force: bool,
     },
 }
 

@@ -220,6 +220,6 @@ Agentdesk's in-app version list (`src-tauri/src/commands/updates.rs`) shows
 only `beagle-workflows-v*` releases that carry a `latest.json`.
 
 The unified `beagle` command compiles `tui/`, `daemon/`, `lib/`, `deploy/`,
-`assets/notify/` and `scripts/build-notifier.sh` in, so a
+`assets/notify/`, `examples/` and `scripts/build-notifier.sh` in, so a
 change to any of them also releases `beagle-cli-v*`
 ([`../docs/RELEASING.md`](../docs/RELEASING.md)).
