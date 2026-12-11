@@ -28,7 +28,7 @@ struct ToolsTests {
 
   @Test func toolsWithoutScreensAreComingSoon() {
     for tool in Tools.all
-    where !["scout", "rex", "agent", "tandem", "sandbox", "recap"].contains(tool.id) {
+    where !["scout", "rex", "agent", "tandem", "sandbox", "recap", "standup"].contains(tool.id) {
       #expect(!tool.isAvailable, "\(tool.id)")
     }
   }
@@ -47,6 +47,11 @@ struct ToolsTests {
   @Test func recapHasScreens() {
     #expect(Tools.named("recap")?.name == "Recap")
     #expect(Tools.named("recap")?.isAvailable == true)
+  }
+
+  @Test func standupHasScreens() {
+    #expect(Tools.named("standup")?.name == "Standup")
+    #expect(Tools.named("standup")?.isAvailable == true)
   }
 
   @Test func agentHasScreens() {
@@ -101,13 +106,13 @@ struct LinkTests {
   }
 
   @Test func aPushLinkWithNoScreenOpensHome() throws {
-    for link in ["beagle://standup/2026-12-01", "BEAGLE://Rca/x", "beagle://rca/2026-12-01-x"] {
+    for link in ["BEAGLE://Rca/x", "beagle://rca/2026-12-01-x"] {
       #expect(Tools.opensHome(try #require(URL(string: link))), "\(link)")
     }
     for link in [
       "beagle://pair?server=x&token=y", "beagle://scout/projects/p", "https://sandbox/x",
       "beagle://made-up-tool/x", "beagle://sandbox/fix-retry-3f9a", "beagle://sandbox/Odd/x",
-      "beagle://recap/widgets-12",
+      "beagle://recap/widgets-12", "beagle://standup/2026-12-01",
     ] {
       #expect(!Tools.opensHome(try #require(URL(string: link))), "\(link)")
     }
@@ -264,6 +269,36 @@ struct RecapLinkTests {
       #expect(RecapTool.links(segments)?.isEmpty == true, "\(segments)")
     }
     for text in ["beagle://recap", "beagle://recap/", "beagle://recap/a/b"] {
+      #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
+    }
+  }
+}
+
+/// Where a standup push's link goes: `beagle://standup/<date>` (docs/serve-push.md, Standup).
+@MainActor
+struct StandupLinkTests {
+  @Test func aStandupLinkOpensThatDaysReport() {
+    #expect(
+      StandupTool.links(["2026-11-20"]).map { $0.map { $0 as? StandupRoute } } == [
+        StandupRoute(date: "2026-11-20")
+      ])
+  }
+
+  @Test func theRegistryOpensTheLatestThenThatReport() throws {
+    let link = try #require(URL(string: "beagle://standup/2026-11-20"))
+    let path = try #require(Tools.path(for: link))
+    var expected = NavigationPath()
+    expected.append(HomeRoute.tool("standup"))
+    expected.append(StandupRoute(date: "2026-11-20"))
+    #expect(path == expected)
+    #expect(!Tools.opensHome(link))
+  }
+
+  @Test func anyOtherStandupLinkOpensTheLatestNotThePairSheet() throws {
+    for segments in [[], [""], ["2026-11-20", "ABC-123"]] {
+      #expect(StandupTool.links(segments)?.isEmpty == true, "\(segments)")
+    }
+    for text in ["beagle://standup", "beagle://standup/", "beagle://standup/a/b"] {
       #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
     }
   }

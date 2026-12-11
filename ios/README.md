@@ -8,8 +8,9 @@ workflows, their runs, each run's step chain, write-up and log), Tandem
 (the review queue, each PR's verdict, summary and local comments; read-only)
 and Sandbox (each `beagle sandbox` run's status, checkpoint, PR stack and
 recent proxy traffic; read-only) and Recap (each PR recap's write-up and
-diagrams, diff and comment threads with their agent reviews; read-only);
-standup and rca show as "coming soon" until they get screens. The app never reads files itself; it asks
+diagrams, diff and comment threads with their agent reviews; read-only) and
+Standup (the latest report's overview, tickets and diagrams, older reports a
+tap away; read-only); rca shows as "coming soon" until it gets screens. The app never reads files itself; it asks
 [`beagle serve`](../beagle/serve/README.md) on your Mac over HTTPS
 ([`docs/serve-api.md`](../docs/serve-api.md)).
 

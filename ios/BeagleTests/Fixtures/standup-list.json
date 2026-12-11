@@ -1,0 +1,22 @@
+{
+  "reports": [
+    {
+      "date": "2026-11-20",
+      "title": "Webhook retries land",
+      "since": "2026-11-19",
+      "tickets": 7
+    },
+    {
+      "date": "2026-11-19",
+      "title": null,
+      "since": "2026-11-18",
+      "tickets": 0
+    },
+    {
+      "date": "2026-11-18",
+      "title": "Dashboard groundwork",
+      "since": "2026-11-17",
+      "tickets": 1
+    }
+  ]
+}
