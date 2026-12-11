@@ -110,6 +110,13 @@ pub(crate) struct RunToml {
     pub attempt: u32,
     /// The agent image.
     pub image: String,
+    /// `--scout-project`: the lead's project the run reports into
+    /// (`run::target`); `None` mirrors into `sandbox-<id>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scout_project: Option<String>,
+    /// `--scout-task`: that project's task, as its file stem.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scout_task: Option<String>,
 }
 
 /// Where a run is.
@@ -200,6 +207,13 @@ pub(crate) struct State {
     /// The plan's `effort` for `claude -p`; `None` is Claude Code's default.
     #[serde(default)]
     pub effort: Option<String>,
+    /// The lead's scout project the run reports into (`run.toml`'s);
+    /// `None`: its own `sandbox-<id>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scout_project: Option<String>,
+    /// That project's task, as its file stem.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scout_task: Option<String>,
 }
 
 fn first_attempt() -> u32 {

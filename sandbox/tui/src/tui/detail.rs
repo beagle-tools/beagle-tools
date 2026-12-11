@@ -184,8 +184,13 @@ fn status_lines(open: &Open, row: &Row, now: OffsetDateTime) -> Vec<Line<'static
     let project = v
         .scout_project
         .clone()
+        .or_else(|| s.scout_project.clone())
         .unwrap_or_else(|| format!("sandbox-{}", row.id));
-    field("scout", Span::raw(project));
+    let scout = match v.scout_task.as_ref().or(s.scout_task.as_ref()) {
+        Some(task) => format!("{project} · task {task} (the lead's)"),
+        None => project,
+    };
+    field("scout", Span::raw(scout));
     if let Some(e) = &v.mirror_error {
         field(
             "mirror",

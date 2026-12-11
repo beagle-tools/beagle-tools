@@ -68,13 +68,15 @@ nonisolated struct SandboxRunDetail: Decodable, Equatable, Sendable {
   let prs: [SandboxPR]
   /// `prs` are the plan's: nothing is opened yet.
   let prsPlanned: Bool
-  /// The scout project the runner mirrors progress into.
+  /// The scout project the runner mirrors progress into: its own, or the lead's.
   let scoutProject: String?
+  /// The lead's task (`NN-slug`) the run reports into; nil when it has its own project.
+  let scoutTask: String?
   /// The last proxy rows, oldest first.
   let traffic: [SandboxTraffic]
 
   private enum CodingKeys: String, CodingKey {
-    case checkpoint, prs, prsPlanned, scoutProject, traffic
+    case checkpoint, prs, prsPlanned, scoutProject, scoutTask, traffic
   }
 
   init(from decoder: Decoder) throws {
@@ -84,6 +86,7 @@ nonisolated struct SandboxRunDetail: Decodable, Equatable, Sendable {
     prs = try c.decodeIfPresent([SandboxPR].self, forKey: .prs) ?? []
     prsPlanned = try c.decodeIfPresent(Bool.self, forKey: .prsPlanned) ?? false
     scoutProject = try c.decodeIfPresent(String.self, forKey: .scoutProject)
+    scoutTask = try c.decodeIfPresent(String.self, forKey: .scoutTask)
     traffic = try c.decodeIfPresent([SandboxTraffic].self, forKey: .traffic) ?? []
   }
 

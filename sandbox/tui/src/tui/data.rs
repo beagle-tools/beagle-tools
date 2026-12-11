@@ -101,6 +101,8 @@ pub(crate) struct StatusView {
     pub tasks: [usize; 2],
     pub progress: Option<String>,
     pub scout_project: Option<String>,
+    /// The lead's task the run reports into, when it does.
+    pub scout_task: Option<String>,
     pub mirror_error: Option<String>,
 }
 

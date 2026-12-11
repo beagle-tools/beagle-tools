@@ -298,6 +298,10 @@ fn a_run_mirrors_the_agents_project_and_writes_status() {
     assert_eq!(status["tasks"], serde_json::json!([0, 1]));
     assert_eq!(status["progress"], "retry added");
     assert_eq!(status["scout_project"], "sandbox-fix-retry-1a2b");
+    assert!(
+        status["scout_task"].is_null(),
+        "no lead's task without the flags"
+    );
     assert!(status["mirror_error"].is_null());
     assert!(status["heartbeat"].as_str().unwrap().ends_with('Z'));
 }

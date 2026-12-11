@@ -249,13 +249,17 @@ pub(super) fn run_at(
             max_rounds: None,
             attempt: 1,
             image: "beagle-sandbox:test".to_owned(),
+            scout_project: None,
+            scout_task: None,
         };
         folder::create(&layout, PLAN, &toml).unwrap();
     }
     let checked = check_plan(&layout.plan()).unwrap();
-    let attempt = folder::read_run_toml(&layout).unwrap().attempt;
+    let run_toml = folder::read_run_toml(&layout).unwrap();
     let max_rounds = limits.iterations;
-    let state = state_for(&layout, attempt, max_rounds, &limits);
+    let mut state = state_for(&layout, run_toml.attempt, max_rounds, &limits);
+    state.scout_project = run_toml.scout_project;
+    state.scout_task = run_toml.scout_task;
     let clock = Rc::new(Cell::new(Duration::from_secs(state.elapsed_before)));
     let mut fake = Fake {
         layout: layout.clone(),

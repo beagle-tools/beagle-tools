@@ -1073,6 +1073,7 @@ The list's fields, plus:
   ],
   "prs_planned": false,
   "scout_project": "sandbox-fix-retry-3f9a",
+  "scout_task": null,
   "traffic": [
     { "time": "2026-12-10T11:02:00Z", "method": "CONNECT", "host": "example.com",
       "port": "443", "status": "403", "sent": 0, "received": 3870, "allowed": false }
@@ -1087,7 +1088,11 @@ The list's fields, plus:
   plan's `## PRs` lines with `prs_planned: true`. `title` is the plan
   line's scope; `number`/`url` are `null` until the PR is opened.
 - `scout_project`: the scout project the runner mirrors progress into
-  (`/v1/scout/projects/{scout_project}`).
+  (`/v1/scout/projects/{scout_project}`): its own `sandbox-<id>`, or the
+  lead's project the run reports into.
+- `scout_task`: the lead's task (`NN-slug`) the run logs into
+  (`/v1/scout/projects/{scout_project}/tasks/{scout_task}`); `null` for a
+  run with its own project.
 - `traffic`: the last 50 proxy rows, oldest first. `allowed` is `false`
   for a refusal; `port`/`status` are `-` when squid logged none.
 - An id other than lowercase letters, digits, `-` and `_`: `400`. Unknown

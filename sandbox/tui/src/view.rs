@@ -103,8 +103,11 @@ pub struct Detail {
     pub prs: Vec<Pr>,
     /// `prs` came from the plan: nothing is opened yet.
     pub prs_planned: bool,
-    /// The scout project the runner mirrors into.
+    /// The scout project the runner mirrors into: `sandbox-<id>`, or the
+    /// lead's project the run reports into.
     pub scout_project: Option<String>,
+    /// The lead's task (its `NN-slug`) the run reports into, when it does.
+    pub scout_task: Option<String>,
     /// The newest proxy rows, oldest first.
     pub traffic: Vec<Traffic>,
 }
@@ -148,10 +151,17 @@ pub fn detail(home: &Path, id: &str, now: OffsetDateTime, traffic: usize) -> Opt
     let layout = Layout::new(home, id);
     let view = data::detail(home, id, 0);
     let (prs, prs_planned) = stack(&layout, id, view.checkpoint.as_deref());
+    let state = folder::read_state(&layout).unwrap_or_default();
+    let scout_task = view
+        .status
+        .scout_task
+        .filter(|t| !t.is_empty())
+        .or(state.scout_task);
     let scout_project = view
         .status
         .scout_project
         .filter(|p| !p.is_empty())
+        .or(state.scout_project)
         .or_else(|| Some(format!("sandbox-{id}")));
     Some(Detail {
         run: run(row),
@@ -159,6 +169,7 @@ pub fn detail(home: &Path, id: &str, now: OffsetDateTime, traffic: usize) -> Opt
         prs,
         prs_planned,
         scout_project,
+        scout_task,
         traffic: traffic_tail(&layout, traffic),
     })
 }

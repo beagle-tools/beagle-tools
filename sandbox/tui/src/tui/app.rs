@@ -43,8 +43,9 @@ pub(crate) enum Effect {
     Reload,
     /// Spawn `beagle <args>` detached and report how it ended.
     Spawn(Job),
-    /// Page `beagle scout show <project>`.
-    Scout(String),
+    /// Page `beagle scout show <project>`, then the task's file when the
+    /// run reports into a lead's task.
+    Scout(String, Option<String>),
     Copy {
         text: String,
         what: &'static str,
@@ -185,7 +186,12 @@ impl App {
             Action::Allow => self.ask_net("allow"),
             Action::Scout => {
                 if let Some(row) = self.selected() {
-                    return Effect::Scout(format!("sandbox-{}", row.id));
+                    let project = row
+                        .state
+                        .scout_project
+                        .clone()
+                        .unwrap_or_else(|| format!("sandbox-{}", row.id));
+                    return Effect::Scout(project, row.state.scout_task.clone());
                 }
             }
             Action::Copy => return self.copy_selection(),

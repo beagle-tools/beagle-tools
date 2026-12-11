@@ -54,6 +54,7 @@ struct SandboxAPITests {
     #expect(detail.prs[1].url == "https://github.com/acme/widgets/pull/102")
     #expect(!detail.prsPlanned)
     #expect(detail.scoutProject == "sandbox-add-docs-77c1")
+    #expect(detail.scoutTask == nil)
     #expect(detail.traffic.count == 2)
     #expect(detail.traffic[0].allowed)
     #expect(!detail.traffic[1].allowed)

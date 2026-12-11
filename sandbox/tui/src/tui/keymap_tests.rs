@@ -65,7 +65,7 @@ fn sandbox_tui_follows_the_standard_keymap() {
             // The sandbox's "open" is its scout project (`beagle scout show`).
             Job::OpenInBrowser => assert_eq!(
                 press(&mut app, keys[0]),
-                Effect::Scout("sandbox-fix-retry-3f9a".to_owned())
+                Effect::Scout("sandbox-fix-retry-3f9a".to_owned(), None)
             ),
             Job::Copy => {
                 let copied = |e: Effect| match e {

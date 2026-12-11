@@ -255,7 +255,7 @@ The status is `running`, `blocked` (`blocked_auth`, `agent_blocked`,
 | `n`, `tab` | Its traffic, live, as in `net <id>` |
 | `d` / `a` | Block / allow the traffic row's host (after a confirm) |
 | `s` / `R` | Stop / resume (`resume --detach`), each after a confirm; output in `<run>/logs/tui-<verb>.log` |
-| `o` | Page its scout project |
+| `o` | Page its scout project (and the lead's task, for a run that reports into one) |
 | `y` / `Y` / `i` | Copy the row, the `beagle://sandbox/<id>` link, the id |
 | `r`, `b` / `esc`, `?`, `q` | Reload, back, the keys, quit |
 
@@ -365,6 +365,18 @@ The phone sees the same project through `beagle serve` and the Beagle app's
 Scout tab, and gets the stop notifications above. The mirror is read-only
 and marked with the link `beagle://sandbox/<id>`; a folder of yours with
 the same name and no such link is never overwritten.
+
+To log into a task you already track instead (a `beagle crew` lead's),
+name it: the run then makes no project of its own, appends its log lines
+to that task (prefixed `sbx-<id>:`) and links itself and its PRs from it,
+but never changes the task's or the project's status:
+
+```sh
+beagle sandbox run fix-retry.md --detach --scout-project alpha --scout-task 03
+```
+
+`resume` keeps the task unless given the flags again. The project and
+task must exist and be open; see `docs/reference.md`, "The scout mirror".
 
 ## The draft PR stack
 

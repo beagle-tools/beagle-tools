@@ -130,6 +130,37 @@ time with the runner's events (`logs/scout-events.log`: attempt start,
 each round, the stop and its push) and the `net block`/`allow` changes
 (`logs/net-changes.jsonl`).
 
+### Reporting into a lead's task
+
+`run <plan> --scout-project P --scout-task T` (how `beagle crew` starts a
+sandboxed worker) makes no `sandbox-<id>` project. Before creating the
+run folder it checks that project `P` and its task `T` (a number, slug or
+`NN-slug`) exist in the store and are open (`P` not `done`/`dropped`, `T`
+not `done`/`skipped`), and refuses otherwise. `run.toml` and `state.json`
+record `scout_project` and `scout_task` (the task's `NN-slug`). `resume`
+keeps them unless given the flags again, and checks them again: a task
+closed since then refuses the resume.
+
+The agent still keeps its own project under `/sandbox/scout`, checked as
+above, but only this reaches the store:
+
+| Mirrored into `P` | How |
+|---|---|
+| The agent's log lines, the runner's events, the net changes | appended to `P/log.md` as `- **<now>** \`T\` sbx-<id>: <text>`, each line once (hashes in `<run>/logs/scout-forwarded`, so a resume doesn't repeat them) |
+| A step summary | `steps 2/5 done; on 03-add-retry (working): Add retry`, when it changes |
+| `beagle://sandbox/<id>` and each PR of the stack | added to `T`'s `links` when missing, with a `linked …` line |
+
+The agent's `project.md`, its task files and their statuses are not
+mirrored. Nothing is ever written to a status, so a sandbox can't mark the
+lead's task done, blocked or working (the lines go straight into
+`log.md`, not through `beagle scout log`, which would wake a paused
+task). All of it is the agent's text, so before it is written terminal
+escapes, control characters and bidi or zero-width characters are
+removed, each line is one line of at most 300 characters, and the stamp
+is the host's. At most 50 lines go per sync and 2000 per run. If `T` is
+deleted, the mirror stops with an error in `mirror_error` instead of
+recreating it.
+
 `<run>/status.json`, rewritten at the same times:
 
 ```json
@@ -139,8 +170,11 @@ each round, the stop and its push) and the `net block`/`allow` changes
   "task": { "id": "02-add-retry", "title": "Add retry", "status": "working" },
   "tasks": [1, 4], "progress": "retry added to the client",
   "stop_reason": null, "detail": null,
-  "scout_project": "sandbox-fix-retry-3f9a", "mirror_error": null }
+  "scout_project": "sandbox-fix-retry-3f9a", "scout_task": null,
+  "mirror_error": null }
 ```
+
+With a lead's task, `scout_project` is `P` and `scout_task` its `NN-slug`.
 
 A `heartbeat` more than a minute old while `status` is `running` means
 the runner is gone. The file is outside `out/`, so the agent can't write

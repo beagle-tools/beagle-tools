@@ -2,7 +2,9 @@
 //! sandbox's own scout project (`<run>/scout/sandbox-<id>/`, which the
 //! agent writes as `/sandbox/scout/sandbox-<id>/`) into the host's scout
 //! store as project `sandbox-<id>`, so `beagle scout` and the phone (which
-//! reads the same store through `beagle serve`) show the run.
+//! reads the same store through `beagle serve`) show the run. A run
+//! started for a lead's task (`--scout-project`/`--scout-task`) skips this
+//! and reports into that task instead ([`super::target`]).
 //!
 //! ```text
 //! <run>/scout/sandbox-<id>/ ─▶ mirror_check (names, no symlinks, caps, schema)
@@ -25,7 +27,7 @@ use time::macros::format_description;
 use time::OffsetDateTime;
 
 use super::folder::Layout;
-use super::mirror_check::{snapshot, split, TaskFile};
+use super::mirror_check::{snapshot, split, Snapshot, TaskFile};
 
 /// The link that marks a mirror, plus the sandbox id.
 pub(crate) const LINK: &str = "beagle://sandbox/";
@@ -149,7 +151,12 @@ pub(crate) fn sync(root: &Path, layout: &Layout, id: &str) -> Result<Synced, Str
     }
     let log = merged_log(snap.log.as_deref().unwrap_or(""), &layout.root);
     write_if_changed(&dest.join("log.md"), &log)?;
-    Ok(Synced {
+    Ok(summarize(snap))
+}
+
+/// What `status.json` says of the agent's project `snap`.
+pub(crate) fn summarize(snap: Snapshot) -> Synced {
+    Synced {
         current: current(&snap.tasks),
         tasks: (
             snap.tasks
@@ -159,7 +166,7 @@ pub(crate) fn sync(root: &Path, layout: &Layout, id: &str) -> Result<Synced, Str
             snap.tasks.len(),
         ),
         skipped: snap.skipped,
-    })
+    }
 }
 
 fn current(tasks: &[TaskFile]) -> Option<(String, String, String)> {
@@ -173,7 +180,7 @@ fn current(tasks: &[TaskFile]) -> Option<(String, String, String)> {
 }
 
 /// `project.md` with `link` in its frontmatter's `links`.
-fn with_link(text: &str, link: &str) -> Result<String, String> {
+pub(crate) fn with_link(text: &str, link: &str) -> Result<String, String> {
     let (front, body) = split(text).ok_or("project.md lost its frontmatter")?;
     let mut table: toml::Table = front
         .parse()
@@ -192,7 +199,7 @@ fn with_link(text: &str, link: &str) -> Result<String, String> {
 
 /// Writes through a temp file and a rename, and only when the text
 /// changed, so a watching TUI doesn't redraw every few seconds.
-fn write_if_changed(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<(), String> {
     if fs::read_to_string(path).is_ok_and(|old| old == text) {
         return Ok(());
     }

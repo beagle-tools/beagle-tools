@@ -45,6 +45,7 @@ fn detail(home: &Path, id: &str, now: OffsetDateTime) -> ApiResult {
         prs,
         prs_planned,
         scout_project,
+        scout_task,
         traffic,
     }) = view::detail(home, id, now, TRAFFIC_ROWS)
     else {
@@ -56,6 +57,7 @@ fn detail(home: &Path, id: &str, now: OffsetDateTime) -> ApiResult {
         "prs": prs.iter().map(pr).collect::<Vec<_>>(),
         "prs_planned": prs_planned,
         "scout_project": scout_project,
+        "scout_task": scout_task,
         "traffic": traffic.iter().map(row).collect::<Vec<_>>(),
     });
     if let (Value::Object(body), Value::Object(extra)) = (&mut body, extra) {
