@@ -1,6 +1,6 @@
 ---
-name: review-pr
-description: Hand one pull request to beagle's `pr-review` agent job — check the job is installed, run `beagle agent -j pr-review -p pr=<PR>`, print the run id and where to follow it (agent logs, Tandem, the phone), and stop. Takes a PR URL (https://github.com/acme/widgets/pull/12) or `owner/repo#n` (acme/widgets#12). Use when the user says "/review-pr", "review this PR with beagle", "queue a PR review", "send this PR to beagle", or "have the agent review <PR>". Never reviews the PR itself and never posts to GitHub.
+name: beagle-review-pr
+description: Hand one pull request to beagle's `pr-review` agent job — check the job is installed, run `beagle agent -j pr-review -p pr=<PR>`, print the run id and where to follow it (agent logs, Tandem, the phone), and stop. Takes a PR URL (https://github.com/acme/widgets/pull/12) or `owner/repo#n` (acme/widgets#12). Use when the user says "/beagle-review-pr", "review this PR with beagle", "queue a PR review", "send this PR to beagle", or "have the agent review <PR>". Never reviews the PR itself and never posts to GitHub.
 ---
 
 # Queue a PR review

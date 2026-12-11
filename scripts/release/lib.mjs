@@ -28,7 +28,7 @@ const SHARED_FILES = new Set(["rust-toolchain.toml", "Cargo.toml", "Cargo.lock"]
  * Files an app embeds with include_str!, so they release it even though
  * they are markdown. Checked before the `.md` exclusion.
  */
-const RCA_SKILLS = ["skills/beagle/", "skills/beagle-review/", "skills/review-pr/"];
+const RCA_SKILLS = ["skills/beagle/", "skills/beagle-review/", "skills/beagle-review-pr/"];
 const EMBEDDED_PREFIXES = {
   rca: RCA_SKILLS,
   cli: [

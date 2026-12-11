@@ -202,7 +202,7 @@ beagle agent -j pr-review -p pr=<PR url>     # queue one PR and review it
 beagle agent -j pr-review                    # review whatever is already queued
 ```
 
-In Claude Code, `/review-pr <PR>` runs that `-j pr-review` line for you
+In Claude Code, `/beagle-review-pr <PR>` runs that `-j pr-review` line for you
 (the skill ships with `beagle`: `beagle rca skill install`).
 
 ## Your first job
