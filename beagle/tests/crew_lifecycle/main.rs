@@ -359,7 +359,7 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
 /// TODO(beagle-crew task 13): the sandbox steps, once crew notices a
 /// sandbox worker stopping (crew/docs/design.md, "Hardening map"). Paused
 /// while `beagle sandbox` is tested; tracked in
-/// <https://github.com/beagle-tools/beagle-tools/pull/PR>.
+/// <https://github.com/beagle-tools/beagle-tools/pull/170>.
 /// In the scenario above, between steps 4 and 6:
 ///
 /// 1. The lead runs a sandboxed worker: a `workers[]` entry in its record
