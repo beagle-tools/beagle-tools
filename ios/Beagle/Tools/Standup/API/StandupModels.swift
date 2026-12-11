@@ -28,6 +28,9 @@ nonisolated struct StandupRoute: Hashable, Sendable {
   var segments: [String] { ["v1", "standup", date] }
 }
 
+/// The list of every report, newest first.
+nonisolated struct StandupListRoute: Hashable, Sendable {}
+
 /// One ticket's write-up in a report, by the report's real date (never `latest`) and the ticket's id.
 nonisolated struct StandupTicketRoute: Hashable, Sendable {
   let date: String

@@ -59,3 +59,13 @@ struct StandupReportTests {
     #expect(!StandupReportView.isMissing(URLError(.timedOut)))
   }
 }
+
+/// The reports list's pure parts.
+struct StandupListTests {
+  @Test func weekdayFromTheDate() {
+    #expect(StandupRowView.weekday("2026-11-20") == "Friday")
+    #expect(StandupRowView.weekday("2026-11-19") == "Thursday")
+    #expect(StandupRowView.weekday("2026-02-30") == nil)
+    #expect(StandupRowView.weekday("latest") == nil)
+  }
+}

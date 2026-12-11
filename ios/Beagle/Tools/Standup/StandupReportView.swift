@@ -159,9 +159,7 @@ struct StandupMissingView: View {
         systemImage: "person.3")
     } description: {
       if route == .latest {
-        Text(
-          "Write one on your Mac with `beagle standup new`, or let the daily-standup job write it; "
-            + "`beagle standup done` tells this phone it's ready.")
+        Text(StandupEmptyView.howReportsAreMade)
       } else {
         Text("Your Mac has no standup report for \(route.date).")
       }
