@@ -232,7 +232,15 @@ fn check_github_user_runs_the_command_as_the_user() {
         Ok(Some(1))
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = check_github_user(&gh, LOGIN, &args, &mut run, &mut out, &mut err);
+    let code = check_github_user(
+        &gh,
+        LOGIN,
+        &args,
+        &|| Ok("https://github.com/acme/widgets".to_owned()),
+        &mut run,
+        &mut out,
+        &mut err,
+    );
     assert_eq!(code, ExitCode::from(1));
     assert_eq!(seen, [Some("gho_fake1".to_owned())]);
     let out = String::from_utf8(out).unwrap();

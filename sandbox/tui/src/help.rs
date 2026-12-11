@@ -75,6 +75,7 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      mint a token for that repo only and show
                                      what it can do; with a command, run it
                                      with the sandbox's git/gh credentials
+                                     (only from an HTTPS clone of that repo)
   beagle sandbox version
 
 A plan is Markdown: TOML frontmatter (`title`; `browser = true` to run

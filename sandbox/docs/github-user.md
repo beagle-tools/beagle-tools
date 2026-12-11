@@ -59,8 +59,15 @@ beagle sandbox auth check-github <your-login>/<repo>
 #  github: commits by <Your Name> <<id>+<your-login>@users.noreply.github.com>
 
 # Must FAIL (the ruleset), from an HTTPS clone of the repo:
+cd <repo>
 beagle sandbox auth check-github <your-login>/<repo> -- git push origin HEAD:main
 ```
+
+With a command, `check-github` first checks that the current folder's
+`origin` push URL is `https://github.com/<your-login>/<repo>` (with or
+without `.git`) and refuses without running anything otherwise. Your token
+reaches every repo you can push to, so from a checkout of another repo the
+same command would push there.
 
 ## What a run does with it
 

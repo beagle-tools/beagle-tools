@@ -230,6 +230,7 @@ fn run_check(
         github,
         args,
         NOW,
+        &|| Ok("https://github.com/acme/widgets.git".to_owned()),
         &mut run,
         &mut out,
         &mut err,
