@@ -182,11 +182,7 @@ impl Ctx {
             self.start_file(file)?;
         }
 
-        let until = match &plan.hours {
-            Some(h) => format!(" for {h}h"),
-            None => " until 'beagle server-mode off'".into(),
-        };
-        writeln!(out, "server mode on — awake{until}").map_err(&w)?;
+        writeln!(out, "server mode on — awake for {}h", plan.hours).map_err(&w)?;
         if let Some(file) = &file {
             writeln!(
                 out,
@@ -227,31 +223,25 @@ impl Ctx {
         }
     }
 
-    /// `caffeinate -i -s`, and the timer when `secs` is set.
-    fn start_awake(&self, start: i64, secs: Option<u64>) -> Res {
+    /// `caffeinate -i -s -t secs`, and the timer that runs `off` after `secs`.
+    fn start_awake(&self, start: i64, secs: u64) -> Res {
         let state = &self.state;
         let pid = self.spawn_caffeinate(secs)?;
         state
             .write("caffeinate.pid", pid)
             .map_err(io_err("write state"))?;
-        let Some(secs) = secs else {
-            return Ok(());
-        };
         let until = start.saturating_add(i64::try_from(secs).unwrap_or(i64::MAX));
         state.write("until", until).map_err(io_err("write state"))?;
         let pid = self.spawn_timer(secs)?;
         state.write("timer.pid", pid).map_err(io_err("write state"))
     }
 
-    /// `caffeinate -i -s` (with `-t secs` when set), detached; its pid.
-    pub(crate) fn spawn_caffeinate(&self, secs: Option<u64>) -> Result<u32, String> {
+    /// `caffeinate -i -s -t secs`, detached; its pid.
+    pub(crate) fn spawn_caffeinate(&self, secs: u64) -> Result<u32, String> {
         // -t is a backstop: the timer also stops the startup file, but if
         // it dies caffeinate still lets the Mac sleep on schedule.
         let mut caf = self.progs.nohup(&self.progs.caffeinate);
-        caf.args(["-i", "-s"]);
-        if let Some(secs) = secs {
-            caf.args(["-t", &secs.to_string()]);
-        }
+        caf.args(["-i", "-s", "-t", &secs.to_string()]);
         caf.stdout(Stdio::null()).stderr(Stdio::null());
         spawn_detached(&mut caf).map_err(io_err("couldn't start caffeinate"))
     }

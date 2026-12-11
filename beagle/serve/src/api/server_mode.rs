@@ -28,8 +28,9 @@ pub const MAX_EXTEND_HOURS: f64 = 24.0;
 /// Why an [`Extender`] didn't extend.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExtendError {
-    /// Nothing to extend: server mode is off, the session has no timer, or
-    /// it can't be extended safely. `409`.
+    /// Nothing to extend: server mode is off, the session has no timer, it
+    /// would end more than 24 hours from now, or it can't be extended
+    /// safely. `409`.
     Refused(String),
     /// Starting the new timer or writing the state failed. `500`.
     Failed(String),
@@ -51,7 +52,8 @@ pub struct ServerMode {
     pub on: bool,
     /// When it started, in epoch seconds.
     pub since: Option<i64>,
-    /// When its timer ends it, in epoch seconds; `None` runs until `off`.
+    /// When its timer ends it, in epoch seconds. Every session has one;
+    /// `None` only for a session started by an older `beagle`.
     pub until: Option<i64>,
     /// `--lid`: it stays awake with the lid closed.
     pub lid: bool,

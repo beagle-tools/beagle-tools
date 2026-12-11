@@ -106,15 +106,42 @@ fn extend_refuses_when_off_or_without_a_timer() {
         "server mode is off — nothing to extend"
     );
     rig.run(&["on", "--no-lock"]).unwrap();
+    // An older beagle's session without -t: no end time.
+    std::fs::remove_file(rig.ctx.state.path("until")).unwrap();
     let caf = pid(&rig.ctx.state, "caffeinate.pid");
     let Err(Extend::Refused(why)) = rig.ctx.extend_session(3600) else {
-        panic!("a session without -t was extended");
+        panic!("a session without an end was extended");
     };
-    assert!(why.contains("no end time (started without -t)"), "{why}");
+    assert!(
+        why.contains("no end time (started by an older beagle)"),
+        "{why}"
+    );
     // Nothing changed.
     assert_eq!(pid(&rig.ctx.state, "caffeinate.pid"), caf);
     assert_eq!(rig.ctx.state.read("until"), None);
-    assert_eq!(rig.ctx.state.read("timer.pid"), None);
+    rig.run(&["off"]).unwrap();
+}
+
+#[test]
+fn extend_refuses_an_end_more_than_a_day_away() {
+    let rig = Rig::new();
+    rig.run(&["on", "-t", "20", "--no-lock"]).unwrap();
+    let until = rig.ctx.state.read_i64("until");
+    let caf = pid(&rig.ctx.state, "caffeinate.pid");
+    let err = rig.run(&["extend", "5"]).unwrap_err();
+    assert!(
+        err.contains("server mode ends at most 24h from now"),
+        "{err}"
+    );
+    assert!(
+        err.contains("extended by at most 3h59m") || err.contains("at most 4h00m"),
+        "{err}"
+    );
+    // Nothing changed.
+    assert_eq!(rig.ctx.state.read_i64("until"), until);
+    assert_eq!(pid(&rig.ctx.state, "caffeinate.pid"), caf);
+    // Up to the cap is fine.
+    rig.run(&["extend", "3.9"]).unwrap();
     rig.run(&["off"]).unwrap();
 }
 

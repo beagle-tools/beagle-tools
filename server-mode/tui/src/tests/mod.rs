@@ -97,16 +97,23 @@ fn usage_errors_name_the_problem() {
     );
     assert_eq!(
         err(&["on", "-t", "soon"]),
-        "--hours must be a positive number, got 'soon'"
+        "--hours must be more than 0 and at most 24 \
+         (server mode always ends within a day), got 'soon'"
+    );
+    assert!(err(&["on", "-t", "25"]).contains("at most 24"));
+    assert_eq!(
+        err(&["extend", "soon"]),
+        "extend needs a positive number of hours, got 'soon'"
     );
 }
 
 #[test]
-fn hours_must_be_positive_and_round_down_to_seconds() {
+fn hours_must_be_positive_at_most_a_day_and_round_down_to_seconds() {
     assert_eq!(hours_to_secs("1"), Ok(3600));
+    assert_eq!(hours_to_secs("24"), Ok(24 * 3600));
     assert_eq!(hours_to_secs("0.5"), Ok(1800));
     assert_eq!(hours_to_secs("0.0001"), Ok(1), "never below one second");
-    for bad in ["0", "-1", "abc", "", "inf", "NaN"] {
+    for bad in ["0", "-1", "abc", "", "inf", "NaN", "24.01", "25", "1000"] {
         assert!(hours_to_secs(bad).is_err(), "{bad}");
     }
 }

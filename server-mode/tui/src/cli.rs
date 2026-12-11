@@ -50,6 +50,16 @@ pub(crate) struct OnOpts {
 
 const SEE_HELP: &str = "(see beagle server-mode --help)";
 
+/// `on`'s length when neither `-t` nor the config's `hours` is given.
+pub(crate) const DEFAULT_HOURS: &str = "4";
+
+/// The longest a session may last: `-t`, the config's `hours`, and the
+/// end `extend` moves it to (counted from now). Server mode always ends.
+pub(crate) const MAX_HOURS: u64 = 24;
+
+/// [`MAX_HOURS`] in seconds.
+pub(crate) const MAX_SECS: u64 = MAX_HOURS * 3600;
+
 /// Parses the arguments after `server-mode`. The error is a usage error.
 pub(crate) fn parse(args: &[String]) -> Result<Cmd, String> {
     let Some(first) = args.first() else {
@@ -76,8 +86,8 @@ fn parse_extend(args: &[String]) -> Result<Cmd, String> {
     match args {
         [h] if h == "-h" || h == "--help" => Ok(Cmd::Help),
         [hours] => {
-            let secs = hours_to_secs(hours)
-                .map_err(|_| format!("extend needs a positive number of hours, got '{hours}'"))?;
+            let secs = positive_secs(hours)
+                .ok_or_else(|| format!("extend needs a positive number of hours, got '{hours}'"))?;
             Ok(Cmd::Extend {
                 hours: hours.trim().to_owned(),
                 secs,
@@ -135,16 +145,28 @@ fn value<'a>(
         .ok_or_else(|| format!("{flag} needs {what}"))
 }
 
-/// `-t` hours (decimals ok) in whole seconds, never less than one.
+/// `-t` hours (decimals ok) in whole seconds, never less than one and
+/// never more than [`MAX_HOURS`].
 pub(crate) fn hours_to_secs(hours: &str) -> Result<u64, String> {
-    let bad = || format!("--hours must be a positive number, got '{hours}'");
-    let h: f64 = hours.trim().parse().map_err(|_| bad())?;
+    match positive_secs(hours) {
+        Some(secs) if secs <= MAX_SECS => Ok(secs),
+        _ => Err(format!(
+            "--hours must be more than 0 and at most {MAX_HOURS} \
+             (server mode always ends within a day), got '{}'",
+            hours.trim()
+        )),
+    }
+}
+
+/// Positive hours (decimals ok) in whole seconds, never less than one.
+fn positive_secs(hours: &str) -> Option<u64> {
+    let h: f64 = hours.trim().parse().ok()?;
     if !h.is_finite() || h <= 0.0 || h > 1.0e6 {
-        return Err(bad());
+        return None;
     }
     // Bounded to (0, 3.6e9] above, so the truncating cast is exact enough
     // (the script's `printf %d` truncates too).
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let secs = (h * 3600.0) as u64;
-    Ok(secs.max(1))
+    Some(secs.max(1))
 }

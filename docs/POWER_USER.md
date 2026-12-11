@@ -319,14 +319,14 @@ beagle server-mode off               # stop now: serve stops, the Mac can sleep
 ```
 
 `extend` shipped in `beagle` 0.18.0; run `beagle update` if yours says
-"unknown command". It only works on a session started with `-t`. A session
-without `-t` already runs until `off`.
+"unknown command". Every session ends: without `-t` it lasts 4 hours, and
+neither `-t` nor `extend` can put the end more than 24 hours from now.
 
 Useful flags for `on`:
 
 | Flag | Does |
 |---|---|
-| `-t <hours>` | End on a timer (decimals are fine). 15 minutes before the end, the phone gets a push |
+| `-t <hours>` | How long until it ends (decimals are fine; default 4, at most 24). 15 minutes before the end, the phone gets a push |
 | `-f <file>` | Run a startup file in the background for the whole session |
 | `--on-stop <file>` | Run a file when server mode ends |
 | `--lid` | Stay awake with the lid closed. Runs `sudo pmset -a disablesleep 1`; a root watchdog sets it back as soon as server mode stops |
@@ -351,7 +351,7 @@ timeout = 60
 ```
 
 On the phone, the home screen shows server mode and the time left. Tap the
-timer to extend a timed session from the phone; it does what
+timer to extend the session from the phone; it does what
 `beagle server-mode extend` does on the Mac (needs `beagle` 0.20.0). Pushes
 for server mode are in [§11](#11-push-notifications-end-to-end). Every flag
 and key is in [`server-mode/README.md`](../server-mode/README.md).
