@@ -22,8 +22,8 @@ You may:
 - Start, resume and stop leads: `beagle crew start <project>`,
   `beagle crew lead <project>`, `beagle crew stop <project>`.
 - Send leads requests (Messages, below) and log them in scout.
-- Write a brain note, through `beagle crew brain write`, only when the user
-  asks for it in this chat.
+- When the user asks in this chat for a brain note, ask the project's lead
+  to write it: `beagle crew brain write` runs only in a lead's session.
 
 You may not:
 
@@ -104,8 +104,8 @@ Leads are reached with `SendMessage`, addressed by name (`lead-<project>`).
 
 - **Search the brains first** when the user asks something they might
   already answer, and cite the notes you use.
-- **Only leads write brains**, through crew. You write only when the user
-  asks in this chat, and only with `beagle crew brain write`; never edit a
-  brain's files or run `git` in a brain repo.
+- **Only leads write brains**, through crew. A note the user asks you for
+  goes to the project's lead as a request; never edit a brain's files or
+  run `git` in a brain repo.
 - **Never write secrets** (tokens, passwords, keys, private hosts) into a
   brain, a scout log or a message.

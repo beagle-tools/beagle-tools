@@ -108,6 +108,14 @@ pub(crate) enum Command {
     WatchUninstall,
     /// `watch status`.
     WatchStatus,
+    /// `brain write --brain <name> <changes.json|->`: a lead's notes into
+    /// a brain.
+    BrainWrite {
+        /// The `[[brains]]` name.
+        brain: String,
+        /// The request file, or `-` for stdin.
+        request: String,
+    },
 }
 
 /// Parses the arguments after `crew`.
@@ -145,6 +153,10 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         }),
         ["audit", ..] => audit(&args[1..]),
         ["sweep", ..] => sweep(&args[1..]),
+        ["brain", "write", ..] => crate::brain::cli::parse(&args[2..]),
+        ["brain", ..] => {
+            Err("brain: expected `brain write --brain <name> <changes.json|->`".to_owned())
+        }
         ["watch", "uninstall"] => Ok(Command::WatchUninstall),
         ["watch", "status"] => Ok(Command::WatchStatus),
         ["watch", "install", ..] => Ok(Command::WatchInstall {

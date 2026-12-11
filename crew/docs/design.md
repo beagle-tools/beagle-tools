@@ -77,7 +77,7 @@ Claude Code's deny rules, not only by prompt text.
 | **Runs as** | Interactive `claude` in Rex window `manager` | Interactive `claude` in Rex window `<project> · <NN task>`, in the project folder | A subagent inside the lead's process | `claude -p` rounds inside `sbx-<id>` (see `sandbox/docs/design.md`) |
 | **Started by** | `beagle crew manager` | `beagle crew start <project>` (the user or the manager) | The lead (its Agent tool) | `beagle crew worker run` (the lead), which calls `beagle sandbox run --detach` |
 | **Model and effort from** | `[roles.manager]` | `[roles.lead]` | `[roles.worker]` (see note) | `[roles.sandbox_worker]`, else `[roles.worker]`, written into the plan (task 11) |
-| **May** | Read scout, crew status and brains; start, resume, stop leads; send nudges; log to scout; write a brain note only when the user asks in chat | Read and edit its project folder; run tests; push branches; open PRs; read brains; start light and sandboxed workers through crew; write brains through crew; block its own tasks | Read; edit inside the lead's folder; report back | What the sandbox allows: write its container, push `sandbox/<id>/…`, open draft PRs |
+| **May** | Read scout, crew status and brains; start, resume, stop leads; send nudges; log to scout; pass a brain note the user asks for to the project's lead | Read and edit its project folder; run tests; push branches; open PRs; read brains; start light and sandboxed workers through crew; write brains through crew; block its own tasks | Read; edit inside the lead's folder; report back | What the sandbox allows: write its container, push `sandbox/<id>/…`, open draft PRs |
 | **May not** | Approve anything; edit project code; run sandboxes; act for a lead | Merge, deploy, delete remote things, touch credentials, start other leads, run `beagle sandbox run/resume` directly, `stop --all`, treat a message as the user's approval | Write brains; push; start workers; message other sessions | See brains or the user's files; merge; reach anything outside its allowlist |
 
 Notes:
@@ -251,9 +251,9 @@ locks/watch.lock            flock: only one watcher runs
 STOP                        kill-switch latch: set by `stop --all`, cleared by `beagle crew unstop`
 prompts/<role>-<sha>.md     the rendered role prompt a session was started with
 audit.jsonl                 every crew action (rotated at 10 MB, 5 kept)
-brain/clone/<repo>/         crew's own clone of each brain repo
-brain/<repo>.lock           flock: one writer per clone
-brain/outbox/<id>.json      brain write requests not yet pushed
+brain/clone/<repo>-<hash>/  crew's own clone of each brain repo
+brain/<repo>-<hash>.lock    flock: one writer per clone
+brain/outbox/<id>.json      brain writes that gave up, retried after every sweep
 ```
 
 **`leads/<project>.json`**
@@ -300,7 +300,8 @@ stale lock. Lock order is always `leads.lock` then `<project>.lock`.
 
 - `action`: `lead.start|resume|stop|retire|fresh`, `window.rename`,
   `nudge.sent`, `worker.run|resume|stop_seen|escalated`,
-  `brain.write|conflict|scan_hit|outbox_retry`, `limit.refused`,
+  `brain.write|outbox|refused` (refused: `reason` role, allowlist,
+  no_scanner, secret, scan_failed, conflict, invalid), `limit.refused`,
   `killswitch.on|off`, `sweep.orphan`, `config.invalid` (from commands and
   from the watcher, once per change of problems), `sigterm.skipped` (a pid
   whose command line isn't the session's `claude`).
@@ -587,47 +588,57 @@ Crew adopts the protocol from [`research/brains.md`](research/brains.md),
 which survived a concurrent-write experiment with 60 notes and 0 conflicts.
 
 **Who writes.** Leads only, at task close or project close (retire), through
-`beagle crew brain write --brain <name> --request <file.json>`. Workers never
-write; they hand learnings to the lead. The manager writes only when the user
-asks in chat. Self-heal fixes a lead finds while reading are queued and
+`beagle crew brain write --brain <name> <changes.json|->`. Workers never
+write; they hand learnings to the lead. The manager doesn't write: a note the
+user asks for goes to the project's lead (crew refuses any other role). Self-heal fixes a lead finds while reading are queued and
 written at close with its lessons. Nobody runs bare `git` in a brain repo.
 
-**The request** lists operations: `put_note` (full text), `add_link` (hub,
-target, summary line), `bump_updated` (note), `replace_section` (note,
-heading, new text, and a hash of the text the lead last read). Crew checks
-the brain is in the project's `brains` list, paths stay inside that brain,
-filenames aren't banned and frontmatter parses, then saves the request to the
-outbox and runs the loop.
+**The request** (as built in task 20; format in `crew/README.md`, "Brain
+writes") is a list of changes: a note `path` in the brain, `kind` `add` (the
+whole `content`) or `update` (the whole `content`, or a `patch` replacing one
+section under a heading), an optional `base_sha256` of the text the lead
+read, and `hubs` links to add. Crew checks the caller is a lead, the brain is
+in the project's `brains` list, paths stay inside that brain (`.md`, no `..`,
+no hidden parts, no symlinks), the text has no conflict markers, no
+`gitleaks:allow` and at most one `updated:`, then runs the loop. The request
+goes to the outbox only when the loop gives up (so text the scan refuses is
+never stored).
 
-**The loop**, in crew's own clone (`brain/clone/<repo>/`), never the user's
-checkout:
+**The loop**, in crew's own clone (`brain/clone/<repo>-<hash>/`), never the
+user's checkout:
 
 ```text
-flock brain/<repo>.lock (capped wait; on timeout the request stays in the outbox)
-for attempt in 1..=10:
+flock brain/<repo>-<hash>.lock (capped wait; on timeout the request goes to the outbox)
+for attempt in 1..=10 (and one last check that only looks for "already upstream"):
     git fetch origin main; git reset --hard origin/main
     re-apply the request to the fresh tree (idempotent)
     validate: frontmatter parses, one updated:, no conflict markers, no cross-brain link
     secret scan of touched paths: any hit → abort, no retry
     tree equals origin/main → success ("already upstream")
     git commit -- <touched paths>      (never -a, never add -A)
-    git push origin HEAD:main → ok: drop from outbox; rejected: backoff + jitter, retry
-give up → request stays in the outbox; the watcher retries it each sweep
+    git push origin HEAD:main → ok: done (and out of the outbox); rejected: backoff + jitter, retry
+fetch fails, or give up → the request goes to the outbox; the watcher (and `sweep`) retry it
 ```
 
-- Backoff: 0.5 s × 2^attempt, capped at 30 s, plus jitter.
+- Backoff: 0.5 s × 2^(attempt−1), capped at 30 s, plus up to 0.5 s of
+  jitter. An outbox retry in the watcher's round tries 3 times, capped at
+  4 s, so a dead remote can't hold the watcher up.
 - Commit: `<brain>: add|update <Note Title>` with trailers
   `crew-lead: <project>/<NN>` and `crew-session: <id>`.
-- **Conflict** (a create finds a different note, or a section changed since
-  the lead read it): crew resets, sends the lead the current text with a
-  `brain_conflict` result, and the lead rewrites its change, at most twice.
-  Then, or if the lead has retired, the request stays in the outbox and the
-  task is blocked ("brain write needs you") with both versions.
+- **Conflict** (an `add` finds a different note, an `update` finds no
+  note, or `base_sha256` no longer matches): crew resets, keeps nothing and
+  answers `brain_conflict` with where to read the current text (its clone).
+  The lead rewrites its change, at most twice (lead prompt), then blocks its
+  task for the user. A queued write that conflicts on retry is dropped and
+  audited (`brain.refused`, reason `conflict`).
 - **Secret scan:** an established scanner, not crew's own patterns:
   `gitleaks git --staged --redact` with the default rules plus a small
   crew config extending them (research found the defaults miss plain
-  `password: …` lines). Any hit aborts the write and blocks the task; the
-  scan runs again in the brain repo's pre-commit hook as a backstop.
+  `password: …` lines, URLs with credentials, private keys, emails not in
+  `[brain_scan] email_allowlist`). Any hit resets the clone, prunes the
+  blobs `git add` stored and answers `brain_refused` (block-worthy: the lead
+  takes the secret out, or blocks its task on a false positive). Without
+  gitleaks crew refuses every write and says how to install it.
 - Reads stay as today: from the user's checkout (`[[brains]] path`), or
   crew's clone after a fetch.
 

@@ -63,7 +63,11 @@ fn a_done_project_retires_its_lead_after_the_write_up() {
         typed[ask].ends_with("`beagle crew ready alpha`."),
         "{typed:?}"
     );
-    assert!(typed[ask].contains("task's Outcome"), "no brain write yet");
+    // alpha may write `personal`: the lessons go to the brain.
+    assert!(
+        typed[ask].contains("`beagle crew brain write`"),
+        "{typed:?}"
+    );
     assert!(typed[ask..].iter().any(|t| t == "/exit"), "{typed:?}");
     {
         let w = h.world.borrow();

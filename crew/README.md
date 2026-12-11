@@ -13,7 +13,8 @@ crew ships inside the one `beagle` binary; it has no release of its own.
 > the role prompts, a lead's lifecycle (`start`, `lead`, `stop`, `ready`),
 > the manager (`manager`), the status report (`beagle crew`), the
 > watcher with retire and sweep (`watch`, `sweep`), and the kill switch,
-> limits and audit log (`stop --all`, `unstop`, `audit`). Workers come next. The design:
+> limits and audit log (`stop --all`, `unstop`, `audit`), and brain
+> writes (`brain write`). Workers come next. The design:
 > [`docs/design.md`](docs/design.md); the research behind it:
 > [`docs/research/`](docs/research/).
 
@@ -147,8 +148,8 @@ beagle crew watch install|uninstall|status   # as launchd agent com.beagle.crew.
 
 - **Retire.** When a lead's project is `done` or `dropped`, its window
   becomes `<project> · retiring` and crew types `[crew] The project is
-  closed. …` (lessons in the task's Outcome until `beagle crew brain write`
-  exists), waits for `beagle crew ready` up to `[leads] retire_timeout`,
+  closed. …` (lessons to the brain with `beagle crew brain write` when the
+  project may write one, else in the task's Outcome), waits for `beagle crew ready` up to `[leads] retire_timeout`,
   stops it, and moves its record to `<state>/leads/retired/`.
 - **Sweep** retires those leads, resumes crashed ones (not one that exited
   0, which is marked stopped) up to `[leads] max_restarts_per_day`
@@ -164,8 +165,44 @@ beagle crew watch install|uninstall|status   # as launchd agent com.beagle.crew.
   `<state>/watch.json` (pid, heartbeat), and does nothing while `STOP`
   exists. Only one runs (`locks/watch.lock`). Under launchd it logs to
   `<state>/logs/watch.{out,err}.log`. Later tasks plug in through
-  `watch::Hooks` (other spools such as sandbox stops; a step after each
-  sweep such as the brain outbox retry).
+  `watch::Hooks` (other spools such as sandbox stops); after each sweep it
+  retries the brain outbox (`watch::BrainHooks`), as `beagle crew sweep`
+  does.
+
+## Brain writes
+
+```sh
+beagle crew brain write --brain <name> <changes.json | ->   # leads only
+```
+
+A lead writes notes into a brain its project may write (`[projects.<p>]
+brains`) through crew, never with its own `git`. The changes are a JSON
+list:
+
+```json
+[{"path": "Retry budget.md", "kind": "add",
+  "content": "---\ntitle: Retry budget\n…",
+  "hubs": [{"hub": "Tools.md", "summary": "how many retries a job gets"}]},
+ {"path": "Cache.md", "kind": "update",
+  "patch": {"heading": "## Details", "text": "…"}, "base_sha256": "<optional>"}]
+```
+
+Paths are relative to the brain, `.md` only, with no `..`, hidden parts or
+symlinks. Crew keeps its own clone of each brain repo
+(`<state>/brain/clone/<repo>-<hash>/`, never your checkout) and, under
+`<state>/brain/<repo>-<hash>.lock`, fetches, resets to `origin/main`,
+re-applies the changes (a hub link only when missing; `updated:` set to the
+latest date), scans the staged files with `gitleaks` (its default rules plus
+crew's: `password: …` lines, URLs with credentials, private keys, emails not
+in `[brain_scan] email_allowlist`), commits only those files as `<brain>:
+add|update <Title>` with `crew-lead:` and `crew-session:` trailers, and
+pushes. A rejected push is retried with exponential backoff and jitter; a
+write that still can't land is saved to `<state>/brain/outbox/` and retried
+after every sweep. A scan hit or a conflict (an `add` over a different note,
+an `update` whose `base_sha256` no longer matches) writes and keeps nothing.
+Without `gitleaks` installed, crew refuses to write (`brew install
+gitleaks`). Audited as `brain.write`, `brain.outbox` and `brain.refused`
+(never the note text).
 
 ## Kill switch, limits and the audit log
 

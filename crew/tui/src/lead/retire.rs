@@ -14,10 +14,9 @@ use super::{Crew, Report};
 use crate::names;
 use crate::state::{LeadRecord, LeadState};
 
-/// Whether `beagle crew brain write` exists yet. Until it does, a retiring
-/// lead puts its lessons in the task's Outcome. The brain-write task flips
-/// this.
-pub const BRAIN_WRITE_READY: bool = false;
+/// Whether `beagle crew brain write` exists (it does): a retiring lead
+/// whose project may write a brain is asked to write its lessons there.
+pub const BRAIN_WRITE_READY: bool = true;
 
 /// Typed into a retiring lead's pane. `brains`: the lead may write a brain
 /// and the brain write path exists.

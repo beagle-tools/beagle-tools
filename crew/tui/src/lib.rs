@@ -16,11 +16,13 @@
 //!                                    (system::* for real, fakes/ in tests)   
 //! (no arguments) ──▶ Crew::status ──▶ status::render::{table, json}
 //! sweep ──▶ lead::Crew::sweep        watch ──▶ watch::Watcher::tick, once a second
+//! brain write ──▶ lead::Crew::brain_write (brain/: own clone, lock, re-apply, gitleaks, push, outbox)
 //! watch install|uninstall|status ──▶ watch::service (launchd com.beagle.crew.watch)
 //! ```
 
 pub mod audit;
 mod authority;
+pub mod brain;
 mod cli;
 pub mod config;
 #[cfg(any(test, feature = "fakes"))]
@@ -48,7 +50,7 @@ use cli::Command;
 
 /// One line for `beagle help`.
 pub const ABOUT: &str =
-    "a manager, a lead per scout project, and workers (in progress: leads, manager, status, kill switch)";
+    "a manager, a lead per scout project, and workers (in progress: leads, manager, status, kill switch, brain writes)";
 
 /// Prefix for every error line.
 const PROGRAM: &str = "beagle crew";
@@ -98,7 +100,8 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       (lessons + handoff, up to [leads] retire_timeout, then stop), resume
       crashed ones (at most [leads] max_restarts_per_day), and report
       records with no scout project and lead-*/crew-* sessions or crew
-      windows crew has no record of (never touched)
+      windows crew has no record of (never touched); then retries the
+      brain outbox (not with --dry-run)
   beagle crew watch [--config PATH]
       the background watcher: follows scout's events (window labels follow
       the task, closed projects retire), resumes crashed leads, sweeps
@@ -106,6 +109,10 @@ beagle crew — one manager chat, a lead per scout project, and workers.
   beagle crew watch install [--config PATH] | uninstall | status
       the watcher as the launchd agent com.beagle.crew.watch (macOS; logs
       in <state>/logs)
+  beagle crew brain write --brain <name> <changes.json | ->
+      run by a lead: notes into a brain its project may write, through
+      crew's own clone (gitleaks scan, push, retry); one that can't land
+      waits in the outbox for the watcher. Format: crew/docs/design.md
   beagle crew version
 
 crew.toml sets each role's runner, model and effort ([roles.manager],
@@ -212,6 +219,9 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Command::WatchUninstall => service(&mut out, &mut err, |_| watch::service::uninstall()),
         Command::WatchStatus => service(&mut out, &mut err, watch::service::status),
         Command::Ready { project } => killswitch_cli::ready(&project, &mut out, &mut err),
+        Command::BrainWrite { brain, request } => {
+            brain::cli::run(&brain, &request, &mut out, &mut err)
+        }
     }
 }
 
