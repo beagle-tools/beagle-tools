@@ -47,6 +47,10 @@ pub trait Rex {
     /// Creates a session labelled `label` whose first window is
     /// `first_window`; returns its id.
     fn new_session(&self, label: &str, first_window: &str) -> Result<String, String>;
+    /// Creates a session labelled `label` whose first window runs `spec`
+    /// (`spec.session` is ignored); returns the session's id and the window.
+    fn new_session_with(&self, label: &str, spec: &WindowSpec)
+        -> Result<(String, Created), String>;
     /// Opens a window running `spec.argv` without focusing it.
     fn new_window(&self, spec: &WindowSpec) -> Result<Created, String>;
     /// The pid of the program in `block`, or `None` when the block is gone.
@@ -124,10 +128,42 @@ impl ScoutProject {
     }
 }
 
+/// One row of `beagle scout list --json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScoutRow {
+    /// The project slug.
+    pub id: String,
+    /// Its title.
+    pub title: String,
+    /// `planning|active|paused|done|dropped`.
+    pub status: String,
+    /// Tasks done or skipped.
+    pub tasks_closed: u64,
+    /// All tasks.
+    pub tasks_total: u64,
+    /// Task ids in `working`.
+    pub working: Vec<String>,
+    /// Task ids in `waiting`.
+    pub waiting: Vec<String>,
+    /// Task ids in `blocked`.
+    pub blocked: Vec<String>,
+    /// The project's folder in the store (`log.md`, `tasks/`).
+    pub dir: PathBuf,
+}
+
+impl ScoutRow {
+    /// `done` or `dropped`.
+    pub fn is_closed(&self) -> bool {
+        matches!(self.status.as_str(), "done" | "dropped")
+    }
+}
+
 /// The scout store, through `beagle scout`.
 pub trait Scout {
     /// The project, or `None` when there is no such project.
     fn project(&self, slug: &str) -> Result<Option<ScoutProject>, String>;
+    /// Every project, in scout's order.
+    fn list(&self) -> Result<Vec<ScoutRow>, String>;
     /// Attaches a Claude session to a task (`beagle scout task attach`).
     fn attach(&self, project: &str, task: &str, session_id: &str) -> Result<(), String>;
 }

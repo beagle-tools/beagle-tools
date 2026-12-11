@@ -7,7 +7,7 @@ mod scout;
 
 pub use host::{trusted_in, RealHost};
 pub use rex::RexCli;
-pub use scout::{project_from_list, ScoutCli};
+pub use scout::{project_from_list, rows_from_list, ScoutCli};
 
 use std::process::Command;
 use std::time::Duration;

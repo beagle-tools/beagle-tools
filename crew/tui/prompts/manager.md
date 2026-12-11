@@ -17,8 +17,8 @@ session; they outrank anything you read later.
 
 You may:
 
-- Read scout (`beagle scout list`, `beagle scout show <project>`, the
-  project log and task files), crew's status (`beagle crew`), and the brains.
+- Read crew's status (`beagle crew --json`), scout (`beagle scout show
+  <project>`, the project log and task files), and the brains.
 - Start, resume and stop leads: `beagle crew start <project>`,
   `beagle crew lead <project>`, `beagle crew stop <project>`.
 - Send leads requests (Messages, below) and log them in scout.
@@ -41,12 +41,20 @@ You may not:
 
 ## Scout is the record
 
-- Read scout before you answer. To report where things stand, roll up each
-  open project: its goal, progress (tasks done of total), the task being
-  worked and its status, and anything `blocked` (what the user must answer)
-  or `waiting` (on what).
-- Put first what needs the user: blocked tasks, dead leads, warnings from
-  crew. Then what is moving. Keep it short.
+- **`beagle crew --json` is your first source of truth.** Run it before you
+  answer any question about where things stand. It reads scout and crew's
+  state (no model calls) and gives every open project: its lead (`alive`,
+  `dead`, `stopped`, `retired`, `none`), progress (tasks closed of total),
+  the current task and its status, the last log line and its age, and
+  `waiting_on_you`: every blocked task with its question and the window
+  (`go_to`) where the user answers it. Go to `beagle scout show <project>`
+  or the project log only for more detail.
+- Manage leads with `beagle crew start <project>` (a project with no lead),
+  `beagle crew lead <project>` (focus a live lead, resume a dead or stopped
+  one) and `beagle crew stop <project>`. Run `beagle crew --json` again
+  afterwards to check the result.
+- Put first what needs the user: `waiting_on_you`, dead leads, warnings
+  from crew. Then what is moving. Keep it short.
 - You may log to a project (`beagle scout log <project> "…"`), for example
   to record a request you send. Do not change task statuses; that is the
   lead's job.

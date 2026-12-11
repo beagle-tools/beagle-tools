@@ -1,0 +1,105 @@
+//! `beagle crew manager`: open, focus or resume the one manager chat
+//! (`crew/docs/design.md`, "Roles" and "Names"): window `manager` in the
+//! crew Rex session, Claude name `crew-manager`, `[roles.manager]` model,
+//! effort and folder, record `manager.json`. Same rules as a lead: one
+//! lock, every sign of life checked before a resume, never a twin.
+
+use std::path::PathBuf;
+
+use super::seat::Seat;
+use super::{Crew, Report};
+use crate::names;
+use crate::prompts::MANAGER_NAME;
+use crate::state::LeadRecord;
+
+/// The manager's lock: `_` can't start a project slug, so no project's
+/// lock shares it.
+const LOCK: &str = "_manager";
+
+impl Crew<'_> {
+    /// `beagle crew manager [--fresh]`: focus a live manager, resume a dead
+    /// one, else start one. `--fresh` replaces a dead manager's session
+    /// with a new one (it refuses a live one: exit it first).
+    pub fn manager(&self, fresh: bool) -> Result<Report, String> {
+        let _lock = self.lock(LOCK)?;
+        let Some(mut rec) = self.state.read_manager()? else {
+            self.refuse_if_stopped()?;
+            return self.start_manager(Vec::new());
+        };
+        if let Some(pid) = self.alive(&rec) {
+            if fresh {
+                return Err(format!(
+                    "the manager is running (pid {pid}); type /exit in its window, then run \
+                     `beagle crew manager --fresh` again"
+                ));
+            }
+            return self.focus_manager(&mut rec, pid);
+        }
+        self.refuse_if_stopped()?;
+        if fresh {
+            let mut previous = rec.previous_sessions.clone();
+            previous.push(rec.session_id.clone());
+            return self.start_manager(previous);
+        }
+        let pid = self.relaunch(&mut rec, names::MANAGER_WINDOW.to_owned())?;
+        let mut out = vec![format!(
+            "manager resumed (session {}, pid {pid}), window \"{}\"",
+            rec.session_id,
+            names::MANAGER_WINDOW
+        )];
+        out.extend(self.prompt_warning(&rec));
+        Ok(out)
+    }
+
+    /// The manager's folder: `[roles.manager] dir`, else `<state>/manager`.
+    /// Created when missing.
+    pub fn manager_dir(&self) -> Result<PathBuf, String> {
+        let configured = self
+            .config
+            .roles
+            .manager
+            .as_ref()
+            .and_then(|m| m.dir.as_deref())
+            .map(crate::config::expand);
+        let dir = configured.unwrap_or_else(|| self.state.root().join("manager"));
+        std::fs::create_dir_all(&dir).map_err(|e| format!("folder {}: {e}", dir.display()))?;
+        Ok(dir)
+    }
+
+    fn start_manager(&self, previous: Vec<String>) -> Result<Report, String> {
+        let dir = self.manager_dir()?;
+        let (rec, pid) = self.launch_new(
+            "",
+            MANAGER_NAME.to_owned(),
+            &dir,
+            names::MANAGER_WINDOW.to_owned(),
+            previous,
+        )?;
+        Ok(vec![format!(
+            "manager started (session {}, pid {pid}) in {}, window \"{}\"",
+            rec.session_id,
+            rec.dir.display(),
+            rec.window_label
+        )])
+    }
+
+    fn focus_manager(&self, rec: &mut LeadRecord, pid: u32) -> Result<Report, String> {
+        let mut out = vec![format!(
+            "manager is alive (pid {pid}, session {}); focusing it",
+            rec.session_id
+        )];
+        if rec.state != crate::state::LeadState::Alive || rec.pid != Some(pid) {
+            rec.state = crate::state::LeadState::Alive;
+            rec.pid = Some(pid);
+            Seat::Manager.save(&self.state, rec)?;
+        }
+        if let Err(e) = self
+            .rex
+            .focus_window(&rec.rex.session_id, &rec.rex.window_id)
+        {
+            out.push(format!("warning: could not focus its window: {e}"));
+        }
+        out.extend(self.prompt_warning(rec));
+        Ok(out)
+    }
+}

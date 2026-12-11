@@ -1,0 +1,71 @@
+//! Who a crew window is for: the manager or one project's lead. The
+//! launcher (`launch.rs`) is shared; the few things that differ are here.
+
+use crate::config::RoleName;
+use crate::prompts::{self, Context, Role};
+use crate::rules::Session;
+use crate::state::{LeadRecord, StateDir};
+
+/// The manager or a lead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Seat<'a> {
+    /// `crew-manager`, window `manager`.
+    Manager,
+    /// `lead-<project>`.
+    Lead(&'a str),
+}
+
+impl<'a> Seat<'a> {
+    /// The seat a record belongs to (the manager's has its fixed name).
+    pub(crate) fn of(rec: &'a LeadRecord) -> Self {
+        if rec.name == prompts::MANAGER_NAME {
+            Seat::Manager
+        } else {
+            Seat::Lead(&rec.project)
+        }
+    }
+
+    /// Its `[roles.*]` table.
+    pub(crate) fn role(self) -> RoleName {
+        match self {
+            Seat::Manager => RoleName::Manager,
+            Seat::Lead(_) => RoleName::Lead,
+        }
+    }
+
+    /// Its tool rules.
+    pub(crate) fn session(self) -> Session<'a> {
+        match self {
+            Seat::Manager => Session::Manager,
+            Seat::Lead(p) => Session::Lead(p),
+        }
+    }
+
+    /// `[roles.manager]` or `[roles.lead]`, for messages.
+    pub(crate) fn table(self) -> &'static str {
+        match self {
+            Seat::Manager => "[roles.manager]",
+            Seat::Lead(_) => "[roles.lead]",
+        }
+    }
+
+    /// Its role prompt, rendered for `dir`.
+    pub(crate) fn prompt(
+        self,
+        config: &crate::config::Config,
+        dir: &std::path::Path,
+    ) -> (Role, Context) {
+        match self {
+            Seat::Manager => (Role::Manager, Context::manager(config)),
+            Seat::Lead(p) => (Role::Lead, Context::lead(config, p, dir)),
+        }
+    }
+
+    /// Writes its record.
+    pub(crate) fn save(self, state: &StateDir, rec: &LeadRecord) -> Result<(), String> {
+        match self {
+            Seat::Manager => state.write_manager(rec),
+            Seat::Lead(_) => state.write_lead(rec),
+        }
+    }
+}
