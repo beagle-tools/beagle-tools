@@ -42,11 +42,11 @@ timeout = 5
 fn flags_win_over_the_file_and_the_file_over_defaults() {
     let defaults = plan(&OnOpts::default(), &Config::default()).unwrap();
     assert!(defaults.serve && defaults.lock && !defaults.new_pairing);
-    assert_eq!(defaults.secs, None);
+    assert_eq!((defaults.hours.as_str(), defaults.secs), ("4", 4 * 3600));
     let config = parse("serve = false\nlock = false\nhours = 2\nnew_pairing = true").unwrap();
     let from_file = plan(&OnOpts::default(), &config).unwrap();
     assert!(!from_file.serve && !from_file.lock && from_file.new_pairing);
-    assert_eq!(from_file.secs, Some(7200));
+    assert_eq!(from_file.secs, 7200);
     let flags = OnOpts {
         hours: Some("0.5".into()),
         secs: Some(1800),
@@ -57,7 +57,10 @@ fn flags_win_over_the_file_and_the_file_over_defaults() {
     };
     let both = plan(&flags, &config).unwrap();
     assert!(both.serve && both.lock);
-    assert_eq!(both.secs, Some(1800));
+    assert_eq!(both.secs, 1800);
+    let too_long = plan(&OnOpts::default(), &parse("hours = 25").unwrap()).unwrap_err();
+    assert!(too_long.starts_with("server-mode.toml: --hours must be more than 0 and at most 24"));
+    assert!(plan(&OnOpts::default(), &parse("hours = 0").unwrap()).is_err());
     assert_eq!(both.file, Some(PathBuf::from("run.sh")));
 }
 

@@ -8,6 +8,7 @@ use std::process::Command;
 use super::rig::{eventually, pid, script, Rig};
 use crate::cli::{parse, Cmd};
 use crate::procs::{alive, spawn_detached, stop, Programs, Target};
+use crate::session::now;
 
 #[test]
 fn stop_kills_a_whole_process_group() {
@@ -114,15 +115,46 @@ fn on_status_log_off_round_trip() {
 }
 
 #[test]
-fn without_hours_there_is_no_timer() {
+fn without_hours_it_ends_after_four() {
     let rig = Rig::new();
     let out = rig.run(&["--no-lock"]).unwrap();
-    assert!(out.starts_with("server mode on — awake until 'beagle server-mode off'\n"));
+    assert!(out.starts_with("server mode on — awake for 4h\n"), "{out}");
     assert!(!out.contains("screen locked"));
-    assert!(eventually(5, || rig.calls().contains("caffeinate -i -s\n")));
-    assert_eq!(rig.ctx.state.read("timer.pid"), None);
+    assert!(eventually(5, || rig
+        .calls()
+        .contains("caffeinate -i -s -t 14400\n")));
+    assert!(rig.ctx.state.read("timer.pid").is_some());
+    let until = rig.ctx.state.read_i64("until").unwrap();
+    assert!((now() + 4 * 3600 - 5..=now() + 4 * 3600).contains(&until));
+    rig.run(&["off"]).unwrap();
+}
+
+#[test]
+fn more_than_a_day_is_refused_before_anything_starts() {
+    let rig = Rig::new();
+    let err = rig.run(&["on", "-t", "25", "--no-lock"]).unwrap_err();
+    assert!(err.contains("at most 24"), "{err}");
+    rig.config("hours = 30\n");
+    let err = rig.run(&["on", "--no-lock"]).unwrap_err();
+    assert!(
+        err.starts_with("server-mode.toml: --hours must be"),
+        "{err}"
+    );
+    assert!(rig.ctx.active().is_none());
+    assert_eq!(rig.host.called(), Vec::<String>::new());
+}
+
+#[test]
+fn a_session_from_an_older_beagle_says_it_has_no_end() {
+    let rig = Rig::new();
+    rig.run(&["on", "--no-lock"]).unwrap();
+    // What an older beagle wrote for `on` without -t: no until, no timer.
+    std::fs::remove_file(rig.ctx.state.path("until")).unwrap();
     let status = rig.run(&["status"]).unwrap();
-    assert!(status.contains("no end time — runs until 'beagle server-mode off'"));
+    assert!(
+        status.contains("no end time (started by an older beagle) — run 'beagle server-mode off'"),
+        "{status}"
+    );
     rig.run(&["off"]).unwrap();
 }
 

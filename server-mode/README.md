@@ -12,15 +12,15 @@ own. macOS only.
 ## Use
 
 ```sh
-beagle server-mode                          # on: until `beagle server-mode off`
-beagle server-mode on -t 8                  # for 8 hours (decimals ok)
+beagle server-mode                          # on for 4 hours, then off
+beagle server-mode on -t 8                  # for 8 hours (decimals ok, at most 24)
 beagle server-mode on --start-up -f run.sh  # also run run.sh in the background
 beagle server-mode on --on-stop stop.sh     # run stop.sh when server mode ends
 beagle server-mode on --new-pairing         # rotate the pairing token, show the QR code
 beagle server-mode on --no-serve            # don't start or stop beagle serve
 beagle server-mode on --no-lock             # don't lock the screen now
 beagle server-mode on --lid                 # stay awake with the lid closed (sudo; see below)
-beagle server-mode extend 2                 # end a timed session 2 hours later (decimals ok)
+beagle server-mode extend 2                 # end the session 2 hours later (decimals ok)
 beagle server-mode status                   # on/off, time left, the checklist
 beagle server-mode log                      # the steps' and startup file's output
 beagle server-mode lock                     # lock the screen now
@@ -54,8 +54,10 @@ Ready — open Beagle on your phone
    a reboot it stays down until the next `on`. `--new-pairing` first rotates the
    token and shows the QR code (`beagle serve pair --rotate`).
 3. **Awake**: `caffeinate -i -s` (no idle sleep, no system sleep on AC
-   power; the display still sleeps). `-t <hours>` adds a timer that runs
-   `beagle server-mode off` when it ends (`caffeinate -t` is the backstop).
+   power; the display still sleeps), with a timer that runs `beagle
+   server-mode off` when it ends (`caffeinate -t` is the backstop). Every
+   session ends: after `-t <hours>`, else the config's `hours`, else 4
+   hours. More than 24 (or 0 or less) is refused before anything starts.
    `-f <file>` runs the startup file in the background, in its own process
    group.
 4. **Checks**: the server answers, its TLS certificate's days left (a
@@ -81,10 +83,11 @@ the stop. On battery it still stays awake, and says to plug in. Closing the
 lid still sleeps the Mac unless it is on power with an external display, or
 you pass `--lid`.
 
-## `extend`: more time for a timed session
+## `extend`: more time
 
-`beagle server-mode extend <hours>` moves the end of a session started with
-`-t` to the later of its end and now, plus `<hours>`:
+`beagle server-mode extend <hours>` moves the session's end to the later of
+its end and now, plus `<hours>`, as long as that is at most 24 hours from
+now:
 
 ```text
 $ beagle server-mode extend 2
@@ -98,8 +101,10 @@ does the same through `POST /v1/server-mode/extend` (`docs/serve-api.md`),
 and `beagle serve` pushes "Server mode · ends in 15 min" to the phone
 first, so there is time to tap it (`docs/serve-push.md`).
 
-It refuses, changing nothing, when server mode is off, when the session has
-no end time (started without `-t`: it already runs until `off`), and for a
+It refuses, changing nothing, when server mode is off, when the new end
+would be more than 24 hours from now (the message says how much is left to
+add), when the session has no end time (one started by a `beagle` from
+before every session was timed: run `off`, then `on`), and for a
 session it can't extend safely: one started by the old standalone script,
 or a `--lid` session started by a `beagle` from before `extend` existed
 (its watchdog follows the first `caffeinate`; run `off`, then `on` again).
@@ -140,7 +145,7 @@ serve = true            # start beagle serve on `on`, stop it on `off`
 new_pairing = false     # rotate the pairing token on every `on`
 lock = true             # lock the screen once on
 lid = false             # stay awake with the lid closed (--lid, needs sudo)
-hours = 8               # default -t
+hours = 8               # default -t (built in: 4; at most 24)
 start_up = "~/bin/run.sh"   # default -f (runs for the whole session)
 on_stop = "~/bin/stop.sh"   # default --on-stop
 

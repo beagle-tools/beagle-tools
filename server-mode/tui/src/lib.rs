@@ -69,15 +69,15 @@ pub const ABOUT: &str = "get this Mac ready to serve the phone app, awake and lo
 const HELP: &str = "\
 beagle server-mode — get this Mac ready to serve the Beagle phone app.
 
-  beagle server-mode [on]                       ready + awake until `beagle server-mode off`
-  beagle server-mode on -t 8                    for 8 hours (decimals ok)
+  beagle server-mode [on]                       ready + awake for 4 hours, then off
+  beagle server-mode on -t 8                    for 8 hours (decimals ok, at most 24)
   beagle server-mode on --start-up -f run.sh    also run run.sh in the background
   beagle server-mode on --on-stop stop.sh       run stop.sh when server mode ends
   beagle server-mode on --new-pairing           rotate the pairing token, show the QR code
   beagle server-mode on --no-serve              don't start or stop beagle serve
   beagle server-mode on --no-lock               don't lock the screen now
   beagle server-mode on --lid                   stay awake with the lid closed (sudo)
-  beagle server-mode extend 2                   end a timed session 2 hours later (decimals ok)
+  beagle server-mode extend 2                   end the session 2 hours later (decimals ok)
   beagle server-mode off                        let it sleep again, stop beagle serve
   beagle server-mode status                     on/off, time left, the checklist
   beagle server-mode log                        the steps' and startup file's output
@@ -90,10 +90,11 @@ lock the screen, and print \"Ready — open Beagle on your phone\" (or what's
 wrong). `off`, or the timer running out, stops beagle serve, the startup
 file and everything it spawned, then runs --on-stop and the [[after]] steps.
 
-`extend <hours>` moves a timed session's end to the later of its end and
-now, plus <hours>: a new caffeinate -t and timer start, then the old ones
-stop; beagle serve, the startup file and --lid keep running. A session
-started without -t has no end to move, so extend refuses it. The phone
+Every session ends: after -t hours (or `hours` in server-mode.toml), 4
+by default, never more than 24. `extend <hours>` moves the end to the
+later of its end and now, plus <hours>: a new caffeinate -t and timer
+start, then the old ones stop; beagle serve, the startup file and --lid
+keep running. It refuses an end more than 24 hours from now. The phone
 app does the same through beagle serve (POST /v1/server-mode/extend).
 
 Awake is `caffeinate -i -s`: no idle sleep (and no system sleep on AC), but
@@ -148,7 +149,8 @@ pub fn snapshot() -> Result<beagle_serve::api::server_mode::ServerMode, String> 
 ///
 /// # Errors
 /// [`ExtendError::Refused`] when there is nothing to extend (off, no
-/// timer, a session that can't be extended safely), [`ExtendError::Failed`]
+/// timer, a session that can't be extended safely) or the new end would
+/// be more than 24 hours from now, [`ExtendError::Failed`]
 /// when starting the new timer or writing state failed.
 pub fn extend(hours: f64) -> Result<beagle_serve::api::server_mode::ServerMode, ExtendError> {
     if !hours.is_finite() || hours <= 0.0 || hours > 1.0e6 {

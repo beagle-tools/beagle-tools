@@ -153,7 +153,12 @@ impl Ctx {
                 .unwrap_or_default();
             writeln!(out, "  ends in {}{clock}", fmt_dur(until - now)).map_err(&w)?;
         } else {
-            writeln!(out, "  no end time — runs until 'beagle server-mode off'").map_err(&w)?;
+            writeln!(
+                out,
+                "  no end time (started by an older beagle) — run 'beagle server-mode off', \
+                 then 'beagle server-mode on' to get a timed session"
+            )
+            .map_err(&w)?;
         }
         if let Some(file) = dir.read("file") {
             match dir.read_pid("startup.pid") {

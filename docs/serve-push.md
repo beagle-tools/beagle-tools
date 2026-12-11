@@ -635,8 +635,8 @@ spool follower delivers it like any tool's within the same round.
   moved the end by more than 15 minutes re-arms it too, even if serve was
   down at the time. An extend that leaves 15 minutes or less (5 min left,
   +6 min) doesn't.
-- A new session (another `since`) gets its own push. Untimed sessions
-  (no `-t`) never push.
+- A new session (another `since`) gets its own push. A session with no
+  end time (only one started by an older `beagle`) never pushes.
 - `BEAGLE_EVENTS=0` turns it off; a serve without server mode (not the
   `beagle` binary) never writes it.
 ## Tandem

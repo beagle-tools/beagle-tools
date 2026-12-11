@@ -41,7 +41,7 @@ public struct ServerMode: Decodable, Equatable, Sendable {
   public let on: Bool
   /// When it started (RFC 3339), nil when off.
   public let since: String?
-  /// When its timer ends it (RFC 3339), nil when off or when it runs until `off`.
+  /// When its timer ends it (RFC 3339), nil when off (or a session from an older beagle).
   public let until: String?
   /// Seconds until it ends, counted on the Mac; nil when off or without an end.
   public let secondsLeft: Int?

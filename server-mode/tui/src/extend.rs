@@ -8,14 +8,16 @@
 
 use std::io::{self, Write};
 
+use crate::cli::{MAX_HOURS, MAX_SECS};
 use crate::procs::{stop, Target};
 use crate::session::{io_err, now, Ctx, Res};
 
 /// Why `extend` didn't.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Extend {
-    /// Nothing to extend: server mode is off, has no timer, or can't be
-    /// extended safely (the old script's session, an old `--lid` one).
+    /// Nothing to extend: server mode is off, has no timer (a session from
+    /// an older beagle), would end more than [`MAX_HOURS`] from now, or
+    /// can't be extended safely (the old script's session, an old `--lid` one).
     Refused(String),
     /// Starting the new `caffeinate` or timer, or writing state, failed.
     Failed(String),
@@ -31,7 +33,7 @@ impl Extend {
 
 impl Ctx {
     /// `extend`: moves the running session's end to `max(until, now) +
-    /// secs`. A new `caffeinate -t` and timer start first, then the old
+    /// secs`, refused when that is more than [`MAX_HOURS`] from now. A new `caffeinate -t` and timer start first, then the old
     /// ones stop, so the Mac is never without its assertion; serve, the
     /// startup file and the `--lid` watchdog (which follows
     /// `caffeinate.pid`) keep running. Returns the new end, epoch seconds.
@@ -48,8 +50,8 @@ impl Ctx {
         }
         let Some(until) = dir.read_i64("until") else {
             return Err(Extend::Refused(
-                "this session has no end time (started without -t): it already runs \
-                 until 'beagle server-mode off', so there is nothing to extend"
+                "this session has no end time (started by an older beagle) — run \
+                 'beagle server-mode off', then 'beagle server-mode on' to get a timed session"
                     .into(),
             ));
         };
@@ -68,12 +70,23 @@ impl Ctx {
         let new_until = until
             .max(now)
             .saturating_add(i64::try_from(secs).unwrap_or(i64::MAX));
+        let max = i64::try_from(MAX_SECS).unwrap_or(i64::MAX);
+        if new_until - now > max {
+            let room = (now + max - until.max(now)).max(0);
+            return Err(Extend::Refused(format!(
+                "that would end it in {}, and server mode ends at most {MAX_HOURS}h from now — \
+                 it ends in {} and can be extended by at most {} more",
+                crate::state::fmt_dur(new_until - now),
+                crate::state::fmt_dur(until - now),
+                crate::state::fmt_dur(room)
+            )));
+        }
         let left = u64::try_from(new_until - now).unwrap_or(1).max(1);
         let old_caf = dir.read_pid("caffeinate.pid");
         let old_timer = dir.read_pid("timer.pid");
         let failed = |e: String| Extend::Failed(format!("{e} — the session is unchanged"));
 
-        let caf = self.spawn_caffeinate(Some(left)).map_err(failed)?;
+        let caf = self.spawn_caffeinate(left).map_err(failed)?;
         let timer = match self.spawn_timer(left) {
             Ok(pid) => pid,
             Err(e) => {

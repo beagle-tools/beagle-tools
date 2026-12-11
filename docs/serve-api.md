@@ -209,8 +209,9 @@ nothing is checked or changed by the request.
 
 - `on`: a session is running. When it is `false`, every other field is
   `null` (`lid` is `false`).
-- `until` and `seconds_left` are `null` when it runs until `beagle
-  server-mode off`. `seconds_left` is counted on the Mac (never negative),
+- `until` and `seconds_left` are `null` only for a session started by a
+  `beagle` from before every session was timed; every newer session has
+  an end, at most 24 hours away. `seconds_left` is counted on the Mac (never negative),
   so the phone needn't trust its own clock.
 - `lid`: started with `--lid` (stays awake with the lid closed).
 - `startup`: the `--start-up` file's name (never its path) and whether it
@@ -227,7 +228,7 @@ connection or a timeout as off.
 
 ### `POST /v1/server-mode/extend`
 
-Gives a timed server-mode session more time, as `beagle server-mode extend
+Gives the server-mode session more time, as `beagle server-mode extend
 <hours>` does on the Mac. Bearer token required, like every `/v1` route.
 
 ```http
@@ -242,7 +243,8 @@ Content-Type: application/json
   and at most `24`. The body must be exactly that object: a string, a
   missing `hours` or any other key is `400`.
 - The new end is the later of the current end and now, plus `hours`
-  (`until` 17:26 + 2 h → 19:26). The session keeps running: `since`,
+  (`until` 17:26 + 2 h → 19:26), and it must be at most 24 hours from
+  now, or the call is refused (`409`). The session keeps running: `since`,
   `beagle serve`, the startup file and `--lid` are untouched. Several
   calls add up.
 - `200`: server mode afterwards, the same JSON as `GET /v1/server-mode`
@@ -263,11 +265,14 @@ Content-Type: application/json
 `409` messages, verbatim, so the app can show them as they are:
 
 - `server mode is off — nothing to extend`
-- `this session has no end time (started without -t): it already runs until
-  'beagle server-mode off', so there is nothing to extend` — a session
-  started without `-t` is refused, never given a timer: it already stays
-  up until someone turns it off. (`GET /v1/server-mode` shows such a
-  session with `until: null`, so the app can hide the extend control.)
+- `that would end it in 25h00m, and server mode ends at most 24h from now —
+  it ends in 20h00m and can be extended by at most 4h00m more` — the new
+  end would be more than 24 hours from now; nothing changes.
+- `this session has no end time (started by an older beagle) — run
+  'beagle server-mode off', then 'beagle server-mode on' to get a timed
+  session` — a session from a `beagle` before every session was timed.
+  (`GET /v1/server-mode` shows it with `until: null`, so the app can hide
+  the extend control.)
 - A `--lid` session started by a `beagle` from before extend existed, or one
   started by the old standalone script: the message says to run `beagle
   server-mode off`, then `on -t <hours>` again on the Mac.

@@ -6,7 +6,7 @@
 //! new_pairing = false   # rotate the pairing token on every `on`
 //! lock = true           # lock the screen once on
 //! lid = false           # stay awake with the lid closed (sudo; --lid)
-//! hours = 8             # default -t
+//! hours = 8             # default -t (built in: 4; at most 24)
 //! start_up = "~/bin/run.sh"   # default -f (runs for the whole session)
 //! on_stop = "~/bin/stop.sh"   # default --on-stop
 //!
@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::cli::{hours_to_secs, OnOpts};
+use crate::cli::{hours_to_secs, OnOpts, DEFAULT_HOURS};
 
 /// Seconds a step's `run` (and, separately, its `wait`) may take.
 pub(crate) const DEFAULT_STEP_TIMEOUT: u64 = 60;
@@ -110,8 +110,10 @@ pub(crate) fn parse(text: &str) -> Result<Config, String> {
 #[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)] // one independent switch per config key
 pub(crate) struct Plan {
-    pub hours: Option<String>,
-    pub secs: Option<u64>,
+    /// As typed, for the message (`awake for 8h`).
+    pub hours: String,
+    /// How long the session lasts: every session has an end.
+    pub secs: u64,
     pub file: Option<PathBuf>,
     pub on_stop: Option<PathBuf>,
     pub lock: bool,
@@ -123,14 +125,15 @@ pub(crate) struct Plan {
 
 /// Merges `opts` over `config`. Paths from the file may start with `~/`.
 pub(crate) fn plan(opts: &OnOpts, config: &Config) -> Result<Plan, String> {
-    let (hours, secs) = match (&opts.hours, config.hours) {
-        (Some(h), _) => (Some(h.clone()), opts.secs),
-        (None, Some(h)) => {
+    let (hours, secs) = match (&opts.hours, opts.secs, config.hours) {
+        (Some(h), Some(secs), _) => (h.clone(), secs),
+        (Some(h), None, _) => (h.clone(), hours_to_secs(h)?),
+        (None, _, Some(h)) => {
             let text = h.to_string();
             let secs = hours_to_secs(&text).map_err(|e| format!("server-mode.toml: {e}"))?;
-            (Some(text), Some(secs))
+            (text, secs)
         }
-        (None, None) => (None, None),
+        (None, _, None) => (DEFAULT_HOURS.to_owned(), hours_to_secs(DEFAULT_HOURS)?),
     };
     let tilde = |p: &PathBuf| beagle_utils::paths::expand_tilde(p);
     Ok(Plan {
