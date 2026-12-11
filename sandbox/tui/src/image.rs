@@ -115,13 +115,19 @@ impl std::fmt::Debug for Exec {
 /// The real runtime: spawns the process and waits for it.
 pub(crate) struct System;
 
+/// Podman goes through sudo in host-user mode ([`crate::host`]).
 impl Runtime for System {
     fn run(&mut self, program: &str, args: &[OsString]) -> io::Result<Option<i32>> {
-        Command::new(program).args(args).status().map(|s| s.code())
+        let w = crate::host::active().command(program, args, &[])?;
+        Command::new(&w.program)
+            .args(&w.args)
+            .status()
+            .map(|s| s.code())
     }
 
     fn output(&mut self, program: &str, args: &[OsString]) -> io::Result<(Option<i32>, String)> {
-        let o = Command::new(program).args(args).output()?;
+        let w = crate::host::active().command(program, args, &[])?;
+        let o = Command::new(&w.program).args(&w.args).output()?;
         let mut text = String::from_utf8_lossy(&o.stdout).into_owned();
         text.push_str(&String::from_utf8_lossy(&o.stderr));
         Ok((o.status.code(), text))
@@ -133,7 +139,12 @@ impl Runtime for System {
         exec: &Exec,
         on_line: &mut dyn FnMut(Option<&str>) -> bool,
     ) -> io::Result<Option<i32>> {
-        stream::run(program, exec, on_line)
+        let w = crate::host::active().command(program, &exec.args, &exec.env)?;
+        let exec = Exec {
+            args: w.args,
+            ..exec.clone()
+        };
+        stream::run(&w.program, &exec, w.via_sudo, on_line)
     }
 }
 
@@ -250,10 +261,7 @@ pub(crate) fn build(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> ExitCode {
-    let context = match tempfile::Builder::new()
-        .prefix("beagle-sandbox-image-")
-        .tempdir()
-    {
+    let context = match crate::host::build_dir("beagle-sandbox-image-") {
         Ok(dir) => dir,
         Err(e) => {
             let _ = writeln!(err, "{PROGRAM}: create a build dir: {e}");

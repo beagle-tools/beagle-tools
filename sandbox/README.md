@@ -113,6 +113,49 @@ Credentials live in the macOS Keychain and reach the container only as
 environment variables on each `podman exec`: never on a command line, in a
 file or in `podman inspect`.
 
+### Host-user mode (recommended)
+
+By default podman, its machine and the run folders are yours, so a
+runtime bug or a mis-mount could reach your home. Host-user mode gives
+them to a separate standard macOS user, `beaglesbx`; `beagle` keeps
+running as you (it needs your Keychain) and calls podman through one
+narrow sudo rule. Once, from your own account:
+
+```sh
+sudo sandbox/deploy/host-user/setup.sh   # user + group beaglesbx, shared folder, sudoers rule, its machine
+# log out and back in, so you are in group beaglesbx
+sudo -n -u beaglesbx -H /opt/homebrew/bin/podman machine start
+beagle sandbox image build               # the images now live in beaglesbx's machine
+beagle sandbox doctor                    # "runtime user: beaglesbx via sudo", "the machine can't read /Users/<you>"
+```
+
+What changes:
+
+- Every podman call becomes `sudo -n -H -u beaglesbx -- /opt/homebrew/bin/podman …`.
+  The rule in `/etc/sudoers.d/beagle-sandbox` allows only that binary, only
+  as `beaglesbx`. Credential variables (`CLAUDE_CODE_OAUTH_TOKEN`, `GH_*`,
+  `GIT_*`, `AWS_*`) cross sudo through its `env_keep`, still never on a
+  command line; any other name makes the call fail.
+- Run folders move to `/Users/Shared/beagle-sandbox/runs/<id>/` (group
+  `beaglesbx`, an inherited ACL so both users can read and write them).
+  Runs from before stay in `~/.local/state/beagle/sandbox/`.
+- `beaglesbx`'s machine shares only `/Users/Shared/beagle-sandbox`, not
+  `/Users`, and `beaglesbx` isn't in `staff`, so neither can read your home.
+- It is on while `/etc/beagle/sandbox-host-user.toml` exists.
+  `BEAGLE_SANDBOX_HOST_USER=off` turns it off for one shell;
+  `BEAGLE_SANDBOX_HOST_USER=<user>` turns it on without the file.
+
+On a managed Mac, creating a user from the command line may raise a
+security alert, and an MDM that manages `/etc/sudoers` may remove the rule
+later (`doctor` then fails on podman). Undo:
+
+```sh
+sudo -u beaglesbx -H /opt/homebrew/bin/podman machine rm -f
+sudo rm /etc/sudoers.d/beagle-sandbox /etc/beagle/sandbox-host-user.toml
+sudo dscl . -delete /Users/beaglesbx && sudo dscl . -delete /Groups/beaglesbx
+sudo rm -rf /Users/beaglesbx /Users/Shared/beagle-sandbox
+```
+
 ## Write a plan
 
 ```sh
@@ -361,9 +404,10 @@ the App can't.
   to plans that need it.
 - **A dev build of `beagle` loses Keychain access** after every rebuild
   ("wants approval"): run the `auth set-*` commands again.
-- **Runs as you on the Mac.** The planned dedicated macOS user for podman
-  isn't done; the VM, the non-root container and the proxy are the
-  boundary.
+- **Runs as you on the Mac unless host-user mode is set up**
+  ([above](#host-user-mode-recommended)). In host-user mode a `beaglesbx`
+  that escaped the VM could still edit any run folder (plan, `net/` lists),
+  since both users share them; it can't reach your home.
 - **The lid.** Closed-lid runs rely on server mode keeping the Mac awake;
   podman's VM with the lid closed is untested.
 - **No live end-to-end run yet** with a real App and token; every path is
@@ -384,6 +428,9 @@ the App can't.
 | `cargo`/`python3` not found in a run | Add `toolchains = ["rust"]` (or `"python"`) to the plan's frontmatter and `image build --toolchains`. |
 | `doctor`: `podman machine: none` | `podman machine init`. A stopped machine is fine: `run` starts it. |
 | `run --detach`: tmux not found | `brew install tmux`. |
+| `doctor`: podman fails with "a password is required" | Host-user mode without its sudo rule: run `sudo sandbox/deploy/host-user/setup.sh` again (an MDM may have removed `/etc/sudoers.d/beagle-sandbox`), or `BEAGLE_SANDBOX_HOST_USER=off`. |
+| `doctor`: can't write `/Users/Shared/beagle-sandbox/runs` | Log out and back in after setup, so you are in group `beaglesbx`. |
+| `doctor`: "sudo drops `NAME`" | A new credential variable: add it to `KEEP_ENV` in `setup.sh` and `KEPT_ENV` in `tui/src/host.rs`, then re-run setup. |
 | `run` ends `failed` at the clone | A private repo without the App: install the App on the repo (`docs/github-setup.md` step 3) and check `auth check-github <owner/repo>`. |
 | The log says the push was skipped, "no GitHub token" | No App stored. Work is in `out/wip.bundle`; set up the App and `resume`. |
 | The agent can't reach a host (`DENIED` in `net`) | `beagle sandbox net <id> allow <host>` now, and add it to `## Network` for next time. |
@@ -396,7 +443,8 @@ the App can't.
 | `stop` takes minutes | It waits (up to 6 minutes) for the checkpoint turn, the push and teardown. |
 
 Still stuck: `beagle sandbox logs <id>`, and the run folder
-`~/.local/state/beagle/sandbox/<id>/` (`state.json`, `checkpoint.md`,
+`~/.local/state/beagle/sandbox/<id>/` (host-user mode:
+`/Users/Shared/beagle-sandbox/runs/<id>/`) (`state.json`, `checkpoint.md`,
 `logs/`).
 
 ## Learn more

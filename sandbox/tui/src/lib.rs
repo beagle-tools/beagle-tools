@@ -34,6 +34,7 @@ pub mod budget;
 mod cli;
 pub mod github;
 mod help;
+mod host;
 mod image;
 mod net;
 pub mod plan;
