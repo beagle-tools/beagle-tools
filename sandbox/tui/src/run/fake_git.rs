@@ -18,6 +18,8 @@ pub(super) struct FakeGit {
     pub(super) broken: bool,
     /// The exit of `git fetch … origin …`.
     pub(super) fetch_code: i32,
+    /// `origin/<branch>` is `HEAD` (until a commit moves `HEAD`).
+    pub(super) on_origin: bool,
 }
 
 impl Default for FakeGit {
@@ -30,6 +32,7 @@ impl Default for FakeGit {
             push_code: 0,
             broken: false,
             fetch_code: 0,
+            on_origin: false,
         }
     }
 }
@@ -49,10 +52,18 @@ impl FakeGit {
             ["rev-parse", "--abbrev-ref", "HEAD"] => (0, format!("{}\n", self.branch)),
             ["rev-parse", "--short", "HEAD"] => (0, "1234abc\n".to_owned()),
             ["rev-parse", "HEAD", "--all"] => (0, self.refs.borrow().clone()),
+            ["rev-parse", "HEAD", tracking] if tracking.starts_with("refs/remotes/origin/") => {
+                if self.on_origin {
+                    (0, "1234abc\n1234abc\n".to_owned())
+                } else {
+                    (128, "1234abc\n".to_owned())
+                }
+            }
             ["status", ..] => (0, self.dirty.clone()),
             ["log", ..] => (0, self.commits.clone()),
             ["commit", ..] => {
                 self.dirty.clear();
+                self.on_origin = false;
                 self.commits.push_str("5678def WIP\n");
                 (0, String::new())
             }

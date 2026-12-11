@@ -56,6 +56,8 @@ mod tests_reasons;
 mod tests_resume;
 #[cfg(test)]
 mod tests_stop;
+#[cfg(test)]
+mod tests_wip;
 
 use std::ffi::OsString;
 use std::io::Write;

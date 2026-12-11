@@ -5,6 +5,7 @@
 //! branch sandbox/<id>/NN-…  ─▶ push HEAD there        (the current stack PR)
 //! anything else (the base)  ─▶ push HEAD to sandbox/<id>/wip
 //! no GitHub token, or blocked_auth on GitHub ─▶ skip; out/wip.bundle keeps it
+//! origin/<branch> is already HEAD            ─▶ nothing to push or bundle
 //! ```
 //!
 //! The push is `git push origin HEAD:refs/heads/<branch>`: no force, one
@@ -130,6 +131,32 @@ pub(crate) fn push_args(branch: &str) -> Vec<String> {
         .map(|s| (*s).to_owned())
         .chain([format!("HEAD:refs/heads/{branch}")])
         .collect()
+}
+
+/// Whether `origin/<branch>`, as last fetched or pushed, is `HEAD`: then
+/// origin already has everything, and there is nothing to push or bundle.
+pub(crate) fn on_origin(
+    rt: &mut dyn Runtime,
+    names: &Names,
+    layout: &Layout,
+    branch: &str,
+) -> bool {
+    let tracking = format!("refs/remotes/origin/{branch}");
+    let mut go = || true;
+    match git(
+        rt,
+        names,
+        layout,
+        &[],
+        &["rev-parse", "HEAD", &tracking],
+        &mut go,
+    ) {
+        Ok((Some(0), out)) => match lines(&out).as_slice() {
+            [head, theirs] => head == theirs,
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 /// Commits everything uncommitted as one WIP commit. `Ok(false)` when
