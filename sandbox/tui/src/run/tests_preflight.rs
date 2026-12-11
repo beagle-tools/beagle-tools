@@ -201,3 +201,48 @@ fn a_broken_app_is_refused_with_its_reason() {
     let e = github(&store, &FakeGh::new(None), &no_mint).unwrap_err();
     assert!(e.contains("app-id is not a number"), "{e}");
 }
+
+/// The example plan with an `AWS:` line in `## May`.
+fn with_aws(line: &str) -> String {
+    PLAN.replacen("## May\n", &format!("## May\n\n{line}\n"), 1)
+}
+
+#[test]
+fn a_plan_without_aws_never_touches_aws() {
+    use crate::aws::sso_tests::FakeExport;
+    let exp = FakeExport::new(vec![]);
+    assert_eq!(super::aws(PLAN, &Store::default(), &exp, now()), Ok(()));
+    assert_eq!(*exp.calls.borrow(), 0);
+}
+
+#[test]
+fn a_profile_plan_is_refused_with_the_login_hint_until_logged_in() {
+    use crate::aws::sso_tests::FakeExport;
+    let plan = with_aws("- AWS: s3 in us-east-1 via profile example-readonly");
+    let exp = FakeExport::new(vec![Err("Token has expired"), Ok("2099-01-01T00:00:00Z")]);
+    let e = super::aws(&plan, &Store::default(), &exp, now()).unwrap_err();
+    assert!(e.starts_with("aws: profile example-readonly"), "{e}");
+    assert!(
+        e.contains("aws sso login --profile example-readonly"),
+        "{e}"
+    );
+    assert_eq!(
+        super::aws(&plan, &Store::default(), &exp, now()),
+        Ok(()),
+        "no assumer key needed in SSO mode"
+    );
+}
+
+#[test]
+fn a_role_plan_needs_the_stored_assumer_key() {
+    use crate::aws::sso_tests::FakeExport;
+    let plan = with_aws("- AWS: s3 in us-east-1");
+    let exp = FakeExport::new(vec![]);
+    let e = super::aws(&plan, &Store::default(), &exp, now()).unwrap_err();
+    assert!(e.starts_with("aws: ") && e.contains("set-aws"), "{e}");
+    assert_eq!(*exp.calls.borrow(), 0, "the role never uses a profile");
+}
+
+fn now() -> time::OffsetDateTime {
+    time::macros::datetime!(2026-12-11 12:00 UTC)
+}

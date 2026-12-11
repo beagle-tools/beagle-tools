@@ -355,6 +355,7 @@ fn the_aws_provider_mints_once_then_refreshes_only_near_expiry() {
         services: vec!["s3".into()],
         regions: vec!["eu-west-2".into()],
         s3_objects: false,
+        profile: None,
     };
     let mut aws = super::providers::Aws::new(&sts, key, "x-1a2b", access);
     let names = |aws: &super::providers::Aws<'_>| -> Vec<String> {

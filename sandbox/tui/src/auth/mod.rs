@@ -222,13 +222,20 @@ pub fn status(store: &dyn SecretStore, out: &mut dyn Write) -> ExitCode {
 }
 
 /// `auth status`: every credential the sandbox uses, one line each (Claude,
-/// the GitHub App, AWS); fails when any is missing. Never prints a value.
+/// the GitHub App, AWS), then whether the AWS CLI v2 is there (SSO mode
+/// needs it); fails when a credential is missing. Never prints a value.
 pub fn status_all(out: &mut dyn Write) -> ExitCode {
     let codes = [
         status(&keychain(), out),
         crate::github::status(&crate::github::keychain(), out),
         crate::aws::store::status(&crate::aws::store::keychain(), out),
     ];
+    // Informational: only plans with an `AWS:` line need the CLI.
+    let _ = writeln!(
+        out,
+        "{}",
+        crate::aws::sso::cli_line(crate::aws::sso::cli_version()).1
+    );
     if codes.iter().all(|c| *c == ExitCode::SUCCESS) {
         ExitCode::SUCCESS
     } else {

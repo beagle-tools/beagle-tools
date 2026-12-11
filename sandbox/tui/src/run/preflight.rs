@@ -9,12 +9,18 @@
 //!   ─▶ stored login: gh's token for it, checked with `gh api user`
 //!   ─▶ else the App: mint a token for the plan's repo
 //!   ─▶ neither stored, or either fails ─▶ blocked_auth with the hint
+//! AWS needed? (the plan has an `AWS:` line; other plans never touch AWS)
+//!   ─▶ `via profile <name>`: export that login's keys, else blocked_auth
+//!      with `aws sso login --profile <name>`
+//!   ─▶ else the role: the assumer key is stored
 //! ```
 
 use time::OffsetDateTime;
 
 use super::folder::State;
 use crate::auth::SecretStore;
+use crate::aws::sso::{Export, SsoCli, SsoSession};
+use crate::aws::Access;
 use crate::github::user::{self, Gh};
 use crate::github::{self, Credentials};
 use crate::stop::StopReason;
@@ -64,10 +70,36 @@ pub(crate) fn claude() -> Result<(), String> {
     super::creds::Claude::load(&auth::keychain()).map(|_| ())
 }
 
+/// The AWS credential a plan with an `AWS:` line would use: its profile's
+/// current login (SSO mode), else the stored assumer key. Plans without
+/// one pass untouched. `Err` is a `blocked_auth` reason, `aws: …`.
+pub(crate) fn aws(
+    plan_text: &str,
+    store: &dyn SecretStore,
+    export: &dyn Export,
+    now: OffsetDateTime,
+) -> Result<(), String> {
+    let fail = |e: String| format!("aws: {e}");
+    match crate::aws::plan::access(plan_text).map_err(fail)? {
+        None => Ok(()),
+        Some(Access {
+            profile: Some(p), ..
+        }) => SsoSession::start(export, &p, now).map(|_| ()).map_err(fail),
+        Some(_) => crate::aws::store::load(store).map(|_| ()).map_err(fail),
+    }
+}
+
 /// The live checks for a start of `repo` with `plan_text`: Claude's token
-/// always, GitHub when [`needs_github`]. `Err` is a `blocked_auth` reason.
+/// always, AWS when the plan has an `AWS:` line, GitHub when
+/// [`needs_github`]. `Err` is a `blocked_auth` reason.
 pub(crate) fn check(plan_text: &str, repo: &str, parent: Option<&State>) -> Result<(), String> {
     claude()?;
+    aws(
+        plan_text,
+        &crate::aws::store::keychain(),
+        &SsoCli::default(),
+        OffsetDateTime::now_utc(),
+    )?;
     if !needs_github(plan_text, parent) {
         return Ok(());
     }

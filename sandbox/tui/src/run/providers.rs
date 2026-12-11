@@ -6,6 +6,7 @@
 //! github: Minter::current(now) ─▶ GH_TOKEN + git's env-only credential helper
 //!   or user mode: UserMinter::current() (gh auth token --user <login>, checked)
 //! aws:    Session::start / refresh_if_needed ─▶ AWS_ACCESS_KEY_ID, …, AWS_REGION, …
+//!   or SSO mode: SsoSession (export-credentials --profile <name>), same vars
 //! ```
 
 use std::time::Duration;
@@ -13,8 +14,9 @@ use std::time::Duration;
 use time::OffsetDateTime;
 
 use super::creds::Credential;
+use crate::aws::sso::{Export, SsoSession};
 use crate::aws::store::UserKey;
-use crate::aws::sts::{Session, Sts};
+use crate::aws::sts::{Credentials, Session, Sts};
 use crate::aws::Access;
 use crate::github::user::{Gh, UserMinter};
 use crate::github::{self, Minter};
@@ -150,30 +152,80 @@ impl Credential for Aws<'_> {
     }
 
     fn env(&self) -> Vec<(String, String)> {
-        let mut vars: Vec<(String, String)> = self
-            .access
-            .env()
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
-            .collect();
-        if let Some(s) = &self.session {
-            let c = &s.credentials;
-            for (k, v) in [
-                ("AWS_ACCESS_KEY_ID", &c.access_key_id),
-                ("AWS_SECRET_ACCESS_KEY", &c.secret_access_key),
-                ("AWS_SESSION_TOKEN", &c.session_token),
-            ] {
-                vars.push((k.to_owned(), v.clone()));
-            }
+        aws_env(&self.access, self.session.as_ref().map(|s| &s.credentials))
+    }
+}
+
+/// The plan's plain AWS settings, then the keys when there are some.
+fn aws_env(access: &Access, creds: Option<&Credentials>) -> Vec<(String, String)> {
+    let mut vars: Vec<(String, String)> = access
+        .env()
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect();
+    if let Some(c) = creds {
+        for (k, v) in [
+            ("AWS_ACCESS_KEY_ID", &c.access_key_id),
+            ("AWS_SECRET_ACCESS_KEY", &c.secret_access_key),
+            ("AWS_SESSION_TOKEN", &c.session_token),
+        ] {
+            vars.push((k.to_owned(), v.clone()));
         }
-        vars
+    }
+    vars
+}
+
+/// SSO mode: the Mac's current login for the plan's `via profile <name>`.
+pub(crate) struct AwsSso<'a> {
+    export: &'a dyn Export,
+    profile: String,
+    access: Access,
+    session: Option<SsoSession>,
+}
+
+impl std::fmt::Debug for AwsSso<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AwsSso")
+            .field("profile", &self.profile)
+            .field("access", &self.access)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> AwsSso<'a> {
+    pub(crate) fn new(export: &'a dyn Export, profile: &str, access: Access) -> Self {
+        Self {
+            export,
+            profile: profile.to_owned(),
+            access,
+            session: None,
+        }
+    }
+}
+
+impl Credential for AwsSso<'_> {
+    fn name(&self) -> &'static str {
+        "aws"
+    }
+
+    fn refresh(&mut self, now: OffsetDateTime, _: Duration) -> Result<bool, String> {
+        if let Some(s) = &mut self.session {
+            return s.refresh_if_needed(self.export, now);
+        }
+        self.session = Some(SsoSession::start(self.export, &self.profile, now)?);
+        Ok(true)
+    }
+
+    fn env(&self) -> Vec<(String, String)> {
+        aws_env(&self.access, self.session.as_ref().map(|s| &s.credentials))
     }
 }
 
 /// The run's credentials: Claude always; GitHub as the stored login when
 /// one is set (user mode), else the App when it is stored (without either
 /// only public repos clone and nothing can be pushed); AWS when the plan
-/// has an `AWS:` line. `Err` is a `blocked_auth` reason.
+/// has an `AWS:` line (the role, or SSO mode with `via profile`). `Err` is
+/// a `blocked_auth` reason.
 pub(crate) fn for_run<'a>(
     checked: &super::Checked,
     id: &str,
@@ -196,14 +248,29 @@ pub(crate) fn for_run<'a>(
     } else {
         github_app(&mut list, checked, http, log, &store)?;
     }
-    if let Some(access) = crate::aws::plan::access(&checked.text)? {
-        let key = crate::aws::store::load(&crate::aws::store::keychain())
-            .map_err(|e| format!("aws: {e}"))?;
-        let sts: &'a crate::aws::sts::AwsCli = &crate::aws::sts::AwsCli;
-        list.push(Box::new(Aws::new(sts, key, id, access)));
+    match crate::aws::plan::access(&checked.text)? {
+        Some(access) if access.profile.is_some() => {
+            let profile = access.profile.clone().unwrap_or_default();
+            log.line(&format!(
+                "aws: SSO mode, the Mac's current login for profile {profile}"
+            ));
+            let export: &'a crate::aws::sso::SsoCli = &SSO_CLI;
+            list.push(Box::new(AwsSso::new(export, &profile, access)));
+        }
+        Some(access) => {
+            let key = crate::aws::store::load(&crate::aws::store::keychain())
+                .map_err(|e| format!("aws: {e}"))?;
+            let sts: &'a crate::aws::sts::AwsCli = &crate::aws::sts::AwsCli;
+            list.push(Box::new(Aws::new(sts, key, id, access)));
+        }
+        None => {}
     }
     Ok(list)
 }
+
+/// The host's AWS CLI, for SSO mode.
+static SSO_CLI: std::sync::LazyLock<crate::aws::sso::SsoCli> =
+    std::sync::LazyLock::new(crate::aws::sso::SsoCli::default);
 
 /// The App, when one is stored.
 fn github_app<'a>(

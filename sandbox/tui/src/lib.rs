@@ -110,7 +110,11 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         }
         Command::AuthStatus => auth::status_all(&mut out),
         Command::AuthSetAws => aws::store::set_aws_stdin(&mut out, &mut err),
-        Command::AuthAws { region, args } => aws::check::cli(&region, &args, &mut err),
+        Command::AuthAws {
+            region,
+            profile,
+            args,
+        } => aws::check::cli(&region, profile.as_deref(), &args, &mut err),
         Command::NetUp { id, plan } => net_up(&id, plan.as_deref(), &mut out, &mut err),
         Command::AuthSetGithub(args) => {
             github::set_github(&github::keychain(), &args, &mut out, &mut err)

@@ -1,9 +1,11 @@
-//! `beagle sandbox auth aws [--region <r>] <aws args…>`: runs one `aws`
-//! command as the sandbox would, to check the setup by hand
+//! `beagle sandbox auth aws [--region <r>] [--profile <name>] <aws args…>`:
+//! runs one `aws` command as the sandbox would, to check the setup by hand
 //! (`sandbox/docs/aws-setup.md`). It loads the assumer key, assumes the
 //! role through the same [`Sts`] path as a run (session
 //! `sandbox-auth-check`, 15 minutes), and runs `aws` with only those
-//! temporary keys: environment cleared, profile files `/dev/null`.
+//! temporary keys: environment cleared, profile files `/dev/null`. With
+//! `--profile` (SSO mode) the keys come from that profile's current login
+//! through the same [`Export`] path as a run instead.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -11,6 +13,7 @@ use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use super::plan::Access;
+use super::sso::{Export, SsoSession};
 use super::store::load;
 use super::sts::{Credentials, Session, Sts};
 use crate::auth::SecretStore;
@@ -57,20 +60,30 @@ pub fn prepare(
         services: Vec::new(),
         regions: vec![region.to_owned()],
         s3_objects: false,
+        profile: None,
     };
     let session = Session::start(sts, &key, CHECK_ID, &access, Duration::from_mins(15))?;
     Ok(command(&session.credentials, region, args))
 }
 
-/// Runs it, passing through `aws`'s output and exit code.
-pub fn run(
-    store: &dyn SecretStore,
-    sts: &dyn Sts,
+/// SSO mode: exports `profile`'s keys as a run would and builds the `aws`
+/// command with only those.
+///
+/// # Errors
+/// Not logged in, or the login expired (with the login hint).
+pub fn prepare_profile(
+    export: &dyn Export,
+    profile: &str,
     region: &str,
     args: &[OsString],
-    err: &mut dyn Write,
-) -> ExitCode {
-    let status = prepare(store, sts, region, args).and_then(|mut cmd| {
+) -> Result<Command, String> {
+    let session = SsoSession::start(export, profile, time::OffsetDateTime::now_utc())?;
+    Ok(command(&session.credentials, region, args))
+}
+
+/// Runs the prepared command, passing through `aws`'s output and exit code.
+pub fn run(prepared: Result<Command, String>, err: &mut dyn Write) -> ExitCode {
+    let status = prepared.and_then(|mut cmd| {
         cmd.status()
             .map_err(|e| format!("could not run `aws` (install the AWS CLI v2): {e}"))
     });
@@ -86,13 +99,16 @@ pub fn run(
     }
 }
 
-/// `auth aws`: [`run`] with the Keychain and the real CLI.
-pub fn cli(region: &str, args: &[OsString], err: &mut dyn Write) -> ExitCode {
-    run(
-        &super::store::keychain(),
-        &super::sts::AwsCli,
-        region,
-        args,
-        err,
-    )
+/// `auth aws`: [`run`] with the Keychain (or the profile) and the real CLI.
+pub fn cli(
+    region: &str,
+    profile: Option<&str>,
+    args: &[OsString],
+    err: &mut dyn Write,
+) -> ExitCode {
+    let prepared = match profile {
+        Some(p) => prepare_profile(&super::sso::SsoCli::default(), p, region, args),
+        None => prepare(&super::store::keychain(), &super::sts::AwsCli, region, args),
+    };
+    run(prepared, err)
 }

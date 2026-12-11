@@ -54,6 +54,67 @@ fn a_bad_aws_line_is_an_error() {
 }
 
 #[test]
+fn via_profile_names_the_sso_profile_and_keeps_its_case() {
+    let got = access(&plan_with_may(
+        "- AWS: s3, logs in us-east-1 via profile Example-ReadOnly",
+    ))
+    .unwrap()
+    .unwrap();
+    assert_eq!(got.services, ["s3", "logs"]);
+    assert_eq!(got.regions, ["us-east-1"]);
+    assert_eq!(got.profile.as_deref(), Some("Example-ReadOnly"));
+    assert_eq!(
+        got.hosts()[..2],
+        ["sts.us-east-1.amazonaws.com", ".s3.us-east-1.amazonaws.com"],
+        "the proxy allows the same endpoints as the role"
+    );
+    let role = access(&plan_with_may("- AWS: s3 in us-east-1"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        role.profile, None,
+        "no `via profile`: the role, never a default profile"
+    );
+}
+
+#[test]
+fn a_bad_profile_clause_is_an_error() {
+    for (may, says) in [
+        ("- AWS: s3 in us-east-1 via", "via profile <name>"),
+        ("- AWS: s3 in us-east-1 via profile", "via profile <name>"),
+        ("- AWS: s3 in us-east-1 via role x", "via profile <name>"),
+        (
+            "- AWS: s3 in us-east-1 via profile --debug",
+            "via profile <name>",
+        ),
+        (
+            "- AWS: s3 in us-east-1 via profile a$b",
+            "via profile <name>",
+        ),
+        (
+            "- AWS: s3 in us-east-1 via profile one\n- AWS: ec2 via profile two",
+            "two profiles",
+        ),
+        (
+            "- AWS: s3-objects in us-east-1 via profile one",
+            "permission set decides",
+        ),
+    ] {
+        let e = access(&plan_with_may(may)).unwrap_err();
+        assert!(e.contains(says), "{may}: {e}");
+    }
+    let same = "- AWS: s3 in us-east-1 via profile one\n- AWS: ec2 via profile one";
+    assert_eq!(
+        access(&plan_with_may(same))
+            .unwrap()
+            .unwrap()
+            .profile
+            .as_deref(),
+        Some("one")
+    );
+}
+
+#[test]
 fn regions_are_recognised() {
     for r in [
         "us-east-1",
@@ -79,6 +140,7 @@ fn hosts_cover_sts_and_each_service_endpoint() {
         ],
         regions: vec!["us-east-1".into(), "eu-west-1".into()],
         s3_objects: false,
+        profile: None,
     };
     assert_eq!(
         a.hosts(),

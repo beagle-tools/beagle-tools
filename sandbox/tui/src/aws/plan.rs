@@ -5,11 +5,16 @@
 //! ```text
 //! - AWS: s3, ec2, logs in us-east-1
 //! - AWS: s3-objects in us-west-2      (also read object contents)
+//! - AWS: s3, logs in us-east-1 via profile <your-sso-profile>
 //! ```
 //!
 //! Words are services (the CLI's names), regions (`us-east-1`), or
 //! `s3-objects`; `in`, `and`, `read` and `region(s)` are filler. No `AWS:`
 //! line means no AWS credentials are minted or injected for the run.
+//!
+//! `via profile <name>` (SSO mode, [`super::sso`]) takes the keys from the
+//! Mac's current login for that named profile instead of the sandbox role.
+//! The name is always explicit: there is no "default profile" mode.
 
 use crate::plan;
 
@@ -22,6 +27,9 @@ pub struct Access {
     pub regions: Vec<String>,
     /// Whether S3 object contents may be read (`s3-objects`).
     pub s3_objects: bool,
+    /// SSO mode: the host profile whose current login supplies the keys
+    /// (`via profile <name>`). `None` is the sandbox role.
+    pub profile: Option<String>,
 }
 
 /// Services the role denies outright; naming one is a mistake.
@@ -48,14 +56,18 @@ pub fn access(plan_text: &str) -> Result<Option<Access>, String> {
             continue;
         };
         let access = found.get_or_insert_with(Access::default);
-        for word in rest.split(|c: char| c.is_whitespace() || c == ',') {
-            let word = word
-                .trim_matches(|c: char| matches!(c, '`' | '(' | ')' | ';' | '.'))
-                .to_ascii_lowercase();
-            if word.is_empty() || FILLER.contains(&word.as_str()) {
+        let mut words = rest
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .map(|w| w.trim_matches(|c: char| matches!(c, '`' | '(' | ')' | ';' | '.')))
+            .filter(|w| !w.is_empty());
+        while let Some(raw) = words.next() {
+            let word = raw.to_ascii_lowercase();
+            if FILLER.contains(&word.as_str()) {
                 continue;
             }
-            if word == "s3-objects" {
+            if word == "via" {
+                set_profile(access, words.next(), words.next())?;
+            } else if word == "s3-objects" {
                 access.s3_objects = true;
                 push_new(&mut access.services, "s3");
             } else if is_region(&word) {
@@ -80,8 +92,42 @@ pub fn access(plan_text: &str) -> Result<Option<Access>, String> {
         Some(a) if a.regions.is_empty() => {
             Err("## May: the AWS line names no region (e.g. `- AWS: s3 in us-east-1`)".to_owned())
         }
+        Some(a) if a.s3_objects && a.profile.is_some() => Err(
+            "## May: `s3-objects` only applies to the sandbox role; with `via profile` the profile's permission set decides, so write `s3`".to_owned(),
+        ),
         other => Ok(other),
     }
+}
+
+/// `via profile <name>`: `kw` must be `profile` and `name` a profile name.
+fn set_profile(access: &mut Access, kw: Option<&str>, name: Option<&str>) -> Result<(), String> {
+    const USAGE: &str = "## May: write the AWS profile as `via profile <name>` (e.g. `- AWS: s3 in us-east-1 via profile example-readonly`)";
+    if !kw.is_some_and(|k| k.eq_ignore_ascii_case("profile")) {
+        return Err(USAGE.to_owned());
+    }
+    let Some(name) = name.filter(|n| is_profile(n)) else {
+        return Err(USAGE.to_owned());
+    };
+    match &access.profile {
+        Some(p) if p != name => Err(format!(
+            "## May: AWS lines name two profiles (`{p}` and `{name}`); use one"
+        )),
+        _ => {
+            access.profile = Some(name.to_owned());
+            Ok(())
+        }
+    }
+}
+
+/// A profile name as `~/.aws/config` spells it: letters, digits, `-`, `_`,
+/// `.`, `@`, `+`; never starting with `-` (it is passed as an argument).
+pub fn is_profile(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && !name.starts_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@' | '+'))
 }
 
 impl Access {

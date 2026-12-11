@@ -18,18 +18,23 @@
 //! ```
 //!
 //! Only a plan whose `## May` has an `AWS:` line gets AWS credentials
-//! ([`plan::access`]); every other plan runs with none.
+//! ([`plan::access`]); every other plan runs with none. A line ending
+//! `via profile <name>` uses SSO mode instead ([`sso`]): the keys come from
+//! the Mac's current login for that profile, and no assumer key is needed.
 //!
 //! The key lives in the Keychain through the same store as Claude's token
 //! ([`crate::auth::SecretStore`]), under its own service.
 
 pub mod check;
 pub mod plan;
+pub mod sso;
 pub mod store;
 pub mod sts;
 
 #[cfg(test)]
 mod plan_tests;
+#[cfg(test)]
+pub(crate) mod sso_tests;
 #[cfg(test)]
 mod store_tests;
 #[cfg(test)]
