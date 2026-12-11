@@ -2,15 +2,18 @@
 //! all started and governed by crew under one set of rules
 //! (`crew/docs/design.md`).
 //!
-//! In progress. Built so far: the config file and the tool rules.
+//! In progress. Built so far: the config file, the tool rules and the role
+//! prompts.
 //!
 //! ```text
 //! run ──▶ cli (parse, pure) ──▶ config check ──▶ config::load ──▶ resolved TOML, or every problem
 //! rules::tool_rules(config, session) ──▶ ToolRules (beagle_utils::claude_tools, shared with agentd)
+//! prompts::write_for_launch(state, role, Context) ──▶ <state>/prompts/<role>-<sha12>.md
 //! ```
 
 mod cli;
 pub mod config;
+pub mod prompts;
 pub mod rules;
 
 #[cfg(test)]

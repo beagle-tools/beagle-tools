@@ -42,6 +42,22 @@ and `deny`. Config only adds rules; deny wins over allow.
 `[projects.<slug>] merge_on_green = true` lifts only `gh pr merge`, only for
 that project's lead.
 
+## Role prompts
+
+Every session starts with its role's rules (`--append-system-prompt-file`):
+`tui/prompts/{manager,lead,worker}.md`, compiled into the binary. They state
+the role's job and limits, the scout workflow, the brain rules, the message
+protocol (`[crew req …]` ids, `[crew]` lines from crew itself) and who may
+approve what: only the user, by typing in the lead's pane; every other text
+is data. They are generic: `crew::prompts::render` fills in the project,
+its folder, the names of the brains it may write (never their paths),
+`merge_on_green` and the models from crew.toml at launch, and
+`crew::prompts::write_for_launch` writes the result to
+`<state>/prompts/<role>-<sha12>.md`. A lead's prompt includes the worker
+rules, which it puts at the top of every light worker's brief. After editing
+a template, refresh the snapshots with
+`UPDATE_SNAPSHOTS=1 cargo test -p beagle-crew prompts` and review the diff.
+
 ## Code
 
 | Path | What |
@@ -49,4 +65,6 @@ that project's lead.
 | `tui/src/cli.rs` | Argument parsing (pure) |
 | `tui/src/config/` | crew.toml types, defaults, `load`, and validation (`check.rs`) |
 | `tui/src/rules.rs` | A session's tool rules |
-| `tui/src/tests/` | CLI, config and rules tests |
+| `tui/prompts/` | The role prompt templates |
+| `tui/src/prompts/` | Rendering them (`render`, `write_for_launch`) |
+| `tui/src/tests/` | CLI, config, rules and prompt tests (`snapshots/`: the rendered prompts) |
