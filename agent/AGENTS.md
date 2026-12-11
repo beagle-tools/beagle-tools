@@ -22,8 +22,9 @@ Four tools share one state store:
   the store, schedule due cron runs, spawn pending runs in tmux, monitor
   running ones, prune expired logs.
 - **`agentctl`** — kubectl-style CLI: `apply`, `get`, `run`, `kill`, `status`,
-  `attach`, `logs`, `resume`, `errors`, and `-j <job> -p k=v` to start a job
-  with checked params.
+  `attach`, `logs`, `resume`, `errors`, `examples list|install` (the
+  `examples/` projects, compiled in by `tui/src/examples/files.rs`), and
+  `-j <job> -p k=v` to start a job with checked params.
 - **`agenttop`** — live TUI, jobs → runs → logs: watch, run, resume, attach,
   kill, read logs. Its keys follow the shared beagle TUI keymap
   (`docs/CODING_STANDARDS.md` "Terminal UIs") except `w` (a step's

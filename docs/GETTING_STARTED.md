@@ -82,16 +82,15 @@ scripts and direct downloads for Linux and Windows in
 |---|---|---|
 | scout | In Claude Code: `/scout <a goal>`, then `beagle scout` in another terminal | [`scout/`](../scout/README.md) |
 | rca | `beagle rca new my-first-rca --title "Checkout times out"`, then `beagle rca` | [`rca/`](../rca/README.md) |
-| recap | `beagle recap new https://github.com/<owner>/<repo>/pull/<n>`, ask an agent to write the recap, then `beagle recap` | [`recap/`](../recap/README.md) |
+| recap | `beagle recap new https://github.com/<owner>/<repo>/pull/<n>`, ask an agent to write the recap, then `beagle recap`. Or let agentd write them: `beagle agent examples install recap` ([how](../recap/tui/README.md#recaps-written-for-you)) | [`recap/`](../recap/README.md) |
 | standup | Ask an agent to follow `beagle standup guide`, then `beagle standup` | [`standup/`](../standup/README.md) |
-| agent | Copy the demo manifests and run the free `writeup` job (below) | [`agent/`](../agent/README.md) |
+| agent | Install the demo project and run the free `writeup` job (below) | [`agent/`](../agent/README.md) |
 | tandem | Open the app, sign in with `gh`, paste a PR URL | [`tandem/`](../tandem/README.md) |
 
 The agentd demo:
 
 ```sh
-mkdir -p ~/.config/agentd/manifests
-cp -R agent/examples/demo ~/.config/agentd/manifests/   # from a checkout of this repo
+beagle agent examples install demo   # built in; `examples list` shows the others
 beagle agent apply
 beagle agent -j writeup
 beagle agent              # the live dashboard

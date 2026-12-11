@@ -45,7 +45,7 @@ Everything is one command, `beagle agent`, in the unified `beagle` binary
 | Command | What it does |
 |---|---|
 | `beagle agent` (or `beagle agent top`) | The live dashboard: jobs → runs → logs. Watch, run, resume, attach, kill. |
-| `beagle agent <cmd>` | kubectl-style CLI: `apply`, `get`, `run`, `logs`, `kill`, `attach`, `resume`, `errors`, `status`, and `-j <job> -p k=v`. |
+| `beagle agent <cmd>` | kubectl-style CLI: `apply`, `get`, `run`, `logs`, `kill`, `attach`, `resume`, `errors`, `status`, `examples list\|install`, and `-j <job> -p k=v`. |
 | `beagle agent daemon …` | The daemon: `run` it in the foreground, or `install` / `restart` / `uninstall` it under launchd. |
 | Agentdesk | The same store in a macOS window — see [desktop/README.md](desktop/README.md). |
 
@@ -127,17 +127,20 @@ works the same for a brew, tarball or source install.
 ### 3. Give it manifests
 
 agentd reads `~/.config/agentd/manifests/`: one subdirectory per project,
-one YAML file per agent. The demo project in
-[`examples/demo/`](examples/demo/) is the quickest start. Its scripts
-expect to live at `~/.config/agentd/manifests/demo/`, so copy it there
-from a checkout of this repo:
+one YAML file per agent. The example projects in [`examples/`](examples/)
+are built into `beagle`, so no checkout is needed to install one:
 
 ```sh
-mkdir -p ~/.config/agentd/manifests
-cp -R agent/examples/demo ~/.config/agentd/manifests/
+beagle agent examples list              # demo, baseline, recap, with a line each
+beagle agent examples install demo      # writes ~/.config/agentd/manifests/demo/
 beagle agent apply          # load the manifests; prints a WARN for anything wrong
 beagle agent get jobs       # what you can run, and the params each takes
 ```
+
+`install` refuses a folder that already exists; `--force` overwrites the
+example's files in it and leaves your own files alone. It writes to
+`$AGENTD_MANIFESTS_DIR` when that is set, and points the manifests' script
+paths there. The demo project is the quickest start.
 
 The daemon also reloads manifests on every tick, so `apply` is mostly for
 seeing problems straight away.
@@ -152,8 +155,7 @@ The demo's jobs:
 
 [`examples/baseline/`](examples/baseline/) is upkeep worth running on any
 machine: scheduled scripts, no model, quiet unless something needs you.
-Copy it the same way (`cp -R agent/examples/baseline
-~/.config/agentd/manifests/`). Each job's `jobs/<job>/job-purpose.md` says
+Install it the same way (`beagle agent examples install baseline`). Each job's `jobs/<job>/job-purpose.md` says
 what it reads and how to tune it.
 
 | Job | When | What it does |
@@ -166,6 +168,23 @@ what it reads and how to tune it.
 
 The git jobs look for checkouts under `BASELINE_REPOS` (default `~/GitHub`);
 set it, like the other knobs, with `env:` in the manifest.
+
+[`examples/recap/`](examples/recap/) writes a plain-language recap of each
+of your pull requests for [`beagle recap`](../recap/tui/README.md) and the
+iPhone app: a free script gate checks `gh` and the recap store and finds
+your open and recently merged PRs, then a Claude step writes the recaps.
+
+```sh
+beagle agent examples install recap
+beagle agent apply
+beagle agent -j recap                        # every open PR, and those merged in the last week
+beagle agent -j recap -p pr=<PR url>         # just one
+```
+
+Point it at your own docs and code by filling in the "Your context" section
+of `~/.config/agentd/manifests/recap/prompts/recap-write/00-recap.md`; the
+recap README's [Recaps written for you](../recap/tui/README.md#recaps-written-for-you)
+has the details.
 
 ## Your first job
 
@@ -336,6 +355,7 @@ rails in full: **[docs/configuration.md](docs/configuration.md)**.
 | [`lib/core/`](lib/core/) | agent-core: types, manifests, the SQLite store |
 | [`examples/demo/`](examples/demo/) | An example project of manifests |
 | [`examples/baseline/`](examples/baseline/) | Upkeep jobs for any machine: watchdog, version check, doctor, worktree and branch cleanup |
+| [`examples/recap/`](examples/recap/) | PR recaps for `beagle recap` and the phone: a script gate and a Claude writer |
 | [`docs/`](docs/) | Manifest and configuration reference |
 
 Also here: `deploy/` (the launchd plist template), `assets/notify/`

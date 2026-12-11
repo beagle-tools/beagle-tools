@@ -33,6 +33,54 @@ for the Diff tab when it's on your `PATH`. No `beagle setup` step.
 
 Then ask an agent to "write the recap for <PR>"; it follows
 [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md), printed by `beagle recap guide`.
+Or let a job write them for you (next section).
+
+## Recaps written for you
+
+`beagle agent` ships a ready-made recap job. It finds your PRs (whatever
+account `gh` is logged in as), writes or refreshes a recap of each, and runs
+`beagle recap done` so your phone hears about it. It only writes the recap
+store: it never comments on, approves or changes a PR. You need `gh`
+signed in and Claude Code (`claude`) on your `PATH`.
+
+```sh
+beagle agent examples install recap   # writes ~/.config/agentd/manifests/recap/
+beagle agent apply                    # load it (the daemon also picks it up on its own)
+beagle agent -j recap                 # your open PRs, and those merged in the last week
+beagle agent -j recap -p pr=https://github.com/<owner>/<repo>/pull/<n>   # one PR
+```
+
+The job runs under the agentd daemon (`beagle agent daemon install` once, if
+it isn't running); watch it with `beagle agent`. A free script step runs
+first and stops early, with a notification saying why, when `gh` is logged
+out, the store isn't writable by the job, or you have no PRs to recap, so
+the model only runs when there is work. To run it on a timer, add a
+`schedule:` to `recap.yaml` (for example `schedule: "0 9 * * 1-5"` with
+`timezone: local`).
+
+**Where recaps appear.** In the recap store (`beagle recap path`, `~/recaps`
+by default): open them with `beagle recap`, or on the Beagle iPhone app
+through `beagle serve` (see [`beagle/serve/README.md`](../../beagle/serve/README.md)).
+
+**Make it yours.** The recaps get much better when the agent can read your
+docs and the code around a change. Fill in the "Your context" section at the
+top of `~/.config/agentd/manifests/recap/prompts/recap-write/00-recap.md`:
+
+- where your architecture docs live, and which page to start from;
+- where your code checkouts live, so it can read the files around a diff;
+- how a ticket key in a PR title maps to a ticket URL;
+- product and service names a newcomer wouldn't know.
+
+Folders outside your home also need an `add_dirs:` entry in
+`recap-write.yaml`. The job's own notes are in `jobs/recap/job-purpose.md`
+next to it.
+
+**If your store is elsewhere.** The job may only write the store its
+`recap-write.yaml` names (`- Edit(~/recaps/**)`). `install` reads
+`beagle recap path` and writes your store's line for you; if you move the
+store later, the job stops with the exact line to change. The job runs from
+`~`, so a store set by `root` in `recap.toml` is what counts; one picked by
+`$BEAGLE_RECAP_ROOT` in your shell is not seen by the daemon.
 
 ## Commands
 

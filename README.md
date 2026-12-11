@@ -112,9 +112,11 @@ beagle rca
 # recap: pull a PR, ask your agent to "write the recap", then read it
 beagle recap new https://github.com/acme/widgets/pull/42
 beagle recap
+# ...or have a job write recaps of all your PRs (recap/tui/README.md)
+beagle agent examples install recap && beagle agent apply && beagle agent -j recap
 
-# agent: run the free demo job from a checkout of this repo
-mkdir -p ~/.config/agentd/manifests && cp -R agent/examples/demo ~/.config/agentd/manifests/
+# agent: install the demo project and run its free job
+beagle agent examples install demo
 beagle agent apply && beagle agent -j writeup && beagle agent
 ```
 
