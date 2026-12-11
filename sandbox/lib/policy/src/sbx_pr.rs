@@ -16,6 +16,9 @@
 //! the container it must match the one the runner gave PID 1),
 //! `BEAGLE_SANDBOX_REPO` (`/work`), `BEAGLE_SANDBOX_OUT` (`/sandbox/out`),
 //! `BEAGLE_SANDBOX_PLAN` (`/sandbox/plan.md`). git and gh come from `PATH`.
+//!
+//! A git or gh call the proxy refuses is retried once, then reported as a
+//! network denial, not a login failure (`netdeny::run`).
 
 mod restack;
 
@@ -23,6 +26,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use beagle_sandbox_policy::netdeny::run;
 use beagle_sandbox_policy::stack::{self, branch, Plan, Record};
 
 const USAGE: &str = "usage: sbx-pr start NN-slug | open [NN-slug] | restack | status";
@@ -144,6 +148,7 @@ impl Ctx {
             Command::new("git").arg("-C").arg(&self.repo).args(args),
             "git",
             args,
+            &self.id,
         )
     }
 
@@ -157,7 +162,7 @@ impl Ctx {
         if let Some(r) = &self.plan.repo {
             cmd.args(["--repo", r]);
         }
-        run(&mut cmd, "gh", args)
+        run(&mut cmd, "gh", args, &self.id)
     }
 
     fn local(&self, b: &str) -> bool {
@@ -362,21 +367,5 @@ impl Ctx {
             let _ = writeln!(out, "{b}: {state}");
         }
         out
-    }
-}
-
-/// Runs `cmd`; its stdout trimmed, or an error with what it said.
-fn run(cmd: &mut Command, name: &str, args: &[&str]) -> Result<String, String> {
-    let out = cmd.output().map_err(|e| format!("can't run {name}: {e}"))?;
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
-    } else {
-        let said = String::from_utf8_lossy(&out.stderr);
-        let shown: Vec<&str> = args.iter().take(4).copied().collect();
-        Err(format!(
-            "`{name} {}` failed: {}",
-            shown.join(" "),
-            said.trim()
-        ))
     }
 }

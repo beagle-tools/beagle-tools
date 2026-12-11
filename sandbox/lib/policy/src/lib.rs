@@ -20,6 +20,7 @@
 mod aws;
 mod gh;
 pub mod json;
+pub mod netdeny;
 mod paths;
 mod rules;
 pub mod shell;

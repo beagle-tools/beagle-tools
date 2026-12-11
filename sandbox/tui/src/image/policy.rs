@@ -50,6 +50,10 @@ pub(crate) const HOOK_SOURCES: &[(&str, &str)] = &[
     ("aws.rs", include_str!("../../../lib/policy/src/aws.rs")),
     ("gh.rs", include_str!("../../../lib/policy/src/gh.rs")),
     ("json.rs", include_str!("../../../lib/policy/src/json.rs")),
+    (
+        "netdeny.rs",
+        include_str!("../../../lib/policy/src/netdeny.rs"),
+    ),
     ("paths.rs", include_str!("../../../lib/policy/src/paths.rs")),
     ("rules.rs", include_str!("../../../lib/policy/src/rules.rs")),
     ("shell.rs", include_str!("../../../lib/policy/src/shell.rs")),
