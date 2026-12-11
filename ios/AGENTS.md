@@ -66,11 +66,17 @@ Beagle/             the app target
                     …/comments), RecapListView (by state; archived toggle) → RecapView (Summary
                     in RecapSummaryView · Diff in RecapDiffView, parsed by UnifiedDiff ·
                     Comments in RecapCommentsView), RecapStyle (the TUI's words and colours)
+  Tools/Standup/    standup (read-only): StandupTool (beagle://standup/<date> → that report; any
+                    other standup link → the latest), API/ (GET /v1/standup, /v1/standup/{date|latest}),
+                    StandupReportView (opens on the latest: overview, diagrams, tickets most active
+                    first) → StandupTicketView (write-up, diagrams, ticket and PR links);
+                    StandupListView (every report), StandupStyle (the TUI's state dots and words)
   Demo/DemoServer.swift   Debug only: an in-app fake beagle serve (`-demo-server`)
   Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token;
                           `-demo-notification <link>` posts a real banner for UI tests to tap
   Demo/DemoRex.swift      its /v1/rex/sessions routes
   Demo/DemoTandem.swift   its /v1/tandem routes (one PR per stage)
+  Demo/DemoStandup.swift  its /v1/standup routes (three reports; the latest has a ticket in every state)
   Demo/DemoRecap.swift    its /v1/recap routes (each state, archived, a big diff, every thread kind)
   Demo/DemoSandbox.swift  its /v1/sandbox routes (running, blocked on a login, done)
   Demo/DemoAgent.swift    its /v1/agent routes (`-demo-agentd-stopped` adds the daemon-down banner)

@@ -718,8 +718,8 @@ The record and the catalog live in `standup::push`
 - `body` is the overview's first line of prose (headings, code fences and
   the scaffold's placeholder skipped), cut to 240 characters; with none,
   the ticket count (`3 tickets`). Never a ticket's write-up.
-- `link` is `beagle://standup/<date>`. The app has no standup screens yet,
-  so a tap opens its home screen.
+- `link` is `beagle://standup/<date>`; a tap opens that day's report in the
+  app's Standup screens.
 
 **When it's written.** Each `beagle standup done` writes one record, so
 refreshing a report and running it again pushes again. A date with no
