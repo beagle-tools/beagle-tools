@@ -85,6 +85,9 @@ examples/baseline/  upkeep jobs for any machine (scripts only; tested by
                     lib/core/tests/baseline_*.rs)
 examples/recap/     PR recaps for `beagle recap`: a script gate + a claude
                     writer (tested by lib/core/tests/recap_example.rs)
+examples/pr-review/ PR reviews into `beagle tandem`: a script gate (add
+                    --no-kick, claim) + a read-only claude reviewer
+                    (tested by lib/core/tests/pr_review_example.rs)
 docs/               user reference: manifests.md (every field, params, run
                     env), configuration.md (paths, config files, flags, guards)
 deploy/             launchd plist template for the daemon
