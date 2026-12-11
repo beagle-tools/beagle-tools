@@ -32,6 +32,7 @@ fn a_lead_gets_the_built_in_denies_and_its_config() {
     assert_eq!(r.deny.last().unwrap(), "Bash(terraform apply:*)");
     assert!(r.deny.contains(&"Edit(//cfg/crew.toml)".to_owned()));
     assert!(r.allow.contains(&"Bash(beagle scout:*)".to_owned()));
+    assert!(r.allow.contains(&"Bash(beagle crew ready:*)".to_owned()));
     assert!(!r.deny.contains(&"Edit".to_owned()));
     let args = r.args();
     assert_eq!(args[0], "--allowedTools");

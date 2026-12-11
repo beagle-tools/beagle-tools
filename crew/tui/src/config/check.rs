@@ -189,11 +189,15 @@ fn limits(config: &Config, out: &mut Vec<String>) {
             "workers.sandbox.max_extra_spend: {spend} must be 0 or more (USD)"
         ));
     }
-    if parse_duration(&config.leads.retire_timeout).is_none() {
-        out.push(format!(
-            "leads.retire_timeout: `{}` is not a duration like 20m, 90s or 1h",
-            config.leads.retire_timeout
-        ));
+    for (key, value) in [
+        ("retire_timeout", &config.leads.retire_timeout),
+        ("stop_timeout", &config.leads.stop_timeout),
+    ] {
+        if parse_duration(value).is_none() {
+            out.push(format!(
+                "leads.{key}: `{value}` is not a duration like 20m, 90s or 1h"
+            ));
+        }
     }
     for email in &config.brain_scan.email_allowlist {
         if !email.contains('@') {
@@ -250,7 +254,7 @@ fn is_executable(path: &Path) -> bool {
 
 /// `^[a-z0-9][a-z0-9-]{0,max-1}$`: the design's project slug rule, so
 /// `lead-<slug>` names never collide or get cut.
-pub(crate) fn valid_slug(s: &str, max: usize) -> bool {
+pub fn valid_slug(s: &str, max: usize) -> bool {
     !s.is_empty()
         && s.len() <= max
         && !s.starts_with('-')

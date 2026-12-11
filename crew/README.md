@@ -9,8 +9,9 @@ right model, folder and tool rules, watches them, and enforces the limits.
 
 crew ships inside the one `beagle` binary; it has no release of its own.
 
-> **Status: in progress.** Built so far: the config file and the tool
-> rules. Starting leads, the manager, and workers come next. The design:
+> **Status: in progress.** Built so far: the config file, the tool rules,
+> the role prompts and a lead's lifecycle (`start`, `lead`, `stop`,
+> `ready`). The watcher, the manager and workers come next. The design:
 > [`docs/design.md`](docs/design.md); the research behind it:
 > [`docs/research/`](docs/research/).
 
@@ -58,6 +59,52 @@ rules, which it puts at the top of every light worker's brief. After editing
 a template, refresh the snapshots with
 `UPDATE_SNAPSHOTS=1 cargo test -p beagle-crew prompts` and review the diff.
 
+## Leads
+
+```sh
+beagle crew start <project> [--dir D]   # the project's lead; a live one is focused, a dead one resumed
+beagle crew lead <project> [--fresh]     # focus a live lead, resume a dead or stopped one
+beagle crew stop <project> [--now]       # handoff request, /exit, SIGTERM, close the window
+beagle crew ready <project>              # run by the lead: its handoff is written
+```
+
+A lead is `claude` as the program of its own window in the Rex session
+`crew`, in the project's folder, started with an absolute `claude` path
+(`[runners.claude] path`), `--session-id <new uuid> --name lead-<project>
+--model --effort --append-system-prompt-file` and the lead's tool rules;
+the window is labelled `<project> · <NN> <task>` (or `· idle`). A resume is
+`--resume <id>` with model and effort passed again, in a new window.
+
+- **Never a twin.** `start` and `lead` hold `locks/<project>.lock` (flock;
+  `start` takes `locks/leads.lock` first) and check every sign of life
+  before a resume: the Rex block's process, `~/.claude/sessions/*.json`
+  with a running pid, and any process whose command line holds the session
+  id. A live session named `lead-<project>` that crew didn't start is
+  refused, never renamed.
+- **Refusals:** the `STOP` file, a missing or `done`/`dropped` scout
+  project, a slug outside `^[a-z0-9][a-z0-9-]{0,39}$`, `[limits]
+  max_leads`, and a folder Claude Code hasn't been trusted in.
+- **Folder trust:** crew reads `~/.claude.json`
+  (`projects["<folder or one above>"].hasTrustDialogAccepted`) and refuses
+  an untrusted folder, telling you to run `claude` there once. It never
+  answers the dialog for you; if the dialog shows anyway, crew closes the
+  window and says so.
+- **Restarts:** the user may always resume; the manager and the watcher
+  only `[leads] max_restarts_per_day` times in 24 hours.
+- **Stop** types `[crew] Stopping: …` and waits up to `[leads]
+  stop_timeout` (`5m`) for the lead to run `beagle crew ready`, then
+  `ctrl+u`, `/exit`, Enter; SIGTERM if it is still running after 15 s; then
+  closes the window. Never `kill -9`.
+- **Push guard:** a lead's git runs with `core.hooksPath` set (by
+  environment) to `<state>/githooks`, the dispatcher shared with agentd
+  (`beagle_utils::githook`) with force pushes, branch deletes and pushes to
+  `main`/`master` refused, so `git push origin x --force` is caught even
+  though it slips past the prefix deny rules.
+- **State:** `~/.local/state/beagle/crew/` (`$BEAGLE_CREW_STATE`):
+  `leads/<project>.json` (`crew::state::LeadRecord`), `leads/<project>.ready`,
+  `locks/`, `prompts/`, `githooks/`, `STOP`. `$BEAGLE_CREW_REX_SESSION`
+  moves leads to another Rex session (tests and drills).
+
 ## Code
 
 | Path | What |
@@ -65,6 +112,11 @@ a template, refresh the snapshots with
 | `tui/src/cli.rs` | Argument parsing (pure) |
 | `tui/src/config/` | crew.toml types, defaults, `load`, and validation (`check.rs`) |
 | `tui/src/rules.rs` | A session's tool rules |
+| `tui/src/names.rs` | Slugs, `lead-<project>`, window labels, the current task |
+| `tui/src/state.rs` | The state folder: lead records, locks, `STOP`, ready marks |
+| `tui/src/ports.rs` | The `Rex`, `Host` and `Scout` traits crew drives |
+| `tui/src/system/` | Their real versions: the `rex` CLI, this machine, `beagle scout` |
+| `tui/src/lead/` | `start`, `lead`, `stop`, `ready` (`Crew`); `launch.rs`, `stop.rs`, `pane.rs` |
 | `tui/prompts/` | The role prompt templates |
 | `tui/src/prompts/` | Rendering them (`render`, `write_for_launch`) |
-| `tui/src/tests/` | CLI, config, rules and prompt tests (`snapshots/`: the rendered prompts) |
+| `tui/src/tests/` | CLI, config, rules, prompt and lifecycle tests (`fakes.rs`: fake Rex, host and scout; `snapshots/`: the rendered prompts) |

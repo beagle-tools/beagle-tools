@@ -16,6 +16,7 @@ fn a_valid_config_loads_with_safe_defaults() {
     assert!(c.leads.auto_resume);
     assert_eq!(c.leads.max_restarts_per_day, 3);
     assert_eq!(c.retire_timeout_secs(), Some(1200));
+    assert_eq!(c.stop_timeout_secs(), Some(300));
     assert_eq!(c.defaults.brains, Vec::<String>::new());
     assert!(!c.merge_on_green("alpha"));
     assert_eq!(c.role(RoleName::Lead).unwrap().runner, "claude");
@@ -200,6 +201,7 @@ fn table_limits_are_checked() {
             "workers.sandbox.max_extra_spend",
         ),
         ("[leads]\nretire_timeout = \"soon\"", "leads.retire_timeout"),
+        ("[leads]\nstop_timeout = \"0s\"", "leads.stop_timeout"),
         ("[defaults]\nbrains = [\"nope\"]", "defaults.brains: `nope`"),
         (
             "[brain_scan]\nemail_allowlist = [\"nobody\"]",

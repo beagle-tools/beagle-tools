@@ -6,8 +6,9 @@
 //!
 //! Prefix rules match how a command starts, so they are a first line, not
 //! the whole guard: `git push origin feature --force` slips past
-//! `Bash(git push --force:*)`. Branch protection (and the git hook crew
-//! adds at launch) backs them up.
+//! `Bash(git push --force:*)`. The push guard crew sets as a lead's git
+//! `core.hooksPath` ([`beagle_utils::githook`], refusing force pushes,
+//! deletes and main) and branch protection back them up.
 
 use std::path::Path;
 
@@ -31,6 +32,10 @@ pub const BASE_ALLOW: &[&str] = &["Bash(beagle scout:*)"];
 /// Also allowed for the manager: crew's own commands (it starts, resumes
 /// and stops leads; [`BASE_DENY`] still refuses `stop --all`).
 pub const MANAGER_ALLOW: &[&str] = &["Bash(beagle crew:*)"];
+
+/// Also allowed for leads: saying their handoff is written when crew
+/// stops them.
+pub const LEAD_ALLOW: &[&str] = &["Bash(beagle crew ready:*)"];
 
 /// Denied to every session, besides the GitHub write guard.
 pub const BASE_DENY: &[&str] = &[
@@ -84,7 +89,10 @@ pub fn tool_rules(config: &Config, session: Session<'_>, config_path: &Path) -> 
             push_all(&mut allow, MANAGER_ALLOW.iter().copied());
             push_all(&mut deny, MANAGER_DENY.iter().copied());
         }
-        Session::Lead(_) => push_all(&mut deny, LEAD_DENY.iter().copied()),
+        Session::Lead(_) => {
+            push_all(&mut allow, LEAD_ALLOW.iter().copied());
+            push_all(&mut deny, LEAD_DENY.iter().copied());
+        }
     }
     let abs = crate::config::expand(config_path);
     if abs.is_absolute() {

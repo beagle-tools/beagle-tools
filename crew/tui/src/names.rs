@@ -1,0 +1,89 @@
+//! Every name crew gives a thing (`crew/docs/design.md`, "Names"), derived
+//! from scout so the same project always gets the same names.
+
+/// The Rex session holding every crew window. Tests and drills set
+/// `BEAGLE_CREW_REX_SESSION` (e.g. `crew-test-1a2b`) so they never touch
+/// the real one.
+pub const REX_SESSION: &str = "crew";
+
+/// The env var that overrides [`REX_SESSION`].
+pub const REX_SESSION_ENV: &str = "BEAGLE_CREW_REX_SESSION";
+
+/// The first window of a new crew session (the manager's, task 09).
+pub const MANAGER_WINDOW: &str = "manager";
+
+/// The manager's Claude name (its message address).
+pub use crate::prompts::MANAGER_NAME;
+
+/// Window labels are cut to this many characters.
+pub const MAX_LABEL: usize = 48;
+
+/// Between the project and the task in a window label (space, U+00B7,
+/// space).
+pub const SEPARATOR: &str = " · ";
+
+/// The Rex session label to use: [`REX_SESSION_ENV`] when set to a valid
+/// slug, else [`REX_SESSION`].
+pub fn rex_session() -> String {
+    std::env::var(REX_SESSION_ENV)
+        .ok()
+        .filter(|s| valid_slug(s))
+        .unwrap_or_else(|| REX_SESSION.to_owned())
+}
+
+/// `^[a-z0-9][a-z0-9-]{0,39}$`: crew refuses any other project slug
+/// rather than cut it, so two projects never share a name.
+pub fn valid_slug(slug: &str) -> bool {
+    crate::config::valid_slug(slug, 40)
+}
+
+/// Why `slug` can't have a lead, or `Ok`.
+pub fn check_slug(slug: &str) -> Result<(), String> {
+    if valid_slug(slug) {
+        Ok(())
+    } else {
+        Err(format!(
+            "`{slug}` is not a project slug crew can name (lowercase letters, digits and `-`, \
+             at most 40, not starting with `-`)"
+        ))
+    }
+}
+
+/// A lead's Claude name: `lead-<project>`.
+pub use crate::prompts::lead_name;
+
+/// A lead's window label: `<project> · <NN> <task-slug>` for the current
+/// task (a scout id like `03-add-retry`), else `<project> · idle`. At most
+/// [`MAX_LABEL`] characters: the task slug is cut first and ends in `…`;
+/// the project is never cut.
+pub fn window_label(project: &str, task: Option<&str>) -> String {
+    let tail = match task {
+        None => "idle".to_owned(),
+        Some(id) => match id.split_once('-') {
+            Some((nn, slug)) if !nn.is_empty() && nn.bytes().all(|b| b.is_ascii_digit()) => {
+                format!("{nn} {slug}")
+            }
+            _ => id.to_owned(),
+        },
+    };
+    let head = format!("{project}{SEPARATOR}");
+    let room = MAX_LABEL.saturating_sub(head.chars().count());
+    if tail.chars().count() <= room {
+        return head + &tail;
+    }
+    let cut: String = tail.chars().take(room.saturating_sub(1)).collect();
+    format!("{head}{}…", cut.trim_end())
+}
+
+/// A retiring lead's label (task 08).
+pub fn retiring_label(project: &str) -> String {
+    format!("{project}{SEPARATOR}retiring")
+}
+
+/// The current task of a project: the lowest-numbered in `working`,
+/// `blocked` or `waiting` (a scout id starts with its number).
+pub fn current_task<'a>(ids: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
+    let number = |id: &str| id.split('-').next().and_then(|n| n.parse::<u32>().ok());
+    ids.into_iter()
+        .min_by_key(|id| (number(id).unwrap_or(u32::MAX), id.to_owned()))
+}

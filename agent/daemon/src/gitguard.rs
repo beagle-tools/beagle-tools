@@ -9,7 +9,8 @@
 //! environment, which the run controls. Two layers, written into the state
 //! directory on startup (like `log.sh`):
 //!
-//! - `lib/githooks/<hook>` — one dispatcher (`assets/githook.sh`) under every
+//! - `lib/githooks/<hook>` — one dispatcher ([`beagle_utils::githook`],
+//!   shared with `beagle crew`) under every
 //!   hook name. Its `pre-push` refuses `refs/heads/main|master` on a guarded
 //!   remote (resolved with `git ls-remote --get-url`, any host); every hook
 //!   then runs the repo's own hook of that name, so repo secret scans and
@@ -37,29 +38,11 @@ use std::path::{Path, PathBuf};
 use agent_core::paths;
 use anyhow::{Context, Result};
 
-const GITHOOK_SH: &str = include_str!("../assets/githook.sh");
 const GIT_SHIM_SH: &str = include_str!("../assets/git-shim.sh");
 const GH_SHIM_SH: &str = include_str!("../assets/gh-shim.sh");
 
-/// Every hook git can run on a client, bar `reference-transaction` (it
-/// fires on every ref update and would only slow runs down).
-const HOOKS: &[&str] = &[
-    "applypatch-msg",
-    "pre-applypatch",
-    "post-applypatch",
-    "pre-commit",
-    "pre-merge-commit",
-    "prepare-commit-msg",
-    "commit-msg",
-    "post-commit",
-    "pre-rebase",
-    "post-checkout",
-    "post-merge",
-    "pre-push",
-    "post-rewrite",
-    "pre-auto-gc",
-    "push-to-checkout",
-];
+/// Every hook name the dispatcher is installed under.
+pub(crate) use beagle_utils::githook::HOOKS;
 
 fn lib_dir() -> Result<PathBuf> {
     Ok(paths::state_dir().context("resolve state dir")?.join("lib"))
@@ -88,25 +71,14 @@ pub(crate) fn gh_bin_dir() -> Result<PathBuf> {
 }
 
 /// The hook dispatcher with the push policy baked in: `*` (every remote)
-/// when `protected` is empty, else the org names. Anything but
-/// `[A-Za-z0-9._-]` is dropped from a name, so config can never inject
-/// shell into the hook.
+/// when `protected` is empty, else the org names (sanitised, so config can
+/// never inject shell into the hook). agentd refuses pushes to main only.
 pub(crate) fn hook_body(protected: &[String]) -> String {
-    let orgs: Vec<String> = protected
-        .iter()
-        .map(|o| {
-            o.chars()
-                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-                .collect::<String>()
-        })
-        .filter(|o| !o.is_empty())
-        .collect();
-    let policy = if orgs.is_empty() {
-        "*".to_owned()
-    } else {
-        orgs.join(" ")
-    };
-    GITHOOK_SH.replace("__AGENTD_PROTECTED_ORGS__", &policy)
+    beagle_utils::githook::hook_body(&beagle_utils::githook::PushPolicy {
+        who: "agentd",
+        protected,
+        refuse_force: false,
+    })
 }
 
 /// Writes the hook dispatcher (with `protected` baked in, see

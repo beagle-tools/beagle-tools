@@ -17,6 +17,8 @@ pub mod exposure;
 pub mod fs;
 #[cfg(feature = "gh")]
 pub mod gh;
+#[cfg(unix)]
+pub mod githook;
 #[cfg(feature = "tracing")]
 pub mod log;
 pub mod notify;

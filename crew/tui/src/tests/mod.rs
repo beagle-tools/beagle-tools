@@ -3,8 +3,12 @@
 
 mod cli;
 mod config;
+mod fakes;
+mod lead;
+mod names;
 mod prompts;
 mod rules;
+mod stop;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

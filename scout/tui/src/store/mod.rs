@@ -214,16 +214,17 @@ impl Project {
 
     /// Tasks an agent is working on right now.
     pub fn working(&self) -> impl Iterator<Item = &Task> {
-        self.tasks
-            .iter()
-            .filter(|t| t.meta.status == TaskStatus::Working)
+        self.with_status(TaskStatus::Working)
     }
 
     /// Tasks whose agent is waiting on CI, a review or a merge.
     pub fn waiting(&self) -> impl Iterator<Item = &Task> {
-        self.tasks
-            .iter()
-            .filter(|t| t.meta.status == TaskStatus::Waiting)
+        self.with_status(TaskStatus::Waiting)
+    }
+
+    /// Tasks in `status`.
+    pub fn with_status(&self, status: TaskStatus) -> impl Iterator<Item = &Task> {
+        self.tasks.iter().filter(move |t| t.meta.status == status)
     }
 
     /// The first task not yet started.
@@ -289,6 +290,7 @@ impl Project {
             "tasks_total": self.tasks.len(),
             "working": self.working().map(|t| t.id.as_str()).collect::<Vec<_>>(),
             "waiting": self.waiting().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            "blocked": self.with_status(TaskStatus::Blocked).map(|t| t.id.as_str()).collect::<Vec<_>>(),
             "links": self.meta.links,
             "dir": self.dir,
         })
