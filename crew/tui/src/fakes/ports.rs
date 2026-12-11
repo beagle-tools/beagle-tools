@@ -124,6 +124,7 @@ impl Rex for FakeRex<'_> {
         let w = self.0.borrow();
         Ok(match w.blocks.get(block) {
             Some(pid) if w.alive(*pid) => Exit::Running,
+            Some(_) if w.rex_loses_exit => Exit::Exited(None),
             Some(pid) => Exit::Exited(w.procs.get(pid).and_then(|p| p.exit_code)),
             None => Exit::Exited(None),
         })
@@ -185,6 +186,24 @@ impl FakeRex<'_> {
 impl Host for FakeHost<'_> {
     fn presences(&self) -> Vec<Presence> {
         self.0.borrow().presences.clone()
+    }
+
+    fn last_prompt(&self, session_id: &str) -> Option<(String, i64)> {
+        let w = self.0.borrow();
+        w.history
+            .iter()
+            .rev()
+            .find(|(s, _, _)| s == session_id)
+            .map(|(_, text, at)| (text.clone(), *at))
+    }
+
+    fn transcript_exists(&self, session_id: &str) -> bool {
+        !self
+            .0
+            .borrow()
+            .no_transcript
+            .iter()
+            .any(|s| s == session_id)
     }
 
     fn pid_alive(&self, pid: u32) -> bool {

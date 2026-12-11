@@ -237,6 +237,18 @@ fn the_manager_line_follows_its_record() {
 }
 
 #[test]
+fn a_lead_closed_with_exit_shows_stopped_before_the_watcher_sees_it() {
+    let h = fixture();
+    h.world.borrow_mut().rex_loses_exit = true;
+    let pid = h.record("alpha").pid.unwrap();
+    h.world.borrow_mut().clock += 5;
+    h.world.borrow_mut().type_exit(pid);
+    let s = status(&h);
+    assert_eq!(s.projects[0].lead.state, "stopped");
+    assert_eq!(s.projects[1].lead.state, "dead", "beta was kill -9ed");
+}
+
+#[test]
 fn no_open_projects() {
     let h = H::new("");
     let text = render::table(&status(&h));

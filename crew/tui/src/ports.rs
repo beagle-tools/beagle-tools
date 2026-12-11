@@ -92,6 +92,14 @@ pub struct Presence {
 pub trait Host {
     /// Every presence file (unreadable ones skipped).
     fn presences(&self) -> Vec<Presence>;
+    /// The last prompt typed into `session_id` and when (Unix seconds),
+    /// from Claude Code's prompt history (`~/.claude/history.jsonl`).
+    /// A typed `/exit` lands there; a SIGTERM or SIGHUP leaves nothing.
+    fn last_prompt(&self, session_id: &str) -> Option<(String, i64)>;
+    /// Whether Claude Code saved a transcript for `session_id`
+    /// (`~/.claude/projects/*/<id>.jsonl`). It writes one at the first
+    /// message, so a session closed before then can't be `--resume`d.
+    fn transcript_exists(&self, session_id: &str) -> bool;
     /// Whether `pid` is a running process.
     fn pid_alive(&self, pid: u32) -> bool;
     /// Pids whose command line contains `needle` (`pgrep -f`).

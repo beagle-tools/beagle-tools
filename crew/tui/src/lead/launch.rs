@@ -177,6 +177,9 @@ impl Crew<'_> {
         if let Some(pid) = self.alive(&rec) {
             return self.focus(&mut rec, scout, pid);
         }
+        if !self.host.transcript_exists(&rec.session_id) {
+            return self.restart_fresh(&rec, scout, exit_code);
+        }
         let label = names::window_label(&rec.project, scout.current_task.as_deref());
         let pid = match self.relaunch(&mut rec, label, exit_code) {
             Ok(pid) => pid,
@@ -239,12 +242,7 @@ impl Crew<'_> {
         rec.effort = effort;
         rec.claude = self.claude_bin(Seat::of(rec))?;
         rec.window_label = label;
-        if !rec.rex.window_id.is_empty() {
-            // Our own old window, if Rex kept it (a quick failure stays open).
-            let _ = self
-                .rex
-                .close_window(&rec.rex.session_id, &rec.rex.window_id);
-        }
+        self.close_old_window(rec);
         let session_id = rec.session_id.clone();
         let pid = self.open(
             rec,
@@ -260,6 +258,16 @@ impl Crew<'_> {
         });
         self.save(rec)?;
         Ok(pid)
+    }
+
+    /// Closes a dead session's own old window, if Rex kept it (a quick
+    /// failure stays open).
+    pub(super) fn close_old_window(&self, rec: &LeadRecord) {
+        if !rec.rex.window_id.is_empty() {
+            let _ = self
+                .rex
+                .close_window(&rec.rex.session_id, &rec.rex.window_id);
+        }
     }
 
     /// Opens the window, waits for Claude, and records the lead as alive.

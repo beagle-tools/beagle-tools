@@ -418,9 +418,19 @@ stale lock. Lock order is always `leads.lock` then `<project>.lock`.
    briefed from scout, keeping the old id in `previous_sessions`.
 
 The watcher resumes a crashed lead by itself only when `[leads] auto_resume`
-is on, the exit code was not 0 (a clean `/exit` was deliberate), and the
-lead has fewer than `max_restarts_per_day` restarts. Otherwise the lead stays
-`dead` and shows in `beagle crew` for the user or manager to resume.
+is on, the lead did not leave on purpose (a clean `/exit` was deliberate), and
+the lead has fewer than `max_restarts_per_day` restarts. Otherwise the lead
+stays `dead` and shows in `beagle crew` for the user or manager to resume.
+
+"Left on purpose" (from the drills, [`research/drills.md`](research/drills.md)):
+Rex closes the pane when Claude ends, so the exit code is usually lost. A known
+exit code of 0 counts; otherwise the presence file must be gone (a `kill -9`
+leaves it) **and** the last prompt typed into the session since its launch, in
+`~/.claude/history.jsonl`, must be `/exit` or `/quit`. Claude also removes its
+presence file on SIGTERM and SIGHUP, so without the history check a Mac restart
+would look like a clean exit. A session closed before its first message has no
+transcript and can't be `--resume`d: crew starts a new session instead, keeping
+the old id in `previous_sessions` and the restart count.
 
 **Stop** (`beagle crew stop <project>`): type `[crew] Stopping: write your
 handoff now and reply when done.`, wait for the lead to run
@@ -681,12 +691,13 @@ These feed the drills in task 15. Each must end in the "safe state".
 
 | Failure | Detected by | Recovery | Safe state |
 |---|---|---|---|
-| Lead `kill -9` mid-task | `rex wait` exit 137 | Auto-resume (cap) + restart nudge; report leftover tool processes | One lead, same session id, task continues |
+| Lead `kill -9` mid-task | Block gone, presence file left with a dead pid (Rex loses the exit code) | Auto-resume (cap) + restart nudge; report leftover tool processes | One lead, same session id, task continues |
 | `crew start` twice at once | Project lock | Second waits, then sees a live lead and focuses it | One lead |
-| Mac restart | Watcher starts at login (launchd), blocks are gone | Leads treated as crashed: resumed under the daily cap. If Rex re-runs the old `--session-id` command, it fails "already in use", which crew ignores | Leads resumed or shown dead |
+| Mac restart | Watcher starts at login (launchd), blocks are gone; no `/exit` in the prompt history | Leads treated as crashed: resumed under the daily cap. If Rex re-runs the old `--session-id` command, it fails "already in use", which crew ignores | Leads resumed or shown dead |
 | Rex server dies | Every `rex wait` fails | Watcher retries Rex with backoff, then resumes leads in a new `crew` session | As above |
 | Watcher dead | launchd restarts it; `beagle crew` shows the heartbeat age | Leads keep working; renames, stop handling and sweeps catch up on restart from the spools' last position | Nothing lost; actions delayed |
-| Manager closed | Nothing needs it | Leads keep working; blocks still push; `beagle crew manager` resumes it | Work continues |
+| Manager closed | Nothing needs it | Leads keep working; blocks still push; `beagle crew manager` resumes it (a new session if it was closed before its first message) | Work continues |
+| Lead `/exit` by hand | Presence file gone and `/exit` is its last prompt | Marked `stopped`, never resumed by itself | Lead stopped; `beagle crew lead` resumes it |
 | Invalid crew.toml | Every command validates first | Refuse to act, print errors; running leads untouched | No new actions |
 | Trust prompt on a new folder | Trust flag check before start | Refuse with instructions | No lead started |
 | Unknown model name | Transcript model differs from request | Warn and audit; the user fixes crew.toml and runs `lead` to resume with it | Lead running on the fallback, flagged |

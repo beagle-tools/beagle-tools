@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use super::launch::auto_restarts_today;
 use super::retire::Retire;
+use super::seat::Seat;
 use super::{Crew, Report};
 use crate::ports::Exit;
-use crate::state::{LeadState, Lock, Restart};
+use crate::state::{LeadRecord, LeadState, Lock, Restart};
 
 /// What [`Crew::recover`] found or did.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,7 +130,12 @@ impl Crew<'_> {
         }
         let exit = self.exit_code(&rec);
         let shown = exit.map_or_else(|| "exit unknown".to_owned(), |c| format!("exit {c}"));
-        if exit == Some(0) {
+        if self.left_on_purpose(&rec, exit) {
+            let how = if exit == Some(0) {
+                "exit 0".to_owned()
+            } else {
+                "/exit typed in its pane".to_owned()
+            };
             if !rec.rex.window_id.is_empty() {
                 let _ = self
                     .rex
@@ -144,10 +150,10 @@ impl Crew<'_> {
                 project,
                 Some(&rec.session_id),
                 "ok",
-                serde_json::json!({ "by_itself": true, "exit_code": 0 }),
+                serde_json::json!({ "by_itself": true, "exit_code": exit, "how": how }),
             );
             return Ok(Recovery::Stopped(format!(
-                "{project}: lead exited by itself (exit 0); marked stopped, not resumed. \
+                "{project}: lead exited by itself ({how}); marked stopped, not resumed. \
                  `beagle crew lead {project}` resumes it"
             )));
         }
@@ -199,7 +205,7 @@ impl Crew<'_> {
     /// (`None` for `auto_resume = false`, a setting rather than a limit).
     fn resume_blocker(
         &self,
-        rec: &crate::state::LeadRecord,
+        rec: &LeadRecord,
         project: &str,
         now: i64,
     ) -> (Option<String>, Option<&'static str>) {
@@ -236,7 +242,7 @@ impl Crew<'_> {
         (None, None)
     }
 
-    fn mark_dead(&self, rec: &mut crate::state::LeadRecord) -> Result<(), String> {
+    fn mark_dead(&self, rec: &mut LeadRecord) -> Result<(), String> {
         if rec.state != LeadState::Dead || rec.pid.is_some() {
             rec.state = LeadState::Dead;
             rec.pid = None;
@@ -244,24 +250,50 @@ impl Crew<'_> {
         self.state.write_lead(rec)
     }
 
-    /// Whether a session that is not running left on purpose: its block
-    /// exited 0, or (Rex closes the pane when the program ends, so the
-    /// code is often gone) Claude removed its presence file, which a clean
-    /// `/exit` does and a crash or `kill -9` doesn't.
-    pub(crate) fn exited_cleanly(&self, rec: &crate::state::LeadRecord) -> bool {
-        if let Some(code) = self.exit_code(rec) {
+    /// Whether a session that is not running left on purpose.
+    pub(crate) fn exited_cleanly(&self, rec: &LeadRecord) -> bool {
+        self.left_on_purpose(rec, self.exit_code(rec))
+    }
+
+    /// [`Crew::exited_cleanly`] with the block's exit code already read.
+    /// A known code decides: 0 is clean. Rex closes the pane when the
+    /// program ends, so the code is usually gone; then the session must
+    /// have been running (`pid` recorded) and Claude must have removed its
+    /// presence file, which a crash or `kill -9` doesn't. Claude removes
+    /// it on SIGTERM and SIGHUP too (a Mac restart, Rex going away), so for
+    /// a lead the last prompt typed since it was launched must also be
+    /// `/exit` or `/quit`. The manager is never resumed by crew, so its
+    /// removed presence file is enough to show it as stopped.
+    pub(crate) fn left_on_purpose(&self, rec: &LeadRecord, exit: Option<i32>) -> bool {
+        if let Some(code) = exit {
             return code == 0;
         }
-        rec.pid.is_some()
-            && !self
+        if rec.pid.is_none()
+            || self
                 .host
                 .presences()
                 .iter()
                 .any(|p| p.session_id == rec.session_id)
+        {
+            return false;
+        }
+        match Seat::of(rec) {
+            Seat::Manager => true,
+            Seat::Lead(_) => self.typed_exit(rec),
+        }
+    }
+
+    /// Whether the last prompt typed into the session since it was last
+    /// launched is `/exit` or `/quit`.
+    fn typed_exit(&self, rec: &LeadRecord) -> bool {
+        let Some((text, at)) = self.host.last_prompt(&rec.session_id) else {
+            return false;
+        };
+        matches!(text.trim(), "/exit" | "/quit") && at > launched_at(rec)
     }
 
     /// How the lead's block ended, while Rex still knows it.
-    pub(crate) fn exit_code(&self, rec: &crate::state::LeadRecord) -> Option<i32> {
+    pub(crate) fn exit_code(&self, rec: &LeadRecord) -> Option<i32> {
         if rec.rex.block_id.is_empty() {
             return None;
         }
@@ -273,4 +305,19 @@ impl Crew<'_> {
             _ => None,
         }
     }
+}
+
+/// When the session's current process was launched (Unix seconds): its
+/// last restart, else its start; 0 when neither can be read.
+fn launched_at(rec: &LeadRecord) -> i64 {
+    rec.restarts.last().map_or_else(
+        || {
+            time::OffsetDateTime::parse(
+                &rec.started_at,
+                &time::format_description::well_known::Rfc3339,
+            )
+            .map_or(0, time::OffsetDateTime::unix_timestamp)
+        },
+        |r| r.at_unix,
+    )
 }
