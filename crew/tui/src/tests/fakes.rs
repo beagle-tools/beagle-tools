@@ -58,6 +58,8 @@ pub struct World {
     pub swallow_enters: u32,
     /// When set, a lead asked to stop runs `beagle crew ready` here.
     pub writes_handoff: Option<PathBuf>,
+    /// `beagle sandbox stop` calls.
+    pub sandboxes_stopped: Vec<String>,
 }
 
 impl World {
@@ -145,19 +147,17 @@ impl Rex for FakeRex<'_> {
             .map(|(id, _)| id.clone()))
     }
 
-    fn new_session(&self, label: &str, _first: &str) -> Result<String, String> {
-        let mut w = self.0.borrow_mut();
-        let id = w.id("session");
-        w.sessions.push((id.clone(), label.to_owned()));
-        Ok(id)
-    }
-
     fn new_session_with(
         &self,
         label: &str,
         spec: &WindowSpec,
     ) -> Result<(String, Created), String> {
-        let id = self.new_session(label, &spec.label)?;
+        let id = {
+            let mut w = self.0.borrow_mut();
+            let id = w.id("session");
+            w.sessions.push((id.clone(), label.to_owned()));
+            id
+        };
         let mut spec = spec.clone();
         spec.session.clone_from(&id);
         Ok((id, self.new_window(&spec)?))
@@ -353,6 +353,11 @@ impl Host for FakeHost<'_> {
     fn sleep(&self, duration: Duration) {
         let secs = i64::try_from(duration.as_secs()).unwrap_or(1).max(1);
         self.0.borrow_mut().clock += secs;
+    }
+
+    fn stop_sandbox(&self, id: &str) -> Result<(), String> {
+        self.0.borrow_mut().sandboxes_stopped.push(id.to_owned());
+        Ok(())
     }
 }
 

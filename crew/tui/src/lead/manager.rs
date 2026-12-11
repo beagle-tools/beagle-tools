@@ -14,16 +14,17 @@ use crate::state::LeadRecord;
 
 /// The manager's lock: `_` can't start a project slug, so no project's
 /// lock shares it.
-const LOCK: &str = "_manager";
+pub(super) const LOCK: &str = "_manager";
 
 impl Crew<'_> {
     /// `beagle crew manager [--fresh]`: focus a live manager, resume a dead
     /// one, else start one. `--fresh` replaces a dead manager's session
     /// with a new one (it refuses a live one: exit it first).
     pub fn manager(&self, fresh: bool) -> Result<Report, String> {
+        self.refuse_lead_role("", "manager")?;
         let _lock = self.lock(LOCK)?;
         let Some(mut rec) = self.state.read_manager()? else {
-            self.refuse_if_stopped()?;
+            self.refuse_if_stopped("")?;
             return self.start_manager(Vec::new());
         };
         if let Some(pid) = self.alive(&rec) {
@@ -35,13 +36,26 @@ impl Crew<'_> {
             }
             return self.focus_manager(&mut rec, pid);
         }
-        self.refuse_if_stopped()?;
+        self.refuse_if_stopped("")?;
         if fresh {
             let mut previous = rec.previous_sessions.clone();
             previous.push(rec.session_id.clone());
             return self.start_manager(previous);
         }
-        let pid = self.relaunch(&mut rec, names::MANAGER_WINDOW.to_owned(), None)?;
+        let pid = match self.relaunch(&mut rec, names::MANAGER_WINDOW.to_owned(), None) {
+            Ok(pid) => pid,
+            Err(e) => {
+                self.audit(
+                    "manager.resume",
+                    "",
+                    Some(&rec.session_id),
+                    "error",
+                    serde_json::json!({ "error": crate::audit::first_line(&e) }),
+                );
+                return Err(e);
+            }
+        };
+        self.audit_launch("manager.resume", &rec, pid, None);
         let mut out = vec![format!(
             "manager resumed (session {}, pid {pid}), window \"{}\"",
             rec.session_id,
@@ -68,13 +82,32 @@ impl Crew<'_> {
 
     fn start_manager(&self, previous: Vec<String>) -> Result<Report, String> {
         let dir = self.manager_dir()?;
-        let (rec, pid) = self.launch_new(
+        let fresh = !previous.is_empty();
+        let action = if fresh {
+            "manager.fresh"
+        } else {
+            "manager.start"
+        };
+        let (rec, pid) = match self.launch_new(
             "",
             MANAGER_NAME.to_owned(),
             &dir,
             names::MANAGER_WINDOW.to_owned(),
             previous,
-        )?;
+        ) {
+            Ok(started) => started,
+            Err(e) => {
+                self.audit(
+                    action,
+                    "",
+                    None,
+                    "error",
+                    serde_json::json!({ "error": crate::audit::first_line(&e) }),
+                );
+                return Err(e);
+            }
+        };
+        self.audit_launch(action, &rec, pid, None);
         Ok(vec![format!(
             "manager started (session {}, pid {pid}) in {}, window \"{}\"",
             rec.session_id,

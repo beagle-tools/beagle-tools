@@ -1,9 +1,14 @@
 //! Tests for crew: the CLI, crew.toml, the tool rules and the role prompts.
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // panicking is the correct failure mode in tests
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+// panicking is the correct failure mode in tests
+// `Crew::stop_all` as a path doesn't meet `run`'s higher-ranked closure bound.
+#![allow(clippy::redundant_closure_for_method_calls)]
 
+mod audit;
 mod cli;
 mod config;
 mod fakes;
+mod killswitch;
 mod lead;
 mod manager;
 mod names;

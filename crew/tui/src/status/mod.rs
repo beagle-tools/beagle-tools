@@ -194,6 +194,9 @@ impl Crew<'_> {
             (Some(_), _) => "alive",
             (None, LeadState::Retired) => "retired",
             (None, LeadState::Stopped) => "stopped",
+            // Closed with /exit (the manager, or a lead before the watcher
+            // saw it): it left on purpose.
+            (None, _) if self.exit_code(rec) == Some(0) => "stopped",
             (None, _) => "dead",
         };
         SeatView {

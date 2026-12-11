@@ -3,6 +3,9 @@
 
 use std::time::Duration;
 
+use serde_json::json;
+
+use super::seat::Seat;
 use super::{Crew, Report};
 use crate::ports::Exit;
 use crate::state::{LeadRecord, LeadState};
@@ -22,10 +25,22 @@ pub(super) const READY_POLL: Duration = Duration::from_secs(2);
 const TERM_WAIT: Duration = Duration::from_secs(5);
 
 impl Crew<'_> {
-    /// Stops `rec`'s lead (the caller holds the project lock). `now`
-    /// skips the handoff request.
+    /// Stops `rec`'s lead or the manager (the caller holds its lock).
+    /// `now` skips the handoff request; the manager has none to write.
     pub(super) fn stop_locked(&self, rec: &mut LeadRecord, now: bool) -> Result<Report, String> {
-        let project = rec.project.clone();
+        let (who, again, action) = match Seat::of(rec) {
+            Seat::Manager => (
+                "manager".to_owned(),
+                "beagle crew manager".to_owned(),
+                "manager.stop",
+            ),
+            Seat::Lead(p) => (
+                format!("{p}: lead"),
+                format!("beagle crew lead {p}"),
+                "lead.stop",
+            ),
+        };
+        let now = now || Seat::of(rec) == Seat::Manager;
         let (s, b) = (rec.rex.session_id.clone(), rec.rex.block_id.clone());
         let Some(pid) = self.alive(rec) else {
             if !rec.rex.window_id.is_empty() {
@@ -34,26 +49,36 @@ impl Crew<'_> {
             self.clean_presence(rec);
             rec.state = LeadState::Stopped;
             rec.pid = None;
-            self.state.write_lead(rec)?;
-            return Ok(vec![format!(
-                "{project}: lead was not running; marked stopped"
-            )]);
+            self.save(rec)?;
+            self.audit(
+                action,
+                &rec.project,
+                Some(&rec.session_id),
+                "ok",
+                json!({ "was_running": false }),
+            );
+            return Ok(vec![format!("{who} was not running; marked stopped")]);
         };
         rec.state = LeadState::Stopping;
-        self.state.write_lead(rec)?;
+        self.save(rec)?;
         let mut out = Vec::new();
+        let mut handoff = None;
         if !now {
-            out.push(self.request_handoff(rec));
+            let line = self.request_handoff(rec);
+            handoff = Some(!line.contains("no handoff") && !line.contains("exited before"));
+            out.push(line);
         }
         let _ = self.rex.send_key(&s, &b, "ctrl+u");
         let _ = self.rex.send_text(&s, &b, "/exit");
         let _ = self.rex.send_key(&s, &b, "enter");
         let mut exit = self.rex.wait_exit(&s, &b, self.timing.exit);
+        let mut forced = false;
         if !matches!(exit, Ok(Exit::Exited(_))) && self.host.pid_alive(pid) {
             out.push(format!(
-                "{project}: /exit did not end it; sending SIGTERM to {pid}"
+                "{who}: /exit did not end it; sending SIGTERM to {pid}"
             ));
             self.host.terminate(pid)?;
+            forced = true;
             exit = self.rex.wait_exit(&s, &b, TERM_WAIT);
         }
         if !rec.rex.window_id.is_empty() {
@@ -61,23 +86,36 @@ impl Crew<'_> {
         }
         if self.host.pid_alive(pid) {
             rec.state = LeadState::Alive;
-            self.state.write_lead(rec)?;
+            self.save(rec)?;
+            self.audit(
+                action,
+                &rec.project,
+                Some(&rec.session_id),
+                "error",
+                json!({ "pid": pid, "error": "still running after /exit, SIGTERM and close" }),
+            );
             return Err(format!(
-                "{project}: pid {pid} is still running after /exit, SIGTERM and closing its \
-                 window; crew never kill -9s a lead, so check it by hand"
+                "{who}: pid {pid} is still running after /exit, SIGTERM and closing its \
+                 window; crew never kill -9s a session, so check it by hand"
             ));
         }
         self.clean_presence(rec);
         rec.state = LeadState::Stopped;
         rec.pid = None;
-        self.state.write_lead(rec)?;
+        self.save(rec)?;
         let code = match exit {
-            Ok(Exit::Exited(Some(c))) => format!(" (exit {c})"),
-            _ => String::new(),
+            Ok(Exit::Exited(Some(c))) => Some(c),
+            _ => None,
         };
-        out.push(format!(
-            "{project}: lead stopped{code}; `beagle crew lead {project}` resumes it"
-        ));
+        self.audit(
+            action,
+            &rec.project,
+            Some(&rec.session_id),
+            "ok",
+            json!({ "pid": pid, "handoff": handoff, "sigterm": forced, "exit_code": code }),
+        );
+        let code = code.map(|c| format!(" (exit {c})")).unwrap_or_default();
+        out.push(format!("{who} stopped{code}; `{again}` resumes it"));
         Ok(out)
     }
 
@@ -87,7 +125,7 @@ impl Crew<'_> {
         let project = &rec.project;
         let asked = self.host.now();
         let mut out = Vec::new();
-        self.type_line(rec, &stop_text(project), &mut out);
+        self.type_line(rec, "stop", &stop_text(project), &mut out);
         if let Some(warning) = out.pop() {
             return warning;
         }

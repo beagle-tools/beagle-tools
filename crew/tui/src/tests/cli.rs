@@ -48,6 +48,7 @@ fn parses_status_and_manager() {
         p(&["manager"]),
         Ok(Command::Manager {
             fresh: false,
+            stop: false,
             config: None
         })
     );
@@ -55,7 +56,16 @@ fn parses_status_and_manager() {
         p(&["manager", "--fresh", "--config", "c.toml"]),
         Ok(Command::Manager {
             fresh: true,
+            stop: false,
             config: Some("c.toml".into())
+        })
+    );
+    assert_eq!(
+        p(&["manager", "--stop"]),
+        Ok(Command::Manager {
+            fresh: false,
+            stop: true,
+            config: None
         })
     );
     for bad in [
@@ -63,6 +73,7 @@ fn parses_status_and_manager() {
         &["--jsn"],
         &["manager", "x"],
         &["manager", "--config"],
+        &["manager", "--fresh", "--stop"],
     ] {
         assert!(p(bad).is_err(), "{bad:?}");
     }
@@ -138,4 +149,47 @@ fn a_missing_file_fails() {
     let (code, _, err) = check(&f.path("nope.toml"));
     assert_eq!(code, ExitCode::FAILURE);
     assert!(err.contains("not found"), "{err}");
+}
+
+#[test]
+fn stop_all_unstop_and_audit_parse() {
+    assert_eq!(
+        p(&["stop", "--all"]),
+        Ok(Command::StopAll {
+            yes: false,
+            config: None
+        })
+    );
+    assert_eq!(
+        p(&["stop", "--all", "--yes", "--config", "c.toml"]),
+        Ok(Command::StopAll {
+            yes: true,
+            config: Some("c.toml".into())
+        })
+    );
+    assert_eq!(p(&["unstop"]), Ok(Command::Unstop { config: None }));
+    assert_eq!(
+        p(&["audit", "--since", "2h", "--project=alpha", "--json"]),
+        Ok(Command::Audit {
+            since: Some(7200),
+            project: Some("alpha".to_owned()),
+            json: true
+        })
+    );
+    assert_eq!(
+        p(&["audit", "--since=1d"]),
+        Ok(Command::Audit {
+            since: Some(86_400),
+            project: None,
+            json: false
+        })
+    );
+    for bad in [
+        &["stop", "alpha", "--all"][..],
+        &["unstop", "x"],
+        &["audit", "--since", "soon"],
+        &["audit", "--project"],
+    ] {
+        assert!(p(bad).is_err(), "{bad:?}");
+    }
 }

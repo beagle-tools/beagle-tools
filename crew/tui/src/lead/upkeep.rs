@@ -103,6 +103,10 @@ impl Crew<'_> {
     /// on, STOP is off and it has fewer than `max_restarts_per_day`
     /// automatic restarts in 24 h. A failed resume counts as a restart.
     pub fn recover(&self, project: &str) -> Result<Recovery, String> {
+        // Lock order: leads.lock, then the project's (max_leads is counted).
+        let Some(_leads) = self.try_lock("leads")? else {
+            return Ok(Recovery::Busy);
+        };
         let Some(_lock) = self.try_lock(project)? else {
             return Ok(Recovery::Busy);
         };
@@ -135,6 +139,13 @@ impl Crew<'_> {
             rec.state = LeadState::Stopped;
             rec.pid = None;
             self.state.write_lead(&rec)?;
+            self.audit(
+                "lead.stop",
+                project,
+                Some(&rec.session_id),
+                "ok",
+                serde_json::json!({ "by_itself": true, "exit_code": 0 }),
+            );
             return Ok(Recovery::Stopped(format!(
                 "{project}: lead exited by itself (exit 0); marked stopped, not resumed. \
                  `beagle crew lead {project}` resumes it"
@@ -145,20 +156,18 @@ impl Crew<'_> {
             _ => return Ok(Recovery::Skipped),
         };
         let now = self.host.now();
-        let cap = self.config.leads.max_restarts_per_day as usize;
-        let why = if !self.config.leads.auto_resume {
-            Some("[leads] auto_resume is off".to_owned())
-        } else if self.state.stop_latched() {
-            Some("the kill switch (STOP) is on".to_owned())
-        } else if auto_restarts_today(&rec, now) >= cap {
-            Some(format!(
-                "{} automatic restart(s) in 24 h, the cap ([leads] max_restarts_per_day = {cap})",
-                auto_restarts_today(&rec, now)
-            ))
-        } else {
-            None
-        };
+        let (why, limit) = self.resume_blocker(&rec, project, now);
         if let Some(why) = why {
+            // Audited once, when the lead is first found dead.
+            if rec.state != LeadState::Dead {
+                let detail = serde_json::json!({ "exit_code": exit, "why": why });
+                match limit {
+                    Some(limit) => {
+                        self.refuse(project, limit, String::new(), detail);
+                    }
+                    None => self.audit("lead.dead", project, Some(&rec.session_id), "ok", detail),
+                }
+            }
             self.mark_dead(&mut rec)?;
             return Ok(Recovery::Dead(format!(
                 "{project}: lead is dead ({shown}); not resumed: {why}. \
@@ -186,6 +195,47 @@ impl Crew<'_> {
         }
     }
 
+    /// Why an automatic resume may not happen, and the limit behind it
+    /// (`None` for `auto_resume = false`, a setting rather than a limit).
+    fn resume_blocker(
+        &self,
+        rec: &crate::state::LeadRecord,
+        project: &str,
+        now: i64,
+    ) -> (Option<String>, Option<&'static str>) {
+        let cap = self.config.leads.max_restarts_per_day as usize;
+        let restarts = auto_restarts_today(rec, now);
+        let max = self.config.limits.max_leads as usize;
+        if !self.config.leads.auto_resume {
+            return (Some("[leads] auto_resume is off".to_owned()), None);
+        }
+        if self.state.stop_latched() {
+            return (
+                Some("the kill switch (STOP) is on".to_owned()),
+                Some("STOP"),
+            );
+        }
+        if restarts >= cap {
+            return (
+                Some(format!(
+                    "{restarts} automatic restart(s) in 24 h, the cap ([leads] \
+                     max_restarts_per_day = {cap})"
+                )),
+                Some("max_restarts_per_day"),
+            );
+        }
+        let live = self.live_leads(project);
+        if live >= max {
+            return (
+                Some(format!(
+                    "{live} other lead(s) running ([limits] max_leads = {max})"
+                )),
+                Some("max_leads"),
+            );
+        }
+        (None, None)
+    }
+
     fn mark_dead(&self, rec: &mut crate::state::LeadRecord) -> Result<(), String> {
         if rec.state != LeadState::Dead || rec.pid.is_some() {
             rec.state = LeadState::Dead;
@@ -195,7 +245,7 @@ impl Crew<'_> {
     }
 
     /// How the lead's block ended, while Rex still knows it.
-    fn exit_code(&self, rec: &crate::state::LeadRecord) -> Option<i32> {
+    pub(crate) fn exit_code(&self, rec: &crate::state::LeadRecord) -> Option<i32> {
         if rec.rex.block_id.is_empty() {
             return None;
         }

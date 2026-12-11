@@ -60,11 +60,6 @@ impl Rex for RexCli {
         }))
     }
 
-    fn new_session(&self, label: &str, first_window: &str) -> Result<String, String> {
-        let v = json(&self.rex(&["new", label, "--window", first_window, "--json"])?)?;
-        string_at(&v, "/session_id")
-    }
-
     fn new_session_with(
         &self,
         label: &str,

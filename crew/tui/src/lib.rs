@@ -11,14 +11,18 @@
 //! rules::tool_rules(config, session) ──▶ ToolRules (beagle_utils::claude_tools, shared with agentd)
 //! prompts::write_for_launch(state, role, Context) ──▶ <state>/prompts/<role>-<sha12>.md
 //! start|lead|stop|ready|manager ──▶ lead::Crew (config, state, ports) ──▶ Rex, host, scout
+//! stop --all|unstop ──▶ lead::Crew::{stop_all, unstop}   every action ──▶ audit.jsonl
+//! audit ──▶ audit::query ──▶ audit::render
 //!                                    (system::* for real, tests/fakes.rs in tests)
 //! (no arguments) ──▶ Crew::status ──▶ status::render::{table, json}
 //! sweep ──▶ lead::Crew::sweep        watch ──▶ watch::Watcher::tick, once a second
 //! watch install|uninstall|status ──▶ watch::service (launchd com.beagle.crew.watch)
 //! ```
 
+pub mod audit;
 mod cli;
 pub mod config;
+mod killswitch_cli;
 pub mod lead;
 pub mod names;
 pub mod ports;
@@ -41,7 +45,7 @@ use cli::Command;
 
 /// One line for `beagle help`.
 pub const ABOUT: &str =
-    "a manager, a lead per scout project, and workers (in progress: leads, manager, status)";
+    "a manager, a lead per scout project, and workers (in progress: leads, manager, status, kill switch)";
 
 /// Prefix for every error line.
 const PROGRAM: &str = "beagle crew";
@@ -55,10 +59,11 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       none), current task, status, and last log line with its age; then
       every blocked task's question and the window to answer it in.
       --json for the manager. Reads files; no model calls
-  beagle crew manager [--fresh] [--config PATH]
+  beagle crew manager [--fresh | --stop] [--config PATH]
       open the manager chat (window `manager` in the Rex session `crew`,
       named crew-manager, [roles.manager] model, effort and dir), focus it
-      when it runs, resume it when it died; never a second one
+      when it runs, resume it when it died; never a second one. --stop
+      stops it (/exit, then SIGTERM) and shows it as stopped
   beagle crew config check [--config PATH]
       validate crew.toml (default ~/.config/beagle/crew.toml) and print it
       with every default filled in, or every problem; exit 1 if any
@@ -72,6 +77,17 @@ beagle crew — one manager chat, a lead per scout project, and workers.
   beagle crew stop <project> [--now] [--config PATH]
       ask the lead for its handoff ([leads] stop_timeout), then /exit,
       SIGTERM, and close its window; --now skips the handoff
+  beagle crew stop --all [--yes] [--config PATH]
+      the kill switch: sets STOP first (nothing starts or resumes, the
+      watcher idles), asks every lead for its handoff (one wait, at most
+      60s), stops every lead and the manager, and stops sandbox runs crew
+      started. Asks first unless --yes. Works with a broken crew.toml
+  beagle crew unstop
+      clear STOP (the user's alone); stopped leads stay stopped
+  beagle crew audit [--since DUR] [--project P] [--json]
+      the audit log (<state>/audit.jsonl): every start, resume, stop,
+      retire, rename, nudge, refusal and kill-switch change, who asked
+      (user, manager, lead:<project>, watcher, sweep) and the result
   beagle crew ready <project>
       run by a lead: its handoff is written, stop may go on
   beagle crew sweep [--dry-run] [--json] [--config PATH]
@@ -93,11 +109,16 @@ crew.toml sets each role's runner, model and effort ([roles.manager],
 [roles.lead], [roles.worker], [roles.sandbox_worker]), the brains
 ([[brains]]), project folders ([projects.<slug>]), and the limits. Crew
 never writes it. State: ~/.local/state/beagle/crew ($BEAGLE_CREW_STATE);
-a STOP file there refuses every start and resume. The design:
+a STOP file there (`stop --all`) refuses every start and resume until
+`beagle crew unstop`. Limits crew enforces itself: [limits] max_leads on
+every start and resume, [leads] max_restarts_per_day on automatic ones,
+and a lead may not start, resume or stop leads. The design:
 crew/docs/design.md.
 ";
 
 /// Runs `beagle crew` with the arguments after `crew`.
+// `Crew::stop_all` as a path doesn't meet the higher-ranked closure bound.
+#[allow(clippy::redundant_closure_for_method_calls)]
 pub fn run(args: Vec<OsString>) -> ExitCode {
     let command = match cli::parse(args) {
         Ok(command) => command,
@@ -110,9 +131,31 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     let mut err = io::stderr().lock();
     match command {
         Command::Status { json, config } => status(config, json, &mut out, &mut err),
-        Command::Manager { fresh, config } => {
-            lifecycle(config, &mut out, &mut err, |crew| crew.manager(fresh))
+        Command::Manager {
+            fresh,
+            stop,
+            config,
+        } => lifecycle(config, &mut out, &mut err, |crew| {
+            if stop {
+                crew.stop_manager()
+            } else {
+                crew.manager(fresh)
+            }
+        }),
+        Command::StopAll { yes, config } => {
+            if !yes && !killswitch_cli::confirm(&mut out, &mut err) {
+                return ExitCode::FAILURE;
+            }
+            killswitch_cli::killswitch(config, &mut out, &mut err, |crew| crew.stop_all())
         }
+        Command::Unstop { config } => {
+            killswitch_cli::killswitch(config, &mut out, &mut err, |crew| crew.unstop())
+        }
+        Command::Audit {
+            since,
+            project,
+            json,
+        } => killswitch_cli::audit(since, project, json, &mut out, &mut err),
         Command::Help => {
             let _ = out.write_all(HELP.as_bytes());
             ExitCode::SUCCESS
@@ -161,22 +204,25 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         }),
         Command::WatchUninstall => service(&mut out, &mut err, |_| watch::service::uninstall()),
         Command::WatchStatus => service(&mut out, &mut err, watch::service::status),
-        Command::Ready { project } => {
-            let Some(root) = state::StateDir::default_root() else {
-                let _ = writeln!(err, "{PROGRAM}: no state folder ($HOME is unset)");
-                return ExitCode::FAILURE;
-            };
-            let state = state::StateDir::new(root);
-            match state.mark_ready(&project, ports::Host::now(&system::RealHost)) {
-                Ok(()) => {
-                    let _ = writeln!(out, "{project}: handoff marked ready");
-                    ExitCode::SUCCESS
-                }
-                Err(e) => {
-                    let _ = writeln!(err, "{PROGRAM}: {e}");
-                    ExitCode::FAILURE
-                }
-            }
+        Command::Ready { project } => ready(&project, &mut out, &mut err),
+    }
+}
+
+/// `beagle crew ready <project>`: needs no crew.toml.
+fn ready(project: &str, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
+    let Some(root) = state::StateDir::default_root() else {
+        let _ = writeln!(err, "{PROGRAM}: no state folder ($HOME is unset)");
+        return ExitCode::FAILURE;
+    };
+    let state = state::StateDir::new(root);
+    match state.mark_ready(project, ports::Host::now(&system::RealHost)) {
+        Ok(()) => {
+            let _ = writeln!(out, "{project}: handoff marked ready");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: {e}");
+            ExitCode::FAILURE
         }
     }
 }
@@ -225,6 +271,7 @@ fn lifecycle(
                 let _ = writeln!(err, "{PROGRAM}: {}: {p}", path.display());
             }
             let _ = writeln!(err, "{PROGRAM}: crew won't act until crew.toml is fixed");
+            killswitch_cli::audit_invalid_config(&path, &problems);
             return ExitCode::FAILURE;
         }
     };

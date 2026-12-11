@@ -15,10 +15,13 @@ pub(crate) enum Command {
         /// `--config`.
         config: Option<OsString>,
     },
-    /// `manager [--fresh] [--config P]`: open, focus or resume the manager.
+    /// `manager [--fresh | --stop] [--config P]`: open, focus or resume
+    /// the manager, or stop it.
     Manager {
         /// `--fresh`: a new session instead of a resume.
         fresh: bool,
+        /// `--stop`: stop it.
+        stop: bool,
         /// `--config`.
         config: Option<OsString>,
     },
@@ -55,6 +58,27 @@ pub(crate) enum Command {
         now: bool,
         /// `--config`.
         config: Option<OsString>,
+    },
+    /// `stop --all [--yes] [--config P]`: the kill switch.
+    StopAll {
+        /// `--yes`: don't ask.
+        yes: bool,
+        /// `--config`.
+        config: Option<OsString>,
+    },
+    /// `unstop [--config P]`: clear STOP.
+    Unstop {
+        /// `--config`.
+        config: Option<OsString>,
+    },
+    /// `audit [--since DUR] [--project P] [--json]`.
+    Audit {
+        /// Only the last this many seconds.
+        since: Option<u64>,
+        /// Only this project.
+        project: Option<String>,
+        /// JSON lines as stored.
+        json: bool,
     },
     /// `ready <project>`: the lead's handoff is written.
     Ready {
@@ -114,7 +138,12 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
             "config: unknown command `{other}`; try `config check`"
         )),
         ["config"] => Err("config: expected `config check`".to_owned()),
+        ["stop", rest @ ..] if rest.contains(&"--all") => stop_all(&args[1..]),
         [verb @ ("start" | "lead" | "stop" | "ready"), ..] => lifecycle(verb, &args[1..]),
+        ["unstop", ..] => Ok(Command::Unstop {
+            config: flags_with_config("unstop", &args[1..], &mut [])?,
+        }),
+        ["audit", ..] => audit(&args[1..]),
         ["sweep", ..] => sweep(&args[1..]),
         ["watch", "uninstall"] => Ok(Command::WatchUninstall),
         ["watch", "status"] => Ok(Command::WatchStatus),
@@ -149,14 +178,70 @@ fn status(rest: &[OsString]) -> Result<Command, String> {
     Ok(Command::Status { json, config })
 }
 
-/// `manager [--fresh] [--config P]`.
+/// `stop --all [--yes] [--config P]`.
+fn stop_all(rest: &[OsString]) -> Result<Command, String> {
+    let (mut all, mut yes) = (false, false);
+    let config = flags_with_config(
+        "stop --all",
+        rest,
+        &mut [("--all", &mut all), ("--yes", &mut yes)],
+    )?;
+    Ok(Command::StopAll { yes, config })
+}
+
+/// `audit [--since DUR] [--project P] [--json]`.
+fn audit(rest: &[OsString]) -> Result<Command, String> {
+    let (mut since, mut project, mut json) = (None, None, false);
+    let mut it = rest.iter();
+    while let Some(arg) = it.next() {
+        let text = arg.to_string_lossy().into_owned();
+        let (flag, inline) = match text.split_once('=') {
+            Some((f, v)) if f.starts_with("--") => (f.to_owned(), Some(v.to_owned())),
+            _ => (text.clone(), None),
+        };
+        let mut value = |flag: &str| -> Result<String, String> {
+            inline.clone().map_or_else(
+                || {
+                    it.next()
+                        .map(|v| v.to_string_lossy().into_owned())
+                        .ok_or(format!("{flag}: needs a value"))
+                },
+                Ok,
+            )
+        };
+        match flag.as_str() {
+            "--json" => json = true,
+            "--since" => {
+                let v = value("--since")?;
+                let days = v
+                    .strip_suffix('d')
+                    .and_then(|n| n.parse::<u64>().ok())
+                    .and_then(|n| n.checked_mul(86_400));
+                let secs = days
+                    .or_else(|| crate::config::parse_duration(&v))
+                    .ok_or(format!("--since: `{v}` is not a duration like 30m, 2h, 1d"))?;
+                since = Some(secs);
+            }
+            "--project" => project = Some(value("--project")?),
+            t => return Err(format!("audit: unexpected `{t}`")),
+        }
+    }
+    Ok(Command::Audit {
+        since,
+        project,
+        json,
+    })
+}
+
+/// `manager [--fresh | --stop] [--config P]`.
 fn manager(rest: &[OsString]) -> Result<Command, String> {
-    let (mut fresh, mut config) = (false, None);
+    let (mut fresh, mut stop, mut config) = (false, false, None);
     let mut it = rest.iter();
     while let Some(arg) = it.next() {
         let text = arg.to_string_lossy();
         match text.as_ref() {
             "--fresh" => fresh = true,
+            "--stop" => stop = true,
             "--config" => {
                 let v = it.next().cloned().ok_or("--config: needs a value")?;
                 set_once(&mut config, v, "--config")?;
@@ -167,7 +252,14 @@ fn manager(rest: &[OsString]) -> Result<Command, String> {
             t => return Err(format!("manager: unexpected `{t}`")),
         }
     }
-    Ok(Command::Manager { fresh, config })
+    if fresh && stop {
+        return Err("manager: --fresh and --stop don't go together".to_owned());
+    }
+    Ok(Command::Manager {
+        fresh,
+        stop,
+        config,
+    })
 }
 
 /// `--config PATH` / `--config=PATH`, at most once; nothing else.

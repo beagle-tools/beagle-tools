@@ -248,7 +248,7 @@ leads/retired/<project>-<date>.json
 locks/<project>.lock        flock: held during start, resume, stop, retire
 locks/leads.lock            flock: held while counting leads for max_leads
 locks/watch.lock            flock: only one watcher runs
-STOP                        kill-switch latch (see Limits)
+STOP                        kill-switch latch: set by `stop --all`, cleared by `beagle crew unstop`
 prompts/<role>-<sha>.md     the rendered role prompt a session was started with
 audit.jsonl                 every crew action (rotated at 10 MB, 5 kept)
 brain/clone/<repo>/         crew's own clone of each brain repo

@@ -14,9 +14,13 @@
 //!             ▶ stop ▶ leads/retired/                       (retire.rs)
 //! recover ▶ dead? exit 0 → stopped; else resume under max_restarts_per_day  (upkeep.rs)
 //! sweep ──▶ every record vs scout, plus unknown sessions and windows        (sweep.rs)
+//! stop --all ▶ STOP ▶ every lead (one shared handoff wait) ▶ manager ▶ sandboxes (killswitch.rs)
+//! every state change ──▶ Crew::audit ──▶ audit.jsonl                       (crate::audit)
 //! ```
 
+mod killswitch;
 mod launch;
+mod limits;
 mod manager;
 mod pane;
 mod retire;
@@ -35,6 +39,7 @@ use crate::ports::{Host, Rex, Scout, ScoutProject};
 use crate::state::{LeadRecord, LeadState, StateDir};
 use seat::Seat;
 
+pub use killswitch::{running_sandboxes, STOP_ALL_HANDOFF};
 pub use launch::{brief_text, restart_text};
 pub use retire::{retire_text, Retire};
 pub use stop::stop_text;
@@ -141,7 +146,8 @@ impl Crew<'_> {
     /// `beagle crew start <project> [--dir D]`.
     pub fn start(&self, project: &str, dir: Option<&Path>) -> Result<Report, String> {
         names::check_slug(project)?;
-        self.refuse_if_stopped()?;
+        self.refuse_lead_role(project, "start")?;
+        self.refuse_if_stopped(project)?;
         let scout = self.open_project(project)?;
         let _leads = self.lock("leads")?;
         let _lock = self.lock(project)?;
@@ -149,15 +155,10 @@ impl Crew<'_> {
             if let Some(pid) = self.alive(&rec) {
                 return self.focus(&mut rec, &scout, pid);
             }
+            self.check_max_leads(project)?;
             return self.resume(rec, &scout, None);
         }
-        let live = self.live_leads(project);
-        let max = self.config.limits.max_leads as usize;
-        if live >= max {
-            return Err(format!(
-                "{live} lead(s) already running ([limits] max_leads = {max}); stop one first"
-            ));
-        }
+        self.check_max_leads(project)?;
         self.start_new(project, dir, &scout, Vec::new())
     }
 
@@ -165,11 +166,8 @@ impl Crew<'_> {
     /// dead one, or (`--fresh`) replace its session with a new one.
     pub fn lead(&self, project: &str, fresh: bool) -> Result<Report, String> {
         names::check_slug(project)?;
-        let _leads = if fresh {
-            Some(self.lock("leads")?)
-        } else {
-            None
-        };
+        self.refuse_lead_role(project, "lead")?;
+        let _leads = self.lock("leads")?;
         let _lock = self.lock(project)?;
         let Some(mut rec) = self.state.read_lead(project)? else {
             return Err(format!(
@@ -177,16 +175,27 @@ impl Crew<'_> {
             ));
         };
         if fresh {
-            self.refuse_if_stopped()?;
+            self.refuse_if_stopped(project)?;
             let scout = self.open_project(project)?;
             let mut out = Vec::new();
             if self.alive(&rec).is_some() {
                 out.extend(self.stop_locked(&mut rec, false)?);
             }
+            self.check_max_leads(project)?;
             let mut previous = rec.previous_sessions.clone();
-            previous.push(rec.session_id.clone());
+            let old = rec.session_id.clone();
+            previous.push(old.clone());
             let dir = rec.dir.clone();
-            out.extend(self.start_new(project, Some(&dir), &scout, previous)?);
+            let started = self.start_new(project, Some(&dir), &scout, previous);
+            let new = self.state.read_lead(project)?.map(|r| r.session_id);
+            self.audit(
+                "lead.fresh",
+                project,
+                new.as_deref(),
+                if started.is_ok() { "ok" } else { "error" },
+                serde_json::json!({ "previous_session": old }),
+            );
+            out.extend(started?);
             return Ok(out);
         }
         if let Some(pid) = self.alive(&rec) {
@@ -196,8 +205,9 @@ impl Crew<'_> {
             });
             return self.focus(&mut rec, &scout, pid);
         }
-        self.refuse_if_stopped()?;
+        self.refuse_if_stopped(project)?;
         let scout = self.open_project(project)?;
+        self.check_max_leads(project)?;
         self.resume(rec, &scout, None)
     }
 
@@ -217,16 +227,6 @@ impl Crew<'_> {
         names::check_slug(project)?;
         self.state.mark_ready(project, self.host.now())?;
         Ok(vec![format!("{project}: handoff marked ready")])
-    }
-
-    fn refuse_if_stopped(&self) -> Result<(), String> {
-        if self.state.stop_latched() {
-            return Err(format!(
-                "the kill switch is on ({}); nothing starts or resumes until it is removed",
-                self.state.root().join("STOP").display()
-            ));
-        }
-        Ok(())
     }
 
     /// The scout project, refusing a missing or closed one.
@@ -268,17 +268,6 @@ impl Crew<'_> {
             return Some(p.pid);
         }
         self.host.pgrep(&rec.session_id).into_iter().next()
-    }
-
-    /// Live leads other than `except`'s.
-    fn live_leads(&self, except: &str) -> usize {
-        self.state
-            .lead_projects()
-            .iter()
-            .filter(|p| p.as_str() != except)
-            .filter_map(|p| self.state.read_lead(p).ok().flatten())
-            .filter(|r| r.state != LeadState::Retired && self.alive(r).is_some())
-            .count()
     }
 
     /// Refuses when a live session other than `own` holds `name`.
@@ -335,6 +324,13 @@ impl Crew<'_> {
                 .rename_window(&rec.rex.session_id, &rec.rex.window_id, &label)
                 .is_ok()
         {
+            self.audit(
+                "window.rename",
+                &rec.project,
+                Some(&rec.session_id),
+                "ok",
+                serde_json::json!({ "from": rec.window_label, "to": label }),
+            );
             rec.window_label = label;
         }
     }

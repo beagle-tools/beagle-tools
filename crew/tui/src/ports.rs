@@ -44,9 +44,6 @@ pub enum Exit {
 pub trait Rex {
     /// The id of the session labelled `label`, if any.
     fn find_session(&self, label: &str) -> Result<Option<String>, String>;
-    /// Creates a session labelled `label` whose first window is
-    /// `first_window`; returns its id.
-    fn new_session(&self, label: &str, first_window: &str) -> Result<String, String>;
     /// Creates a session labelled `label` whose first window runs `spec`
     /// (`spec.session` is ignored); returns the session's id and the window.
     fn new_session_with(&self, label: &str, spec: &WindowSpec)
@@ -113,6 +110,8 @@ pub trait Host {
     fn now(&self) -> i64;
     /// Pauses (the fakes advance their clock instead).
     fn sleep(&self, duration: Duration);
+    /// Stops a sandbox run (`beagle sandbox stop <id>`), for `stop --all`.
+    fn stop_sandbox(&self, id: &str) -> Result<(), String>;
 }
 
 /// One scout project, as crew needs it.
