@@ -22,7 +22,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use super::{allowlist, plan_hosts, squid_conf, Names, EMPTY_BLOCKLIST, PROXY_CONTAINERFILE};
+use super::{
+    allowlist, plan_hosts, squid_conf, Names, EMPTY_BLOCKLIST, LIST_ACL, PROXY_CONTAINERFILE,
+};
 use crate::image::{self, Runtime};
 use crate::PROGRAM;
 
@@ -38,7 +40,7 @@ pub(crate) const PODMAN_DNS: &str = "192.168.127.1";
 const PROXY_IMAGE: &str = "beagle-sandbox-proxy";
 
 /// Where the proxy reads its config and writes its log, in the container.
-const CONF_DIR: &str = "/etc/squid/beagle";
+pub(crate) const CONF_DIR: &str = "/etc/squid/beagle";
 const LOG_DIR: &str = "/var/log/beagle";
 
 /// `beagle-sandbox-proxy:<version>`.
@@ -166,7 +168,7 @@ pub(crate) fn down_commands(n: &Names) -> Vec<Vec<OsString>> {
     ]
 }
 
-/// Writes `net/squid.conf`, and `net/allow.txt` (seeded from the defaults
+/// Writes `net/squid.conf` and its list helper `net/list-acl.sh`, and `net/allow.txt` (seeded from the defaults
 /// and the plan) and `net/block.txt` unless they exist, so a domain allowed
 /// or blocked live survives a restart, and `logs/`.
 pub(crate) fn write_run_files(run: &Path, id: &str, extra: &[String]) -> io::Result<()> {
@@ -179,6 +181,7 @@ pub(crate) fn write_run_files(run: &Path, id: &str, extra: &[String]) -> io::Res
         fs::set_permissions(run, fs::Permissions::from_mode(0o700))?;
     }
     fs::write(net.join("squid.conf"), squid_conf(id))?;
+    fs::write(net.join(super::reload::HELPER), LIST_ACL)?;
     let allow = net.join("allow.txt");
     if !allow.exists() {
         fs::write(allow, allowlist(extra))?;

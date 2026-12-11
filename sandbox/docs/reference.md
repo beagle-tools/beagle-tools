@@ -341,10 +341,15 @@ beagle sandbox net demo rules            # the allow and block lists
 
 A domain is a host name or `.example.com` for a domain and its
 subdomains; nothing else is accepted. `block`/`allow` rewrite the lists in
-place (never by renaming a new file over them: squid then sometimes
-can't read the file and blocks nothing), run `squid -k reconfigure` in the
-proxy, check its log for an unreadable list, and append the change to
-`logs/net-changes.jsonl` in the run folder.
+place (never by renaming a new file over them), check through the proxy's
+list helper that it sees the change, and append the change to
+`logs/net-changes.jsonl` in the run folder. squid reads the lists through
+that helper (`net/list-acl.sh`, an external ACL), which rereads them for
+every request, so there is no `squid -k reconfigure`: a reconfigure denied
+requests already in flight, unrelated ones included. A list it can't read
+refuses everything (fails closed). A run whose proxy was started by an
+older beagle (no `net/list-acl.sh`) still gets a reconfigure until it is
+restarted.
 
 `run` writes `net/allow.txt` only when the run folder has none, so the
 run owns the list: domains allowed mid-run survive the network coming up

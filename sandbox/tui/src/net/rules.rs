@@ -1,12 +1,20 @@
 //! `beagle sandbox net <id> block|allow <domain>` and `net <id> rules`:
-//! change a live sandbox's lists and reload squid without a restart.
+//! change a live sandbox's lists without a restart.
 //!
 //! ```text
 //! block <d> ─▶ add d to net/block.txt ─┐
 //! allow <d> ─▶ drop d from block.txt,  ├─▶ write in place ─▶ podman exec sbx-<id>-squid
-//!              add it to allow.txt    ─┘                      squid -k reconfigure
+//!              add it to allow.txt    ─┘                      list-acl.sh <list> - <d>
 //!                                                         ─▶ logs/net-changes.jsonl
 //! ```
+//!
+//! squid reads the lists through `list-acl.sh`, an external ACL helper
+//! that rereads them for every request, so a change needs no
+//! `squid -k reconfigure`. A reconfigure denied every request whose
+//! access check was still waiting on DNS, so a live `net allow` could 403
+//! an unrelated request in flight (scout task 26). After the edit the same
+//! helper, run in the proxy, confirms the proxy sees it. A run folder
+//! without the helper predates it; its proxy still gets a reconfigure.
 //!
 //! The lists are always rewritten **in place** (truncate + write, same
 //! inode), never by renaming a new file over them: after a rename squid
@@ -24,19 +32,14 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use super::reload::{confirm, reconfigure, HELPER};
 use super::{valid_host, Names};
 use crate::image::Runtime;
 use crate::PROGRAM;
 
-/// The runtime binary.
-const PODMAN: &str = "podman";
-
 /// The change log, relative to the run folder. The scout store gets these
 /// once a run has a scout project (task 16).
 pub(crate) const CHANGE_LOG: &str = "logs/net-changes.jsonl";
-
-/// What squid logs when it can't read an ACL file.
-const READ_ERROR: &str = "Can not open file";
 
 /// The `block.txt` placeholder that keeps the ACL non-empty; not a rule.
 const PLACEHOLDER: &str = ".invalid";
@@ -209,48 +212,6 @@ pub(crate) fn plan_change(
     }
 }
 
-/// How many times the proxy's log reports an unreadable ACL file, or
-/// `Err` when the proxy isn't there.
-fn read_errors(runtime: &mut dyn Runtime, n: &Names) -> Result<usize, String> {
-    let a: Vec<std::ffi::OsString> = ["logs".into(), n.squid().into()].to_vec();
-    match runtime.output(PODMAN, &a) {
-        Ok((Some(0), text)) => Ok(text.matches(READ_ERROR).count()),
-        Ok(_) => Err(format!(
-            "proxy {} isn't running; `beagle sandbox net up {}` (or is the machine up? `{PODMAN} machine start`)",
-            n.squid(),
-            n.id
-        )),
-        Err(e) => Err(format!("run {PODMAN}: {e}")),
-    }
-}
-
-/// `squid -k reconfigure` in the proxy, then waits `settle` and checks the
-/// proxy's log for a new unreadable-file error (a fail-open blocklist).
-pub(crate) fn reconfigure(
-    runtime: &mut dyn Runtime,
-    n: &Names,
-    settle: Duration,
-) -> Result<(), String> {
-    let before = read_errors(runtime, n)?;
-    let a: Vec<std::ffi::OsString> = ["exec", &n.squid(), "squid", "-k", "reconfigure"]
-        .iter()
-        .map(Into::into)
-        .collect();
-    match runtime.output(PODMAN, &a) {
-        Ok((Some(0), _)) => {}
-        Ok((_, text)) => return Err(format!("`squid -k reconfigure` failed: {}", text.trim())),
-        Err(e) => return Err(format!("run {PODMAN}: {e}")),
-    }
-    std::thread::sleep(settle);
-    if read_errors(runtime, n)? > before {
-        return Err(format!(
-            "squid couldn't read a list after the reload, so it may block nothing; check `{PODMAN} logs {}`",
-            n.squid()
-        ));
-    }
-    Ok(())
-}
-
 /// Appends one change to [`CHANGE_LOG`].
 fn log_change(run: &Path, action: Action, host: &str, applied: bool) -> io::Result<()> {
     let line = serde_json::json!({
@@ -325,7 +286,15 @@ pub(crate) fn change(
             }
         }
     }
-    let reloaded = reconfigure(runtime, &Names::new(id), settle);
+    let n = Names::new(id);
+    let (reloaded, how) = if run.join("net").join(HELPER).exists() {
+        (
+            confirm(runtime, &n, action, &host, settle),
+            "live in the proxy",
+        )
+    } else {
+        (reconfigure(runtime, &n, settle), "squid reloaded")
+    };
     if let Err(e) = log_change(run, action, &host, reloaded.is_ok()) {
         let _ = writeln!(
             err,
@@ -335,13 +304,13 @@ pub(crate) fn change(
     }
     match reloaded {
         Ok(()) => {
-            let _ = writeln!(out, "sandbox {id}: {said}; squid reloaded");
+            let _ = writeln!(out, "sandbox {id}: {said}; {how}");
             ExitCode::SUCCESS
         }
         Err(e) => {
             let _ = writeln!(
                 err,
-                "{PROGRAM}: {said} in the list, but the reload failed: {e}"
+                "{PROGRAM}: {said} in the list, but the proxy didn't take it: {e}"
             );
             ExitCode::FAILURE
         }
