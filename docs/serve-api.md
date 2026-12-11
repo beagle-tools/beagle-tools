@@ -112,7 +112,15 @@ plus any of `BEAGLE_SCOUT_ROOT`, `BEAGLE_RECAP_ROOT`, `BEAGLE_STANDUP_ROOT`,
 `BEAGLE_RCA_ROOT`, `BEAGLE_TANDEM_ROOT`, `SCOUT_ROOT`, `RECAP_ROOT`,
 `STANDUP_ROOT`, `BEAGLE_CONFIG`, `TANDEM_TUI_DB`, `XDG_CONFIG_HOME` and
 `XDG_DATA_HOME` set when you ran
-`install`, so it reads the stores your shell's `beagle` commands do. Logs:
+`install`, so it reads the stores your shell's `beagle` commands do.
+
+After an upgrade it moves to the new binary on its own. `beagle update`
+restarts the agent, and serve checks every 30 s whether the `beagle` it
+was started as still resolves to the same file. When it doesn't (a
+`brew upgrade` relinked it, or it was rebuilt), serve exits with 75 and
+launchd starts the new one. An old process left running would get no
+connections: the macOS firewall allows incoming connections per binary,
+and the old one's file is gone. Logs:
 `~/.local/state/beagle/serve/serve.{out,err}.log`; the first lines name the
 store each tool resolved to.
 

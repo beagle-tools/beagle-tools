@@ -45,6 +45,7 @@ pub mod service;
 pub mod stores;
 pub mod tailscale;
 pub mod tls;
+pub mod upgrade;
 
 pub use error::{Error, Result};
 

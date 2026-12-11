@@ -120,6 +120,14 @@ pub fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'))
 }
 
+/// The folder the run folders under `home` live in
+/// (`<home>/.local/state/beagle/sandbox`, or the host user's when
+/// host-user mode is on), for a startup log line.
+#[must_use]
+pub fn runs_root(home: &Path) -> std::path::PathBuf {
+    crate::host::runs_root(home)
+}
+
 /// Every run under `home`, newest start first.
 #[must_use]
 pub fn runs(home: &Path, now: OffsetDateTime) -> Vec<Run> {
