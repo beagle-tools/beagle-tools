@@ -37,10 +37,21 @@ impl Crew<'_> {
             return self.focus_manager(&mut rec, pid);
         }
         self.refuse_if_stopped("")?;
-        if fresh {
+        let empty = !self.host.transcript_exists(&rec.session_id);
+        if fresh || empty {
             let mut previous = rec.previous_sessions.clone();
             previous.push(rec.session_id.clone());
-            return self.start_manager(previous);
+            let mut out = Vec::new();
+            if empty && !fresh {
+                out.push(format!(
+                    "the manager's session {} closed before its first message, so it has no \
+                     transcript to resume; starting a new one",
+                    rec.session_id
+                ));
+            }
+            self.close_old_window(&rec);
+            out.extend(self.start_manager(previous)?);
+            return Ok(out);
         }
         let pid = match self.relaunch(&mut rec, names::MANAGER_WINDOW.to_owned(), None) {
             Ok(pid) => pid,

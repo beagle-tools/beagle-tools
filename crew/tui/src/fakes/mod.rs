@@ -88,6 +88,13 @@ pub struct World {
     pub writes_handoff: Option<PathBuf>,
     /// `beagle sandbox stop` calls.
     pub sandboxes_stopped: Vec<String>,
+    /// Claude's prompt history: (session id, text, Unix seconds).
+    pub history: Vec<(String, String, i64)>,
+    /// Like real Rex: the pane closes when its program ends, so the exit
+    /// code is lost (`wait_exit` answers `Exited(None)`).
+    pub rex_loses_exit: bool,
+    /// Sessions closed before their first message: no transcript.
+    pub no_transcript: Vec<String>,
 }
 
 impl World {
@@ -132,6 +139,23 @@ impl World {
             }
             p.alive = false;
         }
+    }
+
+    /// The user types `/exit` in `pid`'s pane: the prompt lands in the
+    /// history, Claude exits 0 and removes its presence file.
+    pub fn type_exit(&mut self, pid: u32) {
+        if let Some(p) = self.presences.iter().find(|p| p.pid == pid) {
+            let entry = (p.session_id.clone(), "/exit".to_owned(), self.clock);
+            self.history.push(entry);
+        }
+        self.exit(pid);
+    }
+
+    /// SIGTERM or SIGHUP (a Mac restart, Rex going away): Claude shuts down
+    /// gracefully and removes its presence file, but nothing was typed.
+    pub fn term(&mut self, pid: u32) {
+        self.end(pid, 143);
+        self.presences.retain(|p| p.pid != pid);
     }
 
     /// A clean exit (0): the presence file goes too.

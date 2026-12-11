@@ -12,12 +12,14 @@
 //! stop  ──▶ <p>.lock ▶ handoff nudge ▶ wait for `ready` ▶ /exit ▶ SIGTERM ▶ close
 //! retire ─▶ <p>.lock ▶ `· retiring` ▶ lessons + handoff nudge ▶ ready | retire_timeout
 //!             ▶ stop ▶ leads/retired/                       (retire.rs)
-//! recover ▶ dead? exit 0 → stopped; else resume under max_restarts_per_day  (upkeep.rs)
+//! recover ▶ dead? exit 0 or /exit typed → stopped; else resume under the cap (upkeep.rs;
+//!           no transcript → a new session, fresh.rs)
 //! sweep ──▶ every record vs scout, plus unknown sessions and windows        (sweep.rs)
 //! stop --all ▶ STOP ▶ every lead (one shared handoff wait) ▶ manager ▶ sandboxes (killswitch.rs)
 //! every state change ──▶ Crew::audit ──▶ audit.jsonl                       (crate::audit)
 //! ```
 
+mod fresh;
 mod killswitch;
 mod launch;
 mod limits;

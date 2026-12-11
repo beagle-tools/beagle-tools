@@ -5,7 +5,7 @@ mod host;
 mod rex;
 mod scout;
 
-pub use host::{trusted_in, RealHost};
+pub use host::{last_prompt_in, trusted_in, RealHost};
 pub use rex::RexCli;
 pub use scout::{project_from_list, rows_from_list, ScoutCli};
 

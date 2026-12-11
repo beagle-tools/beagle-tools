@@ -58,6 +58,46 @@ fn presence(file: &Path) -> Option<Presence> {
     })
 }
 
+/// How much of the end of `history.jsonl` [`Host::last_prompt`] reads: a
+/// lead that just ended typed its last prompt recently.
+const HISTORY_TAIL: u64 = 1 << 20;
+
+/// The last `max` bytes of `file`, from the first whole line.
+fn read_tail(file: &Path, max: u64) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(file).ok()?;
+    let len = f.metadata().ok()?.len();
+    let start = len.saturating_sub(max);
+    f.seek(SeekFrom::Start(start)).ok()?;
+    let mut bytes = Vec::new();
+    f.read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    Some(if start == 0 {
+        text
+    } else {
+        text.split_once('\n')
+            .map(|(_, rest)| rest.to_owned())
+            .unwrap_or_default()
+    })
+}
+
+/// The newest `history.jsonl` line of `session_id`: its `display` text
+/// and `timestamp` (milliseconds) in seconds.
+pub fn last_prompt_in(text: &str, session_id: &str) -> Option<(String, i64)> {
+    text.lines().rev().find_map(|line| {
+        if !line.contains(session_id) {
+            return None;
+        }
+        let v: Value = serde_json::from_str(line).ok()?;
+        if v.get("sessionId")?.as_str()? != session_id {
+            return None;
+        }
+        let display = v.get("display")?.as_str()?.to_owned();
+        let at = v.get("timestamp").and_then(Value::as_i64).unwrap_or(0) / 1000;
+        Some((display, at))
+    })
+}
+
 const QUICK: Duration = Duration::from_secs(10);
 
 impl Host for RealHost {
@@ -74,6 +114,23 @@ impl Host for RealHost {
             .filter(|p| p.extension().is_some_and(|x| x == "json"))
             .filter_map(|p| presence(&p))
             .collect()
+    }
+
+    fn last_prompt(&self, session_id: &str) -> Option<(String, i64)> {
+        let file = claude_dir()?.join("history.jsonl");
+        last_prompt_in(&read_tail(&file, HISTORY_TAIL)?, session_id)
+    }
+
+    fn transcript_exists(&self, session_id: &str) -> bool {
+        let Some(projects) = claude_dir().map(|d| d.join("projects")) else {
+            return false;
+        };
+        let file = format!("{session_id}.jsonl");
+        std::fs::read_dir(projects).is_ok_and(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .any(|e| e.path().join(&file).is_file())
+        })
     }
 
     fn pid_alive(&self, pid: u32) -> bool {
