@@ -41,13 +41,8 @@ struct HomeView: View {
       ServerModeSection(status: serverMode)
       Section("Tools") {
         ForEach(Tools.all) { tool in
-          if tool.isAvailable {
-            NavigationLink(value: HomeRoute.tool(tool.id)) { ToolRow(tool: tool) }
-              .accessibilityIdentifier("tool.\(tool.id)")
-          } else {
-            ToolRow(tool: tool)
-              .accessibilityIdentifier("tool.\(tool.id)")
-          }
+          NavigationLink(value: HomeRoute.tool(tool.id)) { ToolRow(tool: tool) }
+            .accessibilityIdentifier("tool.\(tool.id)")
         }
       }
     }
@@ -64,8 +59,7 @@ struct HomeView: View {
   }
 }
 
-/// A tool's row: icon, name and one line on what it is; dimmed with "Coming soon" when the app has
-/// no screens for it yet.
+/// A tool's row: icon, name and one line on what it is.
 struct ToolRow: View {
   let tool: Tool
 
@@ -74,23 +68,13 @@ struct ToolRow: View {
       Image(systemName: tool.systemImage)
         .font(.title2)
         .frame(width: 36)
-        .foregroundStyle(tool.isAvailable ? Color.accentColor : .secondary)
+        .foregroundStyle(Color.accentColor)
       VStack(alignment: .leading, spacing: 3) {
-        HStack {
-          Text(tool.name).font(.headline)
-          if !tool.isAvailable {
-            Text("Coming soon")
-              .font(.caption2.bold())
-              .padding(.horizontal, 6)
-              .padding(.vertical, 2)
-              .background(.quaternary, in: Capsule())
-          }
-        }
+        Text(tool.name).font(.headline)
         Text(tool.summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
       }
     }
     .padding(.vertical, 4)
-    .opacity(tool.isAvailable ? 1 : 0.6)
     .accessibilityElement(children: .combine)
   }
 }

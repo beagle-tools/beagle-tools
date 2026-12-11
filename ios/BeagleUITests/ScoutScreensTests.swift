@@ -13,7 +13,7 @@ final class ScoutScreensTests: XCTestCase {
     app.launchArguments = ["-demo-server"]
     app.launch()
 
-    // Home: every tool, Scout, Rex, Agent and Tandem available, the rest coming soon.
+    // Home: every tool, each opening its screens.
     XCTAssertTrue(app.navigationBars["Beagle"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["home.notPaired"].exists)
     // The Mac's server mode, from /v1/server-mode.

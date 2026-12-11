@@ -7,10 +7,8 @@ import Testing
 /// The home screen's list of tools.
 @MainActor
 struct ToolsTests {
-  @Test func scoutComesFirstAndHasScreens() throws {
-    let first = try #require(Tools.all.first)
-    #expect(first.id == "scout")
-    #expect(first.isAvailable)
+  @Test func scoutComesFirst() throws {
+    #expect(try #require(Tools.all.first).id == "scout")
   }
 
   @Test func listsEveryBeagleToolOnce() {
@@ -21,42 +19,17 @@ struct ToolsTests {
     #expect(Set(ids).count == ids.count)
   }
 
-  @Test func rexHasScreens() {
-    #expect(Tools.named("rex")?.name == "Rex")
-    #expect(Tools.named("rex")?.isAvailable == true)
-  }
-
-  @Test func toolsWithoutScreensAreComingSoon() {
-    for tool in Tools.all
-    where !["scout", "rex", "agent", "tandem", "sandbox", "recap", "standup"].contains(tool.id) {
-      #expect(!tool.isAvailable, "\(tool.id)")
+  @Test func everyToolIsNamedAndDrawnAsItsPushes() throws {
+    // Every tool has screens now; each opens a link to itself (its list or first screen).
+    for tool in Tools.all {
+      let icon = try #require(ToolIcon.named(tool.id), "\(tool.id)")
+      #expect(tool.name == icon.name)
+      #expect(tool.systemImage == icon.systemImage)
+      let link = try #require(URL(string: "beagle://\(tool.id)"))
+      #expect(Tools.path(for: link)?.count == 1, "\(tool.id)")
     }
-  }
-
-  @Test func tandemHasScreens() {
-    #expect(Tools.named("tandem")?.name == "Tandem")
-    #expect(Tools.named("tandem")?.isAvailable == true)
-  }
-
-  @Test func sandboxHasScreens() {
-    #expect(Tools.named("sandbox")?.name == "Sandbox")
-    #expect(Tools.named("sandbox")?.isAvailable == true)
+    #expect(Tools.named("rca")?.name == "RCA")
     #expect(Tools.named("sandbox")?.systemImage == "shippingbox")
-  }
-
-  @Test func recapHasScreens() {
-    #expect(Tools.named("recap")?.name == "Recap")
-    #expect(Tools.named("recap")?.isAvailable == true)
-  }
-
-  @Test func standupHasScreens() {
-    #expect(Tools.named("standup")?.name == "Standup")
-    #expect(Tools.named("standup")?.isAvailable == true)
-  }
-
-  @Test func agentHasScreens() {
-    #expect(Tools.named("agent")?.name == "Agent")
-    #expect(Tools.named("agent")?.isAvailable == true)
   }
 
   @Test func findsAToolByName() {
@@ -99,20 +72,19 @@ struct LinkTests {
     #expect(Tools.path(for: link)?.count == 3)
     #expect(Tools.path(for: try #require(URL(string: "beagle://scout")))?.count == 1)
     #expect(Tools.path(for: try #require(URL(string: "beagle://pair?server=x&token=y"))) == nil)
-    #expect(Tools.path(for: try #require(URL(string: "beagle://rca/x"))) == nil)
     let run = try #require(URL(string: "beagle://sandbox/fix-retry-3f9a"))
     #expect(Tools.path(for: run)?.count == 2)
     #expect(Tools.path(for: try #require(URL(string: "https://scout/projects/p"))) == nil)
   }
 
-  @Test func aPushLinkWithNoScreenOpensHome() throws {
-    for link in ["BEAGLE://Rca/x", "beagle://rca/2026-12-01-x"] {
+  @Test func aPushLinkInAShapeNoScreenKnowsOpensHome() throws {
+    for link in ["BEAGLE://Scout/projects/p/log", "beagle://scout/whatever"] {
       #expect(Tools.opensHome(try #require(URL(string: link))), "\(link)")
     }
     for link in [
       "beagle://pair?server=x&token=y", "beagle://scout/projects/p", "https://sandbox/x",
       "beagle://made-up-tool/x", "beagle://sandbox/fix-retry-3f9a", "beagle://sandbox/Odd/x",
-      "beagle://recap/widgets-12", "beagle://standup/2026-12-01",
+      "beagle://recap/widgets-12", "beagle://standup/2026-12-01", "beagle://rca/2026-12-01-x",
     ] {
       #expect(!Tools.opensHome(try #require(URL(string: link))), "\(link)")
     }
@@ -299,6 +271,36 @@ struct StandupLinkTests {
       #expect(StandupTool.links(segments)?.isEmpty == true, "\(segments)")
     }
     for text in ["beagle://standup", "beagle://standup/", "beagle://standup/a/b"] {
+      #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
+    }
+  }
+}
+
+/// Where an RCA push's link goes: `beagle://rca/<id>` (docs/serve-push.md, RCA).
+@MainActor
+struct RcaLinkTests {
+  @Test func anRcaLinkOpensThatRca() {
+    #expect(
+      RcaTool.links(["2026-12-01-x"]).map { $0.map { $0 as? RcaRoute } } == [
+        RcaRoute(id: "2026-12-01-x")
+      ])
+  }
+
+  @Test func theRegistryOpensTheListThenTheRca() throws {
+    let link = try #require(URL(string: "beagle://rca/2026-12-01-x"))
+    let path = try #require(Tools.path(for: link))
+    var expected = NavigationPath()
+    expected.append(HomeRoute.tool("rca"))
+    expected.append(RcaRoute(id: "2026-12-01-x"))
+    #expect(path == expected)
+    #expect(!Tools.opensHome(link))
+  }
+
+  @Test func anyOtherRcaLinkOpensTheListNotThePairSheet() throws {
+    for segments in [[], [""], ["2026-12-01-x", "summary"]] {
+      #expect(RcaTool.links(segments)?.isEmpty == true, "\(segments)")
+    }
+    for text in ["beagle://rca", "beagle://rca/", "beagle://rca/a/b"] {
       #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
     }
   }
