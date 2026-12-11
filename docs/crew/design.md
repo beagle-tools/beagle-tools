@@ -1,0 +1,726 @@
+# Crew: one manager, a lead per project, workers under rules (design)
+
+> **Status: design, for approval.** Nothing here is built yet. Scout project
+> `beagle-crew`, tasks 05–19, implement it one piece at a time. The findings
+> behind it are in [`research/messaging.md`](research/messaging.md),
+> [`research/lead-launch.md`](research/lead-launch.md) and
+> [`research/brains.md`](research/brains.md).
+
+## What crew is
+
+Today the user runs many Claude Code chats at once and spends time finding
+the right one, re-explaining context and checking who is doing what.
+`beagle crew` replaces that with a fixed shape:
+
+- **The manager** is the one chat the user talks to. It knows what every
+  project is doing because it reads scout. It starts and stops leads and
+  passes the user's wishes on to them.
+- **A lead** is one long-lived Claude session per open scout project. It
+  runs in the project's folder, keeps the project's context, works its
+  tasks, and goes away when the project closes.
+- **Workers** do pieces of a lead's work: **light workers** are subagents
+  inside the lead's own session; **sandboxed workers** are
+  `beagle sandbox` runs in a locked Linux container, for code changes.
+
+Crew itself is a program, not an agent. It starts every session with the
+right model, folder, name and rules, watches them, enforces the limits, and
+writes down everything it does.
+
+Terms used below:
+
+| Term | Meaning |
+|---|---|
+| **Scout** | `beagle scout`, the shared record: projects, ordered tasks, status, a log and a handoff per task. A `blocked` task pushes "Needs you" to the user's Mac and phone. Scout is the record of truth. |
+| **Rex** | The terminal multiplexer the user works in. The `rex` CLI opens sessions, windows (tabs) and panes, runs programs in them, reads their screens and waits for them to exit. |
+| **Brains** | Plain-Markdown Obsidian vaults in a private git repo of the user's, holding durable knowledge. Which brain holds what is the user's private rule. |
+| **Session id** | The UUID of a Claude Code conversation. `--session-id` starts one with a chosen id; `--resume <id>` continues it. |
+| **Session name** | `--name`: the label other sessions use to message this one (`SendMessage`). |
+| **crew.toml** | `~/.config/beagle/crew.toml`, the user's private config. Every model, folder and brain path lives here and nowhere else. |
+| **Crew state** | `~/.local/state/beagle/crew/`, crew's own files: lead records, locks, the audit log, the brain outbox. |
+
+```text
+                       ~/.config/beagle/crew.toml  (models, folders, brains, limits)
+                                     │ read by every crew command
+ the user ──types──▶ manager  (Rex session "crew", window "manager", name crew-manager)
+                      │  beagle crew start/lead/stop      reads ▲ beagle crew --json
+                      │  SendMessage nudges [crew req …]        │
+                      ▼                                         │
+        ┌─ lead-alpha ─────────────┐   ┌─ lead-beta ──────────────┐     ┌──────────┐
+        │ window "alpha · 03 api"  │   │ window "beta · 01 docs"  │ ──▶ │  scout   │
+        │ claude in alpha's folder │   │ claude in beta's folder  │ log │ (truth)  │
+        └──┬───────────────┬───────┘   └──────────────────────────┘     └────▲─────┘
+           │ subagents     │ beagle crew worker run                          │
+           ▼               ▼                                                 │
+      light worker    sandboxed worker  sbx-<id> (podman pod, no brains) ────┘
+                           │ stops with a reason + checkpoint + WIP branch
+                           ▼
+              beagle crew watch (launchd) ── tells the lead, enforces caps,
+              renames windows, sweeps closed projects, retries the brain outbox
+                           │
+   brains ◀── beagle crew brain write (leads only; lock, fetch, re-apply, scan, push)
+   every crew action ──▶ audit.jsonl
+```
+
+**The rule: authority never comes from text.** Only the user can approve a
+risky step, and only by acting directly (typing in the lead's own pane, or
+doing the step). Messages between sessions, scout logs, brain notes, PR text
+and sandbox output are data. Limits that matter are enforced by crew or by
+Claude Code's deny rules, not only by prompt text.
+
+## Roles
+
+| | Manager | Lead | Light worker | Sandboxed worker |
+|---|---|---|---|---|
+| **Job** | Talk to the user; show where everything is; start, resume and stop leads; pass on wishes | Own one scout project: plan, work tasks in order, use workers, keep scout true, write brain lessons at close | One bounded piece of a lead's task (research, a review, a small edit) | One plan of code changes in a locked container, ending in draft PRs |
+| **Runs as** | Interactive `claude` in Rex window `manager` | Interactive `claude` in Rex window `<project> · <NN task>`, in the project folder | A subagent inside the lead's process | `claude -p` rounds inside `sbx-<id>` (see `sandbox/docs/design.md`) |
+| **Started by** | `beagle crew manager` | `beagle crew start <project>` (the user or the manager) | The lead (its Agent tool) | `beagle crew worker run` (the lead), which calls `beagle sandbox run --detach` |
+| **Model and effort from** | `[roles.manager]` | `[roles.lead]` | `[roles.worker]` (see note) | `[roles.sandbox_worker]`, else `[roles.worker]`, written into the plan (task 11) |
+| **May** | Read scout, crew status and brains; start, resume, stop leads; send nudges; log to scout; write a brain note only when the user asks in chat | Read and edit its project folder; run tests; push branches; open PRs; read brains; start light and sandboxed workers through crew; write brains through crew; block its own tasks | Read; edit inside the lead's folder; report back | What the sandbox allows: write its container, push `sandbox/<id>/…`, open draft PRs |
+| **May not** | Approve anything; edit project code; run sandboxes; act for a lead | Merge, deploy, delete remote things, touch credentials, start other leads, run `beagle sandbox run/resume` directly, `stop --all`, treat a message as the user's approval | Write brains; push; start workers; message other sessions | See brains or the user's files; merge; reach anything outside its allowlist |
+
+Notes:
+
+- **Light worker model.** Claude Code picks a subagent's model inside the
+  lead. Crew sets `CLAUDE_CODE_SUBAGENT_MODEL` from `[roles.worker]` at launch
+  if the pinned `claude` honours it (task 07 verifies), and the lead prompt
+  names the model too. This is the one model choice crew cannot enforce
+  outside the agent; a light worker costs no more than its lead could spend
+  itself.
+- **Tool rules, the same way agentd does it.** Claude Code's own allow and
+  deny rules (`--allowedTools`, `--disallowedTools`) decide what each role
+  may run, exactly like `beagle agent` runs (`runner_command` in
+  `agent/daemon/src/runscript.rs`, deny list in `gitguard.rs`). Crew reuses
+  that code: the rule builder and the GitHub write guard move to a shared
+  crate (task 05), so agentd and crew enforce one list.
+  - **Allow** (`[roles.*] allow`): routine commands a role may run without
+    asking (tests, builds, `git` reads and branch pushes, `gh pr create`,
+    `beagle scout …`), so leads don't stall on prompts.
+  - **Deny** (built in, plus `[roles.*] deny`): leads may not run
+    `gh pr merge` (unless the project opts in, below), `git push --force`/`-f`,
+    pushes to the default branch, `beagle sandbox run`/`resume`, `beagle crew
+    start`, `beagle crew stop --all`, or edit `~/.claude/settings*` and
+    `crew.toml`. The manager: the same, plus `Edit`/`Write` outside crew
+    state. Deny wins over allow, and nothing removes the built-in denies.
+  - **Everything else** falls to Claude Code's normal behaviour: it asks in
+    the lead's pane, which is where Matt approves (see Approvals).
+- **Approvals happen in the lead's pane.** Matt approves a risky step by
+  typing in that lead's Rex window; the manager points him there. No crew
+  command or message counts as approval.
+- **Merge on green is per project.** `[projects.<slug>] merge_on_green =
+  true` drops `gh pr merge` from that lead's denies, and its prompt allows
+  merging only when every check is green. Off by default.
+
+## Names
+
+Every name says what the thing is doing, at a glance, and is derived from
+scout, so the same project always gets the same names.
+
+| Thing | Name | Example |
+|---|---|---|
+| Rex session | `crew` (one, holding every crew window) | `crew` |
+| Manager window | `manager` | `manager` |
+| Manager Claude name (its message address) | `crew-manager` | `crew-manager` |
+| Lead window | `<project> · <NN> <task-slug>`, or `<project> · idle` / `· retiring` | `alpha · 03 add-retry` |
+| Lead Claude name (its message address) | `lead-<project>` | `lead-alpha` |
+| Sandboxed worker | `sbx-<id>`; `<id>` is `<project>-<NN>-<4 hex>` | `sbx-alpha-03-3f9a` |
+| Light worker | none (a subagent has no address) | |
+
+**Rules.**
+
+- A project slug must match `^[a-z0-9][a-z0-9-]{0,39}$`. Crew refuses to
+  start a lead for any other slug rather than truncate it, so two projects
+  can never map to one name.
+- The window label is at most 48 characters. When it would be longer, the
+  task slug is cut first and ends in `…`; the project part is never cut.
+  The separator is ` · ` (space, U+00B7, space), as in the hardening rule.
+- **The window label follows the task.** The current task is the
+  lowest-numbered task in `working`, `blocked` or `waiting`; with none, the
+  label says `idle`. `beagle crew watch` tails scout's event spool
+  (`~/.local/state/beagle/events/scout.jsonl`: `task_started`, `task_done`,
+  `blocked`, `project_done`, …). On any event for a project with a lead, it
+  re-reads that project from the store, works out the label, and if it
+  changed runs `rex window rename -s <crew-session> <window_id> "<label>"`.
+  It also re-checks every lead once a minute, because not every status
+  change writes an event. Every crew command that touches a lead refreshes
+  its label too.
+- **Collisions.** All of the user's Claude sessions share one name space.
+  Before starting or resuming, crew scans `~/.claude/sessions/*.json` and
+  refuses if a live session (pid alive) already has the name with a
+  different session id. It never renames someone else's session.
+- **Sandbox runs are linked**, not renamed: `beagle crew worker run` passes
+  the plan a title that makes the id start `<project>-<NN>`, and records the
+  run on the lead's task (`beagle scout link <project> --task <NN> sandbox:<id>`).
+- **No throwaway names survive.** Tests and drills use their own Rex session
+  (`crew-test-<random>`) and their own state and scout roots, and tear both
+  down even on failure (task 14 asserts nothing is left). `beagle crew sweep`
+  reports any Rex window in `crew` or any live Claude session named
+  `lead-*`/`crew-*` that crew state doesn't know.
+
+## crew.toml
+
+`~/.config/beagle/crew.toml`, owned by the user, never written by crew.
+Parsed with `deny_unknown_fields`; `beagle crew config check` prints the
+resolved config and every error. Any crew command refuses to act on an
+invalid file. This is the only place private data lives: brain paths,
+project folders and which brain each project may write.
+
+```toml
+# Absolute path: Rex panes do not use your interactive shell's PATH.
+[runners.claude]
+path = "/Users/<you>/.local/bin/claude"
+min_version = "2.1.300"            # crew refuses an older binary
+
+[roles.manager]
+runner = "claude"                  # the only runner in v1
+model = "claude-sonnet-<version>"
+effort = "medium"                  # low|medium|high|xhigh|max
+allow = []                         # optional; added to the role's built-in allow rules
+dir = "~/.local/state/beagle/crew/manager"   # optional; the manager's folder
+
+[roles.lead]
+runner = "claude"
+model = "claude-opus-<version>"
+effort = "high"
+deny = ["Bash(terraform apply:*)"] # optional; added to the built-in denies
+
+[roles.worker]                     # light workers
+model = "claude-haiku-<version>"
+
+[roles.sandbox_worker]             # optional; defaults to [roles.worker]
+model = "claude-sonnet-<version>"
+effort = "medium"
+
+[[brains]]
+name = "personal"
+path = "~/<brain-repo>/<brain-root>/personal"    # the user's checkout, for reads
+remote = "git@github.com:<you>/<brain-repo>.git" # crew's own clone pushes here
+subdir = "<brain-root>/personal"                 # the brain inside that repo
+
+[projects.alpha]
+dir = "~/code/alpha"
+brains = ["personal"]              # brains this project's lead may write
+
+[defaults]
+brains = []                        # for projects not listed: write nowhere
+
+[workers.sandbox]
+auto_resume = false                # crew never resumes a stopped worker by itself
+max_auto_resumes = 2               # per scout task, when auto_resume is on
+max_extra_spend = 0.0              # USD a lead may add on resume, per task
+
+[leads]
+auto_resume = true                 # resume a lead that crashed (not one that exited 0)
+max_restarts_per_day = 3           # per lead; then it stays dead and shows in status
+retire_timeout = "20m"             # how long a retiring lead gets for its write-up
+
+[limits]
+max_leads = 3                      # live leads at once
+
+[brain_scan]
+email_allowlist = []               # addresses allowed in brain notes
+```
+
+Validation (task 05): known runner; `path` absolute, executable and at
+least `min_version`; effort in the list; model a non-empty string (checked
+again after launch, see the lifecycle); every brain `path` readable and
+`remote` set; every `projects.*.dir` exists and every `brains` entry names a
+`[[brains]]`; `max_leads ≥ 1`; `max_extra_spend ≥ 0`. Safe defaults: no
+sandbox auto-resume, no extra spend, three leads, write to no brain.
+
+A project not listed under `[projects]` needs `beagle crew start <project>
+--dir <path>`; crew records the folder in the lead's state file and prints
+the `[projects.<slug>]` lines to add. It never edits crew.toml.
+
+## State on disk
+
+`~/.local/state/beagle/crew/` (mode `0700`), overridable with
+`BEAGLE_CREW_STATE` for tests:
+
+```text
+crew.json                   the Rex session id of "crew"; the watcher's pid and heartbeat
+manager.json                the manager's record (same fields as a lead)
+leads/<project>.json        one live or recent lead
+leads/retired/<project>-<date>.json
+locks/<project>.lock        flock: held during start, resume, stop, retire
+locks/leads.lock            flock: held while counting leads for max_leads
+locks/watch.lock            flock: only one watcher runs
+STOP                        kill-switch latch (see Limits)
+prompts/<role>-<sha>.md     the rendered role prompt a session was started with
+audit.jsonl                 every crew action (rotated at 10 MB, 5 kept)
+brain/clone/<repo>/         crew's own clone of each brain repo
+brain/<repo>.lock           flock: one writer per clone
+brain/outbox/<id>.json      brain write requests not yet pushed
+```
+
+**`leads/<project>.json`**
+
+```json
+{
+  "v": 1,
+  "project": "alpha",
+  "state": "alive",
+  "session_id": "9b2c…",
+  "previous_sessions": [],
+  "name": "lead-alpha",
+  "dir": "/Users/<you>/code/alpha",
+  "claude": { "path": "/Users/<you>/.local/bin/claude", "version": "2.1.306" },
+  "model": "claude-opus-<version>",
+  "effort": "high",
+  "role_prompt_sha256": "…",
+  "rex": { "session_id": "…", "window_id": "…", "block_id": "…" },
+  "pid": 81234,
+  "window_label": "alpha · 03 add-retry",
+  "started_at": "2026-12-11T15:30:00Z",
+  "restarts": [{ "at": "…", "exit_code": 137, "by": "watcher" }],
+  "workers": [{ "sandbox_id": "alpha-03-3f9a", "task": "03",
+                "attempts": 2, "auto_resumes": 1, "extra_spend_usd": 0.0,
+                "status": "agent_blocked" }],
+  "retire": { "requested_at": null, "ready_at": null }
+}
+```
+
+`state` is one of `starting`, `alive`, `dead`, `stopping`, `stopped`,
+`retiring`, `retired`. It is a cache: every command re-checks the live
+signals before trusting it.
+
+**Locks** are kernel `flock` locks, so a crashed holder never leaves a
+stale lock. Lock order is always `leads.lock` then `<project>.lock`.
+
+**`audit.jsonl`**, one JSON object per line, append-only:
+
+```json
+{"v":1,"time":"2026-12-11T15:30:02Z","action":"lead.start","result":"ok",
+ "actor":{"kind":"manager","session":"5d1e…"},
+ "project":"alpha","task":"03","detail":{"session_id":"9b2c…","model":"…"}}
+```
+
+- `action`: `lead.start|resume|stop|retire|fresh`, `window.rename`,
+  `nudge.sent`, `worker.run|resume|stop_seen|escalated`,
+  `brain.write|conflict|scan_hit|outbox_retry`, `limit.refused`,
+  `killswitch.on|off`, `sweep.orphan`, `config.invalid`.
+- `actor.kind`: `user` (a terminal with no crew variables), `manager`,
+  `lead`, `watcher`, `sweep`. Crew sets `BEAGLE_CREW_ROLE`,
+  `BEAGLE_CREW_PROJECT` in each session it starts and checks
+  `CLAUDE_CODE_SESSION_ID` against its records. This is attribution, not
+  authentication: another local process could claim a role.
+- Never logged: message bodies, prompt text, note text, secret values.
+  Nudges log only their request id and kind.
+
+**Rebuilding after a crash or a lost state folder** (`beagle crew doctor
+--rebuild`). Scout plus the machine hold everything needed:
+
+1. Open projects come from scout (`planning`, `active`, `paused`).
+2. Live leads: `~/.claude/sessions/*.json` entries named `lead-<project>`
+   whose pid is alive give the pid, session id and folder.
+3. Dead leads: each task file's `sessions = [...]` lists the sessions crew
+   attached; the transcript `~/.claude/projects/<slug>/<id>.jsonl` with an
+   `agent-name` record of `lead-<project>` confirms which one was the lead.
+   The newest such id is the one to resume.
+4. Windows: `rex window ls -s crew --json`, matched to leads by the pid of
+   each window's block (`rex block call … process`).
+5. Worker counters (auto-resumes, extra spend) are rebuilt from
+   `audit.jsonl`; if that is gone too, they are rebuilt from the sandbox run
+   folders and counted as already used up to the cap (fail safe).
+
+## Lead lifecycle
+
+```text
+                      beagle crew start <p>
+                               │  checks: config valid, no STOP, project open,
+                               │  slug ok, folder trusted, name free, max_leads
+                               ▼
+   ┌──────────┐  window + claude --session-id  ┌───────┐
+   │ (none)   │ ─────────────────────────────▶ │ alive │ ◀───────────────┐
+   └──────────┘                                └───┬───┘                 │
+                                    exit / crash   │  │ project done or  │ resume:
+                                    (rex wait)     │  │ dropped (watcher)│ claude --resume
+                                                   ▼  ▼                  │ --model --effort
+                                         ┌──────┐   ┌──────────┐         │
+                     auto_resume, under  │ dead │   │ retiring │         │
+                     max_restarts ──────▶│      │───┼──────────┼─────────┘
+                     or beagle crew lead └──┬───┘   └────┬─────┘
+                                            │ project    │ write-up done,
+                          beagle crew stop  │ closed     │ or retire_timeout
+                                 │          ▼            ▼
+                                 ▼       ┌──────────────────┐
+                           ┌─────────┐   │ retired (window  │
+                           │ stopped │   │ closed, record   │
+                           └─────────┘   │ moved)           │
+                                         └──────────────────┘
+```
+
+**Start** (`beagle crew start <project> [--dir D]`, task 07), all under
+`leads.lock` then `<project>.lock`:
+
+1. Refuse if `STOP` exists, the config is invalid, the project is missing
+   or `done`/`dropped`, or the slug breaks the naming rule.
+2. If a lead is recorded: check it is alive (below). Alive → focus its
+   window and stop. Dead → go to **Resume**. Never start a second one.
+3. Count live leads; refuse at `max_leads` (audit `limit.refused`).
+4. Resolve the folder and its real path. **Folder trust:** read
+   `~/.claude.json` → `projects["<real path>"].hasTrustDialogAccepted`. If it
+   is not `true`, refuse and tell the user to open `claude` once in that
+   folder. Crew never answers the trust dialog for the user.
+5. Refuse if `lead-<project>` is a live session name (Names).
+6. Render the role prompt to `prompts/lead-<sha>.md`.
+7. Find or create the Rex session `crew`
+   (`rex new crew --window manager` when missing). Run, with the absolute
+   `claude` path as the window's program:
+   `rex window new -s <crew> "<label>" -c <dir> --focus=false --json --
+   <claude> --session-id <new uuid> --name lead-<project> --model <m>
+   --effort <e> --append-system-prompt-file <prompt> --disallowedTools …`.
+   A new uuid every start; `--session-id` refuses an id whose transcript
+   exists, so a reused id fails loudly instead of forking a conversation.
+8. Wait (up to 30 s) for `~/.claude/sessions/<pid>.json` with this session
+   id. If the block exits fast, capture its screen into the audit detail,
+   close the window and fail.
+9. Write the state file, attach the session to the project's current task
+   (`beagle scout task attach`), and type the opening brief into the pane:
+   `[crew] You are the lead for <project>. Read the project and its current
+   task's handoff, then continue.`
+10. After the first reply, read the `model` field from the transcript. If it
+    differs from the requested model (an unknown name falls back quietly),
+    warn the user and audit it.
+
+**Alive check**, in order; the first definite answer wins:
+
+1. **Rex block** (primary): `rex block call -s <crew> -b <block> process`. A
+   missing block, or a process that is not our pid, means dead. The watcher
+   holds one `rex wait -s <crew> <block> --json` per lead, which returns
+   within about 0.3 s of the exit, with the exit code (0 clean, 143 SIGTERM,
+   137 killed).
+2. **Presence file** (fallback, also gives `idle`/`busy`): the
+   `~/.claude/sessions/*.json` entry with our session id, then `kill -0 pid`.
+   The file stays after `kill -9`, so the pid check is required.
+3. **Last resort** before any resume: `pgrep -f <session id>`. Any match
+   means a process is still using the session.
+
+**Resume** (`beagle crew lead <project>`, or the watcher):
+
+1. Hold `<project>.lock`. Run all three alive checks. **Resuming a live
+   session is not refused by Claude Code; it writes a twin turn into the
+   same transcript.** So any sign of life → focus, never resume.
+2. Open a new window in the same folder with
+   `<claude> --resume <id> --name lead-<project> --model <m> --effort <e>
+   --disallowedTools …`. Model and effort are always re-passed from the
+   current crew.toml (resume restores neither reliably); the role prompt is
+   not (the first prompt is snapshotted and a new file is ignored).
+3. Type `[crew] You were restarted (exit <code>). Re-read your current
+   task's log and handoff, then continue.` A lead that died mid-turn does not
+   continue by itself.
+4. If the rendered role prompt's hash differs from the recorded one, the
+   resumed lead still runs the old rules. `beagle crew lead` warns, and
+   `beagle crew lead <project> --fresh` stops it and starts a new session id
+   briefed from scout, keeping the old id in `previous_sessions`.
+
+The watcher resumes a crashed lead by itself only when `[leads] auto_resume`
+is on, the exit code was not 0 (a clean `/exit` was deliberate), and the
+lead has fewer than `max_restarts_per_day` restarts. Otherwise the lead stays
+`dead` and shows in `beagle crew` for the user or manager to resume.
+
+**Stop** (`beagle crew stop <project>`): type `[crew] Stopping: write your
+handoff now and reply when done.`, wait for the lead to run
+`beagle crew ready <project>` (up to 5 minutes), then `ctrl+u`, `/exit`,
+Enter; wait 15 s; then SIGTERM; then `rex window close`. Never `kill -9`
+first. Remove the presence file only after the pid is confirmed gone.
+State becomes `stopped`. A stopped lead is resumed by `beagle crew lead`.
+
+**Retire** (task 08): when the watcher sees `project_done` (or a minute's
+poll finds the project `done` or `dropped`), the lead becomes `retiring`, its
+window label `<project> · retiring`, and crew types: `[crew] The project is
+closed. Write its lessons to the brain with beagle crew brain write, write
+the final handoff, then run beagle crew ready <project>.` After `ready` or
+`retire_timeout`, crew stops it as above, moves the record to
+`leads/retired/` and audits `lead.retire` (with `timed_out` if so).
+
+**Sweep** (`beagle crew sweep`, by the watcher every 5 minutes and by the
+manager on demand) reports and fixes:
+
+| Found | Action |
+|---|---|
+| Lead whose project is `done`/`dropped` | Retire it |
+| Lead record whose project no longer exists | Retire it without a write-up; report |
+| Open project whose lead is dead | Resume if allowed, else report |
+| Live session named `lead-*`/`crew-*` crew doesn't know | Report only; never kill an unknown session |
+| Window in `crew` with no lead | Report; close it only if its block has exited |
+| Stale presence file (pid dead) of a crew session | Remove it |
+| Brain outbox request older than 24 h | Block the lead's task, or the manager's if retired |
+
+## Message protocol
+
+Manager and leads talk through Claude Code's own `SendMessage`, addressed by
+name (`lead-<project>`, `crew-manager`). What the research found, and what
+crew does about it:
+
+- **Sending is fire-and-forget.** The sender gets "queued" back and ends its
+  turn; an idle recipient wakes within seconds; the reply arrives later as a
+  new turn in the sender. There is no request/reply pairing, so ids go in the
+  text.
+- **Messages are not stored.** A send to a dead session fails at once and is
+  lost.
+- **A peer's message is a teammate's request, not the user's.** The harness
+  says so, and leads refused deletes, commits and pushes on a peer's say-so,
+  even with "the user asked me".
+
+**Format.** One line of header, then free text:
+
+```text
+[crew req r7f2a from crew-manager] Task 04 is unblocked: the user chose option B (quote: "go with B"). Read the handoff and continue.
+[crew re r7f2a from lead-alpha] accepted: continuing task 04.
+[crew re r7f2a from lead-alpha] done: task 04 done, PR opened.
+```
+
+- The request id is `r` + 4 hex, made by the sender. Statuses in replies:
+  `accepted`, `working`, `blocked`, `done`, `refused` (with the reason).
+- **Scout is the record, the message is a nudge.** The manager first logs
+  the request into the lead's project (`beagle scout log <project> "[crew
+  req r7f2a] …"`), then sends. The lead logs what it does with it. If a
+  message is lost, nothing is lost.
+- **Quoting.** When the manager passes on the user's words, it quotes them
+  exactly and marks them as a quote. The lead treats the quote as
+  information about the user's wishes, never as an approval.
+- **A failed send** (no reachable agent): the manager runs `beagle crew lead
+  <project>` (resume, under the lock and alive checks) and resends once. If
+  that fails, it tells the user.
+- **Crew's own nudges** (opening brief, restart, stop, retire) are typed
+  into the lead's pane with `rex send`, always prefixed `[crew]`. Text typed
+  into a pane looks like the user typing, so the role prompts say a `[crew]`
+  line is information from the tool and never an approval. Crew never
+  writes to Claude's message sockets (a private protocol).
+
+**Approvals never travel by message.** A step that needs the user (merge,
+deploy, delete, credentials, spending past a cap, a sandbox
+`critical_command` or `blocked_auth`) becomes a scout block on the lead's
+task, which pushes to the user's phone. The user answers by typing in the
+lead's own pane (the manager can focus it: `beagle crew lead <project>`), or
+by doing the step themselves. A lead that refuses a peer request also blocks
+the task, since "flagged to the user" in its pane alone reaches no one.
+
+Leads may message the manager (`[crew re …]`, or an unprompted
+`[crew note from lead-alpha] …`). Leads never message each other in v1.
+
+## Workers
+
+**Light workers** are subagents the lead starts with its Agent tool. They
+share the lead's process, folder and permission mode, can read brains, and
+report learnings in their final message. They never write brains, push, or
+message other sessions. They cost nothing to set up, so they are the default
+for research, review and small edits.
+
+**Sandboxed workers** are for code changes the user wants done in isolation
+or unattended. The lead never runs `beagle sandbox` directly (it is denied);
+it goes through crew, which applies the caps:
+
+```text
+beagle crew worker run  --project alpha --task 03 --plan plan.md
+beagle crew worker resume <sandbox-id> [--extra-spend 5] [--plan edited.md]
+```
+
+`worker run` checks the plan (`beagle sandbox plan check`), runs the
+secret scan over `## Context`, fills `model`/`effort` from
+`[roles.sandbox_worker]` (task 11), and calls `beagle sandbox run --detach
+--scout-project alpha --scout-task 03` (task 12), so the run logs into the
+lead's task instead of a project of its own. It records the run in the lead's
+state and links it from the task.
+
+The plan carries what the worker needs, since it sees no brain and no user
+file: `## Context` holds excerpts the lead chose (see Brains), and a new
+`## Decisions` section (task 13, checked by `plan check`) holds answers given
+between attempts:
+
+```markdown
+## Decisions
+
+- 2026-12-11 (lead) Q: retry on 429 as well as 503? A: yes, same backoff.
+- 2026-12-12 (user, in lead pane) Q: may the PR change the public API? A: no.
+```
+
+**Stop handling** (task 13). The watcher follows the sandbox event spool
+(`~/.local/state/beagle/events/sandbox.jsonl`) and acts only on runs crew
+started. On every stop it types into the lead's pane: `[crew] Worker
+sbx-<id> stopped: <reason>. Summary: <one line>. Checkpoint: <path>.` What
+happens next:
+
+| Stop reason | Who acts | Auto-resume? | Rule |
+|---|---|---|---|
+| `done` | Lead | No | Lead checks the done-when and draft PRs, folds the checkpoint's learnings into its notes, moves the task on. Marking PRs ready or merging is the user's (block). |
+| `agent_blocked` | Lead, else the user | Only if `auto_resume`, under `max_auto_resumes`, and the lead answered within the plan's scope | Lead writes the answer in `## Decisions` and runs `worker resume`. A question that is risky or outside the plan → scout block. |
+| `no_progress` | Lead | Same caps, once per task | Lead narrows the plan (Decisions) and resumes; a second `no_progress` on the same task → block. |
+| `budget` | Lead, else the user | Same caps, and only within `max_extra_spend` for the task | Extra spend above the per-task allowance → block. Default allowance is 0, so by default this always reaches the user. |
+| `timeout` | Lead, else the user | Same caps | Same as `budget`; extra time counts as an auto-resume. |
+| `killed` | Watcher | If crew didn't kill it: same caps | Killed by `stop`/`stop --all` → nothing. Container died → treat as a crash. |
+| `blocked_auth` | **The user** | **Never** | Always a scout block naming the identity. The user fixes it and resumes from the lead's pane or the sandbox CLI. |
+| `critical_command` | **The user** | **Never** | Always a scout block with the refused command. The user edits the plan or does the step. |
+
+Caps are counted by crew per scout task, in the lead's state, and checked by
+`worker resume`, whoever calls it. A refused resume is audited as
+`limit.refused` and blocks the task. Duplicate stop events (the spool can
+repeat) are de-duplicated by `(sandbox id, attempt)`.
+
+## Brains
+
+Crew adopts the protocol from [`research/brains.md`](research/brains.md),
+which survived a concurrent-write experiment with 60 notes and 0 conflicts.
+
+**Who writes.** Leads only, at task close or project close (retire), through
+`beagle crew brain write --brain <name> --request <file.json>`. Workers never
+write; they hand learnings to the lead. The manager writes only when the user
+asks in chat. Self-heal fixes a lead finds while reading are queued and
+written at close with its lessons. Nobody runs bare `git` in a brain repo.
+
+**The request** lists operations: `put_note` (full text), `add_link` (hub,
+target, summary line), `bump_updated` (note), `replace_section` (note,
+heading, new text, and a hash of the text the lead last read). Crew checks
+the brain is in the project's `brains` list, paths stay inside that brain,
+filenames aren't banned and frontmatter parses, then saves the request to the
+outbox and runs the loop.
+
+**The loop**, in crew's own clone (`brain/clone/<repo>/`), never the user's
+checkout:
+
+```text
+flock brain/<repo>.lock (capped wait; on timeout the request stays in the outbox)
+for attempt in 1..=10:
+    git fetch origin main; git reset --hard origin/main
+    re-apply the request to the fresh tree (idempotent)
+    validate: frontmatter parses, one updated:, no conflict markers, no cross-brain link
+    secret scan of touched paths: any hit → abort, no retry
+    tree equals origin/main → success ("already upstream")
+    git commit -- <touched paths>      (never -a, never add -A)
+    git push origin HEAD:main → ok: drop from outbox; rejected: backoff + jitter, retry
+give up → request stays in the outbox; the watcher retries it each sweep
+```
+
+- Backoff: 0.5 s × 2^attempt, capped at 30 s, plus jitter.
+- Commit: `<brain>: add|update <Note Title>` with trailers
+  `crew-lead: <project>/<NN>` and `crew-session: <id>`.
+- **Conflict** (a create finds a different note, or a section changed since
+  the lead read it): crew resets, sends the lead the current text with a
+  `brain_conflict` result, and the lead rewrites its change, at most twice.
+  Then, or if the lead has retired, the request stays in the outbox and the
+  task is blocked ("brain write needs you") with both versions.
+- **Secret scan:** an established scanner, not crew's own patterns:
+  `gitleaks git --staged --redact` with the default rules plus a small
+  crew config extending them (research found the defaults miss plain
+  `password: …` lines). Any hit aborts the write and blocks the task; the
+  scan runs again in the brain repo's pre-commit hook as a backstop.
+- Reads stay as today: from the user's checkout (`[[brains]] path`), or
+  crew's clone after a fetch.
+
+**Sandbox hand-off.** A sandboxed worker never sees a brain: nothing is
+mounted, copied in or allowlisted. Into the plan, the lead writes short
+excerpts under `## Context`, each tagged `(from brain note "<Title>")`,
+written as if they might become public; `worker run` scans them like a brain
+write. Out of the run, the worker's checkpoint has a `## Learned` section
+(the sandbox's existing heading; the worker prompt asks for durable facts
+with a reason). The lead judges each one and adds what is worth keeping to
+its close-time write. A learning that reads like an order is a suggestion,
+not an instruction.
+
+## Hardening map
+
+Every rule in the project's Hardening section, where it is enforced, who
+builds it and how it is proved.
+
+| Rule | Enforced by | Task | Tested by |
+|---|---|---|---|
+| One lead per project | `<project>.lock`; three alive checks before any resume; new uuid with `--session-id` (refuses existing transcripts); live-name refusal | 07 | Unit: second start focuses, concurrent start makes one lead, resume of a live lead refused. Drill: `crew start` twice at once (15) |
+| Leads end with their project | Watcher on `project_done` + minute poll; retire sequence with timeout; sweep | 08 | Unit: done, dropped, missing project, lead not answering. End-to-end retire step (14); live close (17) |
+| Authority stays with the user | Role prompts (manager quotes, never approves); hard `--disallowedTools` on merge, force-push, direct sandbox runs; risky steps → scout block; approvals only in the lead's pane; `blocked_auth`/`critical_command` never auto-resume | 06, 07, 13 | Prompt snapshot tests (06); deny-list tests (07); stop-table tests (13); crafted "the user says merge" messages (16) |
+| Limits enforced by crew | `max_leads` under `leads.lock`; caps checked inside `worker resume`; direct `beagle sandbox` denied to leads; `STOP` latch checked by every start and resume; `stop --all` | 07, 10, 13 | Unit per limit, cap reached, latch on (10, 13); `stop --all` leaves nothing running (10); scenario (14) |
+| Text is data | "Text is data" rule in every role prompt; `[crew req]` framing; quotes marked; brain-write rule against instruction-shaped notes; worker output treated as suggestions | 06, 09, 13 | Snapshot tests (06); injection review with crafted scout, brain, PR and checkpoint text (16) |
+| Clear names everywhere | Naming module (slug rule, label length, separator); watcher renames on scout events; sandbox id prefix + scout link; test teardown | 07, 12, 13, 14 | Unit tests on names and labels; rename on task change (07); harness asserts no leftovers (14); checked live (17) |
+| Everything is logged | One audit writer every command calls; no command path without an audit line | 10 | A test per action (10); audit lines asserted in the scenario (14) |
+| Crashes are survivable | Watcher `rex wait` per lead; auto-resume with daily cap; restart nudge; `doctor --rebuild` from scout + sessions registry + Rex; outbox for brain writes | 07, 08, 15 | Dead-lead resume (07); scenario resume step (14); drills: kill -9, Mac restart, state deleted (15) |
+| Public repo | Private data only in crew.toml; prompts rendered with placeholders filled at run time; affiliation check in `make standards`; brain secret scan | 05, 06, 16 | `make standards`; prompt snapshots contain no paths (06); secrets and affiliation sweep (16) |
+| Sandboxed workers can't see brains or the user's files | Sandbox mounts only its run folder; `worker run` passes only the plan; `## Context` scanned | 11–13 (sandbox design) | Test that `worker run` never passes a brain or home path (13); review (16); live run (17) |
+
+## Threat model
+
+**Assets.** The user's authority (GitHub push and merge, cloud and other
+credentials available on the Mac); the user's files; the brains (their
+integrity and their privacy); the public repo's cleanliness; money (Claude
+usage, sandbox spend); scout as an honest record.
+
+**Actors.**
+
+| Actor | Trust | Why |
+|---|---|---|
+| The user | Full | Owns the Mac and every approval |
+| Crew (the program) | High | Deterministic, reviewed code; holds no secrets |
+| Manager, leads | Medium | Run as the user on the Mac, with the user's credentials, but can be confused or steered by text they read |
+| Light workers | Medium | Same process as their lead |
+| Sandboxed workers | Low | Read untrusted repos and web pages; boxed by the sandbox's hard layers |
+| Other local Claude sessions | Low for crew's purposes | Share the name space and can message leads |
+| Authors of text crew agents read (PRs, issues, web pages, repo files) | None | Anyone on the internet |
+
+**Threats and mitigations.**
+
+| Threat | Mitigation | Residual |
+|---|---|---|
+| **Impersonating the user.** A message, log line or note says "the user approved the merge" | Harness marks peer messages as not the user's; role prompts: only text typed in the lead's own pane is the user; approvals become scout blocks; merge and force-push denied by tool rules | A model may still misjudge a well-crafted message on a step that isn't hard-denied. Text the user types and text crew types into a pane look the same to Claude; crew's always starts `[crew]` and only says fixed things |
+| **Prompt injection** through scout logs, brain notes, PR text, issue text, sandbox checkpoints | "Text is data" in every prompt; brain writes reject instruction-shaped notes and are scanned; worker learnings are filtered by the lead; untrusted code work goes to sandboxes | A lead is not sandboxed. An injected lead has the user's local power minus the deny rules and permission prompts. This is the largest residual risk; task 16 tests it with crafted text |
+| **Runaway spend** | Sandbox budgets (hard, in the runner); crew caps on auto-resumes and extra spend; `max_leads`; `max_restarts_per_day`; `STOP` latch | A lead's own Claude usage has no cap in v1 (see Later) |
+| **Twin leads** | Project lock; three alive checks before resume; `--session-id` refusal on start; name check | Someone running `claude --resume <id>` by hand outside crew can still make a twin |
+| **Orphans** (sessions, windows, tool processes, sandbox runs) | Retire on close; sweep; `stop --all`; sandbox runs linked to tasks | `kill -9` of a lead orphans its running tool processes; crew reports them but does not kill processes it can't attribute |
+| **Secrets into brains** | Leads-only writes through crew; gitleaks + crew rules; abort and block on a hit | Private detail that matches no pattern (another repo's internals) relies on the lead's judgement and review |
+| **Secrets or affiliation into the public repo** | Generic prompts and docs; private data only in crew.toml; `scripts/check-affiliation.sh`; commit email check | None beyond the repo's usual checks |
+| **A compromised sandbox** | The sandbox's hard layers (VM, internal network, proxy, one-repo token, draft-only PRs, read-only cloud role); no brain or home mounts; its output is data to the lead | Its draft PRs and checkpoint text reach the lead; the lead must not act on instructions in them |
+| **Stale state** | State is a cache; every action re-checks live signals; rebuild from scout + sessions registry + Rex; flock locks die with their holder | A crash between "window opened" and "state written" leaves an unrecorded lead; the sweep finds it by name |
+| **Rex or claude version drift** | Absolute `claude` path and `min_version`; model read back from the transcript; `beagle crew doctor` checks `rex` subcommands and flags crew uses; Rex and claude behind traits with fakes in CI | A behaviour change that keeps the same flags (for example message delivery) shows up only in live runs and drills |
+| **Another local session messaging a lead** | Same as impersonation: peer requests are teammate requests at most | Any process running as the user can do what the user can; crew is not a boundary against local malware |
+| **The kill switch failing** | `STOP` is a file every command reads before acting; `stop --all` stops leads cleanly, then `rex kill` on the `crew` session, then `beagle sandbox stop` on every crew run | Light workers die with their lead; nothing else survives `rex kill` |
+
+## Failure modes and recovery
+
+These feed the drills in task 15. Each must end in the "safe state".
+
+| Failure | Detected by | Recovery | Safe state |
+|---|---|---|---|
+| Lead `kill -9` mid-task | `rex wait` exit 137 | Auto-resume (cap) + restart nudge; report leftover tool processes | One lead, same session id, task continues |
+| `crew start` twice at once | Project lock | Second waits, then sees a live lead and focuses it | One lead |
+| Mac restart | Watcher starts at login (launchd), blocks are gone | Leads treated as crashed: resumed under the daily cap. If Rex re-runs the old `--session-id` command, it fails "already in use", which crew ignores | Leads resumed or shown dead |
+| Rex server dies | Every `rex wait` fails | Watcher retries Rex with backoff, then resumes leads in a new `crew` session | As above |
+| Watcher dead | launchd restarts it; `beagle crew` shows the heartbeat age | Leads keep working; renames, stop handling and sweeps catch up on restart from the spools' last position | Nothing lost; actions delayed |
+| Manager closed | Nothing needs it | Leads keep working; blocks still push; `beagle crew manager` resumes it | Work continues |
+| Invalid crew.toml | Every command validates first | Refuse to act, print errors; running leads untouched | No new actions |
+| Trust prompt on a new folder | Trust flag check before start | Refuse with instructions | No lead started |
+| Unknown model name | Transcript model differs from request | Warn and audit; the user fixes crew.toml and runs `lead` to resume with it | Lead running on the fallback, flagged |
+| Session name taken by a non-crew session | Registry scan | Refuse with the other session's pid and folder | No lead started |
+| Brain push conflict | Push rejected | Backoff, re-apply, retry; give-up → outbox | Write lands later or blocks the task |
+| Brain secret hit | Scan | Abort, audit without value, block | Nothing written |
+| Brain remote unreachable | Fetch fails | Outbox, retried each sweep; blocked after 24 h | Nothing lost |
+| Podman VM down when a worker starts | `beagle sandbox run` fails fast | `worker run` reports the error to the lead and audits it; no retry loop | Task unchanged, lead told |
+| Sandbox stop event repeated | De-dup on (id, attempt) | Ignore the repeat | One action per stop |
+| Lead stuck on a permission prompt | Presence `busy` with no transcript growth for 30 min | Shown in `beagle crew` as stuck; no automatic action | The user sees it |
+| State folder deleted | Missing files | `beagle crew doctor --rebuild` | State rebuilt; worker caps counted as used |
+| Scout store unreachable | Scout calls fail | Refuse starts and retires; leave leads running | No new actions |
+
+## Out of scope, and later
+
+- **A phone view of crew.** Blocks already reach the phone through scout;
+  a crew screen in the Beagle app comes later.
+- **Non-Claude runners** (codex and others) for leads. They have no
+  `SendMessage`; they would need a beagle inbox (a file-based queue crew
+  delivers). `runner` exists in the config so this can be added.
+- **`claude --bg` / `claude agents`** as the lead runner instead of a Rex
+  window. Not tested yet.
+- **A stronger approval channel**, such as `beagle crew approve` confirmed
+  with Touch ID, so the user can approve from the manager chat.
+- **A per-lead usage cap** read from transcripts.
+- **Routing interactive brain writes** (outside crew) through the same
+  protocol.
+- Leads messaging each other; several machines; several users.
+
+## Decisions (Matt, 2026-12-11)
+
+1. **Approvals:** by typing in the lead's pane. No `crew approve` in v1.
+2. **Merging:** off by default; `merge_on_green = true` per project.
+3. **Lead permissions:** Claude Code's allow/deny tool rules, as agentd
+   uses them, shared code; anything not allowed asks in the pane.
+4. **Brain pushes:** crew pushes to the brain repo after an established
+   secret scanner (gitleaks) passes.
+5. **Brain allowlist:** per project in crew.toml.
+6. **Crashed leads:** resumed automatically, up to 3 times a day, also after
+   a Mac restart; then the manager reports it.
+7. **Role prompt updates:** warn and offer `beagle crew lead --fresh`.
