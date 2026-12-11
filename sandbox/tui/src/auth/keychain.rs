@@ -51,6 +51,7 @@ const MAX_LINE: usize = 4000;
 /// The Keychain under one service name, taking over items from the service
 /// older builds used.
 #[derive(Debug, Clone)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // read on macOS only
 pub struct Keychain {
     service: String,
     legacy: String,
