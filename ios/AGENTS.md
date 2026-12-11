@@ -61,11 +61,17 @@ Beagle/             the app target
                     SandboxListView (live, then ended runs) → SandboxRunView (status, checkpoint,
                     PRs that open on GitHub, recent proxy traffic; its scout project opens in
                     Scout's screens), SandboxStyle (the TUI's statuses, words and colours)
+  Tools/Recap/      recap (read-only): RecapTool (beagle://recap/<id> → that recap; any other
+                    recap link → the list), API/ (GET /v1/recap, /v1/recap/{id}, …/diff,
+                    …/comments), RecapListView (by state; archived toggle) → RecapView (Summary
+                    in RecapSummaryView · Diff in RecapDiffView, parsed by UnifiedDiff ·
+                    Comments in RecapCommentsView), RecapStyle (the TUI's words and colours)
   Demo/DemoServer.swift   Debug only: an in-app fake beagle serve (`-demo-server`)
   Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token;
                           `-demo-notification <link>` posts a real banner for UI tests to tap
   Demo/DemoRex.swift      its /v1/rex/sessions routes
   Demo/DemoTandem.swift   its /v1/tandem routes (one PR per stage)
+  Demo/DemoRecap.swift    its /v1/recap routes (each state, archived, a big diff, every thread kind)
   Demo/DemoSandbox.swift  its /v1/sandbox routes (running, blocked on a login, done)
   Demo/DemoAgent.swift    its /v1/agent routes (`-demo-agentd-stopped` adds the daemon-down banner)
   Demo/DemoServerMode.swift  its /v1/server-mode routes; POST …/extend moves the demo end
