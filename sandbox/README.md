@@ -408,8 +408,11 @@ the App can't.
   Lambda environment variables, ECS task definitions, CloudFormation
   parameters, EC2 user data, DynamoDB items and log events. Give AWS only
   to plans that need it.
-- **A dev build of `beagle` loses Keychain access** after every rebuild
-  ("wants approval"): run the `auth set-*` commands again.
+- **Keychain items are readable by `/usr/bin/security`** without a
+  dialog, so they survive `beagle update` and rebuilds (`beagle` is
+  ad-hoc signed, so each build is a new app to the Keychain; Apple's tool
+  is not). Any process running as you could read them that way; it could
+  already run `beagle` to the same effect.
 - **Runs as you on the Mac unless host-user mode is set up**
   ([above](#host-user-mode-recommended)). In host-user mode a `beaglesbx`
   that escaped the VM could still edit any run folder (plan, `net/` lists),
@@ -430,7 +433,8 @@ the App can't.
 | Symptom | Fix |
 |---|---|
 | `run` exits 10 at once with a `set-claude` hint | No Claude token stored: `claude setup-token`, then `beagle sandbox auth set-claude`. |
-| `auth status` or `doctor` says the Keychain wants approval | `beagle` was upgraded or rebuilt: run the `auth set-*` commands again. |
+| `auth status` or `doctor` says the Keychain wants approval | An item stored by an older build (or a dev build) that this build can't read: run the `auth set-*` command it names once. From then on upgrades keep it. |
+| "the Keychain did not answer within 10 s" | The login Keychain is locked: unlock it (`security unlock-keychain`) and try again. |
 | `run` fails: image not built | `beagle sandbox image build` (`--browser` for `browser = true` plans, `--toolchains` for `toolchains` plans); rebuild after upgrading `beagle`. |
 | `cargo`/`python3` not found in a run | Add `toolchains = ["rust"]` (or `"python"`) to the plan's frontmatter and `image build --toolchains`. |
 | `doctor`: `podman machine: none` | `podman machine init`. A stopped machine is fine: `run` starts it. |

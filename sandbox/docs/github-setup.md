@@ -73,7 +73,7 @@ beagle sandbox auth set-github \
 
 `set-github` checks the IDs are numbers and the key is a usable RSA key,
 then stores all three in the macOS Keychain (service
-`beagle-sandbox.github`). It never prints the key. Then delete the file
+`beagle-sandbox.github.v2`). It never prints the key. Then delete the file
 it names, and empty the Trash if you dragged it there:
 
 ```sh

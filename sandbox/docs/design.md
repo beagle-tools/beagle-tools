@@ -313,9 +313,12 @@ token reaches every repo the login can, so the hook also keeps pushes on
 **Claude.** A long-lived subscription token from `claude setup-token`
 (decided in task 11; not an API key). `beagle sandbox auth set-claude`
 reads it from stdin with echo off and stores it in the Keychain (service
-`beagle-sandbox.claude-oauth-token`); `auth status` says whether it is
-there and never prints it. Reads never show a Keychain dialog, so a
-detached runner can't hang on one. Each iteration's `podman exec` gets
+`beagle-sandbox.claude-oauth-token.v2`); `auth status` says whether it is
+there and never prints it. Items are written and read through Apple's
+`/usr/bin/security`, so every build of `beagle` (ad-hoc signed, a new app
+to the Keychain each upgrade) reads them without a dialog; a call that
+would wait on one (a locked Keychain) fails after 10 s, so a detached
+runner can't hang (`sandbox/tui/src/auth/keychain.rs`). Each iteration's `podman exec` gets
 `--env CLAUDE_CODE_OAUTH_TOKEN` (the name only) and the value in podman's
 own process environment, which podman copies into the exec: the token is
 not on any command line (`ps`), not in the container's stored config

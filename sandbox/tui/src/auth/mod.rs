@@ -6,7 +6,7 @@
 //! claude setup-token ─(copy)─▶ beagle sandbox auth set-claude (stdin, no echo)
 //!                                   │
 //!                                   ▼
-//!              Keychain  service beagle-sandbox.claude-oauth-token
+//!              Keychain  service beagle-sandbox.claude-oauth-token.v2
 //!                                   │ load (never prompts)
 //!                                   ▼
 //! runner ── Command::env(CLAUDE_CODE_OAUTH_TOKEN, …) ──▶ podman exec --env CLAUDE_CODE_OAUTH_TOKEN …
@@ -27,6 +27,7 @@
 //! go.
 
 pub mod keychain;
+pub mod security;
 
 use std::io::{self, BufRead, Read, Write};
 use std::process::{Command, ExitCode};
@@ -34,7 +35,10 @@ use std::process::{Command, ExitCode};
 pub use keychain::{Keychain, NEEDS_APPROVAL};
 
 /// The Keychain service the token is stored under.
-pub const SERVICE: &str = "beagle-sandbox.claude-oauth-token";
+pub const SERVICE: &str = "beagle-sandbox.claude-oauth-token.v2";
+
+/// Where older builds kept it ([`Keychain`] moves it over).
+pub const LEGACY_SERVICE: &str = "beagle-sandbox.claude-oauth-token";
 
 /// The Keychain account under [`SERVICE`].
 pub const ACCOUNT: &str = "beagle";
@@ -69,7 +73,7 @@ pub trait SecretStore {
 /// The Keychain store the token lives in.
 #[must_use]
 pub fn keychain() -> Keychain {
-    Keychain::new(SERVICE)
+    Keychain::new(SERVICE, LEGACY_SERVICE)
 }
 
 /// Claude's token. It has no `Display`, and `Debug` hides it, so it can't
