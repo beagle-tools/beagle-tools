@@ -757,8 +757,8 @@ finishes its write-up. The record and the catalog live in `recap::push`
 - `body` is `✔ Merged` or `✖ Closed without merging`; `N new comments`
   (`1 new comment`); or the write-up's first line of prose (headings
   skipped, cut to 240 characters). Never a comment's text or the diff.
-- `link` is `beagle://recap/<id>`. The app has no Recap screens yet, so a
-  tap opens its home screen.
+- `link` is `beagle://recap/<id>`; a tap opens that recap in the app's
+  Recap screens.
 
 **When it's written.** Recap has no daemon: these are written by the
 command (or the open TUI) that notices.

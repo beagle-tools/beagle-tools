@@ -27,7 +27,8 @@ struct ToolsTests {
   }
 
   @Test func toolsWithoutScreensAreComingSoon() {
-    for tool in Tools.all where !["scout", "rex", "agent", "tandem", "sandbox"].contains(tool.id) {
+    for tool in Tools.all
+    where !["scout", "rex", "agent", "tandem", "sandbox", "recap"].contains(tool.id) {
       #expect(!tool.isAvailable, "\(tool.id)")
     }
   }
@@ -41,6 +42,11 @@ struct ToolsTests {
     #expect(Tools.named("sandbox")?.name == "Sandbox")
     #expect(Tools.named("sandbox")?.isAvailable == true)
     #expect(Tools.named("sandbox")?.systemImage == "shippingbox")
+  }
+
+  @Test func recapHasScreens() {
+    #expect(Tools.named("recap")?.name == "Recap")
+    #expect(Tools.named("recap")?.isAvailable == true)
   }
 
   @Test func agentHasScreens() {
@@ -88,19 +94,20 @@ struct LinkTests {
     #expect(Tools.path(for: link)?.count == 3)
     #expect(Tools.path(for: try #require(URL(string: "beagle://scout")))?.count == 1)
     #expect(Tools.path(for: try #require(URL(string: "beagle://pair?server=x&token=y"))) == nil)
-    #expect(Tools.path(for: try #require(URL(string: "beagle://recap/x"))) == nil)
+    #expect(Tools.path(for: try #require(URL(string: "beagle://rca/x"))) == nil)
     let run = try #require(URL(string: "beagle://sandbox/fix-retry-3f9a"))
     #expect(Tools.path(for: run)?.count == 2)
     #expect(Tools.path(for: try #require(URL(string: "https://scout/projects/p"))) == nil)
   }
 
   @Test func aPushLinkWithNoScreenOpensHome() throws {
-    for link in ["beagle://recap/widgets-12", "BEAGLE://Recap/x", "beagle://rca/2026-12-01-x"] {
+    for link in ["beagle://standup/2026-12-01", "BEAGLE://Rca/x", "beagle://rca/2026-12-01-x"] {
       #expect(Tools.opensHome(try #require(URL(string: link))), "\(link)")
     }
     for link in [
       "beagle://pair?server=x&token=y", "beagle://scout/projects/p", "https://sandbox/x",
       "beagle://made-up-tool/x", "beagle://sandbox/fix-retry-3f9a", "beagle://sandbox/Odd/x",
+      "beagle://recap/widgets-12",
     ] {
       #expect(!Tools.opensHome(try #require(URL(string: link))), "\(link)")
     }
@@ -227,6 +234,36 @@ struct SandboxLinkTests {
       #expect(SandboxTool.links(segments)?.isEmpty == true, "\(segments)")
     }
     for text in ["beagle://sandbox", "beagle://sandbox/", "beagle://sandbox/a/b"] {
+      #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
+    }
+  }
+}
+
+/// Where a recap push's link goes: `beagle://recap/<id>` (docs/serve-push.md, Recap).
+@MainActor
+struct RecapLinkTests {
+  @Test func aRecapLinkOpensThatRecap() {
+    #expect(
+      RecapTool.links(["widgets-12"]).map { $0.map { $0 as? RecapRoute } } == [
+        RecapRoute(id: "widgets-12")
+      ])
+  }
+
+  @Test func theRegistryOpensTheListThenTheRecap() throws {
+    let link = try #require(URL(string: "beagle://recap/widgets-12"))
+    let path = try #require(Tools.path(for: link))
+    var expected = NavigationPath()
+    expected.append(HomeRoute.tool("recap"))
+    expected.append(RecapRoute(id: "widgets-12"))
+    #expect(path == expected)
+    #expect(!Tools.opensHome(link))
+  }
+
+  @Test func anyOtherRecapLinkOpensTheListNotThePairSheet() throws {
+    for segments in [[], [""], ["widgets-12", "diff"]] {
+      #expect(RecapTool.links(segments)?.isEmpty == true, "\(segments)")
+    }
+    for text in ["beagle://recap", "beagle://recap/", "beagle://recap/a/b"] {
       #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
     }
   }

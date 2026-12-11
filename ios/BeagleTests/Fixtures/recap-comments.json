@@ -1,0 +1,124 @@
+{
+    "id": "widgets-42",
+    "fetched": "2026-11-19T09:05:00Z",
+    "threads": [
+        {
+            "id": "t-901",
+            "kind": "inline",
+            "path": "src/hooks.rs",
+            "line": 88,
+            "resolved": false,
+            "outdated": false,
+            "state": null,
+            "place": "src/hooks.rs:88",
+            "read": false,
+            "comments": [
+                {
+                    "id": "901",
+                    "author": "hubot",
+                    "bot": false,
+                    "context": false,
+                    "created": "2026-11-19T08:50:00Z",
+                    "body": "Should this back off?",
+                    "url": "https://github.com/acme/widgets/pull/42#discussion_r901"
+                },
+                {
+                    "id": "902",
+                    "author": "octocat",
+                    "bot": false,
+                    "context": false,
+                    "created": "2026-11-19T08:55:00Z",
+                    "body": "Yes, adding `Backoff`.",
+                    "url": "https://github.com/acme/widgets/pull/42#discussion_r902"
+                }
+            ],
+            "review": {
+                "in_short": "Yes: the reply already adds a backoff.",
+                "markdown": "## Detail\n\nCap the total wait so a dead endpoint gives up within a minute.",
+                "current": false
+            }
+        },
+        {
+            "id": "t-910",
+            "kind": "inline",
+            "path": "src/retry.rs",
+            "line": null,
+            "resolved": true,
+            "outdated": true,
+            "state": null,
+            "place": "src/retry.rs",
+            "read": false,
+            "comments": [
+                {
+                    "id": "910",
+                    "author": "hubot",
+                    "bot": false,
+                    "context": false,
+                    "created": "2026-11-19T08:51:00Z",
+                    "body": "Nit: name it `max_attempts`.",
+                    "url": "https://github.com/acme/widgets/pull/42#discussion_r910"
+                }
+            ],
+            "review": {
+                "in_short": "Renamed; nothing left to do.",
+                "markdown": "## Detail\n\nThe field is `max_attempts` now.",
+                "current": true
+            }
+        },
+        {
+            "id": "c-5",
+            "kind": "conversation",
+            "path": null,
+            "line": null,
+            "resolved": false,
+            "outdated": false,
+            "state": null,
+            "place": "conversation",
+            "read": true,
+            "comments": [
+                {
+                    "id": "5",
+                    "author": "ci-bot[bot]",
+                    "bot": true,
+                    "context": true,
+                    "created": "2026-11-19T08:40:00Z",
+                    "body": "Build passed.",
+                    "url": "https://github.com/acme/widgets/pull/42#issuecomment-5"
+                },
+                {
+                    "id": "6",
+                    "author": "hubot",
+                    "bot": false,
+                    "context": false,
+                    "created": "2026-11-19T08:45:00Z",
+                    "body": "Looks good overall.",
+                    "url": "https://github.com/acme/widgets/pull/42#issuecomment-6"
+                }
+            ],
+            "review": null
+        },
+        {
+            "id": "r-77",
+            "kind": "review",
+            "path": null,
+            "line": null,
+            "resolved": false,
+            "outdated": false,
+            "state": "APPROVED",
+            "place": "review \u00b7 approved",
+            "read": false,
+            "comments": [
+                {
+                    "id": "77",
+                    "author": "hubot",
+                    "bot": false,
+                    "context": false,
+                    "created": "2026-11-19T09:00:00Z",
+                    "body": "Ship it.",
+                    "url": "https://github.com/acme/widgets/pull/42#pullrequestreview-77"
+                }
+            ],
+            "review": null
+        }
+    ]
+}

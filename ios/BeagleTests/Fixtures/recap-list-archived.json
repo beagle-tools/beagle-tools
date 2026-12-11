@@ -1,0 +1,15 @@
+{
+    "recaps": [
+        {
+            "id": "widgets-30",
+            "repo": "acme/widgets",
+            "number": 30,
+            "title": "ABC-100: bump the retry limit",
+            "state": "merged",
+            "ticket": "ABC-100",
+            "created": "2026-10-01T09:00:00Z",
+            "url": "https://github.com/acme/widgets/pull/30"
+        }
+    ],
+    "warnings": []
+}

@@ -44,6 +44,10 @@
           answer
         } else if let answer = DemoTandem.answer(request.httpMethod ?? "GET", path) {
           answer
+        } else if let answer = DemoRecap.answer(
+          request.httpMethod ?? "GET", path, request.url?.query())
+        {
+          answer
         } else if let answer = DemoSandbox.answer(request.httpMethod ?? "GET", path) {
           answer
         } else if let answer = DemoServerMode.answer(
@@ -116,7 +120,8 @@
       return [
         "/v1/health": ["ok": true],
         "/v1/version": [
-          "beagle": "0.0.0-demo", "api": 1, "tools": ["scout", "agent", "tandem", "sandbox"],
+          "beagle": "0.0.0-demo", "api": 1,
+          "tools": ["scout", "agent", "tandem", "sandbox", "recap"],
         ],
         base: ["projects": [rateLimitRow, queueRow, tidyRow], "warnings": []],
         "\(base)/\(queue)": queueDetail,
