@@ -69,8 +69,10 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      App; --clear goes back to the App
   beagle sandbox auth set-aws        store the AWS assumer key, piped from `aws iam
                                      create-access-key` (sandbox/docs/aws-setup.md)
-  beagle sandbox auth aws [--region <r>] <aws args…>
-                                     run one aws command as the read-only role
+  beagle sandbox auth aws [--region <r>] [--profile <name>] <aws args…>
+                                     run one aws command as the read-only role,
+                                     or with --profile as that SSO profile's
+                                     current login (as a `via profile` plan)
   beagle sandbox auth check-github <owner/repo> [-- <command> …]
                                      mint a token for that repo only and show
                                      what it can do; with a command, run it

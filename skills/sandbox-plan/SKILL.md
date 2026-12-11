@@ -83,7 +83,7 @@ Frontmatter (between the `+++` lines):
 | `## Repo` | Exactly `owner/name, base <branch>`. |
 | `## Context` | Bullets: the files that matter, how to run tests, docs to update, prior PRs and why they failed, conventions. |
 | `## Done when` | `- [ ]` items. Put each runnable check as **one code span and nothing else** on the item, e.g. `` - [ ] `npm test` ``: only then does the runner run it (in the repo root, 15-minute cap) before accepting "done". Add plain statements only for what can't be a command. At least one item. |
-| `## May` | Extra permissions, or `nothing extra`. For AWS: `- AWS: s3, logs in us-east-1` (CLI service names and regions; add `s3-objects` only if it must read object contents). Never `iam`, `organizations`, `account`, `sso` or `identitystore`. |
+| `## May` | Extra permissions, or `nothing extra`. For AWS: `- AWS: s3, logs in us-east-1` (CLI service names and regions; add `s3-objects` only if it must read object contents). To use the Mac's current AWS SSO login instead of the sandbox role, end the line with `via profile <name>` (always a named, read-only profile; no `s3-objects` then). Never `iam`, `organizations`, `account`, `sso` or `identitystore`. |
 | `## May not` | Extra limits: no new dependencies, don't touch a directory, keep a public API. Or `nothing extra`. |
 | `## Stop when` | Cases where it should stop and ask rather than guess: a breaking API change, an unclear requirement, a failing dependency it may not fix. |
 | `## PRs` | The stack, one line per PR, numbered from 01 in order: `- 01-slug: what it holds`. Small, reviewable steps; one line is fine for small work. |
@@ -123,7 +123,9 @@ Mention anything it still needs before it can succeed:
 - **Push access:** without the sandbox's GitHub App (`beagle sandbox auth
   status`) installed on the repo, nothing is pushed and no PRs open.
 - **AWS:** a plan with an `AWS:` line needs the AWS key stored
-  (`sandbox/docs/aws-setup.md`).
+  (`sandbox/docs/aws-setup.md`), or with `via profile <name>` a current
+  login for that profile (`aws sso login --profile <name>`; check with
+  `beagle sandbox auth aws --profile <name> sts get-caller-identity`).
 - **Browser:** `browser = true` needs `beagle sandbox image build --browser`.
 - **Toolchains:** `toolchains` needs `beagle sandbox image build
   --toolchains` (plus `--browser` when both are set).

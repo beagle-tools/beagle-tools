@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 
-use crate::aws::plan::is_region;
+use crate::aws::plan::{is_profile, is_region};
 use crate::github::check::CheckGithub;
 use crate::github::SetGithub;
 use crate::net::rules::Action;
@@ -58,11 +58,14 @@ pub(crate) enum Command {
     },
     /// `auth set-aws`: the AWS assumer user's key, from stdin, into the Keychain.
     AuthSetAws,
-    /// `auth aws [--region <r>] <aws args…>`: one `aws` command as the
-    /// sandbox's read-only role, to check the setup.
+    /// `auth aws [--region <r>] [--profile <name>] <aws args…>`: one `aws`
+    /// command as the sandbox's read-only role (or, with `--profile`, that
+    /// SSO profile's current login), to check the setup.
     AuthAws {
         /// The region (default `us-east-1`).
         region: String,
+        /// SSO mode's profile.
+        profile: Option<String>,
         /// The arguments after `aws`.
         args: Vec<OsString>,
     },
@@ -159,16 +162,9 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
             })
         }
         ["auth", "set-aws"] => Ok(Command::AuthSetAws),
-        ["auth", "aws", "--region", region, _, ..] if is_region(region) => Ok(Command::AuthAws {
-            region: (*region).to_owned(),
-            args: args.into_iter().skip(4).collect(),
-        }),
-        ["auth", "aws", first, ..] if !first.starts_with("--region") => Ok(Command::AuthAws {
-            region: "us-east-1".to_owned(),
-            args: args.into_iter().skip(2).collect(),
-        }),
+        ["auth", "aws", rest @ ..] => auth_aws(rest, args.into_iter().skip(2).collect()),
         ["auth", ..] => Err(format!(
-            "auth: expected `set-claude`, `set-github …`, `set-github-user <login>|--clear`, `check-github <owner/repo>`, `set-aws`, `aws [--region <r>] <aws args…>` or `status`, got `{}`",
+            "auth: expected `set-claude`, `set-github …`, `set-github-user <login>|--clear`, `check-github <owner/repo>`, `set-aws`, `aws [--region <r>] [--profile <name>] <aws args…>` or `status`, got `{}`",
             words[1..].join(" ")
         )),
         ["net", id, rest @ ..] if !id.starts_with('-') && !matches!(*id, "up" | "down") => {
@@ -280,4 +276,30 @@ fn image_flags(flags: &[&str]) -> Option<(bool, bool)> {
         *seen = true;
     }
     Some((browser, toolchains))
+}
+
+/// `auth aws [--region <r>] [--profile <name>] <aws args…>`, the flags in
+/// either order before the aws arguments.
+fn auth_aws(words: &[&str], mut args: Vec<OsString>) -> Result<Command, String> {
+    const USAGE: &str = "auth aws: expected `[--region <r>] [--profile <name>] <aws args…>`";
+    let (mut region, mut profile) = (None, None);
+    let mut i = 0;
+    loop {
+        match words.get(i..) {
+            Some(["--region", r, ..]) if region.is_none() && is_region(r) => {
+                region = Some((*r).to_owned());
+            }
+            Some(["--profile", p, ..]) if profile.is_none() && is_profile(p) => {
+                profile = Some((*p).to_owned());
+            }
+            Some([first, ..]) if !first.starts_with("--") => break,
+            _ => return Err(USAGE.to_owned()),
+        }
+        i += 2;
+    }
+    Ok(Command::AuthAws {
+        region: region.unwrap_or_else(|| "us-east-1".to_owned()),
+        profile,
+        args: args.split_off(i),
+    })
 }

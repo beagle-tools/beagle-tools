@@ -4,6 +4,9 @@ One time, in your **personal** AWS account only, never a work or employer
 account. About five commands. Afterwards a plan with an `AWS:` line in
 `## May` gets 1-hour read-only keys; every other plan gets no AWS access.
 
+Already logged in to AWS SSO on the Mac? A plan can use that login instead,
+with no setup here: see [SSO mode](#sso-mode-use-the-macs-current-aws-login).
+
 ```text
  your personal profile ──(once)──▶ CloudFormation stack beagle-sandbox-readonly
                                      ├─ IAM user beagle-sandbox-assumer  (can only assume the role)
@@ -94,6 +97,63 @@ refuses a line with no service, no region, or a service the role denies
 allows `sts.<region>.amazonaws.com` and each service's endpoint in each
 region (`.s3.<region>.amazonaws.com` for buckets,
 `monitoring.<region>…` for `cloudwatch`).
+
+## SSO mode: use the Mac's current AWS login
+
+Instead of the role above, a plan can take its keys from an AWS SSO (IAM
+Identity Center) login you already have on the Mac. No stack, no assumer
+key. Name the profile on the plan's `AWS:` line:
+
+```markdown
+## May
+
+- AWS: s3, logs in us-east-1 via profile <your-sso-profile>
+```
+
+```text
+ aws sso login --profile <your-sso-profile>     (you, in a browser, as usual)
+ runner, on the Mac: aws configure export-credentials --profile <your-sso-profile> --format process
+   (environment cleared: only your AWS config file and the SSO cache are read;
+    no shared credentials file, no instance metadata, no other profile)
+     └─▶ short-term keys (key id, secret, session token, expiry) ──▶ the agent,
+         exactly like the role's keys: `--env NAME`, values only in podman's environment
+```
+
+- **The profile is always named.** There is no "whatever is default" mode:
+  without `via profile` the plan uses the role.
+- **Not logged in, or the login expired:** `run` and `resume` refuse to
+  start with `blocked_auth` (exit 10) and the hint
+  `aws sso login --profile <your-sso-profile>`. Plans without an `AWS:`
+  line never touch AWS and start either way.
+- **Expiry mid-run:** before each round the runner exports the keys again
+  when they have under 15 minutes left (the CLI renews them from your SSO
+  login). If the login itself has expired, the run stops `blocked_auth`;
+  log in again and `beagle sandbox resume <id>`.
+- **Long-term keys are refused.** A profile that yields keys without a
+  session token or expiry (a static access key) is not SSO; use the role
+  for that account instead.
+- **Check it by hand**, exactly as a run would:
+
+  ```sh
+  beagle sandbox auth aws --profile <your-sso-profile> sts get-caller-identity
+  beagle sandbox auth aws --profile <your-sso-profile> --region us-west-2 s3 ls
+  ```
+
+  `beagle sandbox auth status` and `doctor` say whether the AWS CLI v2 is
+  installed; SSO mode needs it.
+
+**What the agent can do is up to the profile.** AWS can't narrow SSO keys
+after the fact (there is no session policy on exported keys), so the agent
+gets **everything that profile's permission set allows**, for as long as
+the keys live. Use a profile whose permission set is read-only (for
+example one built on `ReadOnlyAccess`, named something like
+`example-readonly`), never an admin or power-user one. Two limits still
+hold: the proxy reaches only the services and regions on the plan's `AWS:`
+line, and the policy hook refuses `aws … create/delete/put/update`-style
+commands. Neither is a substitute for a read-only permission set. The
+role's denies below (secret values, S3 object reads, new credentials) do
+not apply in SSO mode, which is why `s3-objects` is refused with
+`via profile`: write `s3`.
 
 ## What the role can and can't do
 

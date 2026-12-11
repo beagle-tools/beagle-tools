@@ -289,6 +289,17 @@ iteration's `podman exec` as `--env NAME` (value in podman's environment,
 never on disk or a command line), and are minted again before any
 iteration that would start with under 15 minutes left. A failed assume is
 `blocked_auth`. Only plans with an `AWS:` line in `## May` get any.
+**SSO mode** (`via profile <name>` on that line) skips the role: on the
+host, `aws configure export-credentials --profile <name> --format
+process` in a cleared environment (only the user's AWS config file and SSO
+cache readable, no shared credentials file, no metadata) yields the
+login's short-term keys, which go in the same way and are exported again
+under the same 15-minute margin. The profile is always named. Not logged
+in or expired is `blocked_auth` with `aws sso login --profile <name>`,
+caught by the `run`/`resume` preflight before anything starts; long-term
+keys are refused. AWS can't down-scope those keys, so the profile's
+permission set is the hard limit (use a read-only one); the proxy and the
+hook are the same as for the role.
 
 **GitHub.** A GitHub App `<your-sandbox-app>` installed on the test repos
 only, with `contents: write`, `pull_requests: write`, `metadata: read` and

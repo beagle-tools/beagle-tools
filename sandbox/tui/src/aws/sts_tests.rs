@@ -62,6 +62,7 @@ fn access(s3_objects: bool) -> Access {
         services: vec!["s3".into()],
         regions: vec!["eu-west-2".into()],
         s3_objects,
+        profile: None,
     }
 }
 
@@ -248,6 +249,7 @@ fn auth_aws_parses() {
         p(&["auth", "aws", "s3", "ls"]),
         Ok(Command::AuthAws {
             region: "us-east-1".into(),
+            profile: None,
             args: vec!["s3".into(), "ls".into()]
         })
     );
@@ -255,9 +257,39 @@ fn auth_aws_parses() {
         p(&["auth", "aws", "--region", "eu-west-2", "s3", "mb", "s3://x"]),
         Ok(Command::AuthAws {
             region: "eu-west-2".into(),
+            profile: None,
             args: vec!["s3".into(), "mb".into(), "s3://x".into()]
         })
     );
+    assert_eq!(
+        p(&[
+            "auth",
+            "aws",
+            "--profile",
+            "example-readonly",
+            "--region",
+            "eu-west-2",
+            "s3",
+            "ls"
+        ]),
+        Ok(Command::AuthAws {
+            region: "eu-west-2".into(),
+            profile: Some("example-readonly".into()),
+            args: vec!["s3".into(), "ls".into()]
+        })
+    );
+    assert!(p(&["auth", "aws", "--profile", "example-readonly"]).is_err());
+    assert!(p(&["auth", "aws", "--profile", "--region", "s3"]).is_err());
+    assert!(p(&[
+        "auth",
+        "aws",
+        "--region",
+        "us-east-1",
+        "--region",
+        "us-east-2",
+        "s3"
+    ])
+    .is_err());
     assert!(p(&["auth", "aws"]).is_err());
     assert!(p(&["auth", "aws", "--region", "nowhere", "s3"]).is_err());
 }

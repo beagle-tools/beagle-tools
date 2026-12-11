@@ -64,7 +64,9 @@ fn next_step(reason: StopReason, auth: Option<Service>, id: &str, branch: &str) 
             "Check GitHub (`beagle sandbox auth check-github <owner/repo>` shows the login or App in use), {resume}."
         ),
         (StopReason::BlockedAuth, Some(Service::Aws)) => {
-            format!("Store a working AWS assumer key (`beagle sandbox auth set-aws`), {resume}.")
+            format!(
+                "Fix AWS as Blocked by says (`aws sso login --profile <name>` for a plan with `via profile`, else store a working assumer key with `beagle sandbox auth set-aws`), {resume}."
+            )
         }
         (StopReason::BlockedAuth, None) => {
             format!("Renew the credential named under Blocked by, {resume}.")

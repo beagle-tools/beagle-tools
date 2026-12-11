@@ -36,7 +36,8 @@ any note from the runner. Credentials go in as `--env NAME` with the
 values only in podman's environment: Claude's token always, the GitHub
 App's one-repo token when the App is stored (without it only public
 repos clone and nothing can be pushed), and the read-only AWS role's keys
-when the plan has an `AWS:` line; both refresh before a round when they
+(or, with `via profile <name>`, that SSO profile's current keys) when the
+plan has an `AWS:` line; both refresh before a round when they
 have under 15 minutes left. The stream goes to `logs/round-NNN.jsonl`, the
 budget tally and the auth-failure check; a 401 cuts the round at once.
 Auth failures count from Claude's own errors and from a failed tool's
@@ -196,6 +197,25 @@ only the temporary keys to the agent. The role is `ReadOnlyAccess` plus
 explicit denies on writes, IAM, new credentials, secret values and (unless
 `s3-objects`) S3 object reads; the full list is in
 [`aws-setup.md`](aws-setup.md#what-the-role-can-and-cant-do).
+
+```markdown
+- AWS: s3, logs in us-east-1 via profile <your-sso-profile>
+```
+
+SSO mode: instead of the role, the runner takes short-term keys from the
+Mac's current login for that named profile (`aws configure
+export-credentials --profile <name> --format process`, AWS environment
+cleared, only your AWS config and SSO cache read) and passes them the same
+way, exporting again before a round with under 15 minutes left. `run` and
+`resume` refuse a plan with an `AWS:` line whose credential isn't there
+(not logged in, login expired, or no assumer key for the role) with
+`blocked_auth` and the fix (`aws sso login --profile <name>`); plans
+without one never touch AWS. An expired login mid-run is `blocked_auth`
+too, resumable after logging in. The agent gets whatever the profile's
+permission set allows, so use a read-only one; the proxy and the policy
+hook still apply ([`aws-setup.md`](aws-setup.md#sso-mode-use-the-macs-current-aws-login)).
+`beagle sandbox auth aws [--region <r>] [--profile <name>] <aws args…>`
+runs one command with exactly a run's keys.
 
 ## The agent image
 
