@@ -20,11 +20,11 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use super::folder::{self, Layout, Parent, State, Status};
-use super::{check_plan, checkpoint, control, creds, initial_state, signals, Cmd};
+use super::{check_plan, checkpoint, control, initial_state, preflight, signals, Cmd};
 use crate::budget::Limits;
 use crate::image::Variant;
 use crate::stop::StopReason;
-use crate::{auth, plan, PROGRAM};
+use crate::{plan, PROGRAM};
 
 /// Parses `resume …` (the words after `resume` are `rest`; `args[0]` is
 /// `resume`).
@@ -235,6 +235,24 @@ pub(crate) fn state_for(layout: &Layout, attempt: u32, max_rounds: u32, limits: 
     }
 }
 
+/// [`preflight::check`] for the attempt `prepare` would start: the plan
+/// it would use, and the last attempt's stop. A run `prepare` refuses, or
+/// a plan it can't read, gets only Claude's check, so `prepare` says why.
+fn preflight_for(layout: &Layout, id: &str, req: Request<'_>) -> Result<(), String> {
+    let parent = folder::read_state(layout).ok();
+    if parent
+        .as_ref()
+        .is_some_and(|s| refusal(id, s, control::alive(s.pid)).is_some())
+    {
+        return preflight::claude();
+    }
+    let file = req.plan.map_or_else(|| layout.plan(), Path::to_path_buf);
+    let Ok(checked) = check_plan(&file) else {
+        return preflight::claude();
+    };
+    preflight::check(&checked.text, &checked.repo.full(), parent.as_ref())
+}
+
 /// Runs `resume`.
 pub(crate) fn main(
     home: &Path,
@@ -252,7 +270,7 @@ pub(crate) fn main(
         );
         return ExitCode::FAILURE;
     }
-    if let Err(e) = creds::Claude::load(&auth::keychain()) {
+    if let Err(e) = preflight_for(&layout, id, req) {
         let _ = writeln!(err, "{PROGRAM}: blocked_auth: {e}");
         return ExitCode::from(StopReason::BlockedAuth.exit_code());
     }
