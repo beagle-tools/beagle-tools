@@ -3,10 +3,12 @@
 
 mod host;
 mod rex;
+mod sandbox;
 mod scout;
 
 pub use host::{ancestors_in, last_prompt_in, trusted_in, valid_sandbox_id, RealHost};
 pub use rex::RexCli;
+pub use sandbox::{run_from_state_json, started_from_output};
 pub use scout::{project_from_list, rows_from_list, ScoutCli};
 
 use std::process::Command;

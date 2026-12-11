@@ -9,6 +9,7 @@
 use std::fmt::Write as _;
 
 mod check;
+mod decisions;
 mod frontmatter;
 mod parse;
 
@@ -68,6 +69,11 @@ pub const SECTIONS: &[Section] = &[
         example: "<Wall clock, iterations, spend in USD, memory, CPUs. Example: 4h, 30 iterations, $20, 4g memory, 4 CPUs (the defaults)>",
     },
 ];
+
+/// Sections a plan may have but need not. `## Decisions` holds answers
+/// given between attempts (a lead's, or the user's), one dated line each:
+/// `- 2026-12-11 (lead) Q: retry on 429 too? A: yes, same backoff.`
+pub const OPTIONAL_SECTIONS: &[&str] = &["Decisions"];
 
 /// A new plan titled `title`, created at `created` (RFC 3339): frontmatter,
 /// then every section with its example.
@@ -207,3 +213,5 @@ pub fn valid_name(name: &str) -> bool {
 mod tests;
 #[cfg(test)]
 mod tests_claude;
+#[cfg(test)]
+mod tests_decisions;

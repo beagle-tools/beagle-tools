@@ -23,6 +23,8 @@ mod status;
 mod stop;
 mod sweep;
 mod watch;
+mod worker_stops;
+mod workers;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

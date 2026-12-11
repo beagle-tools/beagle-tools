@@ -10,7 +10,8 @@ fn a_valid_config_loads_with_safe_defaults() {
     let f = Fixture::new();
     let c = load(&f.write(&f.toml())).unwrap();
     assert_eq!(c.limits.max_leads, 3);
-    assert!(!c.workers.sandbox.auto_resume);
+    assert_eq!(c.workers.sandbox.auto_resume, Vec::<String>::new());
+    assert_eq!(c.limits.max_workers_per_lead, 1);
     assert_eq!(c.workers.sandbox.max_auto_resumes, 2);
     assert!(c.workers.sandbox.max_extra_spend.abs() < f64::EPSILON);
     assert!(c.leads.auto_resume);

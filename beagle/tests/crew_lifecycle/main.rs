@@ -16,6 +16,7 @@
 #![allow(clippy::redundant_closure_for_method_calls)]
 
 mod harness;
+mod workers;
 
 use crew::lead::Actor;
 use crew::rules::{tool_rules, Session};
@@ -361,29 +362,4 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
     assert_eq!(cli, crew::audit::read(&h.state()));
-}
-
-/// TODO(beagle-crew task 13): the sandbox steps, once crew notices a
-/// sandbox worker stopping (crew/docs/design.md, "Hardening map"). Paused
-/// while `beagle sandbox` is tested; tracked in
-/// <https://github.com/beagle-tools/beagle-tools/pull/170>.
-/// In the scenario above, between steps 4 and 6:
-///
-/// 1. The lead runs a sandboxed worker: a `workers[]` entry in its record
-///    (`sandbox_id`, `status: running`), audit `worker.run`.
-/// 2. The worker stops `agent_blocked`: an event on the `sandbox` spool
-///    (`watch::Hooks::tools`), handled by the task-13 hooks passed to
-///    `Watcher::new` here in place of `NoHooks`; audit `worker.stop_seen`.
-/// 3. The lead is told and escalates to Matt (`beagle scout task block`):
-///    audit `worker.escalated`; status lists it under Waiting on you.
-/// 4. The answer is recorded and the worker resumed (`beagle sandbox
-///    resume`, under task 13's caps): audit `worker.resume`.
-/// 5. `stop --all` stops a running worker (`Host::stop_sandbox`, already
-///    built: `crew.stop_all` detail `sandboxes_stopped`).
-#[test]
-#[ignore = "beagle-crew task 13 (sandbox worker stops) is paused; see the doc comment"]
-fn a_blocked_sandbox_worker_is_escalated_answered_and_resumed() {
-    // The harness needs: a fake `beagle sandbox` (fake host `stop_sandbox`
-    // already records calls) and sandbox spool events.
-    panic!("not built yet: beagle-crew task 13");
 }

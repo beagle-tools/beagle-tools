@@ -13,8 +13,9 @@ crew ships inside the one `beagle` binary; it has no release of its own.
 > the role prompts, a lead's lifecycle (`start`, `lead`, `stop`, `ready`),
 > the manager (`manager`), the status report (`beagle crew`), the
 > watcher with retire and sweep (`watch`, `sweep`), and the kill switch,
-> limits and audit log (`stop --all`, `unstop`, `audit`), and brain
-> writes (`brain write`). Workers come next. The design:
+> limits and audit log (`stop --all`, `unstop`, `audit`), brain
+> writes (`brain write`), and sandboxed workers (`worker run|resume`, the
+> watcher's stop handling). The design:
 > [`docs/design.md`](docs/design.md); the research behind it:
 > [`docs/research/`](docs/research/).
 
@@ -23,7 +24,8 @@ crew ships inside the one `beagle` binary; it has no release of its own.
 `~/.config/beagle/crew.toml` sets each role's runner, model and effort, the
 brains, the project folders and the limits. Crew never writes it. Unknown
 keys are errors; missing ones take safe defaults (no sandbox auto-resume,
-no extra spend, three leads, no brain writable unless listed). The full
+no extra spend, three leads, one sandboxed worker per lead, no brain
+writable unless listed). The full
 schema is in [`docs/design.md`](docs/design.md#crewtoml).
 
 ```sh
@@ -164,10 +166,34 @@ beagle crew watch install|uninstall|status   # as launchd agent com.beagle.crew.
   every lead's project each minute, sweeps every 5 minutes, writes
   `<state>/watch.json` (pid, heartbeat), and does nothing while `STOP`
   exists. Only one runs (`locks/watch.lock`). Under launchd it logs to
-  `<state>/logs/watch.{out,err}.log`. Later tasks plug in through
-  `watch::Hooks` (other spools such as sandbox stops); after each sweep it
-  retries the brain outbox (`watch::BrainHooks`), as `beagle crew sweep`
-  does.
+  `<state>/logs/watch.{out,err}.log`. Other parts plug in through
+  `watch::Hooks` (`watch::CrewHooks`): sandboxed workers' stops (the
+  `sandbox` spool, plus a poll of running workers every 10 s), and after
+  each sweep the brain outbox retry, as `beagle crew sweep` does.
+
+## Sandboxed workers
+
+```sh
+beagle crew worker run <plan.md> [--task NN]           # leads only
+beagle crew worker resume <id> [--plan edited.md]      # leads only, own workers
+```
+
+A lead never runs `beagle sandbox` itself (denied); crew does it under the
+limits. `worker run` fills the plan's model and effort from
+`[roles.sandbox_worker]`, checks it and runs `beagle sandbox run --detach
+--scout-project <p> --scout-task <its current task>`; at most `[limits]
+max_workers_per_lead` (1) run per lead, and none under `STOP`. The run is
+recorded in the lead's `workers[]`. When it stops, the watcher types a
+`[crew] Worker sbx-<id> …` line into the lead's pane and acts by the table
+in [`docs/design.md`](docs/design.md#workers): `done` → the lead checks the
+PRs; `blocked_auth`/`critical_command` → the task is blocked for the user,
+never resumed; reasons listed in `[workers.sandbox] auto_resume` (`killed`,
+`no_progress`) → resumed under `max_auto_resumes`; anything else → the
+lead answers in the plan's `## Decisions` and runs `worker resume --plan`,
+or blocks the task. `worker resume` counts every resume per task against
+`max_auto_resumes`, and a bigger `## Budget` against `max_extra_spend`;
+past a cap it refuses and blocks the task for the user. Audit:
+`worker.run|resume|stop_seen|escalated`.
 
 ## Brain writes
 
@@ -275,4 +301,4 @@ beagle crew audit [--since 2h] [--project P] [--json]
 | `tui/src/prompts/` | Rendering them (`render`, `write_for_launch`) |
 | `tui/src/fakes/` | Fake Rex, host and scout over one `World`; crew's tests use them, other crates' tests through the `fakes` feature |
 | `tui/src/tests/` | CLI, config, rules, prompt and lifecycle unit tests (`snapshots/`: the rendered prompts) |
-| `../beagle/tests/crew_lifecycle/` | The end-to-end scenario: a real scout store (the `beagle` binary) and crew on the fakes, from `config check` to a retired lead, `stop --all` and `unstop`; the sandbox steps wait for task 13 (an ignored stub) |
+| `../beagle/tests/crew_lifecycle/` | The end-to-end scenario: a real scout store (the `beagle` binary) and crew on the fakes, from `config check` to a retired lead, `stop --all` and `unstop`; and a sandboxed worker that stops `agent_blocked`, is answered under `## Decisions`, resumed and done (`workers.rs`) |

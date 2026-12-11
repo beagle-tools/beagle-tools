@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::run;
-use crate::ports::{Host, Presence};
+use crate::ports::{Host, Presence, SandboxRun, SandboxStarted};
 
 /// The real machine.
 #[derive(Debug, Clone, Default)]
@@ -244,5 +244,26 @@ impl Host for RealHost {
             Duration::from_secs(60),
         )
         .map(drop)
+    }
+
+    fn sandbox_plan_check(&self, plan: &Path) -> Result<(), String> {
+        super::sandbox::plan_check(plan)
+    }
+
+    fn sandbox_run(
+        &self,
+        plan: &Path,
+        project: &str,
+        task: &str,
+    ) -> Result<SandboxStarted, String> {
+        super::sandbox::start(plan, project, task)
+    }
+
+    fn sandbox_resume(&self, id: &str, plan: Option<&Path>) -> Result<(), String> {
+        super::sandbox::resume(id, plan)
+    }
+
+    fn sandbox_state(&self, run_dir: &Path) -> Option<SandboxRun> {
+        super::sandbox::state(run_dir)
     }
 }

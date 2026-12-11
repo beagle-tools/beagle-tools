@@ -288,3 +288,25 @@ pub fn status(state: &StateDir) -> Result<String, String> {
         None => launchd,
     })
 }
+
+/// Runs a `watch install|uninstall|status` step and prints its result.
+pub(crate) fn step(
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+    f: impl FnOnce(&crate::state::StateDir) -> Result<String, String>,
+) -> std::process::ExitCode {
+    let Some(root) = crate::state::StateDir::default_root() else {
+        let _ = writeln!(err, "beagle crew: no state folder ($HOME is unset)");
+        return std::process::ExitCode::FAILURE;
+    };
+    match f(&crate::state::StateDir::new(root)) {
+        Ok(text) => {
+            let _ = writeln!(out, "{text}");
+            std::process::ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let _ = writeln!(err, "beagle crew: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}

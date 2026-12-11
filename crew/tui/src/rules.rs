@@ -42,11 +42,14 @@ pub const BASE_ALLOW: &[&str] = &["Bash(beagle scout:*)"];
 pub const MANAGER_ALLOW: &[&str] = &["Bash(beagle crew:*)"];
 
 /// Also allowed for leads: saying their handoff is written when crew
-/// stops them, and writing brains through crew (which checks the
-/// project's allowlist and scans every write).
+/// stops them, writing brains through crew (which checks the project's
+/// allowlist and scans every write), and running sandboxed workers through
+/// crew (which applies the caps).
 pub const LEAD_ALLOW: &[&str] = &[
     "Bash(beagle crew ready:*)",
     "Bash(beagle crew brain write:*)",
+    "Bash(beagle crew worker run:*)",
+    "Bash(beagle crew worker resume:*)",
 ];
 
 /// Denied to every session, besides the GitHub write guard.

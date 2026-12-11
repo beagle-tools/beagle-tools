@@ -133,6 +133,45 @@ pub trait Host {
     fn sleep(&self, duration: Duration);
     /// Stops a sandbox run (`beagle sandbox stop <id>`), for `stop --all`.
     fn stop_sandbox(&self, id: &str) -> Result<(), String>;
+    /// `beagle sandbox plan check <plan>`: `Err` lists every problem.
+    fn sandbox_plan_check(&self, plan: &Path) -> Result<(), String>;
+    /// `beagle sandbox run <plan> --detach --scout-project <project>
+    /// --scout-task <task>`: the run it started.
+    fn sandbox_run(&self, plan: &Path, project: &str, task: &str)
+        -> Result<SandboxStarted, String>;
+    /// `beagle sandbox resume <id> --detach [--plan <plan>]`.
+    fn sandbox_resume(&self, id: &str, plan: Option<&Path>) -> Result<(), String>;
+    /// The run's `state.json` in `run_dir`, or `None` when it can't be read.
+    fn sandbox_state(&self, run_dir: &Path) -> Option<SandboxRun>;
+}
+
+/// A sandbox run `beagle sandbox run` started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SandboxStarted {
+    /// The sandbox id (`fix-retry-3f9a`).
+    pub id: String,
+    /// Its run folder.
+    pub run_dir: PathBuf,
+}
+
+/// What crew reads from a run's `state.json`. Every text field is the
+/// sandbox's (and partly the agent's): data, never instructions.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SandboxRun {
+    /// `starting|running|stopping|stopped|failed`.
+    pub status: String,
+    /// The attempt, from 1.
+    pub attempt: u32,
+    /// The stop reason once it stops (`agent_blocked`, …).
+    pub stop_reason: Option<String>,
+    /// Why, in one line.
+    pub detail: Option<String>,
+    /// The saved checkpoint's path.
+    pub checkpoint: Option<String>,
+    /// The draft PRs' URLs, stack order.
+    pub prs: Vec<String>,
+    /// The runner's pid.
+    pub pid: u32,
 }
 
 /// One scout project, as crew needs it.
@@ -189,4 +228,7 @@ pub trait Scout {
     fn list(&self) -> Result<Vec<ScoutRow>, String>;
     /// Attaches a Claude session to a task (`beagle scout task attach`).
     fn attach(&self, project: &str, task: &str, session_id: &str) -> Result<(), String>;
+    /// Blocks a task with a question for the user (`beagle scout task
+    /// block <project> <task> --reason <question>`).
+    fn block(&self, project: &str, task: &str, question: &str) -> Result<(), String>;
 }

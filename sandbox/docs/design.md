@@ -270,6 +270,7 @@ and fixed `##` headings. `beagle sandbox plan new` writes the template;
 | `## PRs` | The intended stack: one line per PR, `NN-<slug>: what it holds` |
 | `## Network` | Extra hosts to allow beyond the defaults |
 | `## Budget` | Wall clock (default 4h), iterations (default 30), estimated spend in USD (default 20), container memory and CPUs: clauses like `2h, 15 iterations, $10, 4g memory, 4 CPUs`; `plan check` fails one it can't read |
+| `## Decisions` | Optional: answers given between attempts, one dated line each (`- 2026-12-11 (lead) Q: … A: …`); the round prompt tells the agent to follow them |
 
 ## Identities
 

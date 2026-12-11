@@ -250,7 +250,7 @@ impl Crew<'_> {
         }
     }
 
-    fn lock(&self, name: &str) -> Result<crate::state::Lock, String> {
+    pub(crate) fn lock(&self, name: &str) -> Result<crate::state::Lock, String> {
         self.state
             .lock(name)
             .map_err(|e| format!("lock {name}: {e}"))

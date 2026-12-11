@@ -92,7 +92,7 @@ impl Crew<'_> {
                 false
             }
         };
-        let sandboxes = self.stop_sandboxes(&held, &mut out, &mut failed);
+        let sandboxes = self.stop_sandboxes(&mut held, &mut out, &mut failed);
         let mut recorded: BTreeSet<String> = held
             .iter()
             .map(|(_, rec)| rec.rex.session_id.clone())
@@ -242,17 +242,30 @@ impl Crew<'_> {
     }
 
     /// Stops every sandbox run a lead's record lists as running
-    /// (`workers[].sandbox_id`, written by the worker task). Returns how
-    /// many were stopped.
+    /// (`workers[].sandbox_id`), marking each as stopped by `stop --all` so
+    /// the watcher doesn't treat its `killed` as a crash. Returns how many
+    /// were stopped.
     fn stop_sandboxes(
         &self,
-        held: &[(Lock, LeadRecord)],
+        held: &mut [(Lock, LeadRecord)],
         out: &mut Report,
         failed: &mut bool,
     ) -> usize {
         let mut stopped = 0;
         for (_, rec) in held {
-            for id in running_sandboxes(rec) {
+            let ids = running_sandboxes(rec);
+            if ids.is_empty() {
+                continue;
+            }
+            let mut workers = crate::worker::workers(rec);
+            for w in workers.iter_mut().filter(|w| ids.contains(&w.sandbox_id)) {
+                w.stop_requested = Some("stop --all".to_owned());
+            }
+            crate::worker::set_workers(rec, &workers);
+            if let Err(e) = self.state.write_lead(rec) {
+                out.push(format!("{}: {e}", rec.project));
+            }
+            for id in ids {
                 let result = self.host.stop_sandbox(&id);
                 self.audit(
                     "worker.stop",

@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::ports::{Presence, ScoutProject, ScoutRow, WindowSpec};
+use crate::ports::{Presence, SandboxRun, ScoutProject, ScoutRow, WindowSpec};
 
 mod ports;
 
@@ -88,6 +88,19 @@ pub struct World {
     pub writes_handoff: Option<PathBuf>,
     /// `beagle sandbox stop` calls.
     pub sandboxes_stopped: Vec<String>,
+    /// `beagle sandbox run` calls: (the plan's text, project, task). The
+    /// run gets id `run-<n>` and folder `/runs/run-<n>`, running.
+    pub sandbox_runs: Vec<(String, String, String)>,
+    /// `beagle sandbox resume` calls: (id, the `--plan` text).
+    pub sandbox_resumes: Vec<(String, Option<String>)>,
+    /// Each run's `state.json`, by run folder.
+    pub sandbox_states: BTreeMap<PathBuf, SandboxRun>,
+    /// `beagle sandbox run`/`resume` fail with this.
+    pub sandbox_fails: Option<String>,
+    /// `beagle sandbox plan check` fails with this.
+    pub plan_problems: Option<String>,
+    /// `beagle scout task block` calls: (project, task, question).
+    pub blocked: Vec<(String, String, String)>,
     /// Claude's prompt history: (session id, text, Unix seconds).
     pub history: Vec<(String, String, i64)>,
     /// Like real Rex: the pane closes when its program ends, so the exit
@@ -187,6 +200,19 @@ impl World {
     /// Whether `pid` runs.
     pub fn alive(&self, pid: u32) -> bool {
         self.procs.get(&pid).is_some_and(|p| p.alive)
+    }
+}
+
+impl World {
+    /// Run `id` stops with `reason` at its current attempt (`state.json`
+    /// as the sandbox leaves it after teardown).
+    pub fn sandbox_stops(&mut self, id: &str, reason: &str, detail: &str) {
+        let dir = PathBuf::from(format!("/runs/{id}"));
+        let run = self.sandbox_states.entry(dir.clone()).or_default();
+        "stopped".clone_into(&mut run.status);
+        run.stop_reason = Some(reason.to_owned());
+        run.detail = Some(detail.to_owned());
+        run.checkpoint = Some(dir.join("checkpoint.md").display().to_string());
     }
 }
 

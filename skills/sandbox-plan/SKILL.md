@@ -93,6 +93,10 @@ Frontmatter (between the `+++` lines):
 | `## Network` | Extra hosts beyond the defaults (github, Anthropic, npm, PyPI, crates.io, STS), comma-separated, `.example.com` for a domain and its subdomains. Host names only, no IPs, no URLs. Or `defaults only`. |
 | `## Budget` | Comma-separated clauses: wall clock (`2h`, `90m`), `N iterations`, `$N`, optionally `4g memory`, `4 CPUs`, `N rounds without progress`. Defaults: 4h, 30 iterations, $20. Size it to the work; say what you chose. |
 
+Leave out `## Decisions` in a new plan. It is optional and holds answers
+given between attempts (`- YYYY-MM-DD (who) Q: … A: …`, one per line),
+added to an edited plan before `resume --plan`.
+
 Write a literal `<id>` or `Vec<T>` inside backticks, or `plan check`
 reads it as a leftover placeholder.
 

@@ -154,4 +154,17 @@ impl Scout for ScoutCli {
         ]);
         run(&mut cmd, CALL).map(drop)
     }
+
+    fn block(&self, project: &str, task: &str, question: &str) -> Result<(), String> {
+        if project.starts_with('-') || task.starts_with('-') {
+            return Err(format!(
+                "not a scout project and task: {project:?} {task:?}"
+            ));
+        }
+        let mut cmd = self.command();
+        cmd.args([
+            "scout", "task", "block", project, task, "--reason", question,
+        ]);
+        run(&mut cmd, CALL).map(drop)
+    }
 }

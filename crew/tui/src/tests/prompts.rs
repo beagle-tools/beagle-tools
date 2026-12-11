@@ -128,8 +128,8 @@ const LEAD_RULES: &[&str] = &[
     "one fresh\n  subagent per job",
     "read-only\n  and quick jobs",
     "model-w",
-    "beagle crew worker run --project alpha",
-    "`blocked_auth` or `critical_command`: always block",
+    "beagle crew worker run <plan.md>",
+    "`blocked_auth` or `critical_command`: crew has already blocked",
     "You are a worker for lead-alpha",
 ];
 

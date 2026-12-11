@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::{BrainHooks, Every, Hooks as _, Watcher};
+use super::{BrainHooks, CrewHooks, Every, Hooks as _, Watcher};
 use crate::config::{self, Config};
 use crate::lead::{Actor, Crew, SweepOptions, Timing};
 use crate::ports::Host;
@@ -157,7 +157,7 @@ pub fn watch(config: Option<OsString>, out: &mut dyn Write, err: &mut dyn Write)
         system::ScoutCli::default(),
     );
     let rex_label = names::rex_session();
-    let mut watcher = Watcher::new(&state, events, BrainHooks::real(), Every::default());
+    let mut watcher = Watcher::new(&state, events, CrewHooks::real(), Every::default());
     let started = host.now();
     let mut log = |line: &str| {
         let _ = writeln!(out, "{} {line}", rfc3339(host.now()));

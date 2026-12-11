@@ -116,7 +116,8 @@ fn a_good_config_prints_resolved() {
     assert!(out.contains(": ok (defaults filled in)"), "{out}");
     // Defaults filled in.
     assert!(out.contains("max_leads = 3"), "{out}");
-    assert!(out.contains("auto_resume = false"), "{out}");
+    assert!(out.contains("auto_resume = []"), "{out}");
+    assert!(out.contains("max_workers_per_lead = 1"), "{out}");
     assert!(out.contains("max_extra_spend = 0.0"), "{out}");
     assert!(out.contains("[roles.sandbox_worker]"), "{out}");
     // What it prints parses back to the same config.

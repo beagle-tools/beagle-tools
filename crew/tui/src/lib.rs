@@ -38,6 +38,7 @@ pub mod state;
 pub mod status;
 pub mod system;
 pub mod watch;
+pub mod worker;
 
 #[cfg(test)]
 mod tests;
@@ -51,7 +52,7 @@ use cli::Command;
 
 /// One line for `beagle help`.
 pub const ABOUT: &str =
-    "a manager, a lead per scout project, and workers (in progress: leads, manager, status, kill switch, brain writes)";
+    "a manager, a lead per scout project, and workers (in progress: leads, manager, status, kill switch, brain writes, sandboxed workers)";
 
 /// Prefix for every error line.
 const PROGRAM: &str = "beagle crew";
@@ -114,6 +115,10 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       run by a lead: notes into a brain its project may write, through
       crew's own clone (gitleaks scan, push, retry); one that can't land
       waits in the outbox for the watcher. Format: crew/docs/design.md
+  beagle crew worker run <plan.md> [--task NN] | resume <id> [--plan P]
+      run by a lead: a sandboxed worker on its task (`beagle sandbox run
+      --detach`, model from [roles.sandbox_worker]), or resume its own
+      stopped one within the [workers.sandbox] caps (past one: task blocked)
   beagle crew version
 
 crew.toml sets each role's runner, model and effort ([roles.manager],
@@ -123,7 +128,8 @@ never writes it. State: ~/.local/state/beagle/crew ($BEAGLE_CREW_STATE);
 a STOP file there (`stop --all`) refuses every start and resume until
 `beagle crew unstop`. Limits crew enforces itself: [limits] max_leads on
 every start and resume, [leads] max_restarts_per_day on automatic ones,
-and a lead may not start, resume or stop leads. The design:
+[limits] max_workers_per_lead and [workers.sandbox] caps on sandboxed
+workers, and a lead may not start, resume or stop leads. The design:
 crew/docs/design.md.
 ";
 
@@ -214,36 +220,17 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             config,
         } => watch::run::sweep(config, dry_run, json, &mut out, &mut err),
         Command::Watch { config } => watch::run::watch(config, &mut out, &mut err),
-        Command::WatchInstall { config } => service(&mut out, &mut err, |state| {
+        Command::WatchInstall { config } => watch::service::step(&mut out, &mut err, |state| {
             watch::service::install(state, config.as_deref().map(Path::new))
         }),
-        Command::WatchUninstall => service(&mut out, &mut err, |_| watch::service::uninstall()),
-        Command::WatchStatus => service(&mut out, &mut err, watch::service::status),
+        Command::WatchUninstall => {
+            watch::service::step(&mut out, &mut err, |_| watch::service::uninstall())
+        }
+        Command::WatchStatus => watch::service::step(&mut out, &mut err, watch::service::status),
         Command::Ready { project } => killswitch_cli::ready(&project, &mut out, &mut err),
+        Command::Worker(w) => worker::cli::run(&w, &mut out, &mut err),
         Command::BrainWrite { brain, request } => {
             brain::cli::run(&brain, &request, &mut out, &mut err)
-        }
-    }
-}
-
-/// Runs a `watch install|uninstall|status` step and prints its result.
-fn service(
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    f: impl FnOnce(&state::StateDir) -> Result<String, String>,
-) -> ExitCode {
-    let Some(root) = state::StateDir::default_root() else {
-        let _ = writeln!(err, "{PROGRAM}: no state folder ($HOME is unset)");
-        return ExitCode::FAILURE;
-    };
-    match f(&state::StateDir::new(root)) {
-        Ok(text) => {
-            let _ = writeln!(out, "{text}");
-            ExitCode::SUCCESS
-        }
-        Err(e) => {
-            let _ = writeln!(err, "{PROGRAM}: {e}");
-            ExitCode::FAILURE
         }
     }
 }
