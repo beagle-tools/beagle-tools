@@ -9,8 +9,8 @@ the contract, and the app never reads a tool's store directly.
 
 One SwiftUI app (iOS 17+, Swift 6, main-actor by default) for every beagle
 tool, read-only. It opens on a home screen of tools; each tool with screens
-shows its data the way its TUI does (Scout, Rex, Agent, Tandem, Sandbox), the rest are listed as
-"coming soon". No third-party dependencies. It lives at the repo root, not in
+shows its data the way its TUI does (Scout, Rex, Agent, Tandem, Sandbox, Recap, Standup, RCA).
+No third-party dependencies. It lives at the repo root, not in
 a tool folder: it is the app for every tool (`docs/LAYOUT.md`, rule 9).
 
 ## Layout
@@ -71,11 +71,17 @@ Beagle/             the app target
                     StandupReportView (opens on the latest: overview, diagrams, tickets most active
                     first) → StandupTicketView (write-up, diagrams, ticket and PR links);
                     StandupListView (every report), StandupStyle (the TUI's state dots and words)
+  Tools/RCA/        rca (read-only): RcaTool (beagle://rca/<id> → that RCA; any other rca link →
+                    the list), API/ (GET /v1/rca, /v1/rca/{id}, its sections and diagrams),
+                    RcaListView (open, finished; archived toggle; unreadable folders) → RcaView
+                    (header, tickets and PRs, sections, diagrams) → RcaSectionView (Markdown),
+                    RcaStyle (the TUI's severity badges and status words)
   Demo/DemoServer.swift   Debug only: an in-app fake beagle serve (`-demo-server`)
   Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token;
                           `-demo-notification <link>` posts a real banner for UI tests to tap
   Demo/DemoRex.swift      its /v1/rex/sessions routes
   Demo/DemoTandem.swift   its /v1/tandem routes (one PR per stage)
+  Demo/DemoRca.swift      its /v1/rca routes (every severity and status, archived, broken, a wide diagram)
   Demo/DemoStandup.swift  its /v1/standup routes (three reports; the latest has a ticket in every state)
   Demo/DemoRecap.swift    its /v1/recap routes (each state, archived, a big diff, every thread kind)
   Demo/DemoSandbox.swift  its /v1/sandbox routes (running, blocked on a login, done)
@@ -104,7 +110,8 @@ BeagleUITests/      XCUITest: launch/pairing smoke tests, home + scout screens a
 2. An entry point like `ScoutTool`: a `Tool` whose `screen` returns the
    tool's first view. That view declares the tool's own
    `.navigationDestination`s, so `RootView` stays tool-agnostic.
-3. Replace the tool's `.comingSoon(…)` line in `Tools/Tools.swift`.
+3. Add it to `Tools.all` in `Tools/Tools.swift`, with its `routes` for
+   `beagle://<tool>/…` links.
 
 Anything every tool's screens need (the client, pairing, Keychain, pair
 screen, server settings, load state, spinner, Markdown) lives in BeagleKit
