@@ -32,6 +32,8 @@ fn blocked_attempt(home: tempfile::TempDir, plan: &str) -> Run {
             max_rounds: None,
             attempt: 1,
             image: "beagle-sandbox:test".to_owned(),
+            scout_project: None,
+            scout_task: None,
         };
         folder::create(&layout, plan, &toml).unwrap();
     }
@@ -139,6 +141,7 @@ fn resume_keeps_the_model_and_an_edited_plan_changes_it() {
     let req = Request {
         plan: Some(&edited),
         max_rounds: None,
+        ..Request::default()
     };
     resume::prepare(&layout, ID, req, &|_| false).unwrap();
     let third = blocked_attempt(home, "");

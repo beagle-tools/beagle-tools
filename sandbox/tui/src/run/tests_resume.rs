@@ -228,6 +228,7 @@ fn an_edited_plan_raises_the_budget_the_attempts_used_up() {
     let req = Request {
         plan: Some(&other),
         max_rounds: None,
+        ..Request::default()
     };
     let err = resume::prepare(&first.layout, ID, req, &no_runner).unwrap_err();
     assert!(err.contains("works on acme/widgets"), "{err}");
@@ -238,6 +239,7 @@ fn an_edited_plan_raises_the_budget_the_attempts_used_up() {
     let req = Request {
         plan: Some(&edited),
         max_rounds: None,
+        ..Request::default()
     };
     assert_eq!(resume::prepare(&first.layout, ID, req, &no_runner), Ok(2));
     let st = state(&first);
@@ -258,6 +260,7 @@ fn max_rounds_allows_more_rounds_within_the_plan() {
     let req = Request {
         plan: None,
         max_rounds: Some(2),
+        ..Request::default()
     };
     resume::prepare(&first.layout, ID, req, &no_runner).unwrap();
     assert_eq!(state(&first).max_rounds, 3);
@@ -286,6 +289,7 @@ fn parses_resume() {
             plan: Some("e.md".into()),
             max_rounds: Some(2),
             detach: true,
+            scout: None,
         })
     );
     assert_eq!(
@@ -295,6 +299,7 @@ fn parses_resume() {
             plan: None,
             max_rounds: None,
             detach: false,
+            scout: None,
         })
     );
     assert!(cmd(&["resume"]).is_err());

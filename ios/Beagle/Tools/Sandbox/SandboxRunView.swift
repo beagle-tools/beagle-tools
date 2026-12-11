@@ -27,7 +27,8 @@ struct SandboxRunView: View {
       } else {
         RemoteContent(remote: remote, retry: load) { detail in
           List {
-            SandboxStatusSection(run: detail.run, scoutProject: detail.scoutProject)
+            SandboxStatusSection(
+              run: detail.run, scoutProject: detail.scoutProject, scoutTask: detail.scoutTask)
             SandboxCheckpointSection(detail: detail)
             SandboxPRSection(prs: detail.prs, planned: detail.prsPlanned)
             SandboxTrafficSection(rows: detail.traffic)
@@ -52,10 +53,12 @@ struct SandboxRunView: View {
   }
 }
 
-/// The badge, why it stopped, and the run's numbers; a link to its scout project.
+/// The badge, why it stopped, and the run's numbers; a link to its scout project, or to the lead's
+/// task when the run reports into one.
 private struct SandboxStatusSection: View {
   let run: SandboxRun
   let scoutProject: String?
+  let scoutTask: String?
 
   var body: some View {
     Section("Status") {
@@ -90,7 +93,12 @@ private struct SandboxStatusSection: View {
         }
         .accessibilityElement(children: .combine)
       }
-      if let scoutProject {
+      if let scoutProject, let scoutTask {
+        NavigationLink(value: TaskRoute(project: scoutProject, task: scoutTask, title: scoutTask)) {
+          Label("Progress in the lead's task", systemImage: ToolIcon.scout.systemImage)
+        }
+        .accessibilityIdentifier("sandbox.scout")
+      } else if let scoutProject {
         NavigationLink(value: ProjectRoute(id: scoutProject, title: run.title)) {
           Label("Progress in Scout", systemImage: ToolIcon.scout.systemImage)
         }

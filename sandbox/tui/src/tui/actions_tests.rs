@@ -162,9 +162,29 @@ fn o_shows_the_runs_scout_project_and_q_quits() {
     let mut app = app(home.path());
     assert_eq!(
         press(&mut app, 'o'),
-        Effect::Scout("sandbox-fix-retry-3f9a".to_owned())
+        Effect::Scout("sandbox-fix-retry-3f9a".to_owned(), None)
     );
     assert_eq!(press(&mut app, 'q'), Effect::Quit);
+}
+
+#[test]
+fn o_shows_the_leads_project_and_task_when_the_run_reports_into_one() {
+    let home = tempfile::tempdir().unwrap();
+    let mut s = state(
+        "lead-run-1a2b",
+        Status::Running,
+        None,
+        "2026-12-10T11:00:00Z",
+        "2026-12-10T11:01:00Z",
+    );
+    s.scout_project = Some("alpha".into());
+    s.scout_task = Some("03-add-api".into());
+    seed(home.path(), &s, "Lead run", &[]);
+    let mut app = app(home.path());
+    assert_eq!(
+        press(&mut app, 'o'),
+        Effect::Scout("alpha".to_owned(), Some("03-add-api".to_owned()))
+    );
 }
 
 #[test]

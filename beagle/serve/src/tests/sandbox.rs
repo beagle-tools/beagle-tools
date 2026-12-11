@@ -115,6 +115,7 @@ fn the_detail_has_checkpoint_prs_scout_and_traffic() {
         }])
     );
     assert_eq!(body["scout_project"], "sandbox-fix-retry-3f9a");
+    assert!(body["scout_task"].is_null(), "a run with its own project");
     assert_eq!(body["traffic"].as_array().unwrap().len(), 2);
     assert_eq!(body["traffic"][0]["host"], "api.github.com");
     assert_eq!(body["traffic"][0]["allowed"], true);
@@ -149,4 +150,18 @@ fn bad_ids_are_400_and_unknown_runs_404() {
     assert_eq!((missing.status, missing.code), (404, "not_found"));
     let deeper = get(home.path(), "/v1/sandbox/nope-0000/stop").unwrap_err();
     assert_eq!(deeper.status, 404);
+}
+
+#[test]
+fn the_detail_names_the_leads_task_a_run_reports_into() {
+    let home = tempfile::tempdir().unwrap();
+    let state = STOPPED.replacen(
+        '{',
+        r#"{"scout_project":"alpha","scout_task":"03-add-api","#,
+        1,
+    );
+    seed(home.path(), "fix-retry-3f9a", &state, "stopped");
+    let body = get(home.path(), "/v1/sandbox/fix-retry-3f9a").unwrap();
+    assert_eq!(body["scout_project"], "alpha");
+    assert_eq!(body["scout_task"], "03-add-api");
 }

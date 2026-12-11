@@ -14,6 +14,8 @@
 //!                                                           ▼
 //!                       status.json (heartbeat, round, task, stop reason)
 //!                       mirror::sync ─▶ <store>/sandbox-<id>/
+//!                       or, with a lead's task (`state.scout_project`):
+//!                       target::sync ─▶ <store>/<P>/log.md lines + links on <T>
 //! ```
 
 use std::fs;
@@ -23,7 +25,9 @@ use std::time::Duration;
 use serde::Serialize;
 
 use super::folder::{Layout, Log, State, Status};
+use super::forward::{self, Forwarder};
 use super::mirror::{self, Store, Synced};
+use super::target::Target;
 
 /// The status file in the run folder.
 pub(crate) const STATUS: &str = "status.json";
@@ -50,8 +54,11 @@ pub(crate) struct StatusFile {
     pub progress: Option<String>,
     pub stop_reason: Option<String>,
     pub detail: Option<String>,
-    /// The scout project the run mirrors to.
+    /// The scout project the run mirrors to: `sandbox-<id>`, or the
+    /// lead's project it reports into.
     pub scout_project: String,
+    /// The lead's task it reports into; `None` with its own project.
+    pub scout_task: Option<String>,
     /// Why the last mirror failed, if it did.
     pub mirror_error: Option<String>,
 }
@@ -76,6 +83,8 @@ pub(crate) struct Reporter {
     last_beat: Option<Duration>,
     /// The last mirror problem logged, so it is said once.
     said: Option<String>,
+    /// What went into a lead's task so far.
+    forwarded: Forwarder,
 }
 
 impl Reporter {
@@ -86,6 +95,7 @@ impl Reporter {
             seen: None,
             last_beat: None,
             said: None,
+            forwarded: Forwarder::default(),
         }
     }
 
@@ -128,10 +138,10 @@ impl Reporter {
     }
 
     fn write(&mut self, layout: &Layout, state: &State, log: &Log) {
-        let synced = self
-            .store
-            .root()
-            .and_then(|root| mirror::sync(&root, layout, &state.id));
+        let synced = self.store.root().and_then(|root| match Target::of(state) {
+            Some(t) => forward::sync(&root, layout, state, &t, &mut self.forwarded),
+            None => mirror::sync(&root, layout, &state.id),
+        });
         let problem = match &synced {
             Ok(s) if !s.skipped.is_empty() => Some(format!("left out {}", s.skipped.join("; "))),
             Ok(_) => None,
@@ -175,7 +185,11 @@ pub(crate) fn status_file(
         progress: last_progress(layout),
         stop_reason: state.stop_reason.clone(),
         detail: state.detail.clone(),
-        scout_project: mirror::project_id(&state.id),
+        scout_project: state
+            .scout_project
+            .clone()
+            .unwrap_or_else(|| mirror::project_id(&state.id)),
+        scout_task: state.scout_task.clone(),
         mirror_error,
     }
 }

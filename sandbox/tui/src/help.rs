@@ -11,8 +11,13 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      critical_command, 12 budget, 13 timeout,
                                      14 no_progress, 15 agent_blocked, 16
                                      killed, 1 couldn't start. --detach: in
-                                     tmux session beagle-sandbox-<id>
+                                     tmux session beagle-sandbox-<id>.
+                                     --scout-project <p> --scout-task <t>:
+                                     log into that open scout task (a lead's)
+                                     instead of a sandbox-<id> project; lines
+                                     and links only, never its status
   beagle sandbox resume <id> [--plan <edited.md>] [--max-rounds <n>] [--detach]
+                         [--scout-project <p> --scout-task <t>]
                                      continue a stopped run (not one that is
                                      running or ended done) as its next
                                      attempt: fresh credentials and
@@ -21,7 +26,8 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      pushed). Rounds, spend and wall clock
                                      count across attempts; --plan applies an
                                      edited plan's Budget (same repo),
-                                     --max-rounds allows n more rounds
+                                     --max-rounds allows n more rounds; the
+                                     scout task is the run's unless given
   beagle sandbox                     (on a terminal) a live view of every
                                      run: enter details, n traffic, s stop,
                                      R resume, d/a block/allow, ? keys

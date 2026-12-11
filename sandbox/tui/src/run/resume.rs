@@ -1,11 +1,12 @@
 //! `beagle sandbox resume <id> [--plan edited.md] [--max-rounds N]
-//! [--detach]` (`sandbox/docs/design.md`, "Lifecycle" 5): a new attempt of
+//! [--detach] [--scout-project P --scout-task T]` (`sandbox/docs/design.md`, "Lifecycle" 5): a new attempt of
 //! a stopped run, with the same id, in the same run folder.
 //!
 //! ```text
 //! state.json ended, and not done? ── no ─▶ refuse
 //!   ─▶ the plan: the run folder's, or --plan (same repo; its Budget applies)
 //!   ─▶ rounds, spend and wall clock left? ── no ─▶ refuse: raise the Budget
+//!   ─▶ the scout target: the flags, else run.toml's; open in the store? ── no ─▶ refuse
 //!   ─▶ run.toml attempt + 1 ─▶ state.json: counters carried, parent = the last attempt
 //!   ─▶ out/ cleared of the last stop ─▶ the runner, as `run` (fresh creds and containers)
 //! ```
@@ -19,7 +20,9 @@ use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 
+use super::args::Scout;
 use super::folder::{self, Layout, Parent, State, Status};
+use super::target::{self, Target};
 use super::{check_plan, checkpoint, control, initial_state, preflight, signals, Cmd};
 use crate::budget::Limits;
 use crate::image::Variant;
@@ -30,6 +33,7 @@ use crate::{plan, PROGRAM};
 /// `resume`).
 pub(crate) fn parse(args: &[OsString], rest: &[&str]) -> Result<Cmd, String> {
     let (mut id, mut file, mut max_rounds, mut detach) = (None, None, None, false);
+    let mut scout = Scout::default();
     let mut i = 0;
     while i < rest.len() {
         match rest[i] {
@@ -50,6 +54,7 @@ pub(crate) fn parse(args: &[OsString], rest: &[&str]) -> Result<Cmd, String> {
                     .ok_or("resume: --max-rounds takes a number of rounds, at least 1")?;
                 max_rounds = Some(n);
             }
+            _ if scout.take("resume", rest, &mut i)? => {}
             flag if flag.starts_with('-') => return Err(format!("resume: unknown flag `{flag}`")),
             one if id.is_none() => {
                 if !plan::valid_name(one) {
@@ -67,6 +72,7 @@ pub(crate) fn parse(args: &[OsString], rest: &[&str]) -> Result<Cmd, String> {
         plan: file,
         max_rounds,
         detach,
+        scout: scout.finish("resume")?,
     })
 }
 
@@ -127,12 +133,17 @@ fn used_up(old: &State, max_rounds: u32, limits: &Limits, elapsed: u64) -> Optio
 }
 
 /// What `resume` was asked for.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Request<'a> {
     /// `--plan`: an edited plan, for the same repo.
     pub plan: Option<&'a Path>,
     /// `--max-rounds`: this many more rounds (within the plan's).
     pub max_rounds: Option<u32>,
+    /// `--scout-project`/`--scout-task`, unchecked.
+    pub scout: Option<(String, String)>,
+    /// The scout target, checked against the store (`main` fills it from
+    /// `scout` or `run.toml`); `None` keeps `run.toml`'s.
+    pub target: Option<Target>,
 }
 
 /// Sets up the next attempt in `layout`: checks it may resume, bumps
@@ -185,6 +196,10 @@ pub(crate) fn prepare(
             .map_err(|e| format!("write {}: {e}", layout.plan().display()))?;
         run.plan = file.display().to_string();
     }
+    if let Some(t) = req.target {
+        run.scout_project = Some(t.project);
+        run.scout_task = Some(t.task);
+    }
     run.attempt = old.attempt.max(run.attempt) + 1;
     run.image = Variant::for_plan(&checked.text).tag();
     let text = toml::to_string(&run).map_err(|e| e.to_string())?;
@@ -202,6 +217,8 @@ pub(crate) fn prepare(
         // The last attempt's, so the runner can log a change.
         model: old.model.clone(),
         effort: old.effort.clone(),
+        scout_project: run.scout_project.clone(),
+        scout_task: run.scout_task.clone(),
         ..initial_state(id, max_rounds, &checked.limits)
     };
     folder::write_state(layout, &mut state)
@@ -241,7 +258,7 @@ pub(crate) fn state_for(layout: &Layout, attempt: u32, max_rounds: u32, limits: 
 /// [`preflight::check`] for the attempt `prepare` would start: the plan
 /// it would use, and the last attempt's stop. A run `prepare` refuses, or
 /// a plan it can't read, gets only Claude's check, so `prepare` says why.
-fn preflight_for(layout: &Layout, id: &str, req: Request<'_>) -> Result<(), String> {
+fn preflight_for(layout: &Layout, id: &str, req: &Request<'_>) -> Result<(), String> {
     let parent = folder::read_state(layout).ok();
     if parent
         .as_ref()
@@ -260,7 +277,7 @@ fn preflight_for(layout: &Layout, id: &str, req: Request<'_>) -> Result<(), Stri
 pub(crate) fn main(
     home: &Path,
     id: &str,
-    req: Request<'_>,
+    mut req: Request<'_>,
     detach: bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -273,7 +290,17 @@ pub(crate) fn main(
         );
         return ExitCode::FAILURE;
     }
-    if let Err(e) = preflight_for(&layout, id, req) {
+    let wanted = folder::read_run_toml(&layout)
+        .map(|run| target::for_resume(&run, req.scout.take(), target::store_root))
+        .and_then(|t| t);
+    match wanted {
+        Ok(t) => req.target = t,
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
+    if let Err(e) = preflight_for(&layout, id, &req) {
         let _ = writeln!(err, "{PROGRAM}: blocked_auth: {e}");
         return ExitCode::from(StopReason::BlockedAuth.exit_code());
     }

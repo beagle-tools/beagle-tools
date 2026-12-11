@@ -144,8 +144,8 @@ fn execute(
             Ok(_) => app.set_status(format!("copied {what}"), Tone::Ok),
             Err(e) => app.set_status(format!("copy failed: {e}"), Tone::Error),
         },
-        Effect::Scout(project) => {
-            let message = scout_show(terminal, &project)?;
+        Effect::Scout(project, task) => {
+            let message = scout_show(terminal, &project, task.as_deref())?;
             if let Some(m) = message {
                 app.set_status(m, Tone::Error);
             }
@@ -203,8 +203,13 @@ fn reap(app: &mut App, jobs: &mut Vec<Running>) -> bool {
     any
 }
 
-/// `o`: leaves the TUI for `beagle scout show <project>` in a pager.
-fn scout_show(terminal: &mut DefaultTerminal, project: &str) -> io::Result<Option<String>> {
+/// `o`: leaves the TUI for `beagle scout show <project>` in a pager,
+/// followed by the task's file when the run reports into a lead's task.
+fn scout_show(
+    terminal: &mut DefaultTerminal,
+    project: &str,
+    task: Option<&str>,
+) -> io::Result<Option<String>> {
     use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
     use crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen};
     let exe = std::env::current_exe()?;
@@ -212,9 +217,13 @@ fn scout_show(terminal: &mut DefaultTerminal, project: &str) -> io::Result<Optio
     crossterm::execute!(io::stdout(), LeaveAlternateScreen, crossterm::cursor::Show)?;
     let status = Command::new("sh")
         .arg("-c")
-        .arg("\"$0\" scout show \"$1\" 2>&1 | ${PAGER:-less -R}")
+        .arg(
+            "{ \"$0\" scout show \"$1\"; [ -z \"$2\" ] || { echo; cat \"$(\"$0\" scout path \"$1\" \"$2\")\"; }; } \
+             2>&1 | ${PAGER:-less -R}",
+        )
         .arg(exe)
         .arg(project)
+        .arg(task.unwrap_or_default())
         .status();
     enable_raw_mode()?;
     crossterm::execute!(io::stdout(), EnterAlternateScreen)?;

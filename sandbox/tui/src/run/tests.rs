@@ -30,7 +30,8 @@ fn parses_the_run_commands() {
         Ok(Cmd::Run {
             plan: "p.md".into(),
             detach: true,
-            max_rounds: Some(1)
+            max_rounds: Some(1),
+            scout: None,
         })
     );
     assert_eq!(
@@ -38,7 +39,8 @@ fn parses_the_run_commands() {
         Ok(Cmd::Run {
             plan: "p.md".into(),
             detach: false,
-            max_rounds: None
+            max_rounds: None,
+            scout: None,
         })
     );
     assert!(run(&["run"]).is_err());
@@ -254,6 +256,8 @@ fn made_run(home: &Path, id: &str, pid: u32, status: Status) -> Layout {
         max_rounds: None,
         attempt: 1,
         image: "beagle-sandbox:test".into(),
+        scout_project: None,
+        scout_task: None,
     };
     folder::create(&layout, PLAN, &toml).unwrap();
     let mut state = super::initial_state(id, 30, &Limits::default());

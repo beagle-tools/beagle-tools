@@ -15,6 +15,7 @@
 //! Credentials: [`creds::Credential`]; [`report`]: `status.json`, scout mirror.
 
 mod announce;
+mod args;
 mod check;
 mod checkpoint;
 pub(crate) mod control;
@@ -25,6 +26,7 @@ mod fake;
 #[cfg(test)]
 mod fake_git;
 pub(crate) mod folder;
+pub(crate) mod forward;
 mod graceful;
 pub(crate) mod hooks;
 pub(crate) mod mirror;
@@ -42,6 +44,7 @@ mod round;
 pub(crate) mod runner;
 pub(crate) mod signals;
 pub(crate) mod stack;
+pub(crate) mod target;
 mod wip;
 
 #[cfg(test)]
@@ -58,6 +61,8 @@ mod tests_reasons;
 mod tests_resume;
 #[cfg(test)]
 mod tests_stop;
+#[cfg(test)]
+mod tests_target;
 #[cfg(test)]
 mod tests_wip;
 
@@ -84,18 +89,22 @@ use crate::{plan, PROGRAM};
 /// The run commands, parsed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Cmd {
-    /// `run <plan> [--detach] [--max-rounds N]`.
+    /// `run <plan> [--detach] [--max-rounds N] [--scout-project P --scout-task T]`.
     Run {
         plan: OsString,
         detach: bool,
         max_rounds: Option<u32>,
+        /// `(project, task)` from the scout flags ([`target`]).
+        scout: Option<(String, String)>,
     },
-    /// `resume <id> [--plan edited.md] [--max-rounds N] [--detach]`.
+    /// `resume <id> [--plan edited.md] [--max-rounds N] [--detach]
+    /// [--scout-project P --scout-task T]`.
     Resume {
         id: String,
         plan: Option<OsString>,
         max_rounds: Option<u32>,
         detach: bool,
+        scout: Option<(String, String)>,
     },
     /// `runner <id>` (hidden): the detached runner, started by tmux.
     Runner { id: String },
@@ -124,7 +133,7 @@ pub(crate) fn parse(args: &[OsString]) -> Option<Result<Cmd, String>> {
         }
     };
     Some(match words.as_slice() {
-        ["run", rest @ ..] => parse_run(args, rest),
+        ["run", rest @ ..] => args::parse_run(args, rest),
         ["resume", rest @ ..] => resume::parse(args, rest),
         ["runner", one] => id(one).map(|id| Cmd::Runner { id }),
         ["ls"] => Ok(Cmd::Ls),
@@ -142,35 +151,6 @@ pub(crate) fn parse(args: &[OsString]) -> Option<Result<Cmd, String>> {
     })
 }
 
-fn parse_run(args: &[OsString], rest: &[&str]) -> Result<Cmd, String> {
-    let (mut plan, mut detach, mut max_rounds) = (None, false, None);
-    let mut i = 0;
-    while i < rest.len() {
-        match rest[i] {
-            "--detach" | "-d" => detach = true,
-            "--max-rounds" => {
-                i += 1;
-                let n: u32 = rest
-                    .get(i)
-                    .and_then(|n| n.parse().ok())
-                    .filter(|n| *n > 0)
-                    .ok_or("run: --max-rounds takes a number of rounds, at least 1")?;
-                max_rounds = Some(n);
-            }
-            flag if flag.starts_with('-') => return Err(format!("run: unknown flag `{flag}`")),
-            _ if plan.is_none() => plan = args.get(i + 1).cloned(),
-            other => return Err(format!("run: one plan only; `{other}` is extra")),
-        }
-        i += 1;
-    }
-    let plan = plan.ok_or("run: give the plan file, e.g. `run fix-retry.md`")?;
-    Ok(Cmd::Run {
-        plan,
-        detach,
-        max_rounds,
-    })
-}
-
 /// Runs a parsed run command.
 pub(crate) fn main(cmd: Cmd, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
@@ -183,16 +163,27 @@ pub(crate) fn main(cmd: Cmd, out: &mut dyn Write, err: &mut dyn Write) -> ExitCo
             plan,
             detach,
             max_rounds,
-        } => start(&home, Path::new(&plan), detach, max_rounds, out, err),
+            scout,
+        } => {
+            let opts = args::Start {
+                detach,
+                max_rounds,
+                scout,
+            };
+            start(&home, Path::new(&plan), opts, out, err)
+        }
         Cmd::Resume {
             id,
             plan,
             max_rounds,
             detach,
+            scout,
         } => {
             let req = resume::Request {
                 plan: plan.as_deref().map(Path::new),
                 max_rounds,
+                scout,
+                target: None,
             };
             resume::main(&home, &id, req, detach, out, err)
         }
@@ -252,8 +243,7 @@ pub(crate) fn check_plan(file: &Path) -> Result<Checked, Vec<String>> {
 fn start(
     home: &Path,
     file: &Path,
-    detach: bool,
-    max_rounds: Option<u32>,
+    opts: args::Start,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> ExitCode {
@@ -270,6 +260,13 @@ fn start(
         let _ = writeln!(err, "{PROGRAM}: blocked_auth: {e}");
         return code(crate::stop::StopReason::BlockedAuth.exit_code());
     }
+    let target = match target::for_run(opts.scout) {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let image = Variant::for_plan(&checked.text).tag();
     let (id, layout) = loop {
         let id = folder::new_id(&checked.slug, &folder::random_hex4());
@@ -282,9 +279,11 @@ fn start(
         id: id.clone(),
         plan: file.display().to_string(),
         repo: checked.repo.full(),
-        max_rounds,
+        max_rounds: opts.max_rounds,
         attempt: 1,
         image,
+        scout_project: target.as_ref().map(|t| t.project.clone()),
+        scout_task: target.map(|t| t.task),
     };
     if let Err(e) = folder::create(&layout, &checked.text, &run) {
         let _ = writeln!(err, "{PROGRAM}: create {}: {e}", layout.root.display());
@@ -295,7 +294,7 @@ fn start(
         "sandbox {id}: {}\n  logs: beagle sandbox logs {id} -f\n  stop: beagle sandbox stop {id}",
         layout.root.display()
     );
-    if !detach {
+    if !opts.detach {
         return code(run_id(home, &id, true, err));
     }
     match control::spawn_tmux(&id) {
@@ -337,7 +336,9 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
         let _ = signal_hook::flag::register(sig, Arc::clone(&signal));
     }
     let max_rounds = resume::cap(run.max_rounds, checked.limits.iterations);
-    let state = resume::state_for(&layout, run.attempt, max_rounds, &checked.limits);
+    let mut state = resume::state_for(&layout, run.attempt, max_rounds, &checked.limits);
+    state.scout_project.clone_from(&run.scout_project);
+    state.scout_task.clone_from(&run.scout_task);
     let http = crate::github::token::Reqwest::new();
     let creds = match providers::for_run(&checked, id, http.as_ref().ok(), &log) {
         Ok(c) => c,

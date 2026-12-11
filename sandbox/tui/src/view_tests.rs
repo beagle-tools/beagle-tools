@@ -190,6 +190,19 @@ fn detail_falls_back_to_the_planned_stack() {
     assert!(d.checkpoint.is_none());
     assert_eq!(d.traffic, Vec::<Traffic>::new());
     assert_eq!(d.scout_project.as_deref(), Some("sandbox-new-0001"));
+    assert_eq!(d.scout_task, None);
+}
+
+#[test]
+fn detail_names_the_leads_task_from_state_before_any_status() {
+    let home = tempfile::tempdir().unwrap();
+    let mut s = state("new-0001", Status::Starting, None, "2026-12-10T11:00:00Z");
+    s.scout_project = Some("alpha".into());
+    s.scout_task = Some("03-add-api".into());
+    seed(home.path(), &s, "New", "starting");
+    let d = detail(home.path(), "new-0001", now(), 50).unwrap();
+    assert_eq!(d.scout_project.as_deref(), Some("alpha"));
+    assert_eq!(d.scout_task.as_deref(), Some("03-add-api"));
 }
 
 #[test]
