@@ -329,7 +329,7 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
             ),
             "crew.stop_all ok by user {\"leads_stopped\":0,\"manager_stopped\":true,\
              \"sandboxes_stopped\":0,\"handoffs_asked\":0,\"handoffs_timed_out\":0,\
-             \"unknown_windows_left\":0}"
+             \"unknown_windows_left\":0,\"session_closed\":true}"
                 .to_owned(),
         ]
     );

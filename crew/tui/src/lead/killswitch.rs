@@ -9,12 +9,16 @@
 //!            ──▶ each lead: /exit ▶ SIGTERM ▶ close window ▶ stopped
 //!            ──▶ the manager: same, no handoff
 //!            ──▶ crew-started sandbox runs (leads' `workers`): beagle sandbox stop
+//!            ──▶ crew's Rex session, by a recorded id, once no window is left: rex kill
 //! unstop     ──▶ removes STOP (the user's alone)
 //! ```
 //!
 //! Windows in crew's Rex session that crew has no record of are reported,
-//! never closed: crew doesn't touch what it can't attribute.
+//! never closed: crew doesn't touch what it can't attribute. For the same
+//! reason the session itself is ended only when it is empty and its id is
+//! one a lead or manager record holds.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -89,13 +93,23 @@ impl Crew<'_> {
             }
         };
         let sandboxes = self.stop_sandboxes(&held, &mut out, &mut failed);
-        let left = self.unknown_windows();
+        let mut recorded: BTreeSet<String> = held
+            .iter()
+            .map(|(_, rec)| rec.rex.session_id.clone())
+            .collect();
+        if let Ok(Some(m)) = self.state.read_manager() {
+            recorded.insert(m.rex.session_id);
+        }
+        recorded.remove("");
+        let (session, left) = self.unknown_windows();
         if !left.is_empty() {
             out.push(format!(
                 "left open (crew has no record of them): {}",
                 left.join(", ")
             ));
         }
+        let session_closed = left.is_empty()
+            && session.is_some_and(|s| self.close_session(&s, &recorded, &mut out, &mut failed));
         self.audit(
             "crew.stop_all",
             "",
@@ -108,6 +122,7 @@ impl Crew<'_> {
                 "handoffs_asked": asked,
                 "handoffs_timed_out": late,
                 "unknown_windows_left": left.len(),
+                "session_closed": session_closed,
             }),
         );
         if failed {
@@ -261,17 +276,54 @@ impl Crew<'_> {
         stopped
     }
 
-    /// Labels of windows left in crew's Rex session.
-    fn unknown_windows(&self) -> Vec<String> {
+    /// Crew's Rex session, if there is one, and the labels of the windows
+    /// left in it.
+    fn unknown_windows(&self) -> (Option<String>, Vec<String>) {
         let Ok(Some(session)) = self.rex.find_session(&self.rex_label) else {
-            return Vec::new();
+            return (None, Vec::new());
         };
-        self.rex
+        let left = self
+            .rex
             .list_windows(&session)
             .unwrap_or_default()
             .into_iter()
             .map(|(_, label)| label)
-            .collect()
+            .collect();
+        (Some(session), left)
+    }
+
+    /// Ends crew's emptied Rex session (`rex kill`), only when `session` is
+    /// an id a record holds and Rex lists no window in it. Returns whether
+    /// it was ended.
+    fn close_session(
+        &self,
+        session: &str,
+        recorded: &BTreeSet<String>,
+        out: &mut Report,
+        failed: &mut bool,
+    ) -> bool {
+        if !recorded.contains(session) {
+            out.push(format!(
+                "Rex session `{}` ({session}) is not one crew recorded; left open",
+                self.rex_label
+            ));
+            return false;
+        }
+        // Look again just before: a window opened since is left alone.
+        if !self.rex.list_windows(session).is_ok_and(|w| w.is_empty()) {
+            return false;
+        }
+        match self.rex.kill_session(session) {
+            Ok(()) => {
+                out.push(format!("Rex session `{}` closed", self.rex_label));
+                true
+            }
+            Err(e) => {
+                *failed = true;
+                out.push(format!("Rex session `{}`: {e}", self.rex_label));
+                false
+            }
+        }
     }
 }
 

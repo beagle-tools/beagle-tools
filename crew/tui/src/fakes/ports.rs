@@ -170,6 +170,21 @@ impl Rex for FakeRex<'_> {
     fn list_windows(&self, session: &str) -> Result<Vec<(String, String)>, String> {
         Ok(self.windows_of(session))
     }
+
+    fn kill_session(&self, session: &str) -> Result<(), String> {
+        let open: Vec<String> = self
+            .windows_of(session)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        for window in open {
+            self.close_window(session, &window)?;
+        }
+        let mut w = self.0.borrow_mut();
+        w.sessions.retain(|(id, _)| id != session);
+        w.killed_sessions.push(session.to_owned());
+        Ok(())
+    }
 }
 
 impl FakeRex<'_> {
@@ -219,12 +234,21 @@ impl Host for FakeHost<'_> {
             .collect()
     }
 
+    fn command_line(&self, pid: u32) -> Option<String> {
+        let w = self.0.borrow();
+        w.procs
+            .get(&pid)
+            .filter(|p| p.alive)
+            .map(|p| p.argv.clone())
+    }
+
     fn ancestors(&self) -> Vec<u32> {
         self.0.borrow().ancestors.clone()
     }
 
     fn terminate(&self, pid: u32) -> Result<(), String> {
         let mut w = self.0.borrow_mut();
+        w.terminated.push(pid);
         if !w.ignores_term {
             w.exit(pid);
         }

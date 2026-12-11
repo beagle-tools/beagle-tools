@@ -98,6 +98,10 @@ pub struct World {
     /// The crew command's parent chain (`Host::ancestors`); empty is a
     /// terminal outside any crew session.
     pub ancestors: Vec<u32>,
+    /// Pids sent SIGTERM (`Host::terminate`), in order.
+    pub terminated: Vec<u32>,
+    /// Sessions ended with `Rex::kill_session`, in order.
+    pub killed_sessions: Vec<String>,
 }
 
 impl World {
