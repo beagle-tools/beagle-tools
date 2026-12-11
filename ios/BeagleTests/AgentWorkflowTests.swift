@@ -75,4 +75,14 @@ struct AgentWorkflowTests {
     let now = try #require(Timestamp.date("2026-12-08T19:02:05Z"))
     #expect(run.elapsed(now: now) == 125)
   }
+
+  @Test func watchingRefreshesFastestAndIdleScreensRarely() {
+    // The play toggle or a live log: a run that starts shows within two seconds.
+    #expect(RefreshPace.interval(live: false, watching: true) == .seconds(2))
+    #expect(RefreshPace.interval(live: true, watching: true) == .seconds(2))
+    // Something running on screen, nobody watching.
+    #expect(RefreshPace.interval(live: true, watching: false) == .seconds(3))
+    // Nothing running: rarely, so an open screen costs the Mac almost nothing.
+    #expect(RefreshPace.interval(live: false, watching: false) == .seconds(15))
+  }
 }

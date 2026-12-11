@@ -65,7 +65,7 @@ struct JobListView: View {
         .accessibilityIdentifier("agent.allRuns")
       }
     }
-    .liveRefresh(remote.value?.jobs.contains { $0.running } ?? false, load)
+    .liveRefresh(remote.value?.jobs.contains { $0.running } ?? false, watching: runningOnly, load)
   }
 
   /// Projects in the order their newest job appears.

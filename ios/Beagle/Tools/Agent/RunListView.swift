@@ -128,7 +128,8 @@ struct AllRunsView: View {
       }
       .toggleStyle(.button)
     }
-    .liveRefresh(remote.value?.runs.contains { $0.state.isLive } ?? false, load)
+    .liveRefresh(
+      remote.value?.runs.contains { $0.state.isLive } ?? false, watching: runningOnly, load)
   }
 
   private func load() async {
