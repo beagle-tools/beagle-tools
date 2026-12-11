@@ -86,6 +86,7 @@ test("docs-only changes never release", () => {
 test("embedded markdown releases the apps that embed it", () => {
   assert.deepEqual(changedApps(["skills/beagle/SKILL.md"]), ["rca", "cli"]);
   assert.deepEqual(changedApps(["skills/beagle-review/SKILL.md"]), ["rca", "cli"]);
+  assert.deepEqual(changedApps(["skills/review-pr/SKILL.md"]), ["rca", "cli"]);
   assert.deepEqual(changedApps(["skills/beagle-create-issue/SKILL.md"]), []);
   assert.deepEqual(changedApps(["recap/tui/docs/AGENT_GUIDE.md"]), ["cli"]);
   assert.deepEqual(changedApps(["standup/tui/docs/AGENT_GUIDE.md"]), ["cli"]);

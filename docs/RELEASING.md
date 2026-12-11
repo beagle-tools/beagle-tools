@@ -15,7 +15,7 @@ highest `beagle-<app>-v*` tag whose GitHub release is not a draft) to
 | App       | Release-relevant paths                                                                                                                                              |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | tandem    | `tandem/**`                                                                                                                                                         |
-| rca       | `rca/**`, `skills/beagle/**`, `skills/beagle-review/**` (embedded in the binary)                                                                                    |
+| rca       | `rca/**`, `skills/beagle/**`, `skills/beagle-review/**`, `skills/review-pr/**` (embedded in the binary)                                                                                    |
 | workflows | `agent/**`                                                                                                                                                      |
 | cli       | `beagle/**` (its folder); the tools that live only in `beagle`: `scout/**`, `recap/**`, `standup/**`; the crates it links from other apps: `rca/tui/**`, `rca/{daemon,lib/agent}/**`, `tandem/{tui,lib/core,lib/queue,lib/cache,lib/github}/**`, `agent/{tui,daemon,lib/core,lib/top}/**` (plus what agentctl embeds: `agent/{deploy,assets/notify,examples}/**`, `agent/scripts/build-notifier.sh`); and the rca skills |
 | all four  | `utils/**`, `rust-toolchain.toml`, the root `Cargo.toml` and `Cargo.lock` (the one cargo workspace; compiled into every app)                                          |
@@ -25,7 +25,7 @@ highest `beagle-<app>-v*` tag whose GitHub release is not a draft) to
 
 Excluded everywhere: `**/*.md` and `<app>/docs/**`. Docs-only merges don't
 release. Markdown an app embeds with `include_str!` is the exception: the
-rca skills (`skills/beagle/**`, `skills/beagle-review/**`, in rca and cli)
+rca skills (`skills/beagle/**`, `skills/beagle-review/**`, `skills/review-pr/**`, in rca and cli)
 and, in cli, `{recap,standup}/tui/docs/` and
 `scout/tui/skills/`. Changes to CI, `scripts/` or this workflow
 don't release anything by themselves either.

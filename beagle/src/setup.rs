@@ -62,7 +62,7 @@ impl Step {
 pub const STEPS: &[Step] = &[
     Step {
         id: "rca-skills",
-        what: "install the /beagle and /beagle-review agent skills",
+        what: "install the /beagle, /beagle-review and /review-pr agent skills",
         tool: "rca",
         args: |_| vec!["skill".into(), "install".into()],
         done: rca_skills_current,
