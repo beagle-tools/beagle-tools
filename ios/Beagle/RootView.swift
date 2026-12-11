@@ -67,7 +67,7 @@ struct RootView: View {
       openedLink = nil
       path = toolPath
     } else if Tools.opensHome(url) {
-      // A push from a tool with no screen for its link yet (Sandbox, Recap, RCA…).
+      // A push from a tool with no screen for its link yet (Standup, RCA…).
       openedLink = nil
       path = NavigationPath()
     } else {

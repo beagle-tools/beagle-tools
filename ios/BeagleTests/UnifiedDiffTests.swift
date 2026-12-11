@@ -175,4 +175,18 @@ struct UnifiedDiffTests {
     #expect(page.columns == RecapDiffPage.maxColumns)
     #expect(page.truncated)
   }
+
+  @Test func rowsAreUniqueAcrossFilesAndFoldedFilesKeepOnlyTheirHeader() {
+    let page = RecapDiffPage(
+      RecapDiff(
+        id: "w",
+        diff: "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-x\n+y\n"
+          + "diff --git a/b b/b\n--- a/b\n+++ b/b\n@@ -1 +1 @@\n-x\n+y\n"
+          + "diff --git a/i.png b/i.png\nBinary files a/i.png and b/i.png differ\n",
+        truncated: false))
+    let open = page.rows(collapsed: [])
+    #expect(open.count == 4 + 4 + 2)
+    #expect(Set(open.map(\.id)).count == open.count)
+    #expect(page.rows(collapsed: [0]).count == 1 + 4 + 2)
+  }
 }

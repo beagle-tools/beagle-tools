@@ -66,10 +66,38 @@ nonisolated struct RecapDiffPage: Equatable, Sendable {
     deletions = files.reduce(0) { $0 + $1.deletions }
   }
 
+  /// The rows to show, one flat list with ids unique across files (nested `ForEach`es in a
+  /// `LazyVStack` reuse rows of one file for another): each file's header, then its lines
+  /// unless it is folded, or a note when it has none.
+  func rows(collapsed: Set<Int>) -> [RecapDiffRow] {
+    var out: [RecapDiffRow] = []
+    for file in files {
+      let base = file.id << 32
+      out.append(RecapDiffRow(id: base, kind: .header(file)))
+      if collapsed.contains(file.id) { continue }
+      if file.lines.isEmpty { out.append(RecapDiffRow(id: base + 1, kind: .empty(file))) }
+      out += file.lines.map { RecapDiffRow(id: base + 2 + $0.id, kind: .line($0)) }
+    }
+    return out
+  }
+
   /// `3 files · +120 −14`.
   var size: String {
     "\(files.count) \(files.count == 1 ? "file" : "files") · +\(additions) −\(deletions)"
   }
+}
+
+/// One row of the Diff tab's list.
+nonisolated struct RecapDiffRow: Identifiable, Sendable {
+  nonisolated enum Kind: Sendable {
+    case header(DiffFile)
+    /// A file with no lines (binary, renamed or mode-only).
+    case empty(DiffFile)
+    case line(DiffLine)
+  }
+
+  let id: Int
+  let kind: Kind
 }
 
 /// The whole diff in one lazy stack that scrolls both ways.
@@ -112,24 +140,23 @@ private struct RecapDiffList: View {
             .background(.orange.opacity(0.12))
             .accessibilityIdentifier("recap.diff.truncated")
           }
-          ForEach(page.files) { file in
-            let folded = collapsed.contains(file.id)
-            RecapDiffFileHeader(file: file, folded: folded) {
-              if folded { collapsed.remove(file.id) } else { collapsed.insert(file.id) }
-            }
-            .frame(width: geo.size.width)
-            if !folded {
-              if file.lines.isEmpty {
-                Text(RecapDiffFileHeader.emptyNote(file))
-                  .font(.caption.italic())
-                  .foregroundStyle(.secondary)
-                  .padding(.horizontal)
-                  .padding(.vertical, 6)
-                  .frame(width: geo.size.width, alignment: .leading)
+          ForEach(page.rows(collapsed: collapsed)) { row in
+            switch row.kind {
+            case .header(let file):
+              let folded = collapsed.contains(file.id)
+              RecapDiffFileHeader(file: file, folded: folded) {
+                if folded { collapsed.remove(file.id) } else { collapsed.insert(file.id) }
               }
-              ForEach(file.lines) { line in
-                RecapDiffLineRow(line: line, gutter: gutter, width: width)
-              }
+              .frame(width: geo.size.width)
+            case .empty(let file):
+              Text(RecapDiffFileHeader.emptyNote(file))
+                .font(.caption.italic())
+                .foregroundStyle(.secondary)
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+                .frame(width: geo.size.width, alignment: .leading)
+            case .line(let line):
+              RecapDiffLineRow(line: line, gutter: gutter, width: width)
             }
           }
         }
