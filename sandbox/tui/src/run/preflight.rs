@@ -1,0 +1,86 @@
+//! The credential checks `run` and `resume` make before creating or
+//! starting anything, so a run that couldn't deliver fails fast with the
+//! fix instead of spending rounds.
+//!
+//! ```text
+//! Claude's token stored? ── no ─▶ blocked_auth (exit 10)
+//! GitHub needed? (the plan has `## PRs`, or the last attempt stopped
+//!                 blocked_auth on `github:`)
+//!   ─▶ stored login: gh's token for it, checked with `gh api user`
+//!   ─▶ else the App: mint a token for the plan's repo
+//!   ─▶ neither stored, or either fails ─▶ blocked_auth with the hint
+//! ```
+
+use time::OffsetDateTime;
+
+use super::folder::State;
+use crate::auth::SecretStore;
+use crate::github::user::{self, Gh};
+use crate::github::{self, Credentials};
+use crate::stop::StopReason;
+use crate::{auth, plan};
+
+/// What to run to give the sandbox a GitHub identity.
+pub(crate) const HINT: &str = "set one with `beagle sandbox auth set-github-user <login>` \
+     (or store the App with `beagle sandbox auth set-github`), then try again";
+
+/// Whether this start needs a working GitHub credential: the plan lists
+/// PRs, or `parent` (the last attempt) stopped on GitHub's auth.
+pub(crate) fn needs_github(plan_text: &str, parent: Option<&State>) -> bool {
+    let has_prs = plan::section(plan_text, "PRs")
+        .is_some_and(|body| body.iter().any(|l| l.trim_start().starts_with("- ")));
+    let github_block = parent.is_some_and(|s| {
+        s.stop_reason.as_deref() == Some(StopReason::BlockedAuth.as_str())
+            && s.detail
+                .as_deref()
+                .is_some_and(|d| d.starts_with("github:"))
+    });
+    has_prs || github_block
+}
+
+/// Resolves the GitHub credential the run would use, as the runner does:
+/// the stored login (user mode) through `gh`, else the stored App through
+/// `mint_app`. `Err` is a `blocked_auth` reason, `github: …` with the hint.
+pub(crate) fn github(
+    store: &dyn SecretStore,
+    gh: &dyn Gh,
+    mint_app: &dyn Fn(Credentials) -> Result<(), String>,
+) -> Result<(), String> {
+    let fail = |e: String| format!("github: {e}\n  {HINT}");
+    match user::stored_login(store).map_err(fail)? {
+        Some(login) => user::grant(gh, &login).map(|_| ()).map_err(fail),
+        None => match github::load(store) {
+            Ok(app) => mint_app(app).map_err(fail),
+            Err(e) if e.starts_with("no GitHub App stored") => Err(fail(
+                "no GitHub login or App stored: the agent could not push or open PRs".to_owned(),
+            )),
+            Err(e) => Err(fail(e)),
+        },
+    }
+}
+
+/// Claude's token is stored. `Err` says what to run.
+pub(crate) fn claude() -> Result<(), String> {
+    super::creds::Claude::load(&auth::keychain()).map(|_| ())
+}
+
+/// The live checks for a start of `repo` with `plan_text`: Claude's token
+/// always, GitHub when [`needs_github`]. `Err` is a `blocked_auth` reason.
+pub(crate) fn check(plan_text: &str, repo: &str, parent: Option<&State>) -> Result<(), String> {
+    claude()?;
+    if !needs_github(plan_text, parent) {
+        return Ok(());
+    }
+    let repo = github::Repo::parse(repo)?;
+    let mint = |app: Credentials| {
+        let http = github::token::Reqwest::new()?;
+        github::Minter::new(&http, app, repo.clone())
+            .current(OffsetDateTime::now_utc())
+            .map(|_| ())
+    };
+    github(&github::keychain(), &user::GhCli, &mint)
+}
+
+#[cfg(test)]
+#[path = "tests_preflight.rs"]
+mod tests;

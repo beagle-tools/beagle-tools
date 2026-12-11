@@ -31,6 +31,7 @@ pub(crate) mod mirror;
 pub(crate) mod mirror_check;
 mod notes;
 pub(crate) mod plan_info;
+mod preflight;
 mod progress;
 pub(crate) mod prompt;
 pub(crate) mod providers;
@@ -72,7 +73,7 @@ use runner::{Outcome, Runner};
 use crate::budget::Limits;
 use crate::image::{self, Variant};
 use crate::net::Names;
-use crate::{auth, plan, PROGRAM};
+use crate::{plan, PROGRAM};
 
 /// The run commands, parsed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,7 +260,7 @@ fn start(
             return ExitCode::FAILURE;
         }
     };
-    if let Err(e) = creds::Claude::load(&auth::keychain()) {
+    if let Err(e) = preflight::check(&checked.text, &checked.repo.full(), None) {
         let _ = writeln!(err, "{PROGRAM}: blocked_auth: {e}");
         return code(crate::stop::StopReason::BlockedAuth.exit_code());
     }

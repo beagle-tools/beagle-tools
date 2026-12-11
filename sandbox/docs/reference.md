@@ -8,8 +8,13 @@ image, the command policy, the network and the code layout.
 ## A run, step by step
 
 
-`run` checks the plan and that Claude's token is stored (if not: exit 10,
-`blocked_auth`, before anything starts), then makes the id
+`run` checks the plan and that Claude's token is stored, and, when the
+plan has `## PRs`, that the GitHub identity works (the stored login's
+token from `gh`, checked with `gh api user`, else a token minted for the
+App; neither stored counts as a failure). If not: exit 10,
+`blocked_auth`, before anything starts. `resume` makes the same checks,
+and checks GitHub also when the last attempt stopped `blocked_auth` on
+GitHub. Then `run` makes the id
 `<plan slug>-<4 hex>` and the run folder
 `~/.local/state/beagle/sandbox/<id>/` (`plan.md`, `run.toml`,
 `state.json`, `checkpoint.md`, `checkpoints/`, `out/`, `scout/`, `net/`,
