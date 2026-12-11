@@ -1,7 +1,8 @@
 # Crew: one manager, a lead per project, workers under rules (design)
 
-> **Status: design, for approval.** Nothing here is built yet. Scout project
-> `beagle-crew`, tasks 05–19, implement it one piece at a time. The findings
+> **Status: approved design, being built.** Scout project `beagle-crew`,
+> tasks 05–19, implement it one piece at a time; built so far: crew.toml,
+> `beagle crew config check` and the role tool rules (task 05). The findings
 > behind it are in [`research/messaging.md`](research/messaging.md),
 > [`research/lead-launch.md`](research/lead-launch.md) and
 > [`research/brains.md`](research/brains.md).

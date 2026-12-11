@@ -15,8 +15,8 @@ use agent_core::types::Isolation;
 use agent_core::types::{AgentSpec, Run, Runner};
 use anyhow::{bail, Context, Result};
 
-use crate::gitguard::GH_WRITE_DENY;
 use crate::runenv::{env_exports, purpose_brief, run_context, write_env_file, JobPurpose};
+use beagle_utils::claude_tools::{ToolRules, GH_WRITE_DENY};
 use beagle_utils::shell::quote as shell_quote;
 
 /// Prepended to every run: hold the Mac awake until the run's own shell
@@ -98,21 +98,24 @@ fn runner_command(spec: &AgentSpec, model: Option<&str>) -> String {
         let _ = write!(cmd, " {flag} {}", shell_quote(model));
     }
     if spec.runner == Runner::Claude {
-        if let Some(tools) = spec.allowed_tools.as_deref().filter(|t| !t.is_empty()) {
-            let _ = write!(cmd, " --allowedTools {}", shell_quote(&tools.join(",")));
-        }
         // Deny rules take precedence over --allowedTools, which is the only
         // way to allow a command family minus its dangerous members.
-        // The GitHub write guard's deny rules come first (gitguard.rs),
-        // unless the manifest opts out.
-        let mut denied: Vec<String> = Vec::new();
+        // The GitHub write guard's deny rules come first, unless the
+        // manifest opts out. The flags are written by the shared builder
+        // (beagle_utils::claude_tools), which `beagle crew` uses too.
+        let mut rules = ToolRules {
+            allow: spec.allowed_tools.clone().unwrap_or_default(),
+            deny: Vec::new(),
+        };
         if !spec.allow_github_writes {
-            denied.extend(GH_WRITE_DENY.iter().map(|s| (*s).to_owned()));
+            rules
+                .deny
+                .extend(GH_WRITE_DENY.iter().map(|s| (*s).to_owned()));
         }
-        denied.extend(spec.disallowed_tools.iter().flatten().cloned());
-        if !denied.is_empty() {
-            let _ = write!(cmd, " --disallowedTools {}", shell_quote(&denied.join(",")));
-        }
+        rules
+            .deny
+            .extend(spec.disallowed_tools.iter().flatten().cloned());
+        cmd.push_str(&rules.shell_args());
         if let Some(file) = &spec.append_system_prompt {
             // The file is read at run time by the shell, so edits apply to
             // the next run — same live semantics as directory prompts.

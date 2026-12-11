@@ -48,6 +48,7 @@ export function stampTomlTable(text, table, version) {
 export const CRATES = [
   ".",
   "serve",
+  "../crew/tui",
   "../recap/tui",
   "../sandbox/tui",
   "../scout/tui",

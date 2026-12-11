@@ -27,7 +27,8 @@
 //! does not set `allow_github_writes: true`, and refuses `gh pr merge`,
 //! `gh pr review --approve` and any `gh api` call that is not a read.
 //! Claude runs also get matching `--disallowedTools` entries
-//! ([`GH_WRITE_DENY`]). The opt-out lives only in the manifest, never in
+//! ([`beagle_utils::claude_tools::GH_WRITE_DENY`], shared with `beagle crew`).
+//! The opt-out lives only in the manifest, never in
 //! the run's environment.
 
 use std::os::unix::fs::PermissionsExt;
@@ -39,23 +40,6 @@ use anyhow::{Context, Result};
 const GITHOOK_SH: &str = include_str!("../assets/githook.sh");
 const GIT_SHIM_SH: &str = include_str!("../assets/git-shim.sh");
 const GH_SHIM_SH: &str = include_str!("../assets/gh-shim.sh");
-
-/// Claude `--disallowedTools` entries every run gets unless its manifest
-/// sets `allow_github_writes: true`: the writes the gh shim refuses,
-/// stopped before the shell runs them.
-pub(crate) const GH_WRITE_DENY: &[&str] = &[
-    "Bash(gh pr merge:*)",
-    "Bash(gh pr review --approve:*)",
-    "Bash(gh pr review -a:*)",
-    "Bash(gh api -X POST:*)",
-    "Bash(gh api -X PATCH:*)",
-    "Bash(gh api -X PUT:*)",
-    "Bash(gh api -X DELETE:*)",
-    "Bash(gh api --method POST:*)",
-    "Bash(gh api --method PATCH:*)",
-    "Bash(gh api --method PUT:*)",
-    "Bash(gh api --method DELETE:*)",
-];
 
 /// Every hook git can run on a client, bar `reference-transaction` (it
 /// fires on every ref update and would only slow runs down).

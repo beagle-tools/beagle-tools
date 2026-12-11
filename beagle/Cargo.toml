@@ -17,6 +17,7 @@ doc = false
 [dependencies]
 agentctl.workspace = true
 beagle-agentd.workspace = true
+beagle-crew.workspace = true
 beagle-rca.workspace = true
 beagle-recap.workspace = true
 beagle-sandbox.workspace = true

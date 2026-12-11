@@ -27,6 +27,11 @@ pub const TOOLS: &[Tool] = &[
         run: agentctl::beagle::run,
     },
     Tool {
+        name: "crew",
+        about: crew::ABOUT,
+        run: crew::run,
+    },
+    Tool {
         name: "rca",
         about: beagle_rca::ABOUT,
         run: rca,
@@ -144,6 +149,7 @@ mod tests {
     fn every_tool_is_findable() {
         for name in [
             "agent",
+            "crew",
             "rca",
             "recap",
             "sandbox",
