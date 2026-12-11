@@ -69,6 +69,9 @@ pub trait Rex {
     fn rename_window(&self, session: &str, window: &str, label: &str) -> Result<(), String>;
     /// Closes `window` and everything in it. A window already gone is `Ok`.
     fn close_window(&self, session: &str, window: &str) -> Result<(), String>;
+    /// The session's windows as `(window id, label)`; a missing session
+    /// has none.
+    fn list_windows(&self, session: &str) -> Result<Vec<(String, String)>, String>;
 }
 
 /// One `~/.claude/sessions/<pid>.json`: a Claude Code session that was

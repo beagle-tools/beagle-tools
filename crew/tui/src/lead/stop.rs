@@ -16,7 +16,7 @@ pub fn stop_text(project: &str) -> String {
 }
 
 /// How often `stop` looks for the ready mark.
-const READY_POLL: Duration = Duration::from_secs(2);
+pub(super) const READY_POLL: Duration = Duration::from_secs(2);
 
 /// How long to wait after SIGTERM.
 const TERM_WAIT: Duration = Duration::from_secs(5);
@@ -106,7 +106,7 @@ impl Crew<'_> {
     }
 
     /// Removes presence files of this session whose pid is gone.
-    fn clean_presence(&self, rec: &LeadRecord) {
+    pub(super) fn clean_presence(&self, rec: &LeadRecord) {
         for p in self.host.presences() {
             if p.session_id == rec.session_id && !self.host.pid_alive(p.pid) {
                 self.host.remove_file(&p.file);

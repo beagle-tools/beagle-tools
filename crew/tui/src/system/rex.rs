@@ -176,4 +176,23 @@ impl Rex for RexCli {
             _ => Ok(()),
         }
     }
+
+    fn list_windows(&self, session: &str) -> Result<Vec<(String, String)>, String> {
+        let text = match self.rex(&["window", "ls", "-s", session, "--json"]) {
+            Ok(text) => text,
+            Err(e) if not_found(&e) => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let v = json(&text)?;
+        Ok(v.get("windows")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|w| {
+                let id = w.get("window_id")?.as_str()?.to_owned();
+                let label = w.get("label").and_then(Value::as_str).unwrap_or_default();
+                Some((id, label.to_owned()))
+            })
+            .collect())
+    }
 }

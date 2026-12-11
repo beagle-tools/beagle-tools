@@ -13,9 +13,10 @@ path = "src/lib.rs"
 
 [dependencies]
 # Tool rules shared with agentd (claude_tools), paths, bounded processes.
-beagle-utils.workspace = true
+beagle-utils = { workspace = true, features = ["events"] }
 serde.workspace = true
 serde_json.workspace = true
+signal-hook.workspace = true
 time.workspace = true
 toml.workspace = true
 uuid.workspace = true

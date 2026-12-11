@@ -13,6 +13,8 @@
 //! start|lead|stop|ready|manager ──▶ lead::Crew (config, state, ports) ──▶ Rex, host, scout
 //!                                    (system::* for real, tests/fakes.rs in tests)
 //! (no arguments) ──▶ Crew::status ──▶ status::render::{table, json}
+//! sweep ──▶ lead::Crew::sweep        watch ──▶ watch::Watcher::tick, once a second
+//! watch install|uninstall|status ──▶ watch::service (launchd com.beagle.crew.watch)
 //! ```
 
 mod cli;
@@ -25,6 +27,7 @@ pub mod rules;
 pub mod state;
 pub mod status;
 pub mod system;
+pub mod watch;
 
 #[cfg(test)]
 mod tests;
@@ -71,6 +74,19 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       SIGTERM, and close its window; --now skips the handoff
   beagle crew ready <project>
       run by a lead: its handoff is written, stop may go on
+  beagle crew sweep [--dry-run] [--json] [--config PATH]
+      every lead against scout: retire leads of done/dropped projects
+      (lessons + handoff, up to [leads] retire_timeout, then stop), resume
+      crashed ones (at most [leads] max_restarts_per_day), and report
+      records with no scout project and lead-*/crew-* sessions or crew
+      windows crew has no record of (never touched)
+  beagle crew watch [--config PATH]
+      the background watcher: follows scout's events (window labels follow
+      the task, closed projects retire), resumes crashed leads, sweeps
+      every 5 minutes; SIGTERM stops it. STOP makes it idle
+  beagle crew watch install [--config PATH] | uninstall | status
+      the watcher as the launchd agent com.beagle.crew.watch (macOS; logs
+      in <state>/logs)
   beagle crew version
 
 crew.toml sets each role's runner, model and effort ([roles.manager],
@@ -134,6 +150,17 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             now,
             config,
         } => lifecycle(config, &mut out, &mut err, |crew| crew.stop(&project, now)),
+        Command::Sweep {
+            dry_run,
+            json,
+            config,
+        } => watch::run::sweep(config, dry_run, json, &mut out, &mut err),
+        Command::Watch { config } => watch::run::watch(config, &mut out, &mut err),
+        Command::WatchInstall { config } => service(&mut out, &mut err, |state| {
+            watch::service::install(state, config.as_deref().map(Path::new))
+        }),
+        Command::WatchUninstall => service(&mut out, &mut err, |_| watch::service::uninstall()),
+        Command::WatchStatus => service(&mut out, &mut err, watch::service::status),
         Command::Ready { project } => {
             let Some(root) = state::StateDir::default_root() else {
                 let _ = writeln!(err, "{PROGRAM}: no state folder ($HOME is unset)");
@@ -150,6 +177,28 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                     ExitCode::FAILURE
                 }
             }
+        }
+    }
+}
+
+/// Runs a `watch install|uninstall|status` step and prints its result.
+fn service(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    f: impl FnOnce(&state::StateDir) -> Result<String, String>,
+) -> ExitCode {
+    let Some(root) = state::StateDir::default_root() else {
+        let _ = writeln!(err, "{PROGRAM}: no state folder ($HOME is unset)");
+        return ExitCode::FAILURE;
+    };
+    match f(&state::StateDir::new(root)) {
+        Ok(text) => {
+            let _ = writeln!(out, "{text}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: {e}");
+            ExitCode::FAILURE
         }
     }
 }

@@ -10,13 +10,20 @@
 //!                       ▶ wait for ~/.claude/sessions ▶ record ▶ scout attach ▶ brief
 //! lead  ──▶ <p>.lock ▶ alive (block, presence, pgrep) ──▶ focus, else resume
 //! stop  ──▶ <p>.lock ▶ handoff nudge ▶ wait for `ready` ▶ /exit ▶ SIGTERM ▶ close
+//! retire ─▶ <p>.lock ▶ `· retiring` ▶ lessons + handoff nudge ▶ ready | retire_timeout
+//!             ▶ stop ▶ leads/retired/                       (retire.rs)
+//! recover ▶ dead? exit 0 → stopped; else resume under max_restarts_per_day  (upkeep.rs)
+//! sweep ──▶ every record vs scout, plus unknown sessions and windows        (sweep.rs)
 //! ```
 
 mod launch;
 mod manager;
 mod pane;
+mod retire;
 pub(crate) mod seat;
 mod stop;
+mod sweep;
+mod upkeep;
 mod window;
 
 use std::path::Path;
@@ -29,7 +36,10 @@ use crate::state::{LeadRecord, LeadState, StateDir};
 use seat::Seat;
 
 pub use launch::{brief_text, restart_text};
+pub use retire::{retire_text, Retire};
 pub use stop::stop_text;
+pub use sweep::{Finding, SweepOptions};
+pub use upkeep::Recovery;
 
 /// Who ran a crew command (`BEAGLE_CREW_ROLE`, set in every session crew
 /// starts). Attribution, not authentication.
@@ -41,8 +51,10 @@ pub enum Actor {
     Manager,
     /// A lead.
     Lead,
-    /// `beagle crew watch` (task 08).
+    /// `beagle crew watch`.
     Watcher,
+    /// `beagle crew sweep` run by hand.
+    Sweep,
 }
 
 impl Actor {
@@ -52,6 +64,7 @@ impl Actor {
             Ok("manager") => Self::Manager,
             Ok("lead") => Self::Lead,
             Ok("watcher") => Self::Watcher,
+            Ok("sweep") => Self::Sweep,
             _ => Self::User,
         }
     }
@@ -63,6 +76,7 @@ impl Actor {
             Self::Manager => "manager",
             Self::Lead => "lead",
             Self::Watcher => "watcher",
+            Self::Sweep => "sweep",
         }
     }
 }
@@ -135,7 +149,7 @@ impl Crew<'_> {
             if let Some(pid) = self.alive(&rec) {
                 return self.focus(&mut rec, &scout, pid);
             }
-            return self.resume(rec, &scout);
+            return self.resume(rec, &scout, None);
         }
         let live = self.live_leads(project);
         let max = self.config.limits.max_leads as usize;
@@ -184,7 +198,7 @@ impl Crew<'_> {
         }
         self.refuse_if_stopped()?;
         let scout = self.open_project(project)?;
-        self.resume(rec, &scout)
+        self.resume(rec, &scout, None)
     }
 
     /// `beagle crew stop <project> [--now]`.

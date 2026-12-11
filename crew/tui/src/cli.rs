@@ -61,6 +61,29 @@ pub(crate) enum Command {
         /// The scout project.
         project: String,
     },
+    /// `sweep [--dry-run] [--json] [--config P]`.
+    Sweep {
+        /// Report only.
+        dry_run: bool,
+        /// The report as JSON.
+        json: bool,
+        /// `--config`.
+        config: Option<OsString>,
+    },
+    /// `watch [--config P]`: the long-running watcher.
+    Watch {
+        /// `--config`.
+        config: Option<OsString>,
+    },
+    /// `watch install [--config P]`.
+    WatchInstall {
+        /// `--config`, passed on to the agent.
+        config: Option<OsString>,
+    },
+    /// `watch uninstall`.
+    WatchUninstall,
+    /// `watch status`.
+    WatchStatus,
 }
 
 /// Parses the arguments after `crew`.
@@ -92,6 +115,15 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         )),
         ["config"] => Err("config: expected `config check`".to_owned()),
         [verb @ ("start" | "lead" | "stop" | "ready"), ..] => lifecycle(verb, &args[1..]),
+        ["sweep", ..] => sweep(&args[1..]),
+        ["watch", "uninstall"] => Ok(Command::WatchUninstall),
+        ["watch", "status"] => Ok(Command::WatchStatus),
+        ["watch", "install", ..] => Ok(Command::WatchInstall {
+            config: flags_with_config("watch install", &args[2..], &mut [])?,
+        }),
+        ["watch", ..] => Ok(Command::Watch {
+            config: flags_with_config("watch", &args[1..], &mut [])?,
+        }),
         [other, ..] => Err(format!("unknown command `{other}`")),
     }
 }
@@ -213,6 +245,45 @@ fn lifecycle(verb: &str, rest: &[OsString]) -> Result<Command, String> {
         },
         _ => Command::Ready { project },
     })
+}
+
+/// `sweep [--dry-run] [--json] [--config P]`.
+fn sweep(rest: &[OsString]) -> Result<Command, String> {
+    let (mut dry_run, mut json) = (false, false);
+    let config = flags_with_config(
+        "sweep",
+        rest,
+        &mut [("--dry-run", &mut dry_run), ("--json", &mut json)],
+    )?;
+    Ok(Command::Sweep {
+        dry_run,
+        json,
+        config,
+    })
+}
+
+/// `--config P` plus the boolean `switches`; nothing else.
+fn flags_with_config(
+    verb: &str,
+    rest: &[OsString],
+    switches: &mut [(&str, &mut bool)],
+) -> Result<Option<OsString>, String> {
+    let mut config = None;
+    let mut it = rest.iter();
+    while let Some(arg) = it.next() {
+        let text = arg.to_string_lossy();
+        if text == "--config" {
+            let v = it.next().ok_or("--config: needs a value")?.clone();
+            set_once(&mut config, v, "--config")?;
+        } else if let Some(v) = text.strip_prefix("--config=") {
+            set_once(&mut config, OsString::from(v), "--config")?;
+        } else if let Some((_, on)) = switches.iter_mut().find(|(name, _)| *name == text) {
+            **on = true;
+        } else {
+            return Err(format!("{verb}: unexpected `{text}`"));
+        }
+    }
+    Ok(config)
 }
 
 fn set_once(slot: &mut Option<OsString>, value: OsString, flag: &str) -> Result<(), String> {

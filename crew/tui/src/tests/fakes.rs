@@ -15,6 +15,8 @@ use crate::state::StateDir;
 pub struct Proc {
     pub alive: bool,
     pub argv: String,
+    /// How it ended: 0 for a clean exit, 137 for `kill -9`.
+    pub exit_code: Option<i32>,
 }
 
 /// A fake window.
@@ -81,21 +83,29 @@ impl World {
             Proc {
                 alive: true,
                 argv: argv.to_owned(),
+                exit_code: None,
             },
         );
         pid
     }
 
-    /// `kill -9`: the process dies, its presence file stays.
+    /// `kill -9`: the process dies (exit 137), its presence file stays.
     pub fn kill9(&mut self, pid: u32) {
+        self.end(pid, 137);
+    }
+
+    fn end(&mut self, pid: u32, code: i32) {
         if let Some(p) = self.procs.get_mut(&pid) {
+            if p.alive {
+                p.exit_code = Some(code);
+            }
             p.alive = false;
         }
     }
 
-    /// A clean exit: the presence file goes too.
-    fn exit(&mut self, pid: u32) {
-        self.kill9(pid);
+    /// A clean exit (0): the presence file goes too.
+    pub fn exit(&mut self, pid: u32) {
+        self.end(pid, 0);
         self.presences.retain(|p| p.pid != pid);
     }
 
@@ -203,7 +213,7 @@ impl Rex for FakeRex<'_> {
         if text == "/exit" {
             w.pending_exit = Some(block.to_owned());
         }
-        if text.starts_with("[crew] Stopping") {
+        if text.starts_with("[crew] Stopping") || text.starts_with("[crew] The project is closed") {
             if let Some(dir) = w.writes_handoff.clone() {
                 let project = text
                     .rsplit(' ')
@@ -234,7 +244,8 @@ impl Rex for FakeRex<'_> {
         let w = self.0.borrow();
         Ok(match w.blocks.get(block) {
             Some(pid) if w.alive(*pid) => Exit::Running,
-            _ => Exit::Exited(Some(0)),
+            Some(pid) => Exit::Exited(w.procs.get(pid).and_then(|p| p.exit_code)),
+            None => Exit::Exited(None),
         })
     }
 
@@ -273,6 +284,21 @@ impl Rex for FakeRex<'_> {
             }
         }
         Ok(())
+    }
+
+    fn list_windows(&self, session: &str) -> Result<Vec<(String, String)>, String> {
+        Ok(self.windows_of(session))
+    }
+}
+
+impl FakeRex<'_> {
+    fn windows_of(&self, session: &str) -> Vec<(String, String)> {
+        let w = self.0.borrow();
+        w.windows
+            .iter()
+            .filter(|(_, win)| !win.closed && win.session == session)
+            .map(|(id, win)| (id.clone(), win.label.clone()))
+            .collect()
     }
 }
 

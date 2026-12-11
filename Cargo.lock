@@ -247,6 +247,7 @@ dependencies = [
  "beagle-utils",
  "serde",
  "serde_json",
+ "signal-hook",
  "tempfile",
  "time",
  "toml",
