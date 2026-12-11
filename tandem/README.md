@@ -254,8 +254,14 @@ the terminal and post what you choose.
 
 ```text
 add / `a` ──▶ queued ──claim──▶ reviewing ──ingest──▶ ready ──`m`──▶ done
+                                    ├──ingest (LGTM)──────────────▶ done
                                     └──fail──▶ failed
 ```
+
+An **LGTM** review (verdict `mergeable` and no comment above `info`) skips
+`ready`: there is nothing to read, so it lands in `done` (its `info`
+comments stay on it) and the phone gets a short "LGTM" push instead of
+"review ready".
 
 Quick start:
 

@@ -94,3 +94,53 @@ fn unknown_fields_and_verdicts_are_refused() {
     let errors = parse(&bad, &diff(), true).unwrap_err();
     assert!(errors[0].contains("unknown verdict"), "{errors:?}");
 }
+
+/// A review with `verdict` and one comment at each of `severities`.
+fn review(verdict: &str, severities: &[&str]) -> Result<Review, Vec<String>> {
+    let mut text = VERDICT.replace("mergeable-with-suggestions", verdict);
+    for s in severities {
+        text.push('\n');
+        text.push_str(&comment("").replace("suggestion\",\"tag", &format!("{s}\",\"tag")));
+    }
+    parse(&text, &diff(), true)
+}
+
+#[test]
+fn lgtm_is_mergeable_with_nothing_above_info() {
+    assert!(review("mergeable", &[]).unwrap().is_lgtm());
+    assert!(review("mergeable", &["info", "info"]).unwrap().is_lgtm());
+    assert!(!review("mergeable", &["info", "suggestion"])
+        .unwrap()
+        .is_lgtm());
+    assert!(!review("mergeable", &["issue"]).unwrap().is_lgtm());
+    assert!(!review("mergeable-with-suggestions", &[]).unwrap().is_lgtm());
+    assert!(!review("mergeable-with-unknowns", &["info"])
+        .unwrap()
+        .is_lgtm());
+    assert!(review("not-mergeable", &["blocker", "issue"]).is_ok());
+}
+
+#[test]
+fn not_mergeable_needs_a_blocker() {
+    for severities in [&[][..], &["issue", "suggestion"][..]] {
+        let errors = review("not-mergeable", severities).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("needs at least one comment with severity blocker"));
+    }
+}
+
+#[test]
+fn a_blocker_needs_not_mergeable() {
+    for verdict in [
+        "mergeable",
+        "mergeable-with-suggestions",
+        "mergeable-with-unknowns",
+    ] {
+        let errors = review(verdict, &["blocker", "info"]).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].contains(&format!("1 blocker comment(s) under verdict {verdict}")),
+            "{errors:?}"
+        );
+    }
+}

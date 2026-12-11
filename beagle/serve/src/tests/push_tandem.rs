@@ -77,7 +77,7 @@ fn serve(
 }
 
 #[test]
-fn the_catalog_lists_tandem_with_two_quiet_events_on_by_default() {
+fn the_catalog_lists_tandem_with_three_quiet_events_on_by_default() {
     let catalog = settings::catalog_json();
     let entry = catalog
         .as_array()
@@ -91,12 +91,15 @@ fn the_catalog_lists_tandem_with_two_quiet_events_on_by_default() {
         serde_json::json!([
             { "kind": "review_ready", "label": "A review is ready",
               "default": true, "sound": false },
+            { "kind": "review_lgtm", "label": "A review says LGTM",
+              "default": true, "sound": false },
             { "kind": "review_failed", "label": "A review failed",
               "default": true, "sound": false },
         ])
     );
     let d = settings::defaults();
     assert!(settings::allows(&d, "tandem", "review_ready"));
+    assert!(settings::allows(&d, "tandem", "review_lgtm"));
     assert!(settings::allows(&d, "tandem", "review_failed"));
     assert!(!settings::allows(&d, "tandem", "review_started"));
     // A phone saved before tandem existed gets its defaults.

@@ -22,7 +22,7 @@ fn ready(verdict: &str, comments: usize) -> Record {
 }
 
 #[test]
-fn the_catalog_has_both_kinds_on_and_quiet() {
+fn the_catalog_has_every_kind_on_and_quiet() {
     let kinds: Vec<_> = CATALOG
         .iter()
         .map(|k| (k.kind, k.label, k.default, k.sound))
@@ -31,6 +31,7 @@ fn the_catalog_has_both_kinds_on_and_quiet() {
         kinds,
         [
             ("review_ready", "A review is ready", true, false),
+            ("review_lgtm", "A review says LGTM", true, false),
             ("review_failed", "A review failed", true, false),
         ]
     );
@@ -102,4 +103,19 @@ fn emit_appends_one_line_to_the_tandem_spool_and_skips_without_a_dir() {
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
     assert_eq!(lines, [r]);
+}
+
+#[test]
+fn an_lgtm_is_its_own_kind_with_a_short_body() {
+    let lgtm = |comments| record(REVIEW, Outcome::Lgtm { comments }, now());
+    let r = lgtm(0);
+    assert_eq!(
+        (r.kind.as_str(), r.subtitle.as_str()),
+        ("review_lgtm", "✔ LGTM")
+    );
+    assert_eq!(r.body, "Mergeable · nothing to review");
+    assert_eq!(r.title, "Tandem · acme/widgets#12");
+    assert_eq!(r.link, "beagle://tandem/acme/widgets/12");
+    assert_eq!(lgtm(1).body, "Mergeable · 1 info note");
+    assert_eq!(lgtm(2).body, "Mergeable · 2 info notes");
 }

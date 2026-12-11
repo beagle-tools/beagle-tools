@@ -161,8 +161,14 @@ what you choose.
 
 ```text
 add / `a` ──▶ queued ──claim──▶ reviewing ──ingest──▶ ready ──`m`──▶ done
+                                    ├──ingest (LGTM)──────────────▶ done
                                     └──fail──▶ failed
 ```
+
+An **LGTM** review (verdict `mergeable` and no comment above `info`) skips
+`ready`: there is nothing to read, so it lands in `done` (its `info`
+comments stay on it) and the phone gets a short "LGTM" push instead of
+"review ready".
 
 - **Left:** every queued PR and where it stands (`queued`, `reviewing`,
   `ready`, `failed`, `done`, or `merged` / `closed` once GitHub says so)
@@ -232,7 +238,11 @@ example is an agentd job, `agent/examples/demo/review-queue.yaml`
    `tandem_verdict` (`mergeable`, `mergeable-with-suggestions`,
    `mergeable-with-unknowns` or `not-mergeable`), one `tandem_summary`
    (unless an earlier review wrote one), and one `tandem_comment` per
-   comment, each with a `context` that stays local.
+   comment, each with a `context` that stays local. The verdict must
+   agree with the comments' severities (`info` < `suggestion` < `issue`
+   < `blocker`): `not-mergeable` needs at least one `blocker`, and a
+   `blocker` needs `not-mergeable`. `ingest` refuses a review that
+   contradicts itself.
 3. `tandem-cli ingest --run <id> --file <jsonl>` checks every line and
    loads nothing if one is wrong, printing what to fix; the agent fixes
    the file and runs it again. A reviewer that gives up runs
@@ -243,8 +253,8 @@ The context names the program that claimed it (`beagle tandem` or
 `tandem-cli`) in the `ingest` line it tells the agent to run. Nothing in
 this loop writes to GitHub.
 
-A loaded review and a failed one each push to the phone through `beagle
-serve` (kinds `review_ready` and `review_failed`; the repo's
+A loaded review, an LGTM and a failed one each push to the phone through
+`beagle serve` (kinds `review_ready`, `review_lgtm` and `review_failed`; the repo's
 `docs/serve-push.md`, "Tandem"). `BEAGLE_EVENTS=0` turns that off.
 
 ## Staying current

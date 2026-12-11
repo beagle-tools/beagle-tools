@@ -675,8 +675,9 @@ request first within a stage).
 
 `stage`: `ready` | `reviewing` | `queued` | `failed` | `done` | `merged` |
 `closed`. `verdict`: `mergeable` | `mergeable-with-suggestions` |
-`mergeable-with-unknowns` | `not-mergeable` | `null`. An absent store is an
-empty queue.
+`mergeable-with-unknowns` | `not-mergeable` | `null`. An LGTM review
+(`mergeable`, no comment above `info`) is `done` as soon as it loads. An
+absent store is an empty queue.
 
 ### `GET /v1/tandem/prs/{owner}/{repo}/{number}`
 

@@ -105,6 +105,16 @@ fn contract(program: &str, run_id: &str, summary_exists: bool) -> String {
          Exactly ONE verdict line:\n\n\
          {{\"type\":\"tandem_verdict\",\"verdict\":\"<key>\",\"reason\":\"<one line>\"}}\n\n\
          where `<key>` is one of {verdicts}.\n\n\
+         The verdict must agree with your comments' severities \
+         (`info` < `suggestion` < `issue` < `blocker`); `ingest` refuses \
+         a contradiction:\n\n\
+         - `not-mergeable` needs at least one `blocker` comment, and a \
+         `blocker` comment needs `not-mergeable`.\n\
+         - `mergeable` with no comment above `info` is an LGTM: the review \
+         is filed as done, out of the user's to-review list, and they get \
+         only a short \"LGTM\" push. Use it only when nothing needs their \
+         attention; any `suggestion` or `issue` comment keeps the review \
+         waiting for them.\n\n\
          {summary}\n\
          Then one line per review comment:\n\n\
          {{\"type\":\"tandem_comment\",\"path\":\"<file>\",\"side\":\"new|old\",\
