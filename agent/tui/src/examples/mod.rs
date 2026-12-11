@@ -3,8 +3,9 @@
 //! can install one without a checkout.
 //!
 //! The examples' manifests name their scripts as
-//! `~/.config/agentd/manifests/<name>/scripts/…`, and recap's writer may only
-//! edit `~/recaps/**` and `~/.local/state/agentd/data/**`. When this machine
+//! `~/.config/agentd/manifests/<name>/scripts/…`, recap's writer may only
+//! edit `~/recaps/**` and `~/.local/state/agentd/data/**`, and pr-review's
+//! reviewer only the latter. When this machine
 //! keeps any of those elsewhere (`$AGENTD_MANIFESTS_DIR`,
 //! `$AGENTD_STATE_DIR`/`$XDG_STATE_HOME`, a recap `root`), install rewrites
 //! those lines to match ([`render`]).
@@ -169,8 +170,8 @@ fn make_executable(_path: &Path) -> Result<()> {
 }
 
 /// One file's contents as installed: the manifests' script paths point at
-/// where it actually lands, and recap's writer may edit the store and data
-/// dir this machine uses.
+/// where it actually lands, and the model steps may edit the data dir (and
+/// recap's writer the store) this machine uses.
 pub(crate) fn render(name: &str, rel: &str, body: &str, target: &Target<'_>) -> String {
     let mut out = body.to_owned();
     if Path::new(rel).extension().is_none_or(|ext| ext != "yaml") {
@@ -181,9 +182,9 @@ pub(crate) fn render(name: &str, rel: &str, body: &str, target: &Target<'_>) -> 
     if stock != actual {
         out = out.replace(&stock, &actual);
     }
+    let data = edit_rule(target.data_dir, target.home);
+    out = out.replace("Edit(~/.local/state/agentd/data/**)", &data);
     if name == "recap" && rel == "recap-write.yaml" {
-        let data = edit_rule(target.data_dir, target.home);
-        out = out.replace("Edit(~/.local/state/agentd/data/**)", &data);
         if let Some(store) = target.recap_store {
             out = out.replace("Edit(~/recaps/**)", &edit_rule(store, target.home));
         }
@@ -238,6 +239,20 @@ pub(crate) fn next_steps(name: &str, dest: &str, ctl: &str) -> String {
              (your docs, code, ticket links), and list folders outside your home\n\
              under add_dirs in {dest}/recap-write.yaml.\n"
         )
+    } else if name == "pr-review" {
+        steps.push((
+            format!("{ctl} -j pr-review -p pr=<url>"),
+            "review one PR (a URL or owner/repo#n)".to_owned(),
+        ));
+        steps.push((
+            format!("{ctl} -j pr-review"),
+            "review whatever is queued in `beagle tandem`".to_owned(),
+        ));
+        "Each review ends LGTM (filed as done, with a push), mergeable with\n\
+         comments, or unmergeable (both wait in `beagle tandem` and on the phone).\n\
+         To review right after `beagle tandem add`, set in ~/.config/beagle/tandem.toml:\n  \
+         kick = [\"beagle\", \"agent\", \"run\", \"pr-review/pr-review\"]\n"
+            .to_owned()
     } else {
         steps.push((
             format!("{ctl} -j <job>"),

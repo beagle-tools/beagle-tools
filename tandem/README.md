@@ -284,6 +284,14 @@ github_user = "octocat"   # the gh account posts and approvals use (`u` in the T
 kick = ["beagle", "agent", "run", "demo/review-queue"]
 ```
 
+For a reviewer that always ends on LGTM, mergeable with comments, or
+unmergeable, install the `pr-review` example
+([`agent/examples/pr-review/`](../agent/examples/pr-review/)):
+`beagle agent examples install pr-review`, then
+`beagle agent -j pr-review -p pr=acme/widgets#123` queues and reviews one
+PR (`kick = ["beagle", "agent", "run", "pr-review/pr-review"]` makes `add`
+start it).
+
 In the TUI: `j`/`k` to move, `Enter` to open a PR, `1`/`2`/`3` for Summary,
 Diff and Comments, `P` posts the selected comment, `A` approves (both ask
 first and name the gh account), `x` dismisses, `m` marks it done, `a` queues

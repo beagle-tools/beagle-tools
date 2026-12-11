@@ -64,12 +64,13 @@ fn embeds_every_file() {
 }
 
 #[test]
-fn lists_three_examples_with_descriptions() {
-    assert_eq!(names(), ["baseline", "demo", "recap"]);
+fn lists_four_examples_with_descriptions() {
+    assert_eq!(names(), ["baseline", "demo", "pr-review", "recap"]);
     for name in names() {
         assert!(!description(name).is_empty(), "{name} has no description");
     }
     assert!(description("recap").starts_with("PR recaps"));
+    assert!(description("pr-review").starts_with("PR review"));
 }
 
 #[test]
@@ -127,7 +128,10 @@ fn force_overwrites_the_examples_files_and_keeps_others() {
 fn rejects_an_unknown_name() {
     let rig = Rig::new();
     let err = install_into("nope", false, &rig.target()).unwrap_err();
-    assert!(err.to_string().contains("baseline, demo, recap"), "{err}");
+    assert!(
+        err.to_string().contains("baseline, demo, pr-review, recap"),
+        "{err}"
+    );
     assert!(!rig.manifests.join("nope").exists());
 }
 
@@ -139,11 +143,13 @@ fn every_installed_example_loads_cleanly() {
     }
     let outcome = agent_core::manifest::load_root(&rig.manifests).unwrap();
     assert!(outcome.issues.is_empty(), "{:?}", outcome.issues);
-    assert_eq!(outcome.projects.len(), 3);
-    assert!(outcome
-        .agents
-        .iter()
-        .any(|a| a.qualified_name() == "recap/recap"));
+    assert_eq!(outcome.projects.len(), 4);
+    for job in ["recap/recap", "pr-review/pr-review"] {
+        assert!(
+            outcome.agents.iter().any(|a| a.qualified_name() == job),
+            "{job} did not load"
+        );
+    }
 }
 
 #[test]
@@ -172,6 +178,16 @@ fn moved_dirs_are_rewritten() {
     assert!(out.contains("- Edit(~/notes/recaps/**)"), "{out}");
     assert!(out.contains("- Edit(//var/agentd/data/**)"), "{out}");
     assert!(!out.contains("Edit(~/recaps/**)"));
+    let reviewer = files_of("pr-review")
+        .find(|(r, _)| *r == "pr-reviewer.yaml")
+        .unwrap()
+        .1;
+    let out = render("pr-review", "pr-reviewer.yaml", reviewer, &target);
+    assert!(out.contains("- Edit(//var/agentd/data/**)"), "{out}");
+    assert!(
+        !out.contains("Edit(~/.local/state/agentd/data/**)"),
+        "{out}"
+    );
     // Markdown is never touched.
     let md = "see ~/.config/agentd/manifests/recap/";
     assert_eq!(
@@ -208,6 +224,14 @@ fn next_steps_name_the_command_and_the_jobs() {
         "~/m/recap/prompts/recap-write/00-recap.md",
     ] {
         assert!(recap.contains(want), "missing {want:?} in:\n{recap}");
+    }
+    let review = next_steps("pr-review", "~/m/pr-review", "beagle agent");
+    for want in [
+        "beagle agent -j pr-review -p pr=<url>",
+        "LGTM",
+        "kick = [\"beagle\", \"agent\", \"run\", \"pr-review/pr-review\"]",
+    ] {
+        assert!(review.contains(want), "missing {want:?} in:\n{review}");
     }
     let demo = next_steps("demo", "~/m/demo", "agentctl");
     assert!(demo.contains("agentctl -j <job>"), "{demo}");

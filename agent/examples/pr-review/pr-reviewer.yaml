@@ -1,0 +1,36 @@
+kind: Agent
+name: pr-reviewer
+# Reviews one claimed PR from the context `beagle tandem claim` wrote and
+# loads the review into Tandem with `beagle tandem ingest`. The context
+# carries the PR, its comments and the diff, so it never needs GitHub, and
+# posting stays a keypress in the review TUI. Read-only on GitHub: no
+# allow_github_writes, and agentd's GitHub write guard applies on top.
+runner: claude
+# model: opus        # uncomment to pick a model; default is claude's own
+workdir: ~
+prompt: prompts/pr-reviewer.md
+params:
+  - name: run
+    required: true
+    description: "the run id `beagle tandem claim` printed"
+  - name: context
+    required: true
+    description: "the context.md `beagle tandem claim` wrote"
+allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  # Claude Code matches file writes against Edit(path) rules only. The
+  # review file goes in the run's own data dir.
+  - Edit(~/.local/state/agentd/data/**)
+  - Bash(beagle tandem:*)
+disallowed_tools:
+  - Bash(gh:*)
+  - Bash(git push:*)
+  - Bash(rm:*)
+# The review TUI treats a review still running after 45 minutes as dead.
+timeout_minutes: 30
+# Bounds model spend when a drain claims several PRs; the rest wait.
+max_concurrent: 2
+notify: failures
+entrypoint: false

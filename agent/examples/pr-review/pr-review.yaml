@@ -1,0 +1,17 @@
+kind: Agent
+name: pr-review
+# The free gate in front of the reviewer: queues the PR you name in
+# Tandem's terminal review queue, claims it, and starts pr-reviewer. Without
+# `pr` it drains whatever is queued. No schedule: run it by hand, point
+# Tandem's `kick` at it, or add one. See jobs/pr-review/job-purpose.md.
+runner: script
+workdir: ~
+command: sh ~/.config/agentd/manifests/pr-review/scripts/pr-review-gate.sh
+params:
+  - name: pr
+    required: false
+    description: "the PR to review (URL or owner/repo#n); omit to drain the queue"
+timeout_minutes: 5
+notify: failures
+entrypoint: true
+triggers: [pr-reviewer]

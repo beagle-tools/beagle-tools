@@ -131,7 +131,7 @@ one YAML file per agent. The example projects in [`examples/`](examples/)
 are built into `beagle`, so no checkout is needed to install one:
 
 ```sh
-beagle agent examples list              # demo, baseline, recap, with a line each
+beagle agent examples list              # demo, baseline, recap, pr-review, with a line each
 beagle agent examples install demo      # writes ~/.config/agentd/manifests/demo/
 beagle agent apply          # load the manifests; prints a WARN for anything wrong
 beagle agent get jobs       # what you can run, and the params each takes
@@ -185,6 +185,22 @@ Point it at your own docs and code by filling in the "Your context" section
 of `~/.config/agentd/manifests/recap/prompts/recap-write/00-recap.md`; the
 recap README's [Recaps written for you](../recap/tui/README.md#recaps-written-for-you)
 has the details.
+
+[`examples/pr-review/`](examples/pr-review/) reviews the pull request you
+name and loads the review into [`beagle tandem`](../tandem/README.md)'s
+review queue. Every review ends on one of three outcomes: **LGTM**
+(`mergeable`, nothing above `info`: filed as done, with a short push),
+**mergeable with comments** (`suggestion`/`issue` comments) or
+**unmergeable** (at least one `blocker`); the last two wait for you in the
+review TUI and on the phone. A free script gate queues and claims the PR,
+then a read-only Claude step reviews it. Nothing is posted to GitHub.
+
+```sh
+beagle agent examples install pr-review
+beagle agent apply
+beagle agent -j pr-review -p pr=<PR url>     # queue one PR and review it
+beagle agent -j pr-review                    # review whatever is already queued
+```
 
 ## Your first job
 
