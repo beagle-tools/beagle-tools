@@ -38,7 +38,7 @@ struct RunLogView: View {
           if log.live {
             HStack(spacing: 6) {
               Spinner()
-              Text("live: refreshing every few seconds").font(.caption)
+              Text("live: refreshing every 2 seconds").font(.caption)
                 .foregroundStyle(.secondary)
             }
             .accessibilityIdentifier("log.live")
@@ -51,7 +51,7 @@ struct RunLogView: View {
     }
     .navigationTitle("Log")
     .navigationBarTitleDisplayMode(.inline)
-    .liveRefresh(remote.value?.live ?? false, load)
+    .liveRefresh(remote.value?.live ?? false, watching: remote.value?.live ?? false, load)
   }
 
   private func load() async {
