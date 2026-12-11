@@ -244,6 +244,22 @@ impl Crew<'_> {
         self.state.write_lead(rec)
     }
 
+    /// Whether a session that is not running left on purpose: its block
+    /// exited 0, or (Rex closes the pane when the program ends, so the
+    /// code is often gone) Claude removed its presence file, which a clean
+    /// `/exit` does and a crash or `kill -9` doesn't.
+    pub(crate) fn exited_cleanly(&self, rec: &crate::state::LeadRecord) -> bool {
+        if let Some(code) = self.exit_code(rec) {
+            return code == 0;
+        }
+        rec.pid.is_some()
+            && !self
+                .host
+                .presences()
+                .iter()
+                .any(|p| p.session_id == rec.session_id)
+    }
+
     /// How the lead's block ended, while Rex still knows it.
     pub(crate) fn exit_code(&self, rec: &crate::state::LeadRecord) -> Option<i32> {
         if rec.rex.block_id.is_empty() {

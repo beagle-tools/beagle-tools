@@ -191,6 +191,19 @@ fn a_manager_closed_with_exit_shows_stopped_not_dead() {
     );
     let rec = h.state().read_manager().unwrap().unwrap();
     assert_eq!(rec.state, LeadState::Stopped);
+    // Rex closed the pane, so the exit code is gone: Claude's removed
+    // presence file says it was a clean exit.
+    h.run(Actor::User, |c| c.manager(false)).unwrap();
+    let rec = h.state().read_manager().unwrap().unwrap();
+    {
+        let mut w = h.world.borrow_mut();
+        w.exit(rec.pid.unwrap());
+        w.blocks.remove(&rec.rex.block_id);
+    }
+    assert_eq!(
+        h.run(Actor::User, |c| c.status()).unwrap().manager.state,
+        "stopped"
+    );
     // kill -9 is still dead.
     h.run(Actor::User, |c| c.manager(false)).unwrap();
     let pid = h.state().read_manager().unwrap().unwrap().pid.unwrap();

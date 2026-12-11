@@ -215,7 +215,7 @@ impl Crew<'_> {
         if self.alive(&rec).is_some() {
             return None;
         }
-        if !dry && self.exit_code(&rec) == Some(0) {
+        if !dry && self.exited_cleanly(&rec) {
             // Closed with /exit: it left on purpose, like a lead that exits 0.
             let Ok(Some(_lock)) = self.try_lock(super::manager::LOCK) else {
                 return None;

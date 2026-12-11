@@ -63,7 +63,7 @@ impl Crew<'_> {
                 }
             }
         }
-        self.ask_all_for_handoffs(&held, &mut out);
+        let (asked, late) = self.ask_all_for_handoffs(&held, &mut out);
         let mut stopped = 0;
         for (_lock, rec) in &mut held {
             match self.stop_locked(rec, true) {
@@ -105,6 +105,8 @@ impl Crew<'_> {
                 "leads_stopped": stopped,
                 "manager_stopped": manager,
                 "sandboxes_stopped": sandboxes,
+                "handoffs_asked": asked,
+                "handoffs_timed_out": late,
                 "unknown_windows_left": left.len(),
             }),
         );
@@ -117,7 +119,12 @@ impl Crew<'_> {
 
     /// Types the handoff request into every live lead, then waits until
     /// each has said ready or died, up to [`STOP_ALL_HANDOFF`] in all.
-    fn ask_all_for_handoffs(&self, held: &[(Lock, LeadRecord)], out: &mut Report) {
+    /// Returns how many were asked and how many timed out.
+    fn ask_all_for_handoffs(
+        &self,
+        held: &[(Lock, LeadRecord)],
+        out: &mut Report,
+    ) -> (usize, usize) {
         let asked = self.host.now();
         let mut waiting = Vec::new();
         for (_, rec) in held {
@@ -128,6 +135,7 @@ impl Crew<'_> {
                 waiting.push(rec);
             }
         }
+        let asked_n = waiting.len();
         let limit = self
             .config
             .stop_timeout_secs()
@@ -143,16 +151,18 @@ impl Crew<'_> {
                 !ready && self.alive(rec).is_some()
             });
             if waiting.is_empty() {
-                return;
+                return (asked_n, 0);
             }
             self.host.sleep(READY_POLL);
         }
+        let late = waiting.len();
         for rec in waiting {
             out.push(format!(
                 "{}: no handoff after {limit}s; stopping anyway",
                 rec.project
             ));
         }
+        (asked_n, late)
     }
 
     /// `beagle crew manager --stop`: stops the manager like a lead (no

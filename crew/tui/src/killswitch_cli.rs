@@ -36,9 +36,11 @@ pub(crate) fn confirm(out: &mut dyn Write, err: &mut dyn Write) -> bool {
 
 /// `stop --all` and `unstop`: they must work with a broken crew.toml (the
 /// kill switch can't depend on it), so a config that doesn't load is a
-/// warning and the defaults are used.
+/// warning and the defaults are used (`quiet`: `unstop`, which reads none
+/// of it, says nothing).
 pub(crate) fn killswitch(
     config: Option<OsString>,
+    quiet: bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
     f: impl FnOnce(&lead::Crew<'_>) -> Result<lead::Report, String>,
@@ -48,6 +50,9 @@ pub(crate) fn killswitch(
         .or_else(config::default_path)
         .unwrap_or_default();
     let loaded = config::load(&path).unwrap_or_else(|problems| {
+        if quiet {
+            return config::Config::default();
+        }
         let _ = writeln!(
             err,
             "{PROGRAM}: warning: {}: {} (going on with the defaults)",

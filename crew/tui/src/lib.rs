@@ -146,10 +146,10 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             if !yes && !killswitch_cli::confirm(&mut out, &mut err) {
                 return ExitCode::FAILURE;
             }
-            killswitch_cli::killswitch(config, &mut out, &mut err, |crew| crew.stop_all())
+            killswitch_cli::killswitch(config, false, &mut out, &mut err, |crew| crew.stop_all())
         }
         Command::Unstop { config } => {
-            killswitch_cli::killswitch(config, &mut out, &mut err, |crew| crew.unstop())
+            killswitch_cli::killswitch(config, true, &mut out, &mut err, |crew| crew.unstop())
         }
         Command::Audit {
             since,

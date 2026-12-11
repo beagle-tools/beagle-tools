@@ -14,8 +14,7 @@
 //! locks/<project>.lock     flock, held during start, resume, stop
 //! locks/leads.lock         flock, held while counting leads for max_leads
 //! STOP                     kill-switch latch: no start or resume while it exists
-//! audit.jsonl              every crew action, one JSON line each (crate::audit)
-//! locks/audit.lock         flock, held while appending to or rotating it
+//! audit.jsonl              every crew action (crate::audit; locks/audit.lock)
 //! prompts/lead-<sha>.md    the role prompt a session started with
 //! githooks/<hook>          the push guard leads' git runs (core.hooksPath)
 //! ```
@@ -33,7 +32,6 @@ pub const STATE_ENV: &str = "BEAGLE_CREW_STATE";
 
 /// How many times [`StateDir::try_lock`] tries before it says "held".
 const TRY_LOCK_TRIES: u32 = 8;
-
 /// The state folder.
 #[derive(Debug, Clone)]
 pub struct StateDir {

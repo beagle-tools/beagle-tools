@@ -194,9 +194,15 @@ impl Crew<'_> {
             (Some(_), _) => "alive",
             (None, LeadState::Retired) => "retired",
             (None, LeadState::Stopped) => "stopped",
-            // Closed with /exit (the manager, or a lead before the watcher
-            // saw it): it left on purpose.
-            (None, _) if self.exit_code(rec) == Some(0) => "stopped",
+            // The manager closed with /exit left on purpose. (A lead that
+            // exits by itself is the watcher's to judge: it resumes on
+            // `exit unknown`.)
+            (None, _)
+                if crate::lead::seat::Seat::of(rec) == crate::lead::seat::Seat::Manager
+                    && self.exited_cleanly(rec) =>
+            {
+                "stopped"
+            }
             (None, _) => "dead",
         };
         SeatView {
