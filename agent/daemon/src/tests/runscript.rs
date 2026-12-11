@@ -365,3 +365,31 @@ fn prompt_sources_lists_directory_md_files_sorted() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn claude_tool_rules_are_byte_for_byte_stable() {
+    // The exact flags agentd has always written; the rule builder moved to
+    // beagle_utils::claude_tools, and this pins that nothing changed.
+    let mut full = spec(Runner::Claude, None);
+    full.allow_github_writes = false;
+    full.allowed_tools = Some(vec!["Bash(git:*)".to_owned(), "Read".to_owned()]);
+    full.disallowed_tools = Some(vec!["Bash(git push:*)".to_owned()]);
+    assert_eq!(
+        runner_command(&full, Some("opus")),
+        "claude -p --output-format stream-json --verbose --model 'opus' \
+         --allowedTools 'Bash(git:*),Read' \
+         --disallowedTools 'Bash(gh pr merge:*),Bash(gh pr review --approve:*),\
+         Bash(gh pr review -a:*),Bash(gh api -X POST:*),Bash(gh api -X PATCH:*),\
+         Bash(gh api -X PUT:*),Bash(gh api -X DELETE:*),Bash(gh api --method POST:*),\
+         Bash(gh api --method PATCH:*),Bash(gh api --method PUT:*),\
+         Bash(gh api --method DELETE:*),Bash(git push:*)'"
+    );
+    // An empty allow list writes no flag at all.
+    full.allowed_tools = Some(Vec::new());
+    full.allow_github_writes = true;
+    assert_eq!(
+        runner_command(&full, Some("opus")),
+        "claude -p --output-format stream-json --verbose --model 'opus' \
+         --disallowedTools 'Bash(git push:*)'"
+    );
+}

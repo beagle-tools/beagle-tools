@@ -9,6 +9,7 @@
 //! belongs in this crate, and app-specific error types stay in the apps.
 
 pub mod agent_env;
+pub mod claude_tools;
 pub mod duration;
 #[cfg(feature = "events")]
 pub mod events;

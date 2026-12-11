@@ -1,0 +1,81 @@
+//! Tests for crew: the CLI, crew.toml and the tool rules.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // panicking is the correct failure mode in tests
+
+mod cli;
+mod config;
+mod rules;
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use tempfile::TempDir;
+
+/// A temp folder holding a fake `claude` (version 2.1.306), a brain and a
+/// project folder, plus a valid crew.toml that names them.
+pub(crate) struct Fixture {
+    pub dir: TempDir,
+}
+
+impl Fixture {
+    pub fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = dir.path().join("claude");
+        std::fs::write(&claude, "#!/bin/sh\necho '2.1.306 (Claude Code)'\n").unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::create_dir_all(dir.path().join("brain")).unwrap();
+        std::fs::create_dir_all(dir.path().join("alpha")).unwrap();
+        Self { dir }
+    }
+
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    /// A valid config using only required keys plus one project and brain.
+    pub fn toml(&self) -> String {
+        format!(
+            r#"
+[runners.claude]
+path = "{claude}"
+min_version = "2.1.300"
+
+[roles.manager]
+model = "claude-sonnet-4-5"
+effort = "medium"
+
+[roles.lead]
+model = "opus"
+effort = "high"
+deny = ["Bash(terraform apply:*)"]
+
+[roles.worker]
+model = "haiku"
+
+[[brains]]
+name = "personal"
+path = "{brain}"
+remote = "git@example.com:me/brains.git"
+subdir = "personal"
+
+[projects.alpha]
+dir = "{alpha}"
+brains = ["personal"]
+"#,
+            claude = self.path("claude").display(),
+            brain = self.path("brain").display(),
+            alpha = self.path("alpha").display(),
+        )
+    }
+
+    /// Writes `text` as crew.toml and returns its path.
+    pub fn write(&self, text: &str) -> PathBuf {
+        let p = self.path("crew.toml");
+        std::fs::write(&p, text).unwrap();
+        p
+    }
+}
+
+/// The problems `load` reports for `text`, or panics if it is valid.
+pub(crate) fn problems(path: &Path) -> Vec<String> {
+    crate::config::load(path).expect_err("expected problems")
+}

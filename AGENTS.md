@@ -13,6 +13,7 @@ with one folder per runnable part (`tui/`, `daemon/`, `desktop/`, `web/`,
 |---|---|---|---|
 | `beagle` | `beagle/` | the command (help, update, doctor, setup); `serve/` (`beagle serve`) | `beagle/AGENTS.md` |
 | `beagle agent` | `agent/` | `tui/` agentctl, `daemon/` agentd, `desktop/` Agentdesk, `lib/core`, `lib/top` agenttop, `examples/{demo,baseline}` | `agent/AGENTS.md` |
+| `beagle crew` | `crew/` | `tui/` (in progress: `config check`; crew.toml and the role tool rules), `docs/` (design, research) | `crew/README.md` |
 | `beagle rca` | `rca/` | `tui/`, `daemon/` (`beagle rca agentd`), `desktop/` Beagle app, `web/` postmortem site, `lib/agent`, `examples/rcas` | `rca/AGENTS.md` |
 | `beagle recap` | `recap/` | `tui/` | `recap/tui/README.md` |
 | `beagle sandbox` | `sandbox/` | `tui/` (plan, image, run/ls/logs/stop/doctor, net, auth; no arguments: the live TUI), `deploy/Containerfile` (agent image), `deploy/Containerfile.browser` (its Playwright variant), `deploy/Containerfile.toolchains` (its Rust + Python variant), `deploy/proxy/` (squid egress proxy), `deploy/policy/` + `lib/policy` (the command-policy hook and `sbx-pr`, the stacked draft PRs), `docs/` (design, reference, GitHub and AWS setup), `examples/plan.md` | `sandbox/README.md` |
@@ -102,7 +103,7 @@ The scripts behind these:
 ## Cargo workspaces and frontends (all gated in CI)
 
 - **Rust:**
-  - `.` (the root `Cargo.toml`): `utils`, `beagle`, `beagle/serve`, `scout/tui`, `recap/tui`, `standup/tui`, `server-mode/tui`, `sandbox/tui`, `sandbox/lib/policy`, `rca/tui`,
+  - `.` (the root `Cargo.toml`): `utils`, `beagle`, `beagle/serve`, `scout/tui`, `recap/tui`, `standup/tui`, `server-mode/tui`, `sandbox/tui`, `sandbox/lib/policy`, `crew/tui`, `rca/tui`,
     `rca/daemon`, `rca/lib/agent`, `tandem/tui`, `tandem/lib/*`, `agent/tui`, `agent/daemon`, `agent/lib/*`
   - `tandem/desktop/src-tauri`
   - `rca/desktop/src-tauri`

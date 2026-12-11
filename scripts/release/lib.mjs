@@ -69,6 +69,7 @@ export const LINKED_PREFIXES = {
     "standup/",
     "server-mode/",
     "sandbox/",
+    "crew/",
     "rca/tui/",
     // `beagle rca agentd`: the daemon and the engine it hosts.
     "rca/daemon/",

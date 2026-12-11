@@ -23,6 +23,7 @@ members = [
   "server-mode/tui",
   "sandbox/tui",
   "sandbox/lib/policy",
+  "crew/tui",
   # rca: the `beagle` (rca) crate, its agent engine and daemon.
   "rca/tui",
   "rca/daemon",
@@ -47,6 +48,7 @@ repository = "https://github.com/beagle-tools/beagle-tools"
 beagle-utils = { path = "utils" }
 beagle-tui = { path = "utils/tui" }
 beagle-recap = { path = "recap/tui" }
+beagle-crew = { path = "crew/tui" }
 beagle-sandbox = { path = "sandbox/tui" }
 beagle-sandbox-policy = { path = "sandbox/lib/policy" }
 beagle-scout = { path = "scout/tui" }

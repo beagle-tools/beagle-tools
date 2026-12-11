@@ -227,6 +227,7 @@ dependencies = [
  "agentctl",
  "beagle",
  "beagle-agentd",
+ "beagle-crew",
  "beagle-recap",
  "beagle-sandbox",
  "beagle-scout",
@@ -237,6 +238,16 @@ dependencies = [
  "beagle-utils",
  "tandem-cli",
  "tempfile",
+]
+
+[[package]]
+name = "beagle-crew"
+version = "0.1.0"
+dependencies = [
+ "beagle-utils",
+ "serde",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]

@@ -22,6 +22,7 @@ from a crate in this workspace (`beagle-utils = { workspace = true }`, with
 | `duration` | Compact human durations (`1h2m`) and single-unit ages (`3m`)               |
 | `fs`       | Atomic writes (temp sibling + fsync + rename), optional reads              |
 | `notify`   | AppleScript string escaping                                                |
+| `claude_tools` | Claude Code tool rules: `ToolRules` (the `--allowedTools`/`--disallowedTools` flags, as argv or shell words) and `GH_WRITE_DENY`, the GitHub write guard; shared by agentd and `beagle crew` |
 | `agent_env` | Keeps GitHub write access away from coding agents a tool runs as child processes (`deny_github`: dummy `GH_TOKEN`, empty `gh` config, no git credentials or SSH) |
 | `gh`       | The GitHub CLI: `run`/`output` on the augmented `PATH` under a timeout, actionable errors, `PrState` + `pr_state` — only with the `gh` feature |
 | `events`   | The phone-notification event spools (`events/<tool>.jsonl`): the `Record` shape, the one-write `append` with rotation, `BEAGLE_EVENTS`, and `terminal_tail` for pane output — only with the `events` feature |

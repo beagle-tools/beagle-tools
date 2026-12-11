@@ -21,6 +21,8 @@ server-mode/     beagle server-mode
   tui/           CLI only (macOS): on, off, status, log, lock
 standup/         beagle standup
   tui/
+crew/            beagle crew (in progress)
+  tui/           crew.toml and the role tool rules today; leads come later
 sandbox/         beagle sandbox (in progress)
   tui/           the plan format today; the runner comes later
 rca/             beagle rca

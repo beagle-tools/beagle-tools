@@ -1,6 +1,6 @@
 # Research: brain reads and writes under crew
 
-Task 03 of the `beagle-crew` scout project. Input for `docs/crew/design.md`
+Task 03 of the `beagle-crew` scout project. Input for `crew/docs/design.md`
 (task 04).
 
 Paths here are placeholders. `<brain-repo>` is the git repo that holds the
