@@ -12,7 +12,8 @@
 //!
 //! Environment (set by the runner on `podman run`): `BEAGLE_SANDBOX_OUT`
 //! (default `/sandbox/out`), `BEAGLE_SANDBOX_ID`, `BEAGLE_SANDBOX_REPO`
-//! (default `/work`), `HOME`.
+//! (default `/work`), `BEAGLE_SANDBOX_PLAN` (default `/sandbox/plan.md`,
+//! read for the repo `gh` may write to), `HOME`.
 
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
@@ -106,6 +107,10 @@ fn context(input: Option<&Value>) -> Context {
         ctx.cwd = repo;
     }
     ctx.sandbox_id = var("BEAGLE_SANDBOX_ID");
+    let plan = var("BEAGLE_SANDBOX_PLAN").unwrap_or_else(|| "/sandbox/plan.md".to_owned());
+    ctx.gh_repo = std::fs::read_to_string(plan)
+        .ok()
+        .and_then(|t| beagle_sandbox_policy::stack::plan_repo(&t));
     if let Some(cwd) = input
         .and_then(|v| v.get("cwd"))
         .and_then(Value::as_str)

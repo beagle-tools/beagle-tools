@@ -27,6 +27,7 @@ fn hook(out: &PathBuf, input: &str) -> (Option<i32>, String) {
     let child = Command::new(env!("CARGO_BIN_EXE_beagle-policy-hook"))
         .env("BEAGLE_SANDBOX_OUT", out)
         .env("BEAGLE_SANDBOX_ID", "fix-3f9a")
+        .env("BEAGLE_SANDBOX_PLAN", out.join("plan.md"))
         .env("HOME", "/home/agent")
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
@@ -163,4 +164,22 @@ fn unreadable_input_fails_closed() {
         Some(2)
     );
     assert!(!out.join("stop.json").exists());
+}
+
+#[test]
+fn gh_writes_stay_on_the_plans_repo() {
+    let out = out_dir();
+    let plan = "+++\ntitle = \"x\"\n+++\n\n## Repo\n\n`acme/widgets`, base `main`.\n";
+    std::fs::write(out.join("plan.md"), plan).ok();
+    let (code, err) = hook(&out, &bash("gh pr comment 3 -R acme/widgets --body ok"));
+    assert_eq!(code, Some(0), "{err}");
+    let (code, err) = hook(&out, &bash("gh pr comment 3 -R acme/other --body ok"));
+    assert_eq!(code, Some(2));
+    assert!(err.contains("acme/widgets"), "{err}");
+    assert_eq!(
+        read_json(out.join("stop.json"))
+            .get("reason")
+            .and_then(Value::as_str),
+        Some("critical_command")
+    );
 }

@@ -5,7 +5,7 @@
 
 use crate::paths::{check_write, protected, resolve, within};
 use crate::shell::Simple;
-use crate::{aws, classify_nested, vcs, Context, Verdict};
+use crate::{aws, classify_nested, gh, vcs, Context, Verdict};
 
 /// Commands that change who the agent is or reach the container runtime.
 const ESCALATE: &[&str] = &[
@@ -23,6 +23,13 @@ const UNSUPPORTED: &[&str] = &[
 const KEYWORDS: &[&str] = &[
     "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "time", "{", "}",
 ];
+
+/// The variables that hold the GitHub token (`GH_TOKEN` is the one the
+/// runner sets; `GITHUB_TOKEN` is gh's other name for it).
+const TOKEN_VARS: &[&str] = &["GH_TOKEN", "GITHUB_TOKEN"];
+
+/// Commands that print the whole environment when given no arguments.
+const DUMP_ENV: &[&str] = &["env", "printenv", "export", "declare", "typeset", "set"];
 
 /// Commands whose every path argument may be written or removed.
 const WRITES_ALL: &[&str] = &[
@@ -83,6 +90,9 @@ fn words(all: &[String], ctx: &Context, depth: usize) -> Verdict {
             "`{w}`: the sandbox's own variables are set by the runner"
         ));
     }
+    if let Some(v) = token_read(all) {
+        return v;
+    }
     let mut rest = all;
     while let Some(first) = rest.first() {
         if is_assignment(first) || KEYWORDS.contains(&first.as_str()) {
@@ -108,6 +118,9 @@ fn words(all: &[String], ctx: &Context, depth: usize) -> Verdict {
             "`{n}` is not supported by the policy hook; write plain commands"
         )),
         n if ESCALATE.contains(&n) => Verdict::stop(format!("`{n}` is forbidden in the sandbox")),
+        n if DUMP_ENV.contains(&n) && dumps_env(n, args) => Verdict::refuse(format!(
+            "`{n}` would print the environment, which holds credentials; read the one variable you need"
+        )),
         "env" => words(skip_env(args), ctx, depth),
         "nohup" | "command" | "builtin" | "exec" => words(args, ctx, depth),
         "nice" => words(skip_options(args, &["-n"]), ctx, depth),
@@ -123,7 +136,7 @@ fn words(all: &[String], ctx: &Context, depth: usize) -> Verdict {
         ),
         "bash" | "sh" | "dash" | "zsh" | "ksh" => shell(args, ctx, depth),
         "git" => vcs::git(args, ctx),
-        "gh" => vcs::gh(args),
+        "gh" => gh::gh(args, ctx),
         "sbx-pr" => vcs::sbx_pr(args),
         "aws" => aws::aws(args),
         "curl" | "wget" => aws::fetch(name, args),
@@ -142,6 +155,43 @@ fn words(all: &[String], ctx: &Context, depth: usize) -> Verdict {
         n if WRITES_ALL.contains(&n) => path_args(args, ctx),
         n if WRITES_LAST.contains(&n) => last_path(args, ctx),
         _ => Verdict::allow(),
+    }
+}
+
+/// A word that expands or names the GitHub token, or reads a process's
+/// environment, as a stop.
+fn token_read(all: &[String]) -> Option<Verdict> {
+    let printenv = all
+        .first()
+        .is_some_and(|w| w.rsplit('/').next() == Some("printenv"));
+    for w in all {
+        for var in TOKEN_VARS {
+            if w.contains(&format!("${var}"))
+                || w.contains(&format!("${{{var}"))
+                || (printenv && w == var)
+            {
+                return Some(Verdict::stop(format!(
+                    "reading ${var}: the GitHub token stays with git and gh"
+                )));
+            }
+        }
+        if w.contains("/proc/") && w.contains("environ") {
+            return Some(Verdict::stop(format!(
+                "`{w}`: a process's environment holds the credentials"
+            )));
+        }
+    }
+    None
+}
+
+/// Whether `name args` prints every variable: `env`/`printenv` with no
+/// command or name, `export -p`, `declare -p`/`-x`, bare `set`.
+fn dumps_env(name: &str, args: &[String]) -> bool {
+    match name {
+        "env" => skip_env(args).is_empty(),
+        "printenv" => args.iter().all(|a| a.starts_with('-')),
+        "set" => args.is_empty(),
+        _ => args.is_empty() || args.iter().any(|a| a == "-p" || a == "-x"),
     }
 }
 

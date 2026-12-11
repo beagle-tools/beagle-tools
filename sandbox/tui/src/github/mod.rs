@@ -16,16 +16,23 @@
 //!      ▼
 //! env::apply ──▶ podman exec --env GH_TOKEN --env GIT_CONFIG_* --env GIT_AUTHOR_* …
 //! ```
+//!
+//! Or user mode ([`user`]): `auth set-github-user <login>` stores a login,
+//! and runs take that login's token from the host's `gh` instead, so
+//! commits and PRs are the user's own. A stored login wins over the App.
 
 pub mod check;
 pub mod env;
 pub mod jwt;
 pub mod token;
+pub mod user;
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod token_tests;
+#[cfg(test)]
+mod user_tests;
 
 use std::fmt;
 use std::io::Write;
@@ -276,8 +283,23 @@ fn shell_quote(path: &Path) -> String {
     }
 }
 
-/// `auth status`'s GitHub line. Never shows the key.
+/// `auth status`'s GitHub line. Never shows the key. A stored login
+/// (user mode) wins over the App.
 pub fn status(store: &dyn SecretStore, out: &mut dyn Write) -> ExitCode {
+    match user::stored_login(store) {
+        Ok(Some(login)) => {
+            let _ = writeln!(
+                out,
+                "github: as user {login} (token from `gh auth token --user {login}` each run; the App is not used)"
+            );
+            return ExitCode::SUCCESS;
+        }
+        Ok(None) => {}
+        Err(e) => {
+            let _ = writeln!(out, "github: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
     match load(store) {
         Ok(c) => {
             let _ = writeln!(

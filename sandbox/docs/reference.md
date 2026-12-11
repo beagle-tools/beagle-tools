@@ -161,6 +161,14 @@ left. In the container, `gh` reads `GH_TOKEN` and git's credential helper
 comes from `GIT_CONFIG_*` environment variables; the token is never in a
 file. Commits are by `<app>[bot]`.
 
+User mode (`beagle sandbox auth set-github-user <login>`,
+[`github-user.md`](github-user.md)) skips the App: before the clone and
+every round the runner takes `gh auth token --hostname github.com --user
+<login>` (token variables cleared, never the active account), checks it
+with `gh api user` when it changes (a different account is
+`blocked_auth`), and commits as `<id>+<login>@users.noreply.github.com`. A
+stored login wins over the App; `--clear` goes back to it.
+
 ### AWS
 
 ```markdown
@@ -357,7 +365,9 @@ tui/            the beagle-sandbox crate (lib `sandbox`): the CLI and the TUI
   src/cli.rs    arguments → Command (pure)
   src/github/   the GitHub App: auth set-github/status/
                 check-github, RS256 JWT (jwt.rs), installation tokens behind
-                an Http trait (token.rs), the container's git/gh env (env.rs)
+                an Http trait (token.rs), the container's git/gh env (env.rs),
+                user mode: auth set-github-user, gh's token for one named
+                login checked with `gh api user` (user.rs)
   src/image.rs  image build: the embedded Containerfiles, podman behind a trait
   src/image/policy.rs  the policy files written into the build context
   src/net/      allowlist + squid.conf from a plan (mod.rs); podman commands,
@@ -387,6 +397,6 @@ deploy/         the agent image's Containerfile, Containerfile.browser and
   policy/       managed-settings.json (Claude Code, /etc/claude-code/)
   aws/          readonly-role.yaml: the CloudFormation stack (user + role, no IDs)
 docs/           design.md (design, threat model), reference.md (this page),
-                github-setup.md, aws-setup.md
+                github-setup.md, github-user.md, aws-setup.md
 examples/       a filled plan
 ```

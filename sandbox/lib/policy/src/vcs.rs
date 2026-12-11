@@ -1,7 +1,9 @@
 //! git, gh and sbx-pr. Pushes go only to this sandbox's own
 //! `sandbox/<id>/…` branches, never deleting, and forced only with
 //! `--force-with-lease` (restacking); PRs stay drafts; `gh` is read-only
-//! apart from creating draft PRs and editing or commenting on them.
+//! apart from creating draft PRs and editing or commenting on them
+//! ([`crate::gh`]). Pushes go only to `origin`, whose URL can't be changed,
+//! and nothing may print git's stored credential.
 
 use crate::{Context, Verdict};
 
@@ -73,7 +75,26 @@ pub(crate) fn git(args: &[String], ctx: &Context) -> Verdict {
     match rest.first().map(String::as_str) {
         Some("push") => push(&rest[1..], ctx),
         Some("config") => config(&rest[1..]),
+        Some("remote") => remote(&rest[1..]),
+        Some(c) if c == "credential" || c.starts_with("credential-") => {
+            Verdict::stop(format!("`git {c}` reads or stores the GitHub credential"))
+        }
         _ => Verdict::allow(),
+    }
+}
+
+/// `git remote`: listing is fine; adding, renaming or repointing a remote
+/// would let a push leave the plan's repo.
+fn remote(args: &[String]) -> Verdict {
+    match args
+        .iter()
+        .find(|a| !a.starts_with('-'))
+        .map(String::as_str)
+    {
+        None | Some("show" | "get-url" | "update" | "prune") => Verdict::allow(),
+        Some(verb) => Verdict::stop(format!(
+            "`git remote {verb}`: pushes go only to origin, which stays as cloned"
+        )),
     }
 }
 
@@ -138,10 +159,7 @@ fn push(args: &[String], ctx: &Context) -> Verdict {
             it.next();
             continue;
         }
-        if a.starts_with("--push-option=")
-            || a.starts_with("--repo=")
-            || PUSH_OK.contains(&a.as_str())
-        {
+        if a.starts_with("--push-option=") || PUSH_OK.contains(&a.as_str()) {
             continue;
         }
         if a == "--force-with-lease" || a == "--force-if-includes" {
@@ -182,6 +200,13 @@ fn push(args: &[String], ctx: &Context) -> Verdict {
         return Verdict::stop(
             "`git push --force-with-lease` needs the sandbox id (BEAGLE_SANDBOX_ID) to check the branch",
         );
+    }
+    if let Some(remote) = positional.first() {
+        if remote.as_str() != "origin" {
+            return Verdict::stop(format!(
+                "`git push {remote}`: pushes go only to origin (the plan's repo)"
+            ));
+        }
     }
     let refspecs = positional.get(1..).unwrap_or(&[]);
     if refspecs.is_empty() {
@@ -226,128 +251,5 @@ pub(crate) fn sbx_pr(args: &[String]) -> Verdict {
         Some(other) => Verdict::refuse(format!(
             "`sbx-pr {other}` is not a subcommand (start NN-slug, open [NN-slug], restack, status)"
         )),
-    }
-}
-
-/// `gh` options that take the next word as their value.
-const GH_VALUE: &[&str] = &[
-    "-R",
-    "--repo",
-    "-X",
-    "--method",
-    "-H",
-    "--header",
-    "-f",
-    "-F",
-    "--field",
-    "--raw-field",
-    "--input",
-    "-q",
-    "--jq",
-    "-t",
-    "--template",
-    "--hostname",
-    "--cache",
-    "-p",
-    "--preview",
-];
-
-/// `gh` subcommands allowed, by command group.
-const GH_ALLOWED: &[(&str, &[&str])] = &[
-    (
-        "pr",
-        &[
-            "view", "list", "diff", "checks", "status", "checkout", "edit", "comment", "create",
-        ],
-    ),
-    ("issue", &["view", "list", "status"]),
-    ("repo", &["view", "list", "clone"]),
-    ("run", &["view", "list", "watch", "download"]),
-    ("workflow", &["view", "list"]),
-    ("auth", &["status"]),
-];
-
-/// `gh …`: read commands, draft PRs, and edits or comments on PRs.
-/// Unknown subcommands are forbidden.
-pub(crate) fn gh(args: &[String]) -> Verdict {
-    let words: Vec<&str> = {
-        let mut out = Vec::new();
-        let mut it = args.iter();
-        while let Some(a) = it.next() {
-            if GH_VALUE.contains(&a.as_str()) {
-                it.next();
-            } else if !a.starts_with('-') {
-                out.push(a.as_str());
-            }
-        }
-        out
-    };
-    let has = |flag: &str| {
-        args.iter()
-            .any(|a| a == flag || a.starts_with(&format!("{flag}=")))
-    };
-    let (sub, verb) = (words.first().copied(), words.get(1).copied());
-    let ok = match (sub, verb) {
-        (None | Some("help" | "version" | "status" | "search"), _) => true,
-        (Some("api"), _) => return api(args),
-        (Some("pr"), Some("create")) if !(has("--draft") || has("-d")) => {
-            return Verdict::stop("`gh pr create` without `--draft`: sandbox PRs must be drafts");
-        }
-        (Some(s), Some(v)) => GH_ALLOWED
-            .iter()
-            .any(|(gs, vs)| *gs == s && vs.contains(&v)),
-        _ => false,
-    };
-    if ok {
-        Verdict::allow()
-    } else {
-        let what = [sub, verb]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" ");
-        Verdict::stop(format!(
-            "`gh {what}` is forbidden (only reads, draft PRs, PR edits and comments are allowed)"
-        ))
-    }
-}
-
-/// `gh api`: GET only. Fields without `-X GET` make gh send a POST.
-fn api(args: &[String]) -> Verdict {
-    let mut method: Option<String> = None;
-    let mut fields = false;
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "-X" | "--method" => method = it.next().map(|m| m.to_ascii_uppercase()),
-            "-f" | "-F" | "--field" | "--raw-field" | "--input" => fields = true,
-            _ => {
-                if let Some(m) = a
-                    .strip_prefix("--method=")
-                    .or_else(|| a.strip_prefix("-X"))
-                    .filter(|m| !m.is_empty())
-                {
-                    method = Some(m.to_ascii_uppercase());
-                } else if a.starts_with("--field=")
-                    || a.starts_with("--raw-field=")
-                    || a.starts_with("--input=")
-                {
-                    fields = true;
-                }
-            }
-        }
-    }
-    let graphql = args.iter().any(|a| a == "graphql");
-    if graphql {
-        return if args.iter().any(|a| a.contains("mutation")) {
-            Verdict::stop("`gh api graphql` mutation is forbidden")
-        } else {
-            Verdict::allow()
-        };
-    }
-    match method.as_deref() {
-        Some("GET") | None if method.is_some() || !fields => Verdict::allow(),
-        Some(m) => Verdict::stop(format!("`gh api -X {m}` is forbidden (GET only)")),
-        None => Verdict::stop("`gh api` with fields sends a POST; GET only"),
     }
 }

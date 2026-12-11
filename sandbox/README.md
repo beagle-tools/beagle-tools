@@ -95,6 +95,10 @@ AWS.
    [`docs/github-setup.md`](docs/github-setup.md). It ends with
    `beagle sandbox auth set-github --app-id <n> --installation-id <n> --key app.pem`
    and `beagle sandbox auth check-github <owner/repo>`.
+   Or skip the App and run as your own personal GitHub login (commits and
+   draft PRs show as you; the policy hook and the rulesets are the limits):
+   `beagle sandbox auth set-github-user <your-login>`, see
+   [`docs/github-user.md`](docs/github-user.md).
 
 5. **The AWS role** (optional), in your personal account only: a
    CloudFormation stack and one key:

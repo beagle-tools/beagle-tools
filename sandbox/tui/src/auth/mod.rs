@@ -252,16 +252,24 @@ pub(crate) fn doctor_lines(
         ),
         Err(e) => (false, true, format!("claude: {e}")),
     };
-    let github = match crate::github::load(github) {
-        Ok(_) => (
+    let github = match crate::github::user::stored_login(github) {
+        Ok(Some(login)) => (
             true,
             true,
-            format!(
-                "github: App stored in the Keychain ({})",
-                crate::github::SERVICE
-            ),
+            format!("github: as user {login} (`auth set-github-user`; the App is not used)"),
         ),
         Err(e) => (false, true, format!("github: {e}")),
+        Ok(None) => match crate::github::load(github) {
+            Ok(_) => (
+                true,
+                true,
+                format!(
+                    "github: App stored in the Keychain ({})",
+                    crate::github::SERVICE
+                ),
+            ),
+            Err(e) => (false, true, format!("github: {e}")),
+        },
     };
     let aws = match crate::aws::store::load(aws) {
         Ok(_) => (

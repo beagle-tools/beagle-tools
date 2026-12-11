@@ -62,6 +62,11 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      store the sandbox's GitHub App in the
                                      Keychain (sandbox/docs/github-setup.md);
                                      then delete the .pem
+  beagle sandbox auth set-github-user <login> | --clear
+                                     run git/gh as your own GitHub login (its
+                                     token from `gh auth token --user <login>`,
+                                     checked with `gh api user`) instead of the
+                                     App; --clear goes back to the App
   beagle sandbox auth set-aws        store the AWS assumer key, piped from `aws iam
                                      create-access-key` (sandbox/docs/aws-setup.md)
   beagle sandbox auth aws [--region <r>] <aws args…>

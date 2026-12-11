@@ -35,6 +35,33 @@ pub struct Plan {
     pub entries: Vec<Entry>,
 }
 
+/// `## Repo`'s words, without the punctuation around them.
+fn repo_words(text: &str) -> Vec<&str> {
+    text.split_whitespace()
+        .map(|w| w.trim_matches(|c: char| matches!(c, ',' | '`' | '.' | ';' | '(' | ')')))
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// The first `owner/name` word.
+fn repo_of(words: &[&str]) -> Option<String> {
+    words
+        .iter()
+        .find(|w| {
+            w.split_once('/').is_some_and(|(o, n)| {
+                !o.is_empty() && !n.is_empty() && !n.contains('/') && valid_branch(w)
+            })
+        })
+        .map(|w| (*w).to_owned())
+}
+
+/// The plan's `owner/name` from `## Repo`, when it has one; the policy
+/// hook keeps `gh` writes on it.
+#[must_use]
+pub fn plan_repo(text: &str) -> Option<String> {
+    repo_of(&repo_words(&section(text, "Repo").join(" ")))
+}
+
 /// The lines of `## <name>`, up to the next `## ` heading.
 fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     let mut out = Vec::new();
@@ -101,19 +128,8 @@ impl Plan {
             })
             .unwrap_or_default();
         let repo_text = section(text, "Repo").join(" ");
-        let words: Vec<&str> = repo_text
-            .split_whitespace()
-            .map(|w| w.trim_matches(|c: char| matches!(c, ',' | '`' | '.' | ';' | '(' | ')')))
-            .filter(|w| !w.is_empty())
-            .collect();
-        let repo = words
-            .iter()
-            .find(|w| {
-                w.split_once('/').is_some_and(|(o, n)| {
-                    !o.is_empty() && !n.is_empty() && !n.contains('/') && valid_branch(w)
-                })
-            })
-            .map(|w| (*w).to_owned());
+        let words = repo_words(&repo_text);
+        let repo = repo_of(&words);
         let base = words
             .windows(2)
             .find(|w| w[0].trim_end_matches(':').eq_ignore_ascii_case("base"))
