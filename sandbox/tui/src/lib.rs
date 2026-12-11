@@ -116,6 +116,13 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             github::set_github(&github::keychain(), &args, &mut out, &mut err)
         }
         Command::AuthCheckGithub(args) => check_github(&args, &mut out, &mut err),
+        Command::AuthSetGithubUser { login } => github::user::set_user(
+            &github::keychain(),
+            &github::user::GhCli,
+            login.as_deref(),
+            &mut out,
+            &mut err,
+        ),
         Command::NetDown { id } => {
             if !plan::valid_name(&id) {
                 let _ = writeln!(err, "{PROGRAM}: `{id}` is not a sandbox id");
@@ -157,6 +164,24 @@ fn check_github(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> ExitCode {
+    let mut spawn = |c: &mut std::process::Command| c.status().map(|s| s.code());
+    match github::user::stored_login(&github::keychain()) {
+        Ok(Some(login)) => {
+            return github::check::check_github_user(
+                &github::user::GhCli,
+                &login,
+                args,
+                &mut spawn,
+                out,
+                err,
+            );
+        }
+        Ok(None) => {}
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: auth check-github: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
     let http = match github::token::Reqwest::new() {
         Ok(http) => http,
         Err(e) => {
@@ -164,7 +189,6 @@ fn check_github(
             return ExitCode::FAILURE;
         }
     };
-    let mut spawn = |c: &mut std::process::Command| c.status().map(|s| s.code());
     github::check::check_github(
         &github::keychain(),
         &http,

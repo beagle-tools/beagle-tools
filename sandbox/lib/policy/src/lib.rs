@@ -18,6 +18,7 @@
 //! stop the same calls for real; the hook makes them fail fast with a reason.
 
 mod aws;
+mod gh;
 pub mod json;
 mod paths;
 mod rules;
@@ -108,6 +109,8 @@ pub struct Context {
     pub sandbox_id: Option<String>,
     /// The branch checked out in `cwd`, for `git push` without a refspec.
     pub branch: Option<String>,
+    /// The plan's repo, `owner/name`: the only one `gh` may write to.
+    pub gh_repo: Option<String>,
 }
 
 impl Default for Context {
@@ -119,6 +122,7 @@ impl Default for Context {
             out: "/sandbox/out".to_owned(),
             sandbox_id: None,
             branch: None,
+            gh_repo: None,
         }
     }
 }
@@ -134,6 +138,10 @@ pub fn classify_command(command: &str, ctx: &Context) -> Verdict {
 pub(crate) fn classify_nested(command: &str, ctx: &Context, depth: usize) -> Verdict {
     if depth > MAX_NESTING {
         return Verdict::refuse("command nests too deeply to check");
+    }
+    // Redirections like `< /proc/1/environ` aren't words; look at the text.
+    if command.contains("/proc/") && command.contains("environ") {
+        return Verdict::stop("a process's environment holds the credentials");
     }
     let parsed = match shell::parse(command) {
         Ok(p) => p,

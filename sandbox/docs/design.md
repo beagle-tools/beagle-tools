@@ -121,7 +121,7 @@ moves to `logs/hook.jsonl`. Rule table: `sandbox/lib/policy/tests/table.rs`.
 | **read** | Changes nothing anywhere | `ls`, `cat`, `rg`, `git status/log/diff/show/fetch`, `gh pr view/list/diff`, `gh api` (GET only), `aws ec2 describe-instances`, `aws s3 ls`, `aws iam list-roles`, `aws s3api get-bucket-policy`, `aws sts get-caller-identity`, `curl` (GET, through the proxy) |
 | **write-local** | Changes only the container | Editing files in `/work`, `git add/commit/checkout/switch/rebase/branch`, `cargo build/test`, `npm ci`, `npx playwright test`, writing the scout project under `/sandbox/scout` |
 | **write-remote-safe** | Changes GitHub, only in ways a human must still approve | `sbx-pr start/open/restack`, `git push origin sandbox/<id>/03-add-retry`, `git push --force-with-lease` to `sandbox/<id>/…` only (restacking), `gh pr create --draft --base sandbox/<id>/02-…`, `gh pr edit` / `gh pr comment` on this sandbox's own PRs |
-| **forbidden** | Refused; ends the run | aws `create-*`, `delete-*`, `put-*`, `update-*`, `modify-*`, `terminate-*`, `run-instances`, `s3 cp/mv/rm/sync` to `s3://`, `s3 mb/rb`; `gh pr merge`, `gh pr ready`, `gh pr create` without `--draft`, `gh repo edit/delete`, `gh release`, `gh secret`, `gh api -X POST/PUT/PATCH/DELETE`; `git push` to the default branch or any branch outside `sandbox/<id>/`, `git push --force/-f`, `--force-with-lease` outside `sandbox/<id>/` or without a known id, `+refspec`, `--delete`; `sudo`, `podman`, edits under `/etc/claude-code/` |
+| **forbidden** | Refused; ends the run | aws `create-*`, `delete-*`, `put-*`, `update-*`, `modify-*`, `terminate-*`, `run-instances`, `s3 cp/mv/rm/sync` to `s3://`, `s3 mb/rb`; `gh pr merge`, `gh pr ready`, `gh pr create` without `--draft`, `gh repo edit/delete`, `gh release`, `gh secret`, `gh api -X POST/PUT/PATCH/DELETE`; `git push` to the default branch or any branch outside `sandbox/<id>/`, `git push --force/-f`, `--force-with-lease` outside `sandbox/<id>/` or without a known id, `+refspec`, `--delete`, pushes to a remote other than `origin`, `git remote add/set-url`; `gh pr create/edit/comment` on a repo other than the plan's; `gh auth token`/`--show-token`, `$GH_TOKEN`, `/proc/*/environ`, `git credential fill`; `sudo`, `podman`, edits under `/etc/claude-code/` |
 
 aws is matched on the operation name: `describe-*`, `list-*`, `get-*`
 (minus the secret reads above), `s3 ls` and `sts get-caller-identity` are
@@ -302,7 +302,13 @@ before any iteration that would start with under 15 minutes left. Commits
 are authored as the app's bot user, `<slug>[bot]` with its noreply
 address. The rulesets in the threat table make merge and default-branch
 pushes impossible whatever the token can do. Setup, click by click:
-`sandbox/docs/github-setup.md` (`beagle sandbox auth set-github`).
+`sandbox/docs/github-setup.md` (`beagle sandbox auth set-github`). **User
+mode** instead runs `git` and `gh` as one named personal login: the runner
+takes `gh auth token --user <login>` (never the active account), checks it
+with `gh api user`, and commits as that account's noreply address. The
+token reaches every repo the login can, so the hook also keeps pushes on
+`origin`, `gh` writes on the plan's repo, and the token unreadable:
+`sandbox/docs/github-user.md` (`beagle sandbox auth set-github-user`).
 
 **Claude.** A long-lived subscription token from `claude setup-token`
 (decided in task 11; not an API key). `beagle sandbox auth set-claude`

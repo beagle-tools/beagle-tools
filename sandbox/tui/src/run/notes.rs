@@ -61,7 +61,7 @@ fn next_step(reason: StopReason, auth: Option<Service>, id: &str, branch: &str) 
             format!("Store a working Claude token (`beagle sandbox auth set-claude`), {resume}.")
         }
         (StopReason::BlockedAuth, Some(Service::Github)) => format!(
-            "Check the GitHub App (`beagle sandbox auth check-github <owner/repo>`), {resume}."
+            "Check GitHub (`beagle sandbox auth check-github <owner/repo>` shows the login or App in use), {resume}."
         ),
         (StopReason::BlockedAuth, Some(Service::Aws)) => {
             format!("Store a working AWS assumer key (`beagle sandbox auth set-aws`), {resume}.")

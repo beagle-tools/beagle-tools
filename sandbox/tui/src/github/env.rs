@@ -8,6 +8,7 @@
 //!           credential.https://github.com.helper = ""     (drop any other helper)
 //!           credential.https://github.com.helper = !f() { … echo "password=$GH_TOKEN"; }; f
 //!      ── GIT_AUTHOR_* / GIT_COMMITTER_* = <slug>[bot] <id+slug[bot]@users.noreply.github.com>
+//!                                          (user mode: <name> <id+login@users.noreply.github.com>)
 //! ```
 //!
 //! [`apply`] puts them on a `podman exec` as `--env NAME` (name only) and
@@ -16,6 +17,7 @@
 
 use std::process::Command;
 
+use super::user::UserGrant;
 use super::{Grant, Identity};
 
 /// The credential helper: answers `get` with the token from the
@@ -34,11 +36,23 @@ pub fn vars(grant: &Grant) -> Vec<(&'static str, String)> {
     vars
 }
 
+/// User mode: the same variables, with the user's token and their
+/// GitHub noreply identity.
+#[must_use]
+pub fn user_vars(grant: &UserGrant) -> Vec<(&'static str, String)> {
+    let mut vars = vec![("GH_TOKEN", grant.token.0.clone())];
+    vars.extend(git_vars(grant.name.clone(), grant.email()));
+    vars
+}
+
 /// Everything but the token.
 #[must_use]
 pub fn public_vars(identity: &Identity) -> Vec<(&'static str, String)> {
-    let name = identity.name();
-    let email = identity.email();
+    git_vars(identity.name(), identity.email())
+}
+
+/// The prompts off, git's env-only helper, and who commits.
+fn git_vars(name: String, email: String) -> Vec<(&'static str, String)> {
     vec![
         ("GH_PROMPT_DISABLED", "1".to_owned()),
         ("GIT_TERMINAL_PROMPT", "0".to_owned()),

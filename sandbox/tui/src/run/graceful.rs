@@ -251,7 +251,7 @@ impl Graceful {
         let skip = if s.reason == StopReason::BlockedAuth && s.auth == Some(Service::Github) {
             Some("GitHub's credential failed (blocked_auth)")
         } else if !has_token {
-            Some("no GitHub token (no GitHub App stored)")
+            Some("no GitHub token (no GitHub login or App stored)")
         } else {
             None
         };

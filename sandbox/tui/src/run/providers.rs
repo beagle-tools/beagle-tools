@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! github: Minter::current(now) ─▶ GH_TOKEN + git's env-only credential helper
+//!   or user mode: UserMinter::current() (gh auth token --user <login>, checked)
 //! aws:    Session::start / refresh_if_needed ─▶ AWS_ACCESS_KEY_ID, …, AWS_REGION, …
 //! ```
 
@@ -15,6 +16,7 @@ use super::creds::Credential;
 use crate::aws::store::UserKey;
 use crate::aws::sts::{Session, Sts};
 use crate::aws::Access;
+use crate::github::user::{Gh, UserMinter};
 use crate::github::{self, Minter};
 
 /// The sandbox's GitHub App for the plan's repo.
@@ -46,6 +48,50 @@ impl Credential for Github<'_> {
     fn refresh(&mut self, now: OffsetDateTime, _: Duration) -> Result<bool, String> {
         let grant = self.minter.current(now)?;
         let vars: Vec<(String, String)> = github::env::vars(grant)
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect();
+        let changed = vars != self.vars;
+        self.vars = vars;
+        Ok(changed)
+    }
+
+    fn env(&self) -> Vec<(String, String)> {
+        self.vars.clone()
+    }
+}
+
+/// User mode: the user's own login, from the host's `gh`.
+pub(crate) struct GithubUser<'a> {
+    minter: UserMinter<'a>,
+    vars: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for GithubUser<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GithubUser")
+            .field("login", &self.minter.login())
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> GithubUser<'a> {
+    pub(crate) fn new(gh: &'a dyn Gh, login: &str) -> Self {
+        Self {
+            minter: UserMinter::new(gh, login),
+            vars: Vec::new(),
+        }
+    }
+}
+
+impl Credential for GithubUser<'_> {
+    fn name(&self) -> &'static str {
+        "github"
+    }
+
+    fn refresh(&mut self, _: OffsetDateTime, _: Duration) -> Result<bool, String> {
+        let grant = self.minter.current()?;
+        let vars: Vec<(String, String)> = github::env::user_vars(grant)
             .into_iter()
             .map(|(k, v)| (k.to_owned(), v))
             .collect();
@@ -124,9 +170,10 @@ impl Credential for Aws<'_> {
     }
 }
 
-/// The run's credentials: Claude always; GitHub when its App is stored
-/// (without it only public repos clone and nothing can be pushed); AWS
-/// when the plan has an `AWS:` line. `Err` is a `blocked_auth` reason.
+/// The run's credentials: Claude always; GitHub as the stored login when
+/// one is set (user mode), else the App when it is stored (without either
+/// only public repos clone and nothing can be pushed); AWS when the plan
+/// has an `AWS:` line. `Err` is a `blocked_auth` reason.
 pub(crate) fn for_run<'a>(
     checked: &super::Checked,
     id: &str,
@@ -136,17 +183,18 @@ pub(crate) fn for_run<'a>(
     let mut list: Vec<Box<dyn Credential + 'a>> = vec![Box::new(super::creds::Claude::load(
         &crate::auth::keychain(),
     )?)];
-    match crate::github::load(&crate::github::keychain()) {
-        Ok(app) => {
-            let http = http.ok_or("github: can't start an HTTPS client")?;
-            let repo = crate::github::Repo::parse(&checked.repo.full())?;
-            let minter = Minter::new(http, app, repo);
-            list.push(Box::new(Github::new(minter)));
-        }
-        Err(e) if e.starts_with("no GitHub App stored") => {
-            log.line("no GitHub App stored: the agent can clone a public repo but not push");
-        }
-        Err(e) => return Err(format!("github: {e}")),
+    let store = crate::github::keychain();
+    let user = crate::github::user::stored_login(&store).map_err(|e| format!("github: {e}"))?;
+    if let Some(login) = user {
+        log.line(&format!(
+            "github: as user {login} (gh's token for that login; the App is not used)"
+        ));
+        list.push(Box::new(GithubUser::new(
+            &crate::github::user::GhCli,
+            &login,
+        )));
+    } else {
+        github_app(&mut list, checked, http, log, &store)?;
     }
     if let Some(access) = crate::aws::plan::access(&checked.text)? {
         let key = crate::aws::store::load(&crate::aws::store::keychain())
@@ -155,4 +203,29 @@ pub(crate) fn for_run<'a>(
         list.push(Box::new(Aws::new(sts, key, id, access)));
     }
     Ok(list)
+}
+
+/// The App, when one is stored.
+fn github_app<'a>(
+    list: &mut Vec<Box<dyn Credential + 'a>>,
+    checked: &super::Checked,
+    http: Option<&'a crate::github::token::Reqwest>,
+    log: &super::folder::Log,
+    store: &crate::github::Keychain,
+) -> Result<(), String> {
+    match crate::github::load(store) {
+        Ok(app) => {
+            let http = http.ok_or("github: can't start an HTTPS client")?;
+            let repo = crate::github::Repo::parse(&checked.repo.full())?;
+            let minter = Minter::new(http, app, repo);
+            list.push(Box::new(Github::new(minter)));
+        }
+        Err(e) if e.starts_with("no GitHub App stored") => {
+            log.line(
+                "no GitHub login or App stored: the agent can clone a public repo but not push",
+            );
+        }
+        Err(e) => return Err(format!("github: {e}")),
+    }
+    Ok(())
 }

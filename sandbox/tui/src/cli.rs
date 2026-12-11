@@ -50,6 +50,12 @@ pub(crate) enum Command {
     AuthStatus,
     /// `auth check-github <owner/repo> [-- <command> …]`.
     AuthCheckGithub(crate::github::check::CheckGithub),
+    /// `auth set-github-user <login>` (or `--clear`): run as that GitHub
+    /// login instead of the App.
+    AuthSetGithubUser {
+        /// The login; `None` clears it.
+        login: Option<String>,
+    },
     /// `auth set-aws`: the AWS assumer user's key, from stdin, into the Keychain.
     AuthSetAws,
     /// `auth aws [--region <r>] <aws args…>`: one `aws` command as the
@@ -146,6 +152,12 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
             })),
             _ => Err("auth check-github: put the command after `--`".to_owned()),
         },
+        ["auth", "set-github-user", "--clear"] => Ok(Command::AuthSetGithubUser { login: None }),
+        ["auth", "set-github-user", login] if !login.starts_with('-') => {
+            Ok(Command::AuthSetGithubUser {
+                login: Some((*login).to_owned()),
+            })
+        }
         ["auth", "set-aws"] => Ok(Command::AuthSetAws),
         ["auth", "aws", "--region", region, _, ..] if is_region(region) => Ok(Command::AuthAws {
             region: (*region).to_owned(),
@@ -156,7 +168,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
             args: args.into_iter().skip(2).collect(),
         }),
         ["auth", ..] => Err(format!(
-            "auth: expected `set-claude`, `set-github …`, `check-github <owner/repo>`, `set-aws`, `aws [--region <r>] <aws args…>` or `status`, got `{}`",
+            "auth: expected `set-claude`, `set-github …`, `set-github-user <login>|--clear`, `check-github <owner/repo>`, `set-aws`, `aws [--region <r>] <aws args…>` or `status`, got `{}`",
             words[1..].join(" ")
         )),
         ["net", id, rest @ ..] if !id.starts_with('-') && !matches!(*id, "up" | "down") => {
