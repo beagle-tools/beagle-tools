@@ -13,12 +13,16 @@
 //! [`crate::image::Runtime`] seam, and backs the hidden
 //! `beagle sandbox net up|down <id>` used to check the network by hand.
 //! [`watch`] tails a run's access log (`beagle sandbox net <id>`), and
-//! [`rules`] blocks or allows a domain mid-run (`net <id> block|allow`).
+//! [`rules`] blocks or allows a domain mid-run (`net <id> block|allow`), and
+//! [`reload`] gets the edit into the running proxy.
 
 pub(crate) mod podman;
+pub(crate) mod reload;
 pub(crate) mod rules;
 pub(crate) mod watch;
 
+#[cfg(test)]
+mod reload_tests;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]
@@ -30,6 +34,10 @@ use crate::plan;
 
 /// The squid config template; `@SANDBOX_ID@` becomes the sandbox id.
 pub(crate) const SQUID_CONF: &str = include_str!("../../../deploy/proxy/squid.conf");
+
+/// The external ACL helper squid reads allow.txt / block.txt through, so
+/// a live list edit needs no reconfigure (scout task 26).
+pub(crate) const LIST_ACL: &str = include_str!("../../../deploy/proxy/list-acl.sh");
 
 /// The proxy image's Containerfile, embedded like the agent image's.
 pub(crate) const PROXY_CONTAINERFILE: &str = include_str!("../../../deploy/proxy/Containerfile");

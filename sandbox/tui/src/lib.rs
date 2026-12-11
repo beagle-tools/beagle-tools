@@ -23,7 +23,7 @@
 //!                           ├─▶ image build ──▶ image::build   ──▶ podman build
 //!                           ├─▶ net up|down ──▶ net::podman    ──▶ podman network/run/pod
 //!                           ├─▶ net <id>    ──▶ net::watch     ──▶ logs/proxy-access.log
-//!                           ├─▶ net <id> block|allow|rules ──▶ net::rules ──▶ squid -k reconfigure
+//!                           ├─▶ net <id> block|allow|rules ──▶ net::rules ──▶ net/*.txt, list-acl.sh check
 //!                           ├─▶ auth set-claude|set-aws|status ──▶ auth::keychain ──▶ macOS Keychain
 //!                           └─▶ auth set-github|check-github ──▶ github ──▶ Keychain, api.github.com
 //! ```

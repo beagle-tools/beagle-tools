@@ -2,6 +2,7 @@
 //! the reload, and the CLI words, against a fake runtime. Never runs podman.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // panicking is the correct failure mode in tests
 
+use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -17,13 +18,15 @@ use crate::cli::{parse, Command};
 use crate::image::Runtime;
 
 /// Records every call. `podman logs` prints one read error per entry in
-/// `errors`; `exec` exits `exec_code` and, when `fail_open`, adds one.
-struct Fake {
-    calls: Vec<Vec<String>>,
-    logs_code: i32,
-    exec_code: i32,
-    fail_open: bool,
-    errors: usize,
+/// `errors`; `exec` exits the next of `exec_codes`, then `exec_code`, and
+/// when `fail_open` adds one read error.
+pub(super) struct Fake {
+    pub calls: Vec<Vec<String>>,
+    pub logs_code: i32,
+    pub exec_code: i32,
+    pub exec_codes: VecDeque<i32>,
+    pub fail_open: bool,
+    pub errors: usize,
 }
 
 impl Runtime for Fake {
@@ -46,7 +49,8 @@ impl Runtime for Fake {
                 if self.fail_open {
                     self.errors += 1;
                 }
-                (Some(self.exec_code), String::new())
+                let code = self.exec_codes.pop_front().unwrap_or(self.exec_code);
+                (Some(code), String::new())
             }
             other => panic!("unexpected podman {other}"),
         };
@@ -55,24 +59,30 @@ impl Runtime for Fake {
     }
 }
 
-fn fake() -> Fake {
+pub(super) fn fake() -> Fake {
     Fake {
         calls: Vec::new(),
         logs_code: 0,
         exec_code: 0,
+        exec_codes: VecDeque::new(),
         fail_open: false,
         errors: 1, // an old error from before the change doesn't count
     }
 }
 
 /// A run folder as `net up` leaves it.
-fn run_folder() -> tempfile::TempDir {
+pub(super) fn run_folder() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     write_run_files(dir.path(), "t1", &[]).unwrap();
     dir
 }
 
-fn apply(rt: &mut Fake, run: &Path, action: Action, input: &str) -> (ExitCode, String, String) {
+pub(super) fn apply(
+    rt: &mut Fake,
+    run: &Path,
+    action: Action,
+    input: &str,
+) -> (ExitCode, String, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let c = Change {
         run,
@@ -90,6 +100,22 @@ fn apply(rt: &mut Fake, run: &Path, action: Action, input: &str) -> (ExitCode, S
 
 fn list(run: &Path, file: &str) -> String {
     fs::read_to_string(run.join("net").join(file)).unwrap()
+}
+
+/// `podman exec` of the list helper asking whether `file` covers `host`.
+pub(super) fn helper_check(file: &str, host: &str) -> Vec<String> {
+    let list = format!("/etc/squid/beagle/{file}");
+    [
+        "exec",
+        "sbx-t1-squid",
+        "/bin/sh",
+        "/etc/squid/beagle/list-acl.sh",
+        &list,
+        "-",
+        host,
+    ]
+    .map(str::to_owned)
+    .to_vec()
 }
 
 #[cfg(unix)]
@@ -168,7 +194,7 @@ fn allowing_under_a_wider_block_is_refused() {
 }
 
 #[test]
-fn block_edits_in_place_reloads_squid_and_logs() {
+fn block_edits_in_place_checks_the_proxy_without_a_reload_and_logs() {
     let dir = run_folder();
     let run = dir.path();
     let block = run.join("net/block.txt");
@@ -178,7 +204,7 @@ fn block_edits_in_place_reloads_squid_and_logs() {
     let (code, out, err) = apply(&mut rt, run, Action::Block, "API.github.com");
     assert_eq!(code, ExitCode::SUCCESS, "{err}");
     assert!(
-        out.contains("blocked api.github.com; squid reloaded"),
+        out.contains("blocked api.github.com; live in the proxy"),
         "{out}"
     );
     assert_eq!(
@@ -187,14 +213,8 @@ fn block_edits_in_place_reloads_squid_and_logs() {
     );
     #[cfg(unix)]
     assert_eq!(inode(&block), before, "block.txt must be edited in place");
-    assert_eq!(
-        rt.calls,
-        [
-            vec!["logs", "sbx-t1-squid"],
-            vec!["exec", "sbx-t1-squid", "squid", "-k", "reconfigure"],
-            vec!["logs", "sbx-t1-squid"],
-        ]
-    );
+    // No `squid -k reconfigure`: it denied requests in flight (task 26).
+    assert_eq!(rt.calls, [helper_check("block.txt", "api.github.com")]);
     let log = fs::read_to_string(run.join(CHANGE_LOG)).unwrap();
     let line: serde_json::Value = serde_json::from_str(log.trim()).unwrap();
     assert_eq!(line["action"], "block");
@@ -210,11 +230,20 @@ fn block_edits_in_place_reloads_squid_and_logs() {
 
     // Allowing lifts it; it's already on the default allowlist.
     let allow_before = list(run, "allow.txt");
-    let (code, out, err) = apply(&mut fake(), run, Action::Allow, "api.github.com");
+    let mut rt = fake();
+    rt.exec_codes = [1, 0].into(); // not in block.txt, in allow.txt
+    let (code, out, err) = apply(&mut rt, run, Action::Allow, "api.github.com");
     assert_eq!(code, ExitCode::SUCCESS, "{err}");
     assert!(
-        out.contains("unblocked api.github.com; squid reloaded"),
+        out.contains("unblocked api.github.com; live in the proxy"),
         "{out}"
+    );
+    assert_eq!(
+        rt.calls,
+        [
+            helper_check("block.txt", "api.github.com"),
+            helper_check("allow.txt", "api.github.com"),
+        ]
     );
     assert_eq!(entries(&list(run, "block.txt")), [".invalid"]);
     assert_eq!(list(run, "allow.txt"), allow_before);
@@ -230,7 +259,9 @@ fn block_edits_in_place_reloads_squid_and_logs() {
 #[test]
 fn allow_adds_a_new_domain_to_the_allowlist() {
     let dir = run_folder();
-    let (code, out, err) = apply(&mut fake(), dir.path(), Action::Allow, "docs.rs");
+    let mut rt = fake();
+    rt.exec_codes = [1, 0].into();
+    let (code, out, err) = apply(&mut rt, dir.path(), Action::Allow, "docs.rs");
     assert_eq!(code, ExitCode::SUCCESS, "{err}");
     assert!(out.contains("allowed docs.rs"), "{out}");
     assert!(entries(&list(dir.path(), "allow.txt")).contains(&"docs.rs"));
@@ -252,27 +283,6 @@ fn bad_input_changes_nothing() {
     assert_eq!(list(dir.path(), "block.txt"), before);
     assert_eq!(rt.calls, Vec::<Vec<String>>::new());
     assert!(!dir.path().join(CHANGE_LOG).exists());
-}
-
-#[test]
-fn a_failed_or_fail_open_reload_is_an_error_and_logged_as_not_applied() {
-    for (logs_code, exec_code, fail_open, says) in [
-        (125, 0, false, "isn't running"),
-        (0, 1, false, "reconfigure` failed"),
-        (0, 0, true, "may block nothing"),
-    ] {
-        let dir = run_folder();
-        let mut rt = fake();
-        rt.logs_code = logs_code;
-        rt.exec_code = exec_code;
-        rt.fail_open = fail_open;
-        let (code, _, err) = apply(&mut rt, dir.path(), Action::Block, "example.com");
-        assert_eq!(code, ExitCode::FAILURE);
-        assert!(err.contains(says), "{says}: {err}");
-        assert!(err.contains("blocked example.com in the list"), "{err}");
-        let log = fs::read_to_string(dir.path().join(CHANGE_LOG)).unwrap();
-        assert!(log.contains("\"applied\":false"), "{log}");
-    }
 }
 
 #[test]

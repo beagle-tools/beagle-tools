@@ -137,7 +137,7 @@ fn squid_conf_denies_by_default_and_logs_json() {
             "http_access deny all",
         ]
     );
-    assert!(conf.contains("acl allowed dstdomain \"/etc/squid/beagle/allow.txt\""));
+    assert!(conf.contains("acl allowed external allow_list"));
     assert!(conf.contains("access_log stdio:/var/log/beagle/proxy-access.log beagle"));
     assert!(!conf.contains("ssl_bump"), "no TLS interception");
     let format = conf

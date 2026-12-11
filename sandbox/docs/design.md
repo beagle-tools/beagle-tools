@@ -80,7 +80,7 @@ Container hardening, all sandboxes: `--cap-drop=all`,
    ├─► status.json                          │   internet, allowlisted hosts only
    ├─► scout store: sandbox-<id> (checked copy of scout/sandbox-<id>/)
    ├─► events/sandbox.jsonl ─► beagle serve ─► APNs ─► iPhone
-   └─► beagle sandbox net (live log, block a domain ─► squid -k reconfigure)
+   └─► beagle sandbox net (live log, block a domain ─► list helper, no reload)
 ```
 
 Credentials never touch the run folder or an image layer: the runner pipes
@@ -401,8 +401,9 @@ reads for its PR count and first PR.
 
 `beagle sandbox stop <id>` ends a run gracefully (`killed`); `ls` lists runs
 and their state; `net <id>` shows the proxy log live and `net <id> block
-<domain>` adds to `block.txt` and runs `squid -k reconfigure`, which takes
-effect without a restart.
+<domain>` adds to `block.txt`, which squid's list helper rereads on the
+next request: no restart, and no reconfigure (that denied requests in
+flight).
 
 ## Open questions
 
