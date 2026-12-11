@@ -643,8 +643,8 @@ spool follower delivers it like any tool's within the same round.
 
 Tandem's review queue (`beagle tandem`: a reviewer, usually an agentd job,
 claims a queued PR, an agent reviews it, then `ingest` loads the review or
-`fail` records why it failed) pushes when a review is ready and when one
-failed, so neither waits for someone to open the review TUI. The record
+`fail` records why it failed) pushes when a review is ready, when one says
+LGTM, and when one failed, so neither waits for someone to open the review TUI. The record
 and the catalog live in `tandem_tui::push` (`tandem/lib/queue/src/push.rs`);
 `ingest` and `fail` in `tandem/lib/queue/src/jobs.rs` write it. Only the
 CLI queue pushes: the Tandem desktop app's own reviews do not.
@@ -654,6 +654,7 @@ CLI queue pushes: the Tandem desktop app's own reviews do not.
 | Kind | Label | Default | Sound | Priority |
 |---|---|---|---|---|
 | `review_ready` | A review is ready | on | no | 5 |
+| `review_lgtm` | A review says LGTM | on | no | 5 |
 | `review_failed` | A review failed | on | no | 5 |
 
 **Fields.** The shared record, in `events/tandem.jsonl`:
@@ -669,9 +670,10 @@ CLI queue pushes: the Tandem desktop app's own reviews do not.
 
 - `project` and `project_title` are the PR as `owner/repo#n`; `task` is
   the run id `claim` printed and `task_title` the run's agent.
-- `subtitle` is `✔ Review ready` or `✖ Review failed`.
+- `subtitle` is `✔ Review ready`, `✔ LGTM` or `✖ Review failed`.
 - `body` is the verdict as the review TUI shows it and the comment count,
-  or the first non-empty line of the error cut to 240 characters (`It
+  (`Mergeable · nothing to review` or `Mergeable · <n> info notes` for an
+  LGTM), or the first non-empty line of the error cut to 240 characters (`It
   stopped without saying why.` when there is none). Never the comments,
   the summary or the review context.
 - `link` is `beagle://tandem/<owner>/<repo>/<n>`; a tap opens that PR's
@@ -680,8 +682,12 @@ CLI queue pushes: the Tandem desktop app's own reviews do not.
 **When it's written.**
 
 - `review_ready`: once `ingest` has stored the review and marked the run
-  succeeded. A review `ingest` refuses (bad lines, an unknown run, or one
-  already loaded) pushes nothing.
+  succeeded. A review `ingest` refuses (bad lines, a verdict that
+  contradicts the comments' severities, an unknown run, or one already
+  loaded) pushes nothing.
+- `review_lgtm`: in place of `review_ready` when the review is an LGTM
+  (verdict `mergeable`, no comment above `info`); `ingest` has already
+  marked the PR `done`, so it never waits in the to-review list.
 - `review_failed`: once `fail` has marked the run failed, or `claim` has
   failed one itself because its PR could not be fetched.
 - Best effort: the write never fails or delays the command, and

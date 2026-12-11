@@ -4,6 +4,7 @@
 //! add ──▶ review_jobs (pending) ──claim──▶ agent run (running) + context.md
 //!                                               │
 //!                     ingest (comments, verdict, summary) ──▶ succeeded
+//!                         (an LGTM review is also marked done)
 //!                     fail (gate or reviewer gave up)     ──▶ failed
 //! ```
 //!
@@ -166,7 +167,9 @@ impl From<TandemError> for IngestError {
 
 /// Loads `text` (the agent's lines) into the store for `run_id`, then
 /// pushes "review ready" through the spools in `events` (`None` writes
-/// none). Returns how many comments were stored.
+/// none). An LGTM review ([`ingest::Review::is_lgtm`]) is marked done
+/// instead, so it never waits in the to-review list, and pushes "LGTM".
+/// Returns how many comments were stored.
 pub fn ingest(
     cache: &Cache,
     run_id: &str,
@@ -216,8 +219,14 @@ pub fn ingest(
     run.comment_count = review.comments.len() as u64;
     cache.put_agent_run(&run)?;
     let comments = review.comments.len();
-    let verdict = review.verdict.label();
-    notify(&run, push::Outcome::Ready { verdict, comments }, events);
+    let outcome = if review.is_lgtm() {
+        cache.set_reviewed(&run.repo_slug, run.pr_number, true)?;
+        push::Outcome::Lgtm { comments }
+    } else {
+        let verdict = review.verdict.label();
+        push::Outcome::Ready { verdict, comments }
+    };
+    notify(&run, outcome, events);
     Ok(comments)
 }
 

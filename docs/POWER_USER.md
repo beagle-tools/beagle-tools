@@ -485,6 +485,7 @@ own key. There's no relay and no third party.
 | server-mode | `ending_soon`: 15 minutes left (with sound); tap opens the extend sheet | on | 0.18.0 |
 | server-mode | `stopped`, `not_ready` | on | 0.19.0 |
 | tandem | `review_ready`, `review_failed` | on | 0.19.0 |
+| tandem | `review_lgtm`: an LGTM review, filed straight to done | on | 0.33.0 |
 | standup | `ready` (from `beagle standup done`) | on | 0.19.0 |
 | recap | `pr_closed`, `new_comments`, `ready` | on | 0.20.0 |
 

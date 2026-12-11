@@ -48,7 +48,7 @@ fn app() -> App {
     let review = [
         r#"{"type":"tandem_verdict","verdict":"not-mergeable","reason":"bug"}"#,
         r###"{"type":"tandem_summary","body":"## 1. What is the problem\nX"}"###,
-        r#"{"type":"tandem_comment","path":"a.rs","line":2,"severity":"issue","body":"off by one","suggestion":"fixed","context":"why it matters"}"#,
+        r#"{"type":"tandem_comment","path":"a.rs","line":2,"severity":"blocker","body":"off by one","suggestion":"fixed","context":"why it matters"}"#,
         r#"{"type":"tandem_comment","path":"","line":0,"severity":"info","tag":"duplicate","body":"agree","context":"c","duplicate_of":"@bot x"}"#,
     ]
     .join("\n");

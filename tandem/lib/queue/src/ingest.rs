@@ -1,9 +1,15 @@
 //! `beagle tandem ingest`: load an agent's review — the JSON lines described
 //! in [`crate::context`] — into the store. All or nothing: every line is
 //! checked first (shape, the anchor really is on that side of the diff,
-//! the required history), and on any problem nothing is written and each
-//! problem is reported with its line number, so the agent can fix the
-//! file and run it again.
+//! the required history, a verdict that agrees with the comments), and on
+//! any problem nothing is written and each problem is reported (with its
+//! line number when it has one), so the agent can fix the file and run it
+//! again.
+//!
+//! The verdict and the severities must agree: `not-mergeable` needs at
+//! least one `blocker` comment, and a `blocker` only comes with
+//! `not-mergeable`. A `mergeable` review whose comments are all `info` is
+//! an LGTM ([`Review::is_lgtm`]): nothing for the user to read.
 
 use std::collections::HashSet;
 
@@ -56,6 +62,18 @@ pub struct Review {
     pub reason: String,
     pub summary: Option<String>,
     pub comments: Vec<AgentLine>,
+}
+
+impl Review {
+    /// `mergeable` with no comment above `info`: the PR needs nothing
+    /// from the user, so the review goes straight to done.
+    pub fn is_lgtm(&self) -> bool {
+        self.verdict == Verdict::Mergeable
+            && self
+                .comments
+                .iter()
+                .all(|c| c.severity == CommentSeverity::Info)
+    }
 }
 
 /// Parses and checks `text` against the PR's diff. `summary_exists`
@@ -116,12 +134,36 @@ pub fn parse(text: &str, diff: &[FileDiff], summary_exists: bool) -> Result<Revi
     let Some((verdict, reason)) = verdicts.pop() else {
         return Err(vec!["no verdict".to_owned()]);
     };
+    if let Some(error) = contradiction(verdict, &comments) {
+        return Err(vec![error]);
+    }
     Ok(Review {
         verdict,
         reason,
         summary: summaries.pop(),
         comments,
     })
+}
+
+/// Why `verdict` contradicts the severities of `comments`, if it does.
+fn contradiction(verdict: Verdict, comments: &[AgentLine]) -> Option<String> {
+    let blockers = comments
+        .iter()
+        .filter(|c| c.severity == CommentSeverity::Blocker)
+        .count();
+    match (verdict, blockers) {
+        (Verdict::NotMergeable, 0) => Some(
+            "verdict not-mergeable needs at least one comment with severity blocker: \
+             add the blocker, or pick another verdict"
+                .to_owned(),
+        ),
+        (Verdict::NotMergeable, _) | (_, 0) => None,
+        (v, n) => Some(format!(
+            "{n} blocker comment(s) under verdict {}: a blocker means not-mergeable; \
+             change the verdict or lower the severity",
+            v.key()
+        )),
+    }
 }
 
 fn keys() -> String {

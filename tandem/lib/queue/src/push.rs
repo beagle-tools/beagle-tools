@@ -1,5 +1,5 @@
 //! The review queue as a phone push source: a queued review that is ready
-//! (`ingest`) or that failed (`fail`) becomes one record in
+//! or says LGTM (`ingest`) or that failed (`fail`) becomes one record in
 //! `$XDG_STATE_HOME/beagle/events/tandem.jsonl`, which `beagle serve`
 //! follows and pushes to the Beagle app (`docs/serve-push.md` at the repo
 //! root is the contract, section "Tandem").
@@ -21,14 +21,24 @@ pub const TOOL: &str = "tandem";
 /// A queued review was loaded (`ingest`).
 pub const REVIEW_READY: &str = "review_ready";
 
+/// A queued review loaded as an LGTM (`ingest`): `mergeable`, nothing
+/// above `info`, so it went straight to done.
+pub const REVIEW_LGTM: &str = "review_lgtm";
+
 /// A queued review was marked failed (`fail`).
 pub const REVIEW_FAILED: &str = "review_failed";
 
 /// The review queue's events, in the order the app lists them.
-pub const CATALOG: [Kind; 2] = [
+pub const CATALOG: [Kind; 3] = [
     Kind {
         kind: REVIEW_READY,
         label: "A review is ready",
+        default: true,
+        sound: false,
+    },
+    Kind {
+        kind: REVIEW_LGTM,
+        label: "A review says LGTM",
         default: true,
         sound: false,
     },
@@ -51,6 +61,11 @@ pub enum Outcome<'a> {
         /// The verdict, as the TUI shows it (`Mergeable`, …).
         verdict: &'a str,
         /// How many comments it left.
+        comments: usize,
+    },
+    /// The review loaded as an LGTM and is already done.
+    Lgtm {
+        /// How many (`info`) comments it left.
         comments: usize,
     },
     /// The run was marked failed.
@@ -92,6 +107,14 @@ pub fn record(review: Review<'_>, outcome: Outcome<'_>, now: DateTime<Utc>) -> R
                 v => format!("{v} · {comments} {noun}"),
             };
             (REVIEW_READY, "✔ Review ready", body)
+        }
+        Outcome::Lgtm { comments } => {
+            let body = match comments {
+                0 => "Mergeable · nothing to review".to_owned(),
+                1 => "Mergeable · 1 info note".to_owned(),
+                n => format!("Mergeable · {n} info notes"),
+            };
+            (REVIEW_LGTM, "✔ LGTM", body)
         }
         Outcome::Failed { error } => {
             let first = error.lines().map(str::trim).find(|l| !l.is_empty());
