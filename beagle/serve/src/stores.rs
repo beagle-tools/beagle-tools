@@ -69,9 +69,27 @@ impl Stores {
         ]
         .into_iter()
         .map(|(tool, source)| match source {
+            // `sandbox` holds the home its runs are under; show the runs.
+            Ok(home) if tool == "sandbox" => {
+                format!("{tool}: {}", ::sandbox::view::runs_root(home).display())
+            }
             Ok(path) => format!("{tool}: {}", path.display()),
             Err(e) => format!("{tool}: unavailable ({e})"),
         })
         .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn banner_shows_the_sandbox_runs_folder_not_home() {
+        let mut stores = crate::router::tests::unavailable();
+        stores.sandbox = Ok(std::path::PathBuf::from("/h"));
+        let lines = stores.describe();
+        assert!(
+            lines.contains(&"sandbox: /h/.local/state/beagle/sandbox".to_owned()),
+            "{lines:?}"
+        );
     }
 }

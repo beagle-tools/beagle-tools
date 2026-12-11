@@ -236,6 +236,9 @@ fn serve(opts: &ServeOptions, server_mode: Option<Hooks>) -> Result<()> {
             eprintln!("beagle serve:   secrets: could not start the sync: {e}");
         }
     }
+    // After a `brew upgrade` the old binary stops getting connections
+    // (see `upgrade`): exit then, and launchd starts the new one.
+    crate::upgrade::spawn_watch();
     server::serve(&listener, &Arc::new(ctx), tls.as_ref(), &conns, limits);
     Ok(())
 }

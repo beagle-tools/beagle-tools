@@ -1,0 +1,56 @@
+// Tests fail loudly on setup errors; unwrap is the clearest way.
+#![allow(clippy::unwrap_used)]
+
+use std::os::unix::fs::symlink;
+
+use super::*;
+
+/// A Cellar-like layout: `bin/beagle` → `Cellar/<version>/beagle`.
+fn cellar(root: &Path, version: &str, body: &str) -> PathBuf {
+    let dir = root.join("Cellar").join(version);
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("beagle");
+    std::fs::write(&exe, body).unwrap();
+    exe
+}
+
+fn link(root: &Path, target: &Path) -> PathBuf {
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let path = bin.join("beagle");
+    let _ = std::fs::remove_file(&path);
+    symlink(target, &path).unwrap();
+    path
+}
+
+#[test]
+fn unchanged_binary_is_not_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = cellar(dir.path(), "0.28.0", "old");
+    let launched = link(dir.path(), &old);
+    let started = Stamp::of(&launched).unwrap();
+    assert_eq!(replaced(&started, &launched), None);
+}
+
+#[test]
+fn relinked_to_a_new_version_is_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = cellar(dir.path(), "0.28.0", "old");
+    let launched = link(dir.path(), &old);
+    let started = Stamp::of(&launched).unwrap();
+    let new = cellar(dir.path(), "0.29.0", "new");
+    link(dir.path(), &new);
+    let why = replaced(&started, &launched).unwrap();
+    assert!(why.contains("0.29.0"), "{why}");
+}
+
+#[test]
+fn deleted_or_rewritten_binary_is_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = cellar(dir.path(), "0.28.0", "old");
+    let started = Stamp::of(&old).unwrap();
+    std::fs::write(&old, "a longer new binary").unwrap();
+    assert!(replaced(&started, &old).unwrap().contains("rewritten"));
+    std::fs::remove_file(&old).unwrap();
+    assert!(replaced(&started, &old).unwrap().contains("is gone"));
+}

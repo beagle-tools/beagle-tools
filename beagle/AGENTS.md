@@ -77,7 +77,9 @@ tool may be named after one:
   one-time install steps (rca skills, scout skills, scout hooks, the scout
   store), each run through the tool's own command and skipped when already
   in place. `beagle update` runs the new binary's `setup --only
-  rca-skills,scout-skills` afterwards. A tool with a new install step adds
+  rca-skills,scout-skills` afterwards, after restarting a loaded `beagle
+  serve` agent onto the new binary (serve also exits by itself when its
+  binary changes: `serve/src/upgrade.rs`). A tool with a new install step adds
   it to `STEPS`.
 - `doctor`: old standalone binaries (`scout`, `recap`, `standup`,
   `agentctl`, `agenttop`, `agentd`, another `beagle`) still on `PATH`, and

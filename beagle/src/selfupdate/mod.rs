@@ -220,6 +220,7 @@ fn install(version: Option<Version>, exe: &Path) -> Result<(), String> {
         .update_to(version, exe)
         .map_err(|e| format!("update failed: {e}"))?;
     println!("✓ beagle {version} installed at {}", exe.display());
+    restart_serve();
     offer_skill_refresh(exe);
     Ok(())
 }
@@ -244,6 +245,23 @@ fn offer_skill_refresh(exe: &Path) {
     }
 }
 
+/// Restarts the `beagle serve` launchd agent, when loaded, onto the new
+/// binary: the old process would keep running from the replaced file, and
+/// the macOS firewall drops connections to it (`beagle_serve::upgrade`).
+/// Best effort: never fails the update.
+fn restart_serve() {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    match beagle_serve::service::restart_if_loaded() {
+        Ok(true) => println!("  restarted `beagle serve` on the new binary"),
+        Ok(false) => {}
+        Err(e) => {
+            println!("  `beagle serve` not restarted ({e}); it restarts itself within a minute");
+        }
+    }
+}
+
 fn brew_upgrade() -> Result<(), String> {
     println!("beagle is managed by Homebrew; running `brew upgrade {BREW_FORMULA}` …");
     // Stdio stays inherited so the user sees brew's progress; a brew that
@@ -255,6 +273,7 @@ fn brew_upgrade() -> Result<(), String> {
     .map_err(|e| format!("couldn't run brew: {e}"))?;
     if status.success() {
         // brew replaced the Cellar binary; the `beagle` on PATH is the new one.
+        restart_serve();
         if let Some(beagle) = beagle_utils::process::which("beagle") {
             offer_skill_refresh(&beagle);
         }
