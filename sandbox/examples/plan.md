@@ -1,6 +1,9 @@
 +++
 title = "fix-retry"
 toolchains = ["rust"]
+# Optional: Claude Code's model and effort for every round (default: Claude Code's own).
+# model = "sonnet"
+# effort = "high"
 created = "2026-12-10T15:00:00Z"
 +++
 

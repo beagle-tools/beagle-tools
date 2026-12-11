@@ -14,6 +14,27 @@ use crate::stop::StopReason;
 use crate::stream::Service;
 
 impl Runner<'_> {
+    /// Records the plan's model and effort in `state.json` and logs them;
+    /// a resume whose edited plan changed them says so.
+    pub(super) fn choose_claude(&mut self) {
+        let choice = crate::plan::claude(&self.plan);
+        let before = crate::plan::Claude {
+            model: self.state.model.take(),
+            effort: self.state.effort.take(),
+        };
+        if self.state.attempt > 1 && before != choice {
+            self.log.line(&format!(
+                "claude: the plan changed {} to {}",
+                before.describe(),
+                choice.describe()
+            ));
+        } else {
+            self.log.line(&format!("claude: {}", choice.describe()));
+        }
+        self.state.model = choice.model;
+        self.state.effort = choice.effort;
+    }
+
     /// Clones the repo, trying three times: right after the proxy starts,
     /// its first CONNECT can fail before squid's DNS is ready.
     pub(super) fn clone_repo(&mut self) -> Result<(), String> {
@@ -54,8 +75,10 @@ impl Runner<'_> {
         tracker: &mut Tracker,
     ) -> (Option<i32>, Option<(StopReason, String)>) {
         let env = env_of(&self.creds);
+        let cmd = engine::claude_cmd(&crate::plan::claude(&self.plan));
+        let cmd: Vec<&str> = cmd.iter().map(String::as_str).collect();
         let exec = Exec {
-            args: exec_args(&self.names, &env_args(&env), engine::CLAUDE),
+            args: exec_args(&self.names, &env_args(&env), &cmd),
             env,
             stdin: prompt.to_owned(),
             stderr: Some(self.layout.exec_stderr()),

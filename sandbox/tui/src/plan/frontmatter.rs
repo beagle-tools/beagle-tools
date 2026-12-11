@@ -1,11 +1,17 @@
-//! The plan's frontmatter: `title`, and the image choices `browser` and
-//! `toolchains`.
+//! The plan's frontmatter: `title`, the image choices `browser` and
+//! `toolchains`, and Claude's `model` and `effort`.
 
 use super::check::{placeholders, Problem};
 
 /// The languages `toolchains` takes. One image holds them all
 /// (`sandbox/deploy/Containerfile.toolchains`).
 pub const TOOLCHAINS: &[&str] = &["rust", "python"];
+
+/// The levels `effort` takes: what `claude --effort` accepts.
+pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+
+/// The longest `model` taken.
+const MODEL_MAX: usize = 200;
 
 /// The frontmatter must parse as TOML and give the plan a `title`; an
 /// optional `browser` must be a boolean, and an optional `toolchains` a
@@ -38,7 +44,51 @@ pub(super) fn problems(frontmatter: Option<&str>) -> Vec<Problem> {
     if let Err(e) = toolchains_of(&table) {
         problems.push(Problem::at(1, format!("frontmatter: {e}")));
     }
+    if let Err(e) = model_of(&table) {
+        problems.push(Problem::at(1, format!("frontmatter: {e}")));
+    }
+    if let Err(e) = effort_of(&table) {
+        problems.push(Problem::at(1, format!("frontmatter: {e}")));
+    }
     problems
+}
+
+/// The table's `model`, passed to `claude -p --model`: `None` when absent.
+/// `Err` when it isn't a plain model id or alias (letters, digits and
+/// `-._:/[]@`, not starting with `-`).
+pub(super) fn model_of(table: &toml::Table) -> Result<Option<String>, String> {
+    let Some(value) = table.get("model") else {
+        return Ok(None);
+    };
+    let model = value
+        .as_str()
+        .ok_or("`model` must be a string, a Claude model id or alias such as \"opus\"")?;
+    if model.trim().is_empty() {
+        return Err("`model` is empty; remove it to use Claude Code's default".to_owned());
+    }
+    let plain = model.chars().all(|c| {
+        c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ':' | '/' | '[' | ']' | '@')
+    });
+    if !plain || model.starts_with('-') || model.len() > MODEL_MAX {
+        return Err(format!(
+            "`model`: `{model}` isn't a model id or alias (letters, digits and -._:/[]@, at most {MODEL_MAX})"
+        ));
+    }
+    Ok(Some(model.to_owned()))
+}
+
+/// The table's `effort`, passed to `claude -p --effort`: `None` when
+/// absent. `Err` when it isn't one of [`EFFORTS`].
+pub(super) fn effort_of(table: &toml::Table) -> Result<Option<String>, String> {
+    let Some(value) = table.get("effort") else {
+        return Ok(None);
+    };
+    let known = EFFORTS.join(", ");
+    match value.as_str() {
+        Some(e) if EFFORTS.contains(&e) => Ok(Some(e.to_owned())),
+        Some(e) => Err(format!("`effort`: unknown `{e}`; use one of {known}")),
+        None => Err(format!("`effort` must be a string, one of {known}")),
+    }
 }
 
 /// The table's `toolchains`: empty when absent. `Err` when it isn't a list

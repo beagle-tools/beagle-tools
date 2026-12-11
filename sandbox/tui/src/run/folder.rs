@@ -194,10 +194,29 @@ pub(crate) struct State {
     /// The draft PRs `sbx-pr` opened, stack order, as of the last stop.
     #[serde(default)]
     pub stack: Vec<StackPr>,
+    /// The plan's `model` for `claude -p`; `None` is Claude Code's default.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// The plan's `effort` for `claude -p`; `None` is Claude Code's default.
+    #[serde(default)]
+    pub effort: Option<String>,
 }
 
 fn first_attempt() -> u32 {
     1
+}
+
+/// `state.json` before the first round.
+pub(crate) fn initial_state(id: &str, max_rounds: u32, limits: &crate::budget::Limits) -> State {
+    State {
+        id: id.to_owned(),
+        max_rounds,
+        max_usd: limits.usd,
+        started: crate::now_rfc3339(),
+        pid: std::process::id(),
+        attempt: 1,
+        ..State::default()
+    }
 }
 
 /// The attempt a resume continues from, as it ended.

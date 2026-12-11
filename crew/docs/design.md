@@ -543,7 +543,7 @@ beagle crew worker resume <sandbox-id> [--extra-spend 5] [--plan edited.md]
 
 `worker run` checks the plan (`beagle sandbox plan check`), runs the
 secret scan over `## Context`, fills `model`/`effort` from
-`[roles.sandbox_worker]` (task 11), and calls `beagle sandbox run --detach
+`[roles.sandbox_worker]` (`crew::sandbox_plan::with_sandbox_worker_model`, task 11), and calls `beagle sandbox run --detach
 --scout-project alpha --scout-task 03` (task 12), so the run logs into the
 lead's task instead of a project of its own. It records the run in the lead's
 state and links it from the task.

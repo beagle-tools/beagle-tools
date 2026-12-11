@@ -251,7 +251,9 @@ agent never writes to the real store.
 ## Plan file
 
 Markdown with TOML frontmatter (`title`; optional `browser = true` to run
-in the browser image, Playwright + headless Chromium on top of the base)
+in the browser image, Playwright + headless Chromium on top of the base;
+optional `model` and `effort`, passed to every `claude -p` as `--model`
+and `--effort`)
 and fixed `##` headings. `beagle sandbox plan new` writes the template;
 `beagle sandbox plan check` fails on any missing or empty one, and on a
 `browser` that isn't a boolean.

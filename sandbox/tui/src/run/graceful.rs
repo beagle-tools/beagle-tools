@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use super::checkpoint::{self, Stamp};
 use super::creds::env_args;
-use super::engine::{exec_args, CLAUDE, PODMAN};
+use super::engine::{claude_cmd, exec_args, PODMAN};
 use super::hooks::{OnStop, StopReport, Stopping};
 use super::notes;
 use super::signals;
@@ -166,7 +166,8 @@ impl Graceful {
         let draft_path = s.layout.out().join("checkpoint.md");
         let _ = fs::remove_file(&draft_path);
         let max = self.max_turns.to_string();
-        let mut cmd: Vec<&str> = CLAUDE.to_vec();
+        let full = claude_cmd(s.claude);
+        let mut cmd: Vec<&str> = full.iter().map(String::as_str).collect();
         cmd.extend(["--max-turns", &max]);
         let exec = Exec {
             args: exec_args(s.names, &env_args(s.env), &cmd),

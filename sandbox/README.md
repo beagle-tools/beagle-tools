@@ -173,8 +173,11 @@ skill asks a few questions, writes and fills the plan, runs `plan check`
 until it passes, and prints the `run` command (it never starts the run).
 
 A plan is Markdown: TOML frontmatter between `+++` lines (`title`; add
-`browser = true` to run in the browser image, and `toolchains = ["rust",
-"python"]`, either or both, for a repo that needs `cargo` or `pip`), then
+`browser = true` to run in the browser image, `toolchains = ["rust",
+"python"]`, either or both, for a repo that needs `cargo` or `pip`, and
+`model = "sonnet"` / `effort = "high"` (one of low, medium, high, xhigh,
+max) to choose Claude Code's model and effort for every round; unset, it
+uses Claude Code's defaults), then
 these ten sections,
 every one filled in. The plan is the agent's whole brief, so be concrete. A
 filled example: [`examples/plan.md`](examples/plan.md).

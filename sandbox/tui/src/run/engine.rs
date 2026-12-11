@@ -186,6 +186,16 @@ pub(crate) const CLAUDE: &[&str] = &[
     "--verbose",
 ];
 
+/// [`CLAUDE`] with the plan's `--model`/`--effort` flags
+/// ([`crate::plan::Claude::args`]).
+pub(crate) fn claude_cmd(choice: &crate::plan::Claude) -> Vec<String> {
+    CLAUDE
+        .iter()
+        .map(|s| (*s).to_owned())
+        .chain(choice.args())
+        .collect()
+}
+
 /// Clones the plan's repo into `/work` through the proxy.
 pub(crate) fn clone_cmd(url: &str, base: &str) -> Vec<String> {
     ["git", "clone", "--branch", base, "--", url, WORK]

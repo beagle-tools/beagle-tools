@@ -28,7 +28,13 @@ cloned into `/work` over HTTPS through the proxy; your own checkout is
 never mounted.
 
 Each round is one `podman exec -u agent … claude -p --output-format
-stream-json --verbose`, the prompt on stdin: the rules (one step per
+stream-json --verbose`, plus `--model <model>` and `--effort <level>` when
+the plan's frontmatter sets `model` (a model id or alias: letters, digits
+and `-._:/[]@`) or `effort` (low, medium, high, xhigh or max); `plan check`
+refuses other values. The checkpoint turn gets the same flags. The choice
+is recorded as `model`/`effort` in `state.json`, shown by `ls` and the TUI,
+and logged at the start of each attempt; `resume --plan edited.md` may
+change it, and the runner log says from what to what. The prompt is on stdin: the rules (one step per
 round; write `out/checkpoint.md` and `out/progress.jsonl`; deliver the
 plan's `## PRs` lines as a stack of draft PRs with `sbx-pr`; how to
 declare done or blocked), the time and spend left, the plan, the latest checkpoint and
