@@ -27,6 +27,32 @@ fn bundled_skills_are_embedded_and_look_like_themselves() {
 }
 
 #[test]
+fn review_pr_skill_is_bundled_and_only_starts_the_job() {
+    let md = Skill::ReviewPr.markdown();
+    assert_eq!(Skill::ReviewPr.slug(), "review-pr");
+    assert!(
+        md.contains("name: review-pr"),
+        "the review-pr skill is embedded"
+    );
+    assert!(
+        md.contains("beagle agent -j pr-review -p pr=<PR>"),
+        "the skill starts the pr-review job"
+    );
+    assert!(
+        md.contains("beagle agent examples install pr-review && beagle agent apply"),
+        "the skill says how to install the job"
+    );
+    assert!(
+        md.contains("Never run `beagle tandem add` first"),
+        "the gate queues the PR, so the skill must not"
+    );
+    assert!(
+        Skill::ALL.contains(&Skill::ReviewPr),
+        "installed with the other bundled skills"
+    );
+}
+
+#[test]
 fn body_without_frontmatter_strips_the_yaml_block() {
     let md = "---\nname: beagle\ndescription: x\n---\n\n# Heading\n\nbody";
     assert_eq!(body_without_frontmatter(md), "# Heading\n\nbody");

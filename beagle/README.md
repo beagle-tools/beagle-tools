@@ -69,7 +69,7 @@ tool's own command, so it does exactly what the documented commands do.
 
 | Step id | What it does | Runs |
 |---|---|---|
-| `rca-skills` | installs the `/beagle` and `/beagle-review` agent skills | `beagle rca skill install` |
+| `rca-skills` | installs the `/beagle`, `/beagle-review` and `/review-pr` agent skills | `beagle rca skill install` |
 | `scout-skills` | installs the `/scout` and `/scout-build` agent skills (and, on macOS, Scout's notifier app) | `beagle scout skill install` |
 | `scout-hooks` | records Claude Code sessions for `beagle scout watch` (adds hooks to `~/.claude/settings.json`, keeping a one-time backup) | `beagle scout hook install` |
 | `scout-store` | creates the default scout store at `~/.scout` | `beagle scout init ~/.scout` |

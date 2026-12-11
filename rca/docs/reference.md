@@ -38,7 +38,7 @@ takes `--root <dir>` (or `--root=<dir>`), before or after the command.
 | `beagle rca export <id> [--out <file>]` | One markdown file, default `exports/<id>.md` |
 | `beagle rca init` | Set up a store: asks where the root lives, writes a `.beagle` pinning it, scaffolds `toolbox.md` + `systems/` |
 | `beagle rca config` | Edit the config file in your editor and validate it on close |
-| `beagle rca skill [status\|install]` | Check or install the `/beagle` and `/beagle-review` skills |
+| `beagle rca skill [status\|install]` | Check or install the `/beagle`, `/beagle-review` and `/review-pr` skills |
 | `beagle rca agent install\|uninstall\|start\|stop\|status` | Manage the agent daemon as a login service |
 | `beagle rca agentd [run\|once]` | Run the daemon in the foreground (what the service runs) |
 | `beagle rca version` / `--version` | Print rca's version |

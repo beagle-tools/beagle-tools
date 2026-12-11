@@ -3,14 +3,16 @@
 The single source of truth for every coding-agent skill in this repo. Each
 skill is `skills/<name>/SKILL.md` with `name` / `description` frontmatter.
 `.claude/skills/<name>` are symlinks here, so Claude Code finds them when
-working inside this checkout; rca embeds `beagle` and `beagle-review` from
-these files (`rca/tui/src/skill.rs`), so they ship inside the `beagle` command
-and `beagle rca skill install` installs them.
+working inside this checkout; rca embeds `beagle`, `beagle-review` and
+`review-pr` from these files (`rca/tui/src/skill.rs`), so they ship inside
+the `beagle` command and `beagle rca skill install` (and `beagle setup`)
+installs them.
 
 | Skill                                                     | What it does                                                                                                                      |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | [`beagle`](beagle/SKILL.md)                               | Create and maintain RCA workspaces rendered live by the Beagle TUI and desktop app.                                               |
 | [`beagle-review`](beagle-review/SKILL.md)                 | Load an RCA by id (`beagle rca context <id>`) and answer questions about it, read-only.                                           |
+| [`review-pr`](review-pr/SKILL.md)                         | Hand one PR (URL or `owner/repo#n`) to `beagle agent`'s `pr-review` job, print the run id and where to follow it; never reviews it itself. |
 | [`beagle-create-issue`](beagle-create-issue/SKILL.md)     | Turn a feature description into one-PR-sized, agent-ready GitHub issues with exact code paths, tests and release labels.          |
 | [`beagle-complete-issue`](beagle-complete-issue/SKILL.md) | Take an issue to a merged PR: branch, implement, test, open the PR, wait for the `gate`, squash-merge, watch the per-app release. |
 | [`sandbox-plan`](sandbox-plan/SKILL.md)                   | Interview briefly, write a `beagle sandbox` plan with `plan new`, fill every section, `plan check` until it passes; prints the `run` command, never runs it. |
