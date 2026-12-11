@@ -75,7 +75,9 @@ Every stop ends the same way before teardown:
    HEAD:refs/heads/<branch>` (no force): the current `sandbox/<id>/NN-…`
    branch, else `sandbox/<id>/wip`, never the base. With no GitHub
    token, or `blocked_auth` on GitHub, it is skipped; then, as after a
-   failed push, the commits go to `out/wip.bundle`. What happened is in
+   failed push, the commits go to `out/wip.bundle`. When `origin/<branch>`
+   is already `HEAD` (nothing new to commit), there is nothing to push or
+   bundle: the note says `<branch>` is up to date on origin. What happened is in
    the log, the checkpoint (`## In progress`) and `state.json`.
 3. **Record.** The checkpoint is stamped (`sandbox`, `attempt`,
    `iteration`, `time`, `stop_reason`, `branch`, `head`) and saved as

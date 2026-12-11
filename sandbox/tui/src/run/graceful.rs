@@ -7,7 +7,8 @@
 //!                  ▼                              ▼                         │ no valid draft
 //!             the agent's  ◀──────────────── runner's own (state, log, hook record, git) ◀┘
 //!                  │
-//! WIP commit ─▶ push HEAD to sandbox/<id>/… (no token or GitHub blocked ─▶ skip, out/wip.bundle)
+//! WIP commit ─▶ push HEAD to sandbox/<id>/… (already on origin ─▶ nothing to push;
+//!               no token or GitHub blocked ─▶ skip, out/wip.bundle)
 //!            ─▶ stamp branch/head/stop_reason ─▶ checkpoint.md + checkpoints/NNN.md ─▶ report
 //! ```
 //!
@@ -255,6 +256,10 @@ impl Graceful {
         } else {
             None
         };
+        if wip::on_origin(s.rt, s.names, s.layout, branch) {
+            let note = format!("Nothing to push: `{branch}` is up to date on origin.");
+            return (Some(branch.to_owned()), with(note, &problems));
+        }
         let mut note = match skip {
             Some(why) => format!("Not pushed: {why}."),
             None => match self.push_now(s, branch) {
