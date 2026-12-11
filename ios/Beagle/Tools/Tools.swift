@@ -36,4 +36,14 @@ enum Tools {
     for route in routes { path.append(route) }
     return path
   }
+
+  /// Whether `url` is a push's link from a tool the app can't open there yet (no screens, like
+  /// `beagle://sandbox/<id>`, or a shape its screens don't know): tapping it opens home rather
+  /// than mistaking it for a pairing link.
+  static func opensHome(_ url: URL) -> Bool {
+    guard url.scheme?.lowercased() == "beagle", let id = url.host()?.lowercased() else {
+      return false
+    }
+    return ToolIcon.named(id) != nil && path(for: url) == nil
+  }
 }

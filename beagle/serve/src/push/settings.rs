@@ -2,8 +2,9 @@
 //! kinds (from each tool's crate: scout's, agentd's `agent_core::push`,
 //! the RCA agent's `beagle_agent::push`, Tandem's review queue's
 //! `tandem_tui::push`, Standup's `standup::push`, Recap's
-//! `recap::push`; Rex's from [`super::rex`]; server mode's from
-//! [`super::server_mode`]), and a phone's per-tool settings.
+//! `recap::push`; the sandbox's `sandbox::push`; Rex's from
+//! [`super::rex`]; server mode's from [`super::server_mode`]), and a
+//! phone's per-tool settings.
 
 use std::collections::BTreeMap;
 
@@ -28,7 +29,7 @@ pub struct ToolCatalog {
 
 /// Every tool that sends events. A tool joins by writing its spool and
 /// adding its entry here (`docs/serve-push.md`, "Other tools later").
-pub const CATALOG: [ToolCatalog; 8] = [
+pub const CATALOG: [ToolCatalog; 9] = [
     ToolCatalog {
         tool: beagle_scout::events::TOOL,
         name: "Scout",
@@ -75,6 +76,12 @@ pub const CATALOG: [ToolCatalog; 8] = [
         tool: ::recap::push::TOOL,
         name: "Recap",
         kinds: &::recap::push::CATALOG,
+        state_kinds: &[],
+    },
+    ToolCatalog {
+        tool: ::sandbox::push::TOOL,
+        name: "Sandbox",
+        kinds: &::sandbox::push::CATALOG,
         state_kinds: &[],
     },
 ];

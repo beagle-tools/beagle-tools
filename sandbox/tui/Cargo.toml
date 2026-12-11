@@ -16,7 +16,8 @@ path = "src/lib.rs"
 # reqwest for the token exchange. All three are already in the lockfile
 # (beagle serve, server-mode), so no new crates.
 base64.workspace = true
-beagle-utils.workspace = true
+# The event spool `beagle serve` turns into phone pushes (sandbox::push).
+beagle-utils = { workspace = true, features = ["events"] }
 # The `beagle sandbox` TUI (src/tui/): the same ratatui pieces as scout
 # and agenttop.
 beagle-tui.workspace = true

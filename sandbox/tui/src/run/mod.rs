@@ -14,6 +14,7 @@
 //! stop ([`graceful`]: checkpoint, WIP push, the PR [`stack`]) and teardown.
 //! Credentials: [`creds::Credential`]; [`report`]: `status.json`, scout mirror.
 
+mod announce;
 mod check;
 mod checkpoint;
 pub(crate) mod control;
@@ -336,12 +337,7 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
         Err(e) => {
             let _ = writeln!(err, "{PROGRAM}: blocked_auth: {e}");
             log.line(&format!("blocked_auth: {e}"));
-            let mut state = state;
-            state.status = folder::Status::Stopped;
-            state.stop_reason = Some("blocked_auth".to_owned());
-            state.detail = Some(e);
-            state.exit_code = Some(10);
-            let _ = folder::write_state(&layout, &mut state);
+            announce::blocked_before_start(&layout, id, &checked, state, e);
             return 10;
         }
     };
@@ -376,6 +372,7 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
         auth: None,
         hard: false,
         report,
+        events: announce::spool_dir(),
     };
     match runner.run() {
         Outcome::Stopped(reason) => reason.exit_code(),

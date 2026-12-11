@@ -14,9 +14,11 @@
 //! ```
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use super::announce::Announce;
 use super::creds::{env_of, refresh_all, Credential};
 use super::engine;
 use super::folder::{write_state, Layout, Log, State, Status};
@@ -28,6 +30,7 @@ use super::{check, prompt, signals};
 use crate::budget::{Limits, Tracker};
 use crate::image::Runtime;
 use crate::net::Names;
+use crate::push::Event;
 use crate::stop::StopReason;
 use crate::stream::Service;
 
@@ -68,6 +71,8 @@ pub(crate) struct Runner<'a> {
     pub hard: bool,
     /// `status.json` and the scout mirror.
     pub report: Reporter,
+    /// The phone pushes' spool folder; `None` sends none.
+    pub events: Option<PathBuf>,
 }
 
 impl Runner<'_> {
@@ -124,6 +129,7 @@ impl Runner<'_> {
         };
         self.state.status = Status::Running;
         self.save();
+        self.announce().send(Event::Started);
         let reason = self.rounds(seed);
         self.finish(reason)
     }
@@ -326,6 +332,7 @@ impl Runner<'_> {
                 .log
                 .line("stop: the graceful stop failed; tearing down anyway"),
         }
+        self.announce().stopped(&self.state, reason);
         self.teardown();
         self.state.status = Status::Stopped;
         self.state.exit_code = Some(reason.exit_code());
@@ -355,8 +362,20 @@ impl Runner<'_> {
         self.state.detail = Some(why.to_owned());
         self.state.exit_code = Some(1);
         self.save();
+        self.announce().send(Event::Crashed { summary: Some(why) });
         self.after();
         Outcome::Failed(why.to_owned())
+    }
+
+    /// The phone push for this run ([`super::announce`]).
+    fn announce(&self) -> Announce<'_> {
+        Announce {
+            dir: self.events.as_deref(),
+            layout: &self.layout,
+            id: &self.names.id,
+            plan: &self.plan,
+            repo: &self.repo,
+        }
     }
 
     fn teardown(&mut self) {

@@ -83,7 +83,22 @@ struct LinkTests {
     #expect(Tools.path(for: try #require(URL(string: "beagle://scout")))?.count == 1)
     #expect(Tools.path(for: try #require(URL(string: "beagle://pair?server=x&token=y"))) == nil)
     #expect(Tools.path(for: try #require(URL(string: "beagle://recap/x"))) == nil)
+    #expect(Tools.path(for: try #require(URL(string: "beagle://sandbox/fix-retry-3f9a"))) == nil)
     #expect(Tools.path(for: try #require(URL(string: "https://scout/projects/p"))) == nil)
+  }
+
+  @Test func aPushLinkWithNoScreenOpensHome() throws {
+    for link in [
+      "beagle://sandbox/fix-retry-3f9a", "beagle://recap/widgets-12", "BEAGLE://Sandbox/x",
+    ] {
+      #expect(Tools.opensHome(try #require(URL(string: link))), "\(link)")
+    }
+    for link in [
+      "beagle://pair?server=x&token=y", "beagle://scout/projects/p", "https://sandbox/x",
+      "beagle://made-up-tool/x",
+    ] {
+      #expect(!Tools.opensHome(try #require(URL(string: link))), "\(link)")
+    }
   }
 }
 
