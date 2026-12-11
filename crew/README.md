@@ -11,8 +11,8 @@ crew ships inside the one `beagle` binary; it has no release of its own.
 
 > **Status: in progress.** Built so far: the config file, the tool rules,
 > the role prompts, a lead's lifecycle (`start`, `lead`, `stop`, `ready`),
-> the manager (`manager`) and the status report (`beagle crew`). The
-> watcher and workers come next. The design:
+> the manager (`manager`), the status report (`beagle crew`), and the
+> watcher with retire and sweep (`watch`, `sweep`). Workers come next. The design:
 > [`docs/design.md`](docs/design.md); the research behind it:
 > [`docs/research/`](docs/research/).
 
@@ -135,6 +135,36 @@ by every crew command without `--config`), `BEAGLE_CREW_STATE` and, when
 set, `BEAGLE_CREW_REX_SESSION`, so the `beagle crew` commands it runs act on
 the same crew.
 
+## Retire, sweep and the watcher
+
+```sh
+beagle crew sweep [--dry-run] [--json]   # every lead against scout, once
+beagle crew watch                        # the background watcher (SIGTERM stops it)
+beagle crew watch install|uninstall|status   # as launchd agent com.beagle.crew.watch (macOS)
+```
+
+- **Retire.** When a lead's project is `done` or `dropped`, its window
+  becomes `<project> · retiring` and crew types `[crew] The project is
+  closed. …` (lessons in the task's Outcome until `beagle crew brain write`
+  exists), waits for `beagle crew ready` up to `[leads] retire_timeout`,
+  stops it, and moves its record to `<state>/leads/retired/`.
+- **Sweep** retires those leads, resumes crashed ones (not one that exited
+  0, which is marked stopped) up to `[leads] max_restarts_per_day`
+  automatic restarts in 24 h when `[leads] auto_resume` is on, removes stale
+  presence files of crew sessions, and reports, never touches: lead records
+  with no scout project, a dead manager, and live `lead-*`/`crew-*` sessions
+  or windows in crew's Rex session that no record knows. `STOP` makes it
+  report only.
+- **The watcher** follows scout's event spool from a saved cursor
+  (`<state>/watch-cursor.json`): window labels follow the task, closing a
+  project retires its lead. It checks running leads every 10 s, re-reads
+  every lead's project each minute, sweeps every 5 minutes, writes
+  `<state>/watch.json` (pid, heartbeat), and does nothing while `STOP`
+  exists. Only one runs (`locks/watch.lock`). Under launchd it logs to
+  `<state>/logs/watch.{out,err}.log`. Later tasks plug in through
+  `watch::Hooks` (other spools such as sandbox stops; a step after each
+  sweep such as the brain outbox retry).
+
 ## Code
 
 | Path | What |
@@ -147,6 +177,8 @@ the same crew.
 | `tui/src/ports.rs` | The `Rex`, `Host` and `Scout` traits crew drives |
 | `tui/src/system/` | Their real versions: the `rex` CLI, this machine, `beagle scout` |
 | `tui/src/lead/` | `start`, `lead`, `stop`, `ready`, `manager` (`Crew`); `launch.rs` (new and resumed sessions), `window.rs` (the Rex window and its environment), `seat.rs` (manager or lead), `manager.rs`, `stop.rs`, `pane.rs` |
+| `tui/src/lead/` (cont.) | `retire.rs` (retire step), `upkeep.rs` (label refresh, crash recovery), `sweep.rs` |
+| `tui/src/watch/` | The watcher (`mod.rs`: `Watcher::tick`, `Hooks`), the real-ports loop and `sweep` command (`run.rs`), the launchd agent (`service.rs`) |
 | `tui/src/status/` | `beagle crew`: the report from scout and crew state (`mod.rs`), `log.md` parsing (`log.rs`), table and JSON (`render.rs`) |
 | `tui/prompts/` | The role prompt templates |
 | `tui/src/prompts/` | Rendering them (`render`, `write_for_launch`) |

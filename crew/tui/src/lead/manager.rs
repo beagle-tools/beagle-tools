@@ -41,7 +41,7 @@ impl Crew<'_> {
             previous.push(rec.session_id.clone());
             return self.start_manager(previous);
         }
-        let pid = self.relaunch(&mut rec, names::MANAGER_WINDOW.to_owned())?;
+        let pid = self.relaunch(&mut rec, names::MANAGER_WINDOW.to_owned(), None)?;
         let mut out = vec![format!(
             "manager resumed (session {}, pid {pid}), window \"{}\"",
             rec.session_id,

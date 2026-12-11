@@ -11,6 +11,8 @@ mod prompts;
 mod rules;
 mod status;
 mod stop;
+mod sweep;
+mod watch;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

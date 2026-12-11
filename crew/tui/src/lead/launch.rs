@@ -152,16 +152,18 @@ impl Crew<'_> {
 
     /// Resumes a dead lead in a new window. The caller holds the project
     /// lock and checked STOP and scout; this re-checks every sign of life.
+    /// `exit_code` is how the old process ended, when known.
     pub(super) fn resume(
         &self,
         mut rec: LeadRecord,
         scout: &ScoutProject,
+        exit_code: Option<i32>,
     ) -> Result<Report, String> {
         if let Some(pid) = self.alive(&rec) {
             return self.focus(&mut rec, scout, pid);
         }
         let label = names::window_label(&rec.project, scout.current_task.as_deref());
-        let pid = self.relaunch(&mut rec, label)?;
+        let pid = self.relaunch(&mut rec, label, exit_code)?;
         let mut out = vec![format!(
             "{}: lead resumed (session {}, pid {pid}), window \"{}\"",
             rec.project, rec.session_id, rec.window_label
@@ -174,16 +176,18 @@ impl Crew<'_> {
 
     /// Resumes a dead session (lead or manager) in a new window labelled
     /// `label`: the daily restart cap for automatic restarts, the name
-    /// check, today's model and effort, and a restart in the record.
-    pub(super) fn relaunch(&self, rec: &mut LeadRecord, label: String) -> Result<u32, String> {
+    /// check, today's model and effort, and a restart in the record
+    /// (with `exit_code`, how the old process ended, when known).
+    pub(super) fn relaunch(
+        &self,
+        rec: &mut LeadRecord,
+        label: String,
+        exit_code: Option<i32>,
+    ) -> Result<u32, String> {
         let now = self.host.now();
         if self.actor != super::Actor::User {
             let cap = self.config.leads.max_restarts_per_day as usize;
-            let recent = rec
-                .restarts
-                .iter()
-                .filter(|r| r.by != "user" && r.at_unix > now - 86_400)
-                .count();
+            let recent = auto_restarts_today(rec, now);
             if recent >= cap {
                 let again = match Seat::of(rec) {
                     Seat::Manager => "beagle crew manager".to_owned(),
@@ -218,7 +222,7 @@ impl Crew<'_> {
         rec.restarts.push(Restart {
             at: crate::state::rfc3339(now),
             at_unix: now,
-            exit_code: None,
+            exit_code,
             by: self.actor.as_str().to_owned(),
         });
         self.save(rec)?;
@@ -289,6 +293,15 @@ impl Crew<'_> {
             Err(e) => Some(format!("warning: scout task attach {task}: {e}")),
         }
     }
+}
+
+/// Restarts in the 24 hours before `now` that nobody asked for by hand:
+/// what `[leads] max_restarts_per_day` counts.
+pub(super) fn auto_restarts_today(rec: &LeadRecord, now: i64) -> usize {
+    rec.restarts
+        .iter()
+        .filter(|r| r.by != "user" && r.at_unix > now - 86_400)
+        .count()
 }
 
 fn name_model_effort(rec: &LeadRecord) -> Vec<String> {

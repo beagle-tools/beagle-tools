@@ -1,0 +1,210 @@
+//! Keeping leads in step with scout, for the watcher and the sweep: the
+//! window label follows the current task, and a crashed lead comes back
+//! by itself under `[leads] auto_resume` and `max_restarts_per_day`. A lead
+//! that exited 0 left on purpose and stays down.
+//!
+//! Everything here takes the project lock only if it is free: a `stop` or
+//! `start` holding it is never waited for, the next round tries again.
+
+use std::time::Duration;
+
+use super::launch::auto_restarts_today;
+use super::retire::Retire;
+use super::{Crew, Report};
+use crate::ports::Exit;
+use crate::state::{LeadState, Lock, Restart};
+
+/// What [`Crew::recover`] found or did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Recovery {
+    /// Another crew command holds the project's lock; try again later.
+    Busy,
+    /// Nothing to do: no record, the lead was stopped, retiring or
+    /// retired, or its project is missing or closed (the sweep handles
+    /// those).
+    Skipped,
+    /// Running (pid).
+    Alive(u32),
+    /// Was dead; resumed.
+    Resumed(Report),
+    /// Exited 0 by itself: marked stopped, not resumed.
+    Stopped(String),
+    /// Dead and not resumed (cap, `auto_resume` off, STOP, or the resume
+    /// failed): why.
+    Dead(String),
+}
+
+/// How long the dead check waits on `rex wait` for the exit code.
+const EXIT_PEEK: Duration = Duration::from_secs(1);
+
+impl Crew<'_> {
+    /// The project lock if it is free (`Ok(None)` when it isn't).
+    pub(super) fn try_lock(&self, project: &str) -> Result<Option<Lock>, String> {
+        self.state
+            .try_lock(project)
+            .map_err(|e| format!("lock {project}: {e}"))
+    }
+
+    /// Renames a live lead's window when its project's current task
+    /// changed; the new label when it did.
+    pub fn refresh_label(&self, project: &str) -> Result<Option<String>, String> {
+        let Some(_lock) = self.try_lock(project)? else {
+            return Ok(None);
+        };
+        let Some(mut rec) = self.state.read_lead(project)? else {
+            return Ok(None);
+        };
+        if !matches!(rec.state, LeadState::Alive | LeadState::Starting) {
+            return Ok(None);
+        }
+        let Some(scout) = self.scout.project(project)? else {
+            return Ok(None);
+        };
+        let before = rec.window_label.clone();
+        self.sync_label(&mut rec, &scout);
+        if rec.window_label == before {
+            return Ok(None);
+        }
+        self.state.write_lead(&rec)?;
+        Ok(Some(rec.window_label))
+    }
+
+    /// One scout change for `project` (an event, or the minute's poll):
+    /// retire the lead if the project closed (one step, no waiting), else
+    /// keep its window label current. Lines for the watcher's log.
+    pub fn follow_project(&self, project: &str) -> Report {
+        let rec = match self.state.read_lead(project) {
+            Ok(Some(rec)) => rec,
+            Ok(None) => return Vec::new(),
+            Err(e) => return vec![e],
+        };
+        let scout = match self.scout.project(project) {
+            Ok(Some(s)) => s,
+            // Orphans are the sweep's to report.
+            Ok(None) => return Vec::new(),
+            Err(e) => return vec![format!("{project}: scout: {e}")],
+        };
+        if scout.is_closed() || rec.state == LeadState::Retiring {
+            return match self.retire(project, false) {
+                Ok(Retire::Asked(lines) | Retire::Done(lines)) => lines,
+                Ok(Retire::Busy) => Vec::new(),
+                Err(e) => vec![format!("{project}: retire: {e}")],
+            };
+        }
+        match self.refresh_label(project) {
+            Ok(Some(label)) => vec![format!("{project}: window renamed to \"{label}\"")],
+            Ok(None) => Vec::new(),
+            Err(e) => vec![format!("{project}: {e}")],
+        }
+    }
+
+    /// Checks a lead that should be running and brings it back if it
+    /// crashed: exit 0 → stopped; else resumed if `[leads] auto_resume` is
+    /// on, STOP is off and it has fewer than `max_restarts_per_day`
+    /// automatic restarts in 24 h. A failed resume counts as a restart.
+    pub fn recover(&self, project: &str) -> Result<Recovery, String> {
+        let Some(_lock) = self.try_lock(project)? else {
+            return Ok(Recovery::Busy);
+        };
+        let Some(mut rec) = self.state.read_lead(project)? else {
+            return Ok(Recovery::Skipped);
+        };
+        if !matches!(
+            rec.state,
+            LeadState::Alive | LeadState::Starting | LeadState::Dead
+        ) {
+            return Ok(Recovery::Skipped);
+        }
+        if let Some(pid) = self.alive(&rec) {
+            if rec.state != LeadState::Alive || rec.pid != Some(pid) {
+                rec.state = LeadState::Alive;
+                rec.pid = Some(pid);
+                self.state.write_lead(&rec)?;
+            }
+            return Ok(Recovery::Alive(pid));
+        }
+        let exit = self.exit_code(&rec);
+        let shown = exit.map_or_else(|| "exit unknown".to_owned(), |c| format!("exit {c}"));
+        if exit == Some(0) {
+            if !rec.rex.window_id.is_empty() {
+                let _ = self
+                    .rex
+                    .close_window(&rec.rex.session_id, &rec.rex.window_id);
+            }
+            self.clean_presence(&rec);
+            rec.state = LeadState::Stopped;
+            rec.pid = None;
+            self.state.write_lead(&rec)?;
+            return Ok(Recovery::Stopped(format!(
+                "{project}: lead exited by itself (exit 0); marked stopped, not resumed. \
+                 `beagle crew lead {project}` resumes it"
+            )));
+        }
+        let scout = match self.scout.project(project)? {
+            Some(s) if !s.is_closed() => s,
+            _ => return Ok(Recovery::Skipped),
+        };
+        let now = self.host.now();
+        let cap = self.config.leads.max_restarts_per_day as usize;
+        let why = if !self.config.leads.auto_resume {
+            Some("[leads] auto_resume is off".to_owned())
+        } else if self.state.stop_latched() {
+            Some("the kill switch (STOP) is on".to_owned())
+        } else if auto_restarts_today(&rec, now) >= cap {
+            Some(format!(
+                "{} automatic restart(s) in 24 h, the cap ([leads] max_restarts_per_day = {cap})",
+                auto_restarts_today(&rec, now)
+            ))
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            self.mark_dead(&mut rec)?;
+            return Ok(Recovery::Dead(format!(
+                "{project}: lead is dead ({shown}); not resumed: {why}. \
+                 `beagle crew lead {project}` resumes it"
+            )));
+        }
+        match self.resume(rec, &scout, exit) {
+            Ok(lines) => Ok(Recovery::Resumed(lines)),
+            Err(e) => {
+                // Count the attempt, so a lead that can't come back is
+                // tried at most `max_restarts_per_day` times.
+                if let Some(mut rec) = self.state.read_lead(project)? {
+                    rec.restarts.push(Restart {
+                        at: crate::state::rfc3339(now),
+                        at_unix: now,
+                        exit_code: exit,
+                        by: self.actor.as_str().to_owned(),
+                    });
+                    self.mark_dead(&mut rec)?;
+                }
+                Ok(Recovery::Dead(format!(
+                    "{project}: lead is dead ({shown}); resume failed: {e}"
+                )))
+            }
+        }
+    }
+
+    fn mark_dead(&self, rec: &mut crate::state::LeadRecord) -> Result<(), String> {
+        if rec.state != LeadState::Dead || rec.pid.is_some() {
+            rec.state = LeadState::Dead;
+            rec.pid = None;
+        }
+        self.state.write_lead(rec)
+    }
+
+    /// How the lead's block ended, while Rex still knows it.
+    fn exit_code(&self, rec: &crate::state::LeadRecord) -> Option<i32> {
+        if rec.rex.block_id.is_empty() {
+            return None;
+        }
+        match self
+            .rex
+            .wait_exit(&rec.rex.session_id, &rec.rex.block_id, EXIT_PEEK)
+        {
+            Ok(Exit::Exited(code)) => code,
+            _ => None,
+        }
+    }
+}

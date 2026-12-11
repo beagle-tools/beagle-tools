@@ -1,0 +1,198 @@
+//! `beagle crew watch`: the one background process (launchd agent
+//! `com.beagle.crew.watch`, see [`service`]). Each round ([`Watcher::tick`],
+//! about once a second):
+//!
+//! ```text
+//! STOP set? ──▶ log once, do nothing (the spool cursor doesn't move, so
+//!               the events are handled once STOP is removed)
+//! scout spool (from the saved cursor) ──▶ projects with a lead
+//!     └▶ follow_project: closed → retire step; else window label
+//! other spools (Hooks::tools) ──▶ Hooks::on_event          (task 13: sandbox stops)
+//! every 10 s   leads that should be running ──▶ recover (resume under the cap)
+//! every 60 s   every lead ──▶ follow_project (not every change writes an event)
+//! every 5 min  sweep (no waiting) ──▶ Hooks::on_sweep      (brain outbox retry)
+//! ```
+//!
+//! Timings live in [`Every`]; tests drive `tick` with the fakes and a
+//! made-up clock.
+
+pub mod run;
+pub mod service;
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use beagle_utils::events::follow::Follower;
+use beagle_utils::events::Record;
+
+use crate::lead::{Crew, Finding, Recovery, SweepOptions};
+use crate::state::{LeadState, StateDir};
+
+/// The spool scout writes.
+pub const SCOUT_TOOL: &str = "scout";
+
+/// Where later tasks plug into the watcher. Every method has a do-nothing
+/// default, so [`NoHooks`] is the whole of today's behaviour.
+pub trait Hooks {
+    /// Spools to follow besides scout's (task 13: `sandbox`).
+    fn tools(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// One event from a [`Hooks::tools`] spool (task 13: a sandbox worker
+    /// stopped). Returns lines for the log.
+    fn on_event(&mut self, _crew: &Crew<'_>, _event: &Record) -> Vec<String> {
+        Vec::new()
+    }
+    /// After every sweep (the brain task: retry `brain/outbox/`). Returns
+    /// lines for the log.
+    fn on_sweep(&mut self, _crew: &Crew<'_>) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// No hooks yet.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoHooks;
+
+impl Hooks for NoHooks {}
+
+/// How often the watcher does each thing, in seconds.
+#[derive(Debug, Clone, Copy)]
+pub struct Every {
+    /// Checks that running leads are still alive.
+    pub live: i64,
+    /// Re-reads every lead's project from scout.
+    pub poll: i64,
+    /// Sweeps.
+    pub sweep: i64,
+}
+
+impl Default for Every {
+    fn default() -> Self {
+        Self {
+            live: 10,
+            poll: 60,
+            sweep: 300,
+        }
+    }
+}
+
+/// The watcher's memory between rounds.
+#[derive(Debug)]
+pub struct Watcher<H: Hooks> {
+    follower: Follower,
+    hooks: H,
+    every: Every,
+    next_live: i64,
+    next_poll: i64,
+    next_sweep: i64,
+    last_sweep: Vec<String>,
+    idle_for_stop: bool,
+}
+
+impl<H: Hooks> Watcher<H> {
+    /// Follows scout's spool (and the hooks') in `events`, keeping the
+    /// cursor in `<state>/watch-cursor.json`. A first run starts at the
+    /// spool's end; the first round's sweep catches up on the rest.
+    pub fn new(state: &StateDir, events: PathBuf, hooks: H, every: Every) -> Self {
+        let mut tools = vec![SCOUT_TOOL.to_owned()];
+        tools.extend(hooks.tools());
+        // The cursor lives in the state folder: make sure it exists, or
+        // it would never be saved.
+        let _ = state.dir("");
+        let cursor = state.root().join("watch-cursor.json");
+        Self {
+            follower: Follower::new(events, cursor, tools),
+            hooks,
+            every,
+            next_live: 0,
+            next_poll: 0,
+            next_sweep: 0,
+            last_sweep: Vec::new(),
+            idle_for_stop: false,
+        }
+    }
+
+    /// The hooks, as the watcher holds them.
+    pub fn hooks(&self) -> &H {
+        &self.hooks
+    }
+
+    /// One round at `now` (Unix seconds); lines for the log.
+    pub fn tick(&mut self, crew: &Crew<'_>, now: i64) -> Vec<String> {
+        let mut log = Vec::new();
+        if crew.state.stop_latched() {
+            if !self.idle_for_stop {
+                self.idle_for_stop = true;
+                log.push("STOP is set: doing nothing until it is removed".to_owned());
+            }
+            return log;
+        }
+        if self.idle_for_stop {
+            self.idle_for_stop = false;
+            log.push("STOP removed: watching again".to_owned());
+        }
+        let leads: BTreeSet<String> = crew.state.lead_projects().into_iter().collect();
+        let (events, problems) = self.follower.poll();
+        log.extend(problems);
+        let mut touched = BTreeSet::new();
+        for event in &events {
+            if event.tool == SCOUT_TOOL {
+                if leads.contains(&event.project) {
+                    touched.insert(event.project.clone());
+                }
+            } else {
+                log.extend(self.hooks.on_event(crew, event));
+            }
+        }
+        if now >= self.next_poll {
+            self.next_poll = now + self.every.poll;
+            touched.extend(leads.iter().cloned());
+        }
+        for project in &touched {
+            log.extend(crew.follow_project(project));
+        }
+        if now >= self.next_live {
+            self.next_live = now + self.every.live;
+            for project in leads.difference(&touched) {
+                log.extend(check_alive(crew, project));
+            }
+        }
+        if now >= self.next_sweep {
+            self.next_sweep = now + self.every.sweep;
+            let lines = report_lines(&crew.sweep(SweepOptions::default()));
+            // A steady state (a lead left dead at the cap) is logged once.
+            if lines != self.last_sweep {
+                log.extend(lines.iter().map(|l| format!("sweep: {l}")));
+                self.last_sweep = lines;
+            }
+            log.extend(self.hooks.on_sweep(crew));
+        }
+        log
+    }
+}
+
+/// A lead that should be running: is it? Brings a crashed one back.
+fn check_alive(crew: &Crew<'_>, project: &str) -> Vec<String> {
+    match crew.state.read_lead(project) {
+        Ok(Some(rec)) if matches!(rec.state, LeadState::Alive | LeadState::Starting) => {}
+        Ok(_) => return Vec::new(),
+        Err(e) => return vec![e],
+    }
+    match crew.recover(project) {
+        Ok(Recovery::Resumed(lines)) => lines,
+        Ok(Recovery::Stopped(line) | Recovery::Dead(line)) => vec![line],
+        Ok(Recovery::Alive(_) | Recovery::Busy | Recovery::Skipped) => Vec::new(),
+        Err(e) => vec![format!("{project}: {e}")],
+    }
+}
+
+/// The sweep report as lines: `<subject>  <kind>  <detail>`. Healthy
+/// leads are left out of the watcher's log.
+pub fn report_lines(findings: &[Finding]) -> Vec<String> {
+    findings
+        .iter()
+        .filter(|f| f.kind != "alive" || f.detail.contains("renamed"))
+        .map(|f| format!("{}  {}  {}", f.subject, f.kind, f.detail))
+        .collect()
+}

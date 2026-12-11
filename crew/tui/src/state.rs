@@ -6,6 +6,11 @@
 //! leads/<project>.json     one live or recent lead (LeadRecord), a cache:
 //!                          every command re-checks the live signals
 //! leads/<project>.ready    the lead's "handoff written" mark (beagle crew ready)
+//! leads/retired/<p>-<date>.json  a retired lead's last record
+//! locks/watch.lock         flock, held by the one running watcher
+//! watch.json               the watcher's pid and heartbeat
+//! watch-cursor.json        where the watcher got to in the event spools
+//! logs/watch.{out,err}.log the launchd agent's output
 //! locks/<project>.lock     flock, held during start, resume, stop
 //! locks/leads.lock         flock, held while counting leads for max_leads
 //! STOP                     kill-switch latch: no start or resume while it exists
@@ -84,6 +89,23 @@ impl StateDir {
         Ok(Lock(file))
     }
 
+    /// Takes `locks/<name>.lock` if nobody holds it; `Ok(None)` when
+    /// another process does.
+    pub fn try_lock(&self, name: &str) -> io::Result<Option<Lock>> {
+        let path = self.dir("locks")?.join(format!("{name}.lock"));
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .mode(0o600)
+            .open(path)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(Lock(file))),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(e)) => Err(e),
+        }
+    }
+
     /// `leads/<project>.json`.
     pub fn lead_file(&self, project: &str) -> PathBuf {
         self.root.join("leads").join(format!("{project}.json"))
@@ -154,6 +176,57 @@ impl StateDir {
             .map_err(|e| format!("state folder: {e}"))?;
         let path = self.ready_file(project);
         beagle_utils::fs::write_atomic_with_mode(&path, format!("{now}\n").as_bytes(), 0o600)
+            .map_err(|e| format!("{}: {e}", path.display()))
+    }
+}
+
+impl StateDir {
+    /// Moves `record` (state `retired`) to `leads/retired/<project>-<date>.json`
+    /// (`-2`, `-3`… when that exists) and removes the live record and its
+    /// ready mark. Returns the new file.
+    pub fn retire_lead(&self, record: &LeadRecord, now: i64) -> Result<PathBuf, String> {
+        let dir = self
+            .dir("leads/retired")
+            .map_err(|e| format!("state folder: {e}"))?;
+        let date: String = rfc3339(now).chars().take(10).collect();
+        let base = format!("{}-{date}", record.project);
+        let path = (1..1000_u32)
+            .map(|n| match n {
+                1 => dir.join(format!("{base}.json")),
+                n => dir.join(format!("{base}-{n}.json")),
+            })
+            .find(|p| !p.exists())
+            .unwrap_or_else(|| dir.join(format!("{base}.json")));
+        let mut text = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
+        text.push('\n');
+        beagle_utils::fs::write_atomic_with_mode(&path, text.as_bytes(), 0o600)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        for gone in [
+            self.lead_file(&record.project),
+            self.ready_file(&record.project),
+        ] {
+            match std::fs::remove_file(&gone) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                    return Err(format!("{}: {e}", gone.display()))
+                }
+                _ => {}
+            }
+        }
+        Ok(path)
+    }
+
+    /// Writes `watch.json`: the watcher's pid and heartbeat.
+    pub fn write_heartbeat(&self, pid: u32, now: i64, started: i64) -> Result<(), String> {
+        let dir = self.dir("").map_err(|e| format!("state folder: {e}"))?;
+        let path = dir.join("watch.json");
+        let text = serde_json::json!({
+            "v": 1,
+            "pid": pid,
+            "started_at": rfc3339(started),
+            "heartbeat": rfc3339(now),
+            "heartbeat_unix": now,
+        });
+        beagle_utils::fs::write_atomic_with_mode(&path, format!("{text:#}\n").as_bytes(), 0o600)
             .map_err(|e| format!("{}: {e}", path.display()))
     }
 }

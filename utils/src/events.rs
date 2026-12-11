@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub mod follow;
+
 /// The record format's version (`v`).
 pub const VERSION: u32 = 1;
 /// Past this size the spool is renamed to `<tool>.jsonl.1` before the next
