@@ -114,6 +114,7 @@ jobs:
               - "agent/deploy/**"
               - "agent/assets/notify/**"
               - "agent/scripts/build-notifier.sh"
+              - "agent/examples/**"
               - "skills/beagle/**"
               - "skills/beagle-review/**"
             # The Beagle iPhone app runs on a macOS runner (scarce), so only

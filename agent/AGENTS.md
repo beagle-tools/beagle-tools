@@ -22,8 +22,9 @@ Four tools share one state store:
   the store, schedule due cron runs, spawn pending runs in tmux, monitor
   running ones, prune expired logs.
 - **`agentctl`** — kubectl-style CLI: `apply`, `get`, `run`, `kill`, `status`,
-  `attach`, `logs`, `resume`, `errors`, and `-j <job> -p k=v` to start a job
-  with checked params.
+  `attach`, `logs`, `resume`, `errors`, `examples list|install` (the
+  `examples/` projects, compiled in by `tui/src/examples/files.rs`), and
+  `-j <job> -p k=v` to start a job with checked params.
 - **`agenttop`** — live TUI, jobs → runs → logs: watch, run, resume, attach,
   kill, read logs. Its keys follow the shared beagle TUI keymap
   (`docs/CODING_STANDARDS.md` "Terminal UIs") except `w` (a step's
@@ -82,6 +83,8 @@ examples/demo/      an example project — real manifests usually live
                     elsewhere and are linked in by agentman
 examples/baseline/  upkeep jobs for any machine (scripts only; tested by
                     lib/core/tests/baseline_*.rs)
+examples/recap/     PR recaps for `beagle recap`: a script gate + a claude
+                    writer (tested by lib/core/tests/recap_example.rs)
 docs/               user reference: manifests.md (every field, params, run
                     env), configuration.md (paths, config files, flags, guards)
 deploy/             launchd plist template for the daemon
@@ -218,6 +221,6 @@ Agentdesk's in-app version list (`src-tauri/src/commands/updates.rs`) shows
 only `beagle-workflows-v*` releases that carry a `latest.json`.
 
 The unified `beagle` command compiles `tui/`, `daemon/`, `lib/`, `deploy/`,
-`assets/notify/` and `scripts/build-notifier.sh` in, so a
+`assets/notify/`, `examples/` and `scripts/build-notifier.sh` in, so a
 change to any of them also releases `beagle-cli-v*`
 ([`../docs/RELEASING.md`](../docs/RELEASING.md)).

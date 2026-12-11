@@ -1,0 +1,56 @@
+kind: Agent
+name: recap-write
+# Creates or refreshes PR recaps in the recap store with `beagle recap`,
+# reading GitHub through whatever account `gh` is logged in as. It only
+# writes the recap store: it never comments on, approves, edits, merges or
+# pushes anything.
+runner: claude
+# model: opus        # uncomment to pick a model; default is claude's own
+workdir: ~
+# Folders the agent may read besides ~ (everything under ~ is readable
+# already). Point it at docs and code that live elsewhere, and tell it what
+# they are in the prompt's "Your context" section.
+# add_dirs:
+#   - /path/to/your/docs
+#   - /path/to/your/code
+params:
+  - name: pr
+    required: false
+    description: "passed through by the gate"
+allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - TodoWrite
+  # The only places it may write. Claude Code matches file writes against
+  # Edit(path) rules only (Write(path) rules are ignored), and expands ~/.
+  # Keep the store here in step with `beagle recap path`: the gate stops if
+  # it is missing. A store outside your home is written //absolute/path/**.
+  - Edit(~/recaps/**)
+  # Its own data dir, for notify.txt.
+  - Edit(~/.local/state/agentd/data/**)
+  - Bash(beagle recap:*)
+  - Bash(gh search prs:*)
+  - Bash(gh pr view:*)
+  - Bash(gh pr diff:*)
+  - Bash(gh pr checks:*)
+  - Bash(gh run view:*)
+  - Bash(ls:*)
+  - Bash(grep:*)
+# agentd adds its own GitHub write guard on top of these.
+disallowed_tools:
+  - Bash(rm:*)
+  - Bash(git push:*)
+  - Bash(gh api:*)
+  - Bash(gh pr comment:*)
+  - Bash(gh pr review:*)
+  - Bash(gh pr edit:*)
+  - Bash(gh pr merge:*)
+  - Bash(gh pr close:*)
+  - Bash(gh pr ready:*)
+prompt: prompts/recap-write
+timeout_minutes: 25
+# One writer at a time; the rest queue.
+max_concurrent: 1
+notify: all
+entrypoint: false

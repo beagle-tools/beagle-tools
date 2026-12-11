@@ -82,7 +82,7 @@ map.
 | `beagle setup [--yes] [--skip <id>] [--only <ids>]` | One-time steps: `rca-skills`, `scout-skills`, `scout-hooks`, `scout-store` |
 | `beagle doctor` | Read-only checks: old binaries on `PATH`, `gh`, `tmux`, skills, hooks, serve, push, a leftover lid setting |
 | `beagle events emit …` | Write a push event to the spool (today only `--tool rex`; [§12](#12-beagle-events-emit)) |
-| `beagle agent` | agentd: `top` (the default), `apply`, `get`, `run`, `logs`, `resume`, `kill`, `attach`, `status`, `errors`, `daemon`; `-j <job> -p k=v` runs a job |
+| `beagle agent` | agentd: `top` (the default), `apply`, `get`, `run`, `logs`, `resume`, `kill`, `attach`, `status`, `errors`, `daemon`, `examples list`/`examples install <name>` (ready-made projects: demo, baseline, recap); `-j <job> -p k=v` runs a job |
 | `beagle crew` | In progress: `config check [--config PATH]` (validate crew.toml and print it resolved) |
 | `beagle rca` | The TUI, plus `new`, `list`, `status`, `log`, `pr`, `ticket`, `handoff`, `archive`, `export`, `skill`, `agent`, `agentd` and more |
 | `beagle recap` | The TUI, plus `new`, `refresh`, `list`, `sync`, `show`, `comments`, `path`, `archive`, `merge-check`, `guide` |
@@ -668,6 +668,29 @@ again. If it rebooted in the night, `beagle server-mode status` or
    beagle agent errors              # what broke in the last 48 hours
    beagle agent resume <run id>     # run the failed step again, in its chain
    ```
+
+### Get a recap of every PR you open
+
+```text
+ beagle agent -j recap ──▶ gate (gh, store, any PRs?) ──▶ claude writes recaps
+                                                              │ beagle recap done
+ beagle recap  ◀── <store>/<repo>-<n>/summary.md ──▶ beagle serve ──▶ Recap screen + push
+```
+
+```sh
+beagle agent examples install recap   # the ready-made job, into ~/.config/agentd/manifests/recap/
+beagle agent apply
+beagle agent -j recap                 # open PRs and those merged in the last week
+beagle agent -j recap -p pr=acme/widgets#42   # or just one
+```
+
+Then fill in the "Your context" section of
+`~/.config/agentd/manifests/recap/prompts/recap-write/00-recap.md`: where
+your docs and code checkouts live and how ticket keys become links. Recaps
+are far better when the agent can read the code around a change. Add a
+`schedule:` to `recap.yaml` to run it every morning, and with `beagle serve`
+up each finished recap reaches the phone. Details:
+[Recaps written for you](../recap/tui/README.md#recaps-written-for-you).
 
 ### Hand an incident to the agent and hear back
 

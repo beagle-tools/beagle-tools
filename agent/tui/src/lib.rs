@@ -13,6 +13,7 @@ pub mod beagle;
 mod cli;
 mod daemon;
 mod errors;
+mod examples;
 mod fmt;
 mod get;
 mod job;
@@ -29,7 +30,7 @@ use agent_core::state::Store;
 use anyhow::Result;
 use clap::{CommandFactory, FromArgMatches};
 
-use crate::cli::{Cli, Command, DaemonAction, GetResource};
+use crate::cli::{Cli, Command, DaemonAction, ExamplesAction, GetResource};
 
 /// One line for `beagle help`.
 pub const ABOUT: &str =
@@ -148,6 +149,10 @@ fn dispatch(cli: Cli, program: &'static str) -> Result<ExitCode> {
             json,
             write.as_deref(),
         )?,
+        Command::Examples { action } => match action {
+            ExamplesAction::List => examples::list(),
+            ExamplesAction::Install { name, force } => examples::install(&name, force)?,
+        },
         Command::Daemon { action } => match action {
             DaemonAction::Install { print } => daemon::install(print)?,
             DaemonAction::Restart => daemon::restart()?,

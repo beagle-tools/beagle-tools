@@ -12,7 +12,7 @@ with one folder per runnable part (`tui/`, `daemon/`, `desktop/`, `web/`,
 | Command | Folder | Parts | Guide |
 |---|---|---|---|
 | `beagle` | `beagle/` | the command (help, update, doctor, setup); `serve/` (`beagle serve`) | `beagle/AGENTS.md` |
-| `beagle agent` | `agent/` | `tui/` agentctl, `daemon/` agentd, `desktop/` Agentdesk, `lib/core`, `lib/top` agenttop, `examples/{demo,baseline}` | `agent/AGENTS.md` |
+| `beagle agent` | `agent/` | `tui/` agentctl, `daemon/` agentd, `desktop/` Agentdesk, `lib/core`, `lib/top` agenttop, `examples/{demo,baseline,recap}` | `agent/AGENTS.md` |
 | `beagle crew` | `crew/` | `tui/` (in progress: `config check`, `start`/`lead`/`stop`/`ready`, `manager`, status with no arguments, `sweep`, `watch` (+ launchd install); crew.toml, tool rules, role prompts), `docs/` (design, research) | `crew/README.md` |
 | `beagle rca` | `rca/` | `tui/`, `daemon/` (`beagle rca agentd`), `desktop/` Beagle app, `web/` postmortem site, `lib/agent`, `examples/rcas` | `rca/AGENTS.md` |
 | `beagle recap` | `recap/` | `tui/` | `recap/tui/README.md` |

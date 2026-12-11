@@ -1,0 +1,20 @@
+kind: Agent
+name: recap
+# The free gate in front of the recap writer: checks beagle, gh and the
+# recap store, finds out whether there is anything to recap, then starts
+# recap-write. No schedule: run it by hand, or add one (e.g.
+# `schedule: "0 9 * * 1-5"` with `timezone: local`). See
+# jobs/recap/job-purpose.md.
+runner: script
+# `beagle recap path` resolves the store from here when no `root` is
+# configured: the store is then ~/recaps. Keep it the same as recap-write's.
+workdir: ~
+command: sh ~/.config/agentd/manifests/recap/scripts/recap-gate.sh
+params:
+  - name: pr
+    required: false
+    description: "one PR to recap (URL or owner/repo#n); omit to sweep all of your PRs"
+timeout_minutes: 3
+notify: failures
+entrypoint: true
+triggers: [recap-write]
