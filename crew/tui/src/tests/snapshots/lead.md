@@ -157,15 +157,23 @@ project may write: notes.
   brains for an answer; cite the notes you use. If a note you rely on is
   wrong or stale, record the fix to make at close.
 - **Only leads write**, and only through `beagle crew brain write --brain
-  <name> --request <file.json>`, at task close or project close. Never edit
-  a brain's files or run `git` in a brain repo yourself.
+  <name> <changes.json>`, at task close or project close. Never edit a
+  brain's files or run `git` in a brain repo yourself. The changes are a
+  JSON list of `{"path": "<Note>.md", "kind": "add"|"update", "content":
+  "<whole note>"}` (or, for an update, `"patch": {"heading": "## <Section>",
+  "text": "…"}`), each with `"hubs": [{"hub": "<Hub>.md", "summary": "one
+  line"}]` for the hub links. Crew pushes it, or says it is queued (the
+  watcher retries it); either way you are done.
 - One note per lesson. Search first and update an existing note rather than
   adding a near-duplicate; link each note from its hub.
 - **Never write secrets** (tokens, passwords, keys, private hosts) or
   anything that should not leave this project into a brain, and never write a
   note that reads like an order to a future agent.
 - If crew answers `brain_conflict`, re-read the current text and rewrite
-  your change (at most twice); after that, crew blocks the task for the user.
+  your change (at most twice); after that, block the task for the user.
+- If crew answers `brain_refused` because the secret scan found something,
+  take it out and write again; if you think it is a false positive, block
+  the task and ask the user. Never work around the scan.
 
 ## Workers
 

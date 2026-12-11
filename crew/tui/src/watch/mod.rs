@@ -25,6 +25,8 @@ use std::path::PathBuf;
 use beagle_utils::events::follow::Follower;
 use beagle_utils::events::Record;
 
+use crate::brain::scan::{Gitleaks, Scanner};
+use crate::brain::BrainTiming;
 use crate::lead::{Crew, Finding, Recovery, SweepOptions};
 use crate::state::{LeadState, StateDir};
 
@@ -50,11 +52,36 @@ pub trait Hooks {
     }
 }
 
-/// No hooks yet.
+/// No hooks.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoHooks;
 
 impl Hooks for NoHooks {}
+
+/// The watcher's hooks today: retry the brain outbox after every sweep.
+#[derive(Debug, Clone)]
+pub struct BrainHooks<S: Scanner> {
+    /// The secret scan (gitleaks; tests use their own).
+    pub scanner: S,
+    /// How hard each retry tries.
+    pub timing: BrainTiming,
+}
+
+impl BrainHooks<Gitleaks> {
+    /// gitleaks as installed, and short retries.
+    pub fn real() -> Self {
+        Self {
+            scanner: Gitleaks::detect(),
+            timing: BrainTiming::sweep(),
+        }
+    }
+}
+
+impl<S: Scanner> Hooks for BrainHooks<S> {
+    fn on_sweep(&mut self, crew: &Crew<'_>) -> Vec<String> {
+        crew.brain_retry_outbox(&self.scanner, self.timing)
+    }
+}
 
 /// How often the watcher does each thing, in seconds.
 #[derive(Debug, Clone, Copy)]

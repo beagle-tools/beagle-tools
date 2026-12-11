@@ -20,13 +20,13 @@ afterwards.
 | 2 | `beagle crew start P` twice at the same moment | One lead | One process started it, the other waited on the lock and focused it | Pass |
 | 3 | Lead exits by `/exit` | `stopped`, not resumed | Before the fix: **resumed** by the watcher. After: `stopped` in `beagle crew` at once, marked stopped by the watcher, never resumed | Fixed |
 | 4 | Restart simulation (watcher stopped, every lead killed with its Rex session, watcher started) | Open projects' leads resumed under the cap; closed ones not | Two resumed; one at its cap left `dead`; the `done` project's lead retired without a resume; the Rex session was recreated | Pass (needs the drill 3 fix) |
-| 5 | Two leads writing the brain at once | Both land, no conflict | `beagle crew brain write` does not exist yet | Pending: task 20 |
+| 5 | Two leads writing the brain at once | Both land, no conflict | Both landed every run (one crew state: the lock serialized them; two crew states: one push was turned down and landed on its second try), hub linked each note once, two `brain.write` audit lines | Pass |
 | 6 | Invalid crew.toml while leads run | Commands refuse; leads untouched; watcher logs and keeps running | As expected, for a TOML syntax error and for a bad value | Pass |
 | 7 | Manager closed while leads work | Leads keep working; `beagle crew manager` resumes it | Leads untouched and status right, but a manager closed **before its first message** could not be resumed (`claude exited at once`). After the fix it starts a new session; one that was spoken to resumes | Fixed |
 | 8 | STOP set while the watcher wants to auto-resume | Nothing starts | Watcher idled, `start`/`lead` refused, sweep reported only; after `unstop` the crashed lead resumed under the cap | Pass |
 | - | Podman VM down when a worker starts | `worker run` reports to the lead, no retry loop | Not run: sandbox parts of crew are paused | Pending: task 13 |
 
-Follow-ups: task 20 (brain write and drill 5), task 21 (`stop --all` leaves
+Follow-ups: task 21 (`stop --all` leaves
 the emptied crew Rex session open; the watcher does not audit
 `config.invalid`).
 
@@ -121,10 +121,37 @@ goes down). No presence file was left. Then the watcher was started again.
 
 ### 5. Two leads writing the brain at once
 
-Pending. `beagle crew brain write` is not built yet, and no task built it,
-so task 20 now does: crew's own clone per brain repo, `brain/<repo>.lock`,
-push with backoff and re-apply, `brain/outbox/`, the protocol in
-[`brains.md`](brains.md). The drill runs there.
+Run in task 20, against a throwaway brain repo in a scratch folder: a
+bare `origin` seeded with a brain folder `notes/` (`Home`, a `Tools` hub),
+a temp crew.toml whose two projects `alpha` and `beta` may both write it,
+temp crew state and a temp scout store. Two processes with
+`BEAGLE_CREW_ROLE=lead` (one per project) waited on a start file, then ran
+`beagle crew brain write --brain drill <project>.json` at the same moment.
+Each request added one note with a link in `Tools`. The real gitleaks scan
+ran on both.
+
+- **One crew state (two leads on one Mac, one clone):** both exited 0 in
+  under 2 s with `written and pushed (1 push)`; the second waited on
+  `brain/<repo>.lock`. `origin/main`: seed + `drill: add Drill alpha`
+  (`crew-lead: alpha`) + `drill: add Drill beta` (`crew-lead: beta`). The
+  hub had one `updated:` (bumped to the day), each link once, no conflict
+  markers. Audit: two `brain.write ok` lines, `lead:alpha` and
+  `lead:beta`, with commit and attempt count and no note text. Outbox
+  empty, clone clean.
+- **Two crew states (like two machines, two clones), three runs:** every
+  run, one push was rejected because the other landed first; that writer
+  fetched, reset, re-applied the note and the hub link on top, and landed
+  on its second push (`attempts: 2`). Same result otherwise: both notes,
+  each linked once, one `updated:`, two `brain.write` lines.
+- **Outbox:** with `origin` moved away, a write said `NOT written yet …
+  queued in crew's brain outbox` (exit 0, `brain.outbox queued`). With it
+  back, `beagle crew sweep` landed it (`brain.write ok`, actor `sweep`,
+  `from_outbox` set) and emptied the outbox. The watcher runs the same
+  retry after every sweep.
+- **Refusals:** a `password: …` line was refused by crew's gitleaks rule
+  (`brain.refused`, reason `secret`, rule id only), with nothing written;
+  the same command from a plain terminal was refused (`only a lead writes
+  brains`).
 
 ### 6. Invalid crew.toml while leads run
 

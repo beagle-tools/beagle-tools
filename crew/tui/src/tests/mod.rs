@@ -5,6 +5,9 @@
 #![allow(clippy::redundant_closure_for_method_calls)]
 
 mod audit;
+mod brain;
+mod brain_land;
+mod brain_race;
 mod cli;
 mod config;
 mod drills;
