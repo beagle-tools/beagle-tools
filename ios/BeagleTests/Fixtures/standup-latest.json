@@ -1,0 +1,110 @@
+{
+  "date": "2026-11-20",
+  "weekday": "Friday",
+  "title": "Webhook retries land",
+  "since": "2026-11-19",
+  "created": "2026-11-20T11:00:00-05:00",
+  "overview": "# Since last standup\n\nWebhook retries are **in review**, the dashboard is blocked on a design call, and the docs fix merged.\n\n- `acme/widgets#42` retries failed deliveries with backoff\n- The retry dashboard waits on ABC-130\n",
+  "diagrams": [
+    {
+      "name": "01-flow",
+      "text": " deliver ──▶ endpoint ──▶ 2xx? ──no──▶ wait 1s, 2s, 4s, 8s ──▶ deliver again ──▶ give up after 5 tries\n",
+      "ansi": " deliver ──▶ endpoint ──▶ 2xx? ──no──▶ wait 1s, 2s, 4s, 8s ──▶ deliver again ──▶ give up after 5 tries\n"
+    }
+  ],
+  "tickets": [
+    {
+      "id": "ABC-124",
+      "title": "Batch the delivery log writes",
+      "url": "https://tracker.example.com/ABC-124",
+      "state": "In Progress",
+      "state_kind": "progress",
+      "systems": [
+        "webhooks"
+      ],
+      "prs": [
+        "https://github.com/acme/widgets/pull/44"
+      ],
+      "summary": "## TL;DR\n\nThe delivery log writes in batches of 100.\n",
+      "diagrams": []
+    },
+    {
+      "id": "ABC-123",
+      "title": "Retry webhook deliveries",
+      "url": "https://tracker.example.com/ABC-123",
+      "state": "In Review",
+      "state_kind": "review",
+      "systems": [
+        "webhooks",
+        "queue"
+      ],
+      "prs": [
+        "https://github.com/acme/widgets/pull/42",
+        "https://github.com/acme/widgets/pull/43"
+      ],
+      "summary": "## TL;DR\n\nFailed webhook deliveries are retried with exponential backoff.\n\n## Where it stands\n\nIn review on `acme/widgets#42`.\n",
+      "diagrams": [
+        {
+          "name": "01-retry",
+          "text": " queue ──▶ worker ──▶ endpoint\n   ▲                    │\n   └──── retry (backoff) ◀┘ on 5xx or timeout, up to five attempts before the dead-letter queue\n",
+          "ansi": " queue ──▶ worker ──▶ endpoint\n   ▲                    │\n   └──── retry (backoff) ◀┘ on 5xx or timeout, up to five attempts before the dead-letter queue\n"
+        }
+      ]
+    },
+    {
+      "id": "ABC-130",
+      "title": "Retry dashboard",
+      "url": "https://tracker.example.com/ABC-130",
+      "state": "Blocked",
+      "state_kind": "blocked",
+      "systems": [
+        "dashboard"
+      ],
+      "prs": [],
+      "summary": "## TL;DR\n\nWaiting on a design call for the dashboard layout.\n",
+      "diagrams": []
+    },
+    {
+      "id": "ABC-120",
+      "title": "Fix broken links in the guide",
+      "url": "https://tracker.example.com/ABC-120",
+      "state": "Done",
+      "state_kind": "done",
+      "systems": [
+        "docs"
+      ],
+      "prs": [
+        "https://github.com/acme/docs-site/pull/7"
+      ],
+      "summary": "## TL;DR\n\nThe guide links work again.\n",
+      "diagrams": []
+    },
+    {
+      "id": "ABC-131",
+      "title": "Plan the alerting thresholds",
+      "url": "https://tracker.example.com/ABC-131",
+      "state": "Todo",
+      "state_kind": "todo",
+      "systems": [],
+      "prs": [],
+      "summary": "## TL;DR\n\nNot started.\n",
+      "diagrams": []
+    },
+    {
+      "id": "ABC-140",
+      "title": "Triage the flaky test",
+      "url": null,
+      "state": "Parked",
+      "state_kind": "other",
+      "systems": [
+        "ci"
+      ],
+      "prs": [],
+      "summary": "",
+      "diagrams": []
+    }
+  ],
+  "warnings": [
+    "failed to parse `standup-store/standups/2026-11-20/tickets/ABC-141/ticket.toml`: TOML parse error at line 1, column 9\n  |\n1 | title = \n  |         ^\ninvalid string\nexpected `\"`, `'`\n"
+  ]
+}
