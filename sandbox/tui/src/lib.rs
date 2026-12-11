@@ -165,12 +165,14 @@ fn check_github(
     err: &mut dyn Write,
 ) -> ExitCode {
     let mut spawn = |c: &mut std::process::Command| c.status().map(|s| s.code());
+    let origin = || github::check::push_origin(Path::new("."));
     match github::user::stored_login(&github::keychain()) {
         Ok(Some(login)) => {
             return github::check::check_github_user(
                 &github::user::GhCli,
                 &login,
                 args,
+                &origin,
                 &mut spawn,
                 out,
                 err,
@@ -194,6 +196,7 @@ fn check_github(
         &http,
         args,
         time::OffsetDateTime::now_utc(),
+        &origin,
         &mut spawn,
         out,
         err,

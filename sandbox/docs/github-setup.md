@@ -144,7 +144,11 @@ beagle sandbox auth check-github <you>/<repo> -- gh pr create --draft \
 beagle sandbox auth check-github <you>/<repo> -- gh pr merge sandbox/setup-check/01-check --merge
 ```
 
-`check-github -- <command>` runs the command on your Mac with exactly the
+`check-github -- <command>` refuses, without running anything, unless the
+current folder's `origin` push URL is `https://github.com/<you>/<repo>`
+(with or without `.git`): run from a checkout of some other repo, or an
+SSH clone, `git push origin …` would act on the wrong repo or as you. It
+then runs the command on your Mac with exactly the
 environment a sandbox gets: `GH_TOKEN`, a git credential helper that reads
 it from the environment, and the App's bot as author. The token is never
 printed or written to a file. Close the test PR and delete the branch
