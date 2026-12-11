@@ -1,141 +1,21 @@
-//! Fake Rex, host and scout over one shared [`World`]: windows run a fake
-//! `claude` that writes a presence file, obeys `/exit` and SIGTERM unless
-//! told not to, and can be `kill -9`ed.
+//! The fake ports over [`World`].
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use super::{flag, Window, World};
 use crate::ports::{Created, Exit, Host, Presence, Rex, Scout, ScoutProject, ScoutRow, WindowSpec};
 use crate::state::StateDir;
 
-/// A fake process.
-#[derive(Debug, Clone)]
-pub struct Proc {
-    pub alive: bool,
-    pub argv: String,
-    /// How it ended: 0 for a clean exit, 137 for `kill -9`.
-    pub exit_code: Option<i32>,
-}
-
-/// A fake window.
-#[derive(Debug, Clone)]
-pub struct Window {
-    pub session: String,
-    pub label: String,
-    pub block: String,
-    pub spec: WindowSpec,
-    pub closed: bool,
-}
-
-/// Everything the fakes share, plus knobs.
-#[allow(clippy::struct_excessive_bools)] // knobs, one per failure a test switches on
-#[derive(Debug, Default)]
-pub struct World {
-    pub sessions: Vec<(String, String)>,
-    pub windows: BTreeMap<String, Window>,
-    pub blocks: BTreeMap<String, u32>,
-    pub procs: BTreeMap<u32, Proc>,
-    pub presences: Vec<Presence>,
-    pub typed: Vec<(String, String)>,
-    pub focused: Vec<String>,
-    pub attached: Vec<(String, String, String)>,
-    pub projects: BTreeMap<String, ScoutProject>,
-    /// What `Scout::list` answers.
-    pub rows: Vec<ScoutRow>,
-    pub clock: i64,
-    next: u32,
-    pending_exit: Option<String>,
-    input: Option<String>,
-    // Knobs.
-    pub claude_fails: bool,
-    pub trust_dialog: bool,
-    pub untrusted: bool,
-    pub ignores_exit: bool,
-    pub ignores_term: bool,
-    /// Enters lost before Claude's input box takes them (after a resume).
-    pub swallow_enters: u32,
-    /// When set, a lead asked to stop runs `beagle crew ready` here.
-    pub writes_handoff: Option<PathBuf>,
-    /// `beagle sandbox stop` calls.
-    pub sandboxes_stopped: Vec<String>,
-}
-
-impl World {
-    pub fn new() -> RefCell<Self> {
-        RefCell::new(Self {
-            clock: 1_797_000_000,
-            next: 100,
-            ..Self::default()
-        })
-    }
-
-    fn id(&mut self, kind: &str) -> String {
-        self.next += 1;
-        format!("{kind}:{}", self.next)
-    }
-
-    /// A process outside crew (another session, a stray `--resume`).
-    pub fn spawn(&mut self, argv: &str) -> u32 {
-        self.next += 1;
-        let pid = self.next;
-        self.procs.insert(
-            pid,
-            Proc {
-                alive: true,
-                argv: argv.to_owned(),
-                exit_code: None,
-            },
-        );
-        pid
-    }
-
-    /// `kill -9`: the process dies (exit 137), its presence file stays.
-    pub fn kill9(&mut self, pid: u32) {
-        self.end(pid, 137);
-    }
-
-    fn end(&mut self, pid: u32, code: i32) {
-        if let Some(p) = self.procs.get_mut(&pid) {
-            if p.alive {
-                p.exit_code = Some(code);
-            }
-            p.alive = false;
-        }
-    }
-
-    /// A clean exit (0): the presence file goes too.
-    pub fn exit(&mut self, pid: u32) {
-        self.end(pid, 0);
-        self.presences.retain(|p| p.pid != pid);
-    }
-
-    fn press_enter(&mut self) {
-        if self.swallow_enters > 0 {
-            self.swallow_enters -= 1;
-        } else {
-            self.input = None;
-        }
-    }
-
-    pub fn open_windows(&self) -> Vec<&Window> {
-        self.windows.values().filter(|w| !w.closed).collect()
-    }
-
-    pub fn alive(&self, pid: u32) -> bool {
-        self.procs.get(&pid).is_some_and(|p| p.alive)
-    }
-}
-
-/// The value after `flag` in `argv`.
-pub fn flag<'a>(argv: &'a [String], flag: &str) -> Option<&'a str> {
-    let i = argv.iter().position(|a| a == flag)?;
-    argv.get(i + 1).map(String::as_str)
-}
-
+/// [`Rex`] over the world.
+#[derive(Debug)]
 pub struct FakeRex<'a>(pub &'a RefCell<World>);
+/// [`Host`] over the world.
+#[derive(Debug)]
 pub struct FakeHost<'a>(pub &'a RefCell<World>);
+/// [`Scout`] over the world's `projects` and `rows`.
+#[derive(Debug)]
 pub struct FakeScout<'a>(pub &'a RefCell<World>);
 
 impl Rex for FakeRex<'_> {
@@ -218,9 +98,9 @@ impl Rex for FakeRex<'_> {
                 let project = text
                     .rsplit(' ')
                     .next()
-                    .unwrap()
+                    .unwrap_or_default()
                     .trim_end_matches(['`', '.']);
-                StateDir::new(dir).mark_ready(project, w.clock).unwrap();
+                StateDir::new(dir).mark_ready(project, w.clock)?;
             }
         }
         Ok(())
@@ -267,7 +147,7 @@ impl Rex for FakeRex<'_> {
     fn rename_window(&self, _session: &str, window: &str, label: &str) -> Result<(), String> {
         let mut w = self.0.borrow_mut();
         let win = w.windows.get_mut(window).ok_or("window not found")?;
-        win.label = label.to_owned();
+        label.clone_into(&mut win.label);
         Ok(())
     }
 

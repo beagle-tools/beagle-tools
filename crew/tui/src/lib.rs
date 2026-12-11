@@ -13,7 +13,7 @@
 //! start|lead|stop|ready|manager ──▶ lead::Crew (config, state, ports) ──▶ Rex, host, scout
 //! stop --all|unstop ──▶ lead::Crew::{stop_all, unstop}   every action ──▶ audit.jsonl
 //! audit ──▶ audit::query ──▶ audit::render
-//!                                    (system::* for real, tests/fakes.rs in tests)
+//!                                    (system::* for real, fakes/ in tests)   
 //! (no arguments) ──▶ Crew::status ──▶ status::render::{table, json}
 //! sweep ──▶ lead::Crew::sweep        watch ──▶ watch::Watcher::tick, once a second
 //! watch install|uninstall|status ──▶ watch::service (launchd com.beagle.crew.watch)
@@ -22,6 +22,8 @@
 pub mod audit;
 mod cli;
 pub mod config;
+#[cfg(any(test, feature = "fakes"))]
+pub mod fakes;
 mod killswitch_cli;
 pub mod lead;
 pub mod names;

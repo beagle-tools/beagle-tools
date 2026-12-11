@@ -223,7 +223,7 @@ fn orphans_and_strangers_are_reported_and_left_alone() {
         file: "/fake/sessions/stranger.json".into(),
     });
     let session = h.world.borrow().sessions[0].0.clone();
-    let rex = super::fakes::FakeRex(&h.world);
+    let rex = crate::fakes::FakeRex(&h.world);
     crate::ports::Rex::new_window(
         &rex,
         &WindowSpec {

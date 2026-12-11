@@ -18,6 +18,7 @@ const CALL: Duration = Duration::from_secs(20);
 #[derive(Debug, Clone)]
 pub struct ScoutCli {
     beagle: PathBuf,
+    env: Vec<(String, String)>,
 }
 
 impl Default for ScoutCli {
@@ -30,7 +31,7 @@ impl Default for ScoutCli {
         let beagle = own
             .or_else(|| beagle_utils::process::which("beagle"))
             .unwrap_or_else(|| PathBuf::from("beagle"));
-        Self { beagle }
+        Self::new(beagle)
     }
 }
 
@@ -104,11 +105,30 @@ fn row(r: &Value) -> ScoutRow {
 }
 
 impl ScoutCli {
+    /// `beagle scout` through the `beagle` binary at `beagle`.
+    pub fn new(beagle: PathBuf) -> Self {
+        Self {
+            beagle,
+            env: Vec::new(),
+        }
+    }
+
+    /// Also sets `name=value` for every call (a test's own store:
+    /// `BEAGLE_SCOUT_ROOT`).
+    #[must_use]
+    pub fn with_env(mut self, name: &str, value: &str) -> Self {
+        self.env.push((name.to_owned(), value.to_owned()));
+        self
+    }
+
+    fn command(&self) -> Command {
+        let mut cmd = Command::new(&self.beagle);
+        cmd.envs(self.env.iter().map(|(k, v)| (k, v)));
+        cmd
+    }
+
     fn list_text(&self) -> Result<String, String> {
-        run(
-            Command::new(&self.beagle).args(["scout", "list", "--json"]),
-            CALL,
-        )
+        run(self.command().args(["scout", "list", "--json"]), CALL)
     }
 }
 
@@ -122,7 +142,7 @@ impl Scout for ScoutCli {
     }
 
     fn attach(&self, project: &str, task: &str, session_id: &str) -> Result<(), String> {
-        let mut cmd = Command::new(&self.beagle);
+        let mut cmd = self.command();
         cmd.args([
             "scout",
             "task",

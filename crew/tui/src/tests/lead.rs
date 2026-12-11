@@ -4,9 +4,9 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::fakes::{flag, FakeHost, FakeRex, FakeScout, World};
 use super::Fixture;
 use crate::config::Config;
+use crate::fakes::{flag, FakeHost, FakeRex, FakeScout, World};
 use crate::lead::{Actor, Crew, Report, Timing};
 use crate::ports::{Presence, ScoutProject};
 use crate::state::{LeadState, StateDir};

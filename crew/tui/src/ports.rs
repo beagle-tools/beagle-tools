@@ -1,7 +1,8 @@
 //! What crew drives, behind traits so tests use fakes: Rex (windows,
 //! blocks, keys, screens), the host (Claude's presence files, processes,
 //! folder trust, ids, the clock) and scout (projects, session attach).
-//! The real versions live in `system/`; the fakes in `tests/fakes.rs`.
+//! The real versions live in `system/`; the fakes in `fakes/`
+//! (tests, and other crates' tests through the `fakes` feature).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

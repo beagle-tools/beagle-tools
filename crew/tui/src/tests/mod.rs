@@ -7,7 +7,6 @@
 mod audit;
 mod cli;
 mod config;
-mod fakes;
 mod killswitch;
 mod lead;
 mod manager;

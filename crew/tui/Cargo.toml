@@ -11,6 +11,11 @@ publish = false
 name = "crew"
 path = "src/lib.rs"
 
+[features]
+# `crew::fakes`: fake Rex, host and scout for other crates' tests (the
+# lifecycle scenario in beagle/tests/crew_lifecycle/). Never on in a build.
+fakes = []
+
 [dependencies]
 # Tool rules shared with agentd (claude_tools), paths, bounded processes.
 beagle-utils = { workspace = true, features = ["events"] }

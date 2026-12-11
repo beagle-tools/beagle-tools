@@ -1,8 +1,8 @@
 //! `beagle crew manager` against the fakes: start, focus, resume, fresh,
 //! and never a twin.
 
-use super::fakes::flag;
 use super::lead::H;
+use crate::fakes::flag;
 use crate::lead::Actor;
 use crate::ports::Presence;
 use crate::state::LeadState;
