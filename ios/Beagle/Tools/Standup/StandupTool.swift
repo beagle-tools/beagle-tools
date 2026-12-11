@@ -26,3 +26,23 @@ struct StandupRoot: View {
       }
   }
 }
+
+/// Standup on the home screen: the latest report (overview, diagrams, each ticket's write-up and
+/// links), with every older report a tap away, read-only.
+enum StandupTool {
+  static let tool = Tool(
+    id: ToolIcon.standup.id, name: ToolIcon.standup.name,
+    summary: "Standup reports: one overview, then a short write-up per ticket",
+    systemImage: ToolIcon.standup.systemImage,
+    screen: { api in AnyView(StandupRoot(api: api)) },
+    routes: links)
+
+  /// The screens a standup link opens past the latest report: `<date>` (a push's
+  /// `beagle://standup/<date>`) → that day's report.
+  ///
+  /// Any other standup link opens the latest report, never the pair sheet.
+  nonisolated static func links(_ segments: [String]) -> [any Hashable]? {
+    guard segments.count == 1, let date = segments.first, !date.isEmpty else { return [] }
+    return [StandupRoute(date: date)]
+  }
+}

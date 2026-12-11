@@ -3,7 +3,7 @@ import SwiftUI
 /// Every tool the home screen lists, in order.
 ///
 /// A tool with screens is a folder here (`Scout/`, `Rex/`, `Agent/`, `Tandem/`, `Sandbox/`,
-/// `Recap/`) with an entry point like ``ScoutTool``; the rest show as coming soon.
+/// `Recap/`, `Standup/`) with an entry point like ``ScoutTool``; the rest show as coming soon.
 enum Tools {
   static let all: [Tool] = [
     ScoutTool.tool,
@@ -12,9 +12,7 @@ enum Tools {
     TandemTool.tool,
     SandboxTool.tool,
     RecapTool.tool,
-    .comingSoon(
-      .standup,
-      summary: "Standup reports: one overview, then a short write-up per ticket"),
+    StandupTool.tool,
     .comingSoon(
       .rca,
       summary: "Root-cause analysis workspaces: what broke, why, and how to fix it"),
