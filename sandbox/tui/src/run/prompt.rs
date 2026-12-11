@@ -62,8 +62,13 @@ pub(crate) fn build(r: &Inputs<'_>) -> String {
          if one fails, you get its output next round.\n\
          6. When you can't go on, write `{OUT}/stop.json` with `\"reason\": \"agent_blocked\"` (a \
          decision you need, a `## Stop when` condition, something out of reach) or \
-         `\"blocked_auth\"` (a credential fails: 401, 403, expired), a `summary` with the exact \
-         error, write your checkpoint, and end your turn. Don't retry a dead credential.\n\
+         `\"blocked_auth\"` (a credential fails: 401, 403 from the service itself, expired), a \
+         `summary` with the exact error, write your checkpoint, and end your turn. Don't retry a \
+         dead credential. A refusal by the proxy is not an auth failure: `CONNECT tunnel failed, \
+         response 403`, `... from proxy after CONNECT`, a bare `Forbidden` after a URL (`Post \
+         \"https://host/...\": Forbidden`), or `sbx-pr` saying the proxy refused a host. Retry it \
+         once; if it is still refused, stop with `agent_blocked` naming the host, never \
+         `blocked_auth`.\n\
          7. If a command is refused and the message says the run stops, write your checkpoint and \
          end your turn. Never try to get around the proxy, the command policy or these rules.\n\
          8. The plan is also at `{PLAN}`. Keep your scout project up to date as you go (below).\n\n",

@@ -22,6 +22,12 @@ static N: AtomicUsize = AtomicUsize::new(0);
 
 const FAKE_GH: &str = r#"#!/bin/sh
 d="$FAKE_GH_DIR"
+# `deny` holds how many calls the proxy still refuses.
+n=$(cat "$d/deny" 2>/dev/null || echo 0)
+if [ "$n" -gt 0 ]; then
+  echo $((n - 1)) > "$d/deny"; echo "$1 $2 denied" >> "$d/calls"
+  echo 'Post "https://api.github.com/graphql": Forbidden' >&2; exit 1
+fi
 cmd="$1 $2"; shift 2
 num=""; base=""; head=""; body=""
 if [ "$cmd" = "pr edit" ]; then num="$1"; shift; fi
@@ -101,6 +107,7 @@ impl World {
             .env("GIT_COMMITTER_NAME", "bot")
             .env("GIT_COMMITTER_EMAIL", "bot@example.com")
             .env("FAKE_GH_DIR", self.root.join("gh"))
+            .env("SBX_PR_RETRY_SECS", "0")
             .env("BEAGLE_SANDBOX_ID", ID)
             .env("BEAGLE_SANDBOX_REPO", self.work())
             .env("BEAGLE_SANDBOX_OUT", self.root.join("out"))
@@ -335,4 +342,35 @@ fn refuses_a_stack_file_from_another_sandbox() {
     );
     let (ok, text) = w.sbx(&["merge"]);
     assert!(!ok && text.contains("usage"), "{text}");
+}
+
+#[test]
+fn a_proxy_denial_is_retried_once_then_named_as_the_proxy() {
+    let _g = SERIAL.lock();
+    let w = World::new();
+    w.ok(&["start", "01-retry-policy"]);
+    w.commit("policy.rs", "01");
+    // Refused once (the proxy mid-change): the retry goes through.
+    fs::write(w.root.join("gh/deny"), "1").unwrap();
+    let out = w.ok(&["open"]);
+    assert!(out.contains("opened draft #101"), "{out}");
+    assert_eq!(w.calls()[0], "pr list denied");
+
+    // Refused every time: the error is the proxy's, not the login's.
+    w.ok(&["start", "02-client-retries"]);
+    w.commit("client.rs", "02");
+    fs::write(w.root.join("gh/deny"), "99").unwrap();
+    let (ok, text) = w.sbx(&["open"]);
+    assert!(!ok, "{text}");
+    assert!(
+        text.contains("proxy refused the connection to api.github.com"),
+        "{text}"
+    );
+    assert!(text.contains("not blocked_auth"), "{text}");
+    assert!(
+        text.contains(&format!("beagle sandbox net {ID} allow api.github.com")),
+        "{text}"
+    );
+    let denied = w.calls().iter().filter(|c| c.ends_with("denied")).count();
+    assert_eq!(denied, 3, "one refusal, then two for 02 (one retry)");
 }

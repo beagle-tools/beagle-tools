@@ -13,6 +13,8 @@ use serde_json::Value;
 use super::folder::Layout;
 use crate::stop::StopReason;
 
+pub(crate) mod denied;
+
 /// Largest signal file read; anything bigger is ignored with a note.
 const MAX_SIGNAL: u64 = 1 << 20;
 

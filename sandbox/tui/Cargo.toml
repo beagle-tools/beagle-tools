@@ -21,6 +21,8 @@ beagle-utils = { workspace = true, features = ["events"] }
 # The `beagle sandbox` TUI (src/tui/): the same ratatui pieces as scout
 # and agenttop.
 beagle-tui.workspace = true
+# The command policy and netdeny (a proxy 403 is not blocked_auth).
+beagle-sandbox-policy.workspace = true
 crossterm.workspace = true
 ratatui.workspace = true
 reqwest = { workspace = true, features = ["blocking"] }
@@ -32,9 +34,6 @@ tempfile.workspace = true
 time.workspace = true
 toml.workspace = true
 uuid.workspace = true
-
-[dev-dependencies]
-beagle-sandbox-policy.workspace = true
 
 [lints]
 workspace = true

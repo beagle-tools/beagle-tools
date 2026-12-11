@@ -125,6 +125,8 @@ fn the_prompt_has_the_rules_budget_plan_checkpoint_and_note() {
         "/sandbox/out/checkpoint.md",
         "\"reason\": \"done\"",
         "agent_blocked",
+        "A refusal by the proxy is not an auth failure",
+        "never `blocked_auth`",
         "## Note from the runner\n\nYou declared done, but",
         "## The plan",
         "1. write the docs",

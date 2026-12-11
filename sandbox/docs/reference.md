@@ -50,7 +50,13 @@ then moves to `logs/hook.jsonl`); and `out/stop.json`. The agent may set
 `done`, `agent_blocked`, `blocked_auth` or `critical_command`. For `done`
 the runner runs every Done-when item that is one code span
 (`` `cargo test -p widgets-client` ``) in `/work`; if one fails, the
-claim is dropped and its output goes into the next prompt. Before each
+claim is dropped and its output goes into the next prompt. An agent's
+`blocked_auth` whose summary is a proxy refusal (`CONNECT tunnel failed,
+response 403`, `Post "https://…": Forbidden`) or names a host
+`logs/proxy-access.log` shows DENIED becomes `agent_blocked` with the
+`net <id> allow <host>` hint: the credential was never tried. `sbx-pr`
+retries a git or gh call the proxy refuses once, after 5 seconds, then
+says it was the proxy. Before each
 round it checks `beagle sandbox stop` (`stop.request`), SIGINT/SIGTERM/
 SIGHUP (`killed`), the round and spend limits (`budget`) and the wall
 clock (`timeout`, also checked while a round runs). After it, N rounds

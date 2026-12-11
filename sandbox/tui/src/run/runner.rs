@@ -278,7 +278,10 @@ impl Runner<'_> {
                     }
                 }
             }
-            Ok(Some(s)) => return Some(self.because(s.reason, &s.summary)),
+            Ok(Some(s)) => {
+                let s = signals::denied::recheck(&self.layout, &self.names.id, s);
+                return Some(self.because(s.reason, &s.summary));
+            }
             Ok(None) => {}
             Err(e) => {
                 self.log.line(&format!("ignored: {e}"));
