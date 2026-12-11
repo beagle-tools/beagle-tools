@@ -190,6 +190,14 @@ beagle crew audit [--since 2h] [--project P] [--json]
   user clears it: `unstop` is refused to the manager, leads and the watcher
   in code and denied in every session's tool rules. Stopped leads stay
   stopped after `unstop`.
+- **Who is asking:** crew takes the caller's role from `BEAGLE_CREW_ROLE`
+  narrowed by any live crew session among its parent processes, so a lead
+  that unsets or rewrites the variable is still a lead. `stop --all`,
+  `unstop`, `manager --stop`, `--config` (any command but `config check`)
+  and `watch` / `watch install|uninstall` are the user's alone; `start`,
+  `lead` and `manager` are the user's or the manager's. What the tool rules
+  can't catch, and what backs them up: `docs/design.md`, "What the deny
+  rules can't catch".
 - **Limits in code:** `[limits] max_leads` on `start`, on a resume by
   `start` or `lead`, and on the watcher's automatic resume (under
   `leads.lock`); `[leads] max_restarts_per_day` on automatic resumes; a lead

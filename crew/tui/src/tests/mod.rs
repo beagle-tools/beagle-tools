@@ -14,6 +14,7 @@ mod manager;
 mod names;
 mod prompts;
 mod rules;
+mod security;
 mod status;
 mod stop;
 mod sweep;

@@ -4,7 +4,30 @@
 //! `limit.refused` with the limit's name.
 
 use super::{Actor, Crew};
-use crate::state::LeadState;
+use crate::ports::Host;
+use crate::state::{LeadState, StateDir};
+
+impl Actor {
+    /// How much this actor may do: a lead least, the user most.
+    fn power(self) -> u8 {
+        match self {
+            Self::Lead => 0,
+            Self::Manager => 1,
+            Self::Watcher | Self::Sweep => 2,
+            Self::User => 3,
+        }
+    }
+
+    /// The less powerful of `self` and `other`.
+    #[must_use]
+    pub fn narrow(self, other: Self) -> Self {
+        if other.power() < self.power() {
+            other
+        } else {
+            self
+        }
+    }
+}
 
 impl Crew<'_> {
     /// Refuses when `[limits] max_leads` other leads are alive (the caller
@@ -23,19 +46,20 @@ impl Crew<'_> {
         ))
     }
 
-    /// A lead may not start, resume or replace leads, nor stop them all,
-    /// nor clear STOP: that is the manager's or the user's. A second line
-    /// behind the lead's tool rules (`beagle crew start` is denied there).
+    /// Only the user and the manager start, resume or replace sessions
+    /// (`start`, `lead`, `manager`): never a lead, nor a command claiming to
+    /// be the watcher. A second line behind the tool rules, which deny
+    /// these to leads.
     pub(crate) fn refuse_lead_role(&self, project: &str, verb: &str) -> Result<(), String> {
-        if self.actor != Actor::Lead {
+        if matches!(self.actor, Actor::User | Actor::Manager) {
             return Ok(());
         }
         Err(self.refuse(
             project,
             "role",
             format!(
-                "a lead may not run `beagle crew {verb}` (BEAGLE_CREW_ROLE=lead); ask the user \
-                 or the manager"
+                "a {} may not run `beagle crew {verb}`; ask the user or the manager",
+                self.actor.as_str()
             ),
             serde_json::json!({ "verb": verb }),
         ))
@@ -68,4 +92,37 @@ impl Crew<'_> {
             .filter(|r| r.state != LeadState::Retired && self.alive(r).is_some())
             .count()
     }
+}
+
+/// The caller's role: `claimed` (from `BEAGLE_CREW_ROLE`) narrowed by its
+/// process ancestry. When a live crew session (its Claude process, by
+/// presence file) is among this command's parents, the command runs as
+/// that session at most, whatever the variable says. So unsetting or
+/// rewriting `BEAGLE_CREW_ROLE` in a lead's shell (`env -u`,
+/// `BEAGLE_CREW_ROLE=watcher`, a Makefile or test the lead runs) never
+/// makes it the user or the watcher.
+pub fn caller_actor(state: &StateDir, host: &dyn Host, claimed: Actor) -> Actor {
+    let ancestors = host.ancestors();
+    if ancestors.is_empty() {
+        return claimed;
+    }
+    let mut seats: Vec<(String, Actor)> = state
+        .lead_projects()
+        .iter()
+        .filter_map(|p| state.read_lead(p).ok().flatten())
+        .map(|r| (r.session_id, Actor::Lead))
+        .collect();
+    if let Ok(Some(m)) = state.read_manager() {
+        seats.push((m.session_id, Actor::Manager));
+    }
+    host.presences()
+        .into_iter()
+        .filter(|p| ancestors.contains(&p.pid) && host.pid_alive(p.pid))
+        .filter_map(|p| {
+            seats
+                .iter()
+                .find(|(id, _)| *id == p.session_id)
+                .map(|(_, a)| *a)
+        })
+        .fold(claimed, Actor::narrow)
 }

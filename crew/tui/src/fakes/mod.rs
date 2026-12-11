@@ -95,6 +95,9 @@ pub struct World {
     pub rex_loses_exit: bool,
     /// Sessions closed before their first message: no transcript.
     pub no_transcript: Vec<String>,
+    /// The crew command's parent chain (`Host::ancestors`); empty is a
+    /// terminal outside any crew session.
+    pub ancestors: Vec<u32>,
 }
 
 impl World {

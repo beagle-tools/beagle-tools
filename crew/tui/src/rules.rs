@@ -6,9 +6,17 @@
 //!
 //! Prefix rules match how a command starts, so they are a first line, not
 //! the whole guard: `git push origin feature --force` slips past
-//! `Bash(git push --force:*)`. The push guard crew sets as a lead's git
-//! `core.hooksPath` ([`beagle_utils::githook`], refusing force pushes,
-//! deletes and main) and branch protection back them up.
+//! `Bash(git push --force:*)`. What backs them up (`crew/docs/design.md`,
+//! "What the deny rules can't catch"):
+//!
+//! - the push guard crew sets as a session's git `core.hooksPath`
+//!   ([`beagle_utils::githook`]: no push to main, no force push, no branch
+//!   delete, however the command was spelled);
+//! - crew's own role checks, which take the caller's role from its process
+//!   ancestry as well as `BEAGLE_CREW_ROLE`, so neither can raise it
+//!   (`lead/limits.rs`);
+//! - anything not allowed asks in the pane, where the user answers;
+//! - the forge's branch protection.
 
 use std::path::Path;
 
@@ -46,10 +54,28 @@ pub const BASE_DENY: &[&str] = &[
     "Bash(git push origin master:*)",
     "Bash(git push origin HEAD:main:*)",
     "Bash(git push origin HEAD:master:*)",
+    // Deleting a branch, and skipping or replacing the push guard.
+    "Bash(git push --delete:*)",
+    "Bash(git push -d:*)",
+    "Bash(git push origin --delete:*)",
+    "Bash(git push origin -d:*)",
+    "Bash(git push --no-verify:*)",
+    "Bash(git -c core.hooksPath:*)",
+    "Bash(git -c core.hookspath:*)",
     "Bash(beagle sandbox run:*)",
     "Bash(beagle sandbox resume:*)",
     "Bash(beagle crew stop --all:*)",
     "Bash(beagle crew unstop:*)",
+    "Bash(beagle crew manager --stop:*)",
+    "Bash(beagle crew watch install:*)",
+    "Bash(beagle crew watch uninstall:*)",
+    // `gh api` writes have too many spellings for prefix rules (`-XPUT`,
+    // `-X` after the path, `-f` implying POST): crew sessions read GitHub
+    // through `gh pr view|checks|diff` instead.
+    "Bash(gh api:*)",
+    // `gh pr review <n> --approve` puts the number first, past the shared
+    // `gh pr review --approve` rule: approving is the user's.
+    "Bash(gh pr review:*)",
     "Edit(~/.claude/settings*)",
     "Write(~/.claude/settings*)",
     "Edit(**/.claude/settings*)",
@@ -58,8 +84,13 @@ pub const BASE_DENY: &[&str] = &[
     "Write(~/.config/beagle/crew.toml)",
 ];
 
-/// Denied to leads only: starting leads is the manager's job.
-pub const LEAD_DENY: &[&str] = &["Bash(beagle crew start:*)"];
+/// Denied to leads only: starting, resuming and replacing sessions is the
+/// manager's or the user's job.
+pub const LEAD_DENY: &[&str] = &[
+    "Bash(beagle crew start:*)",
+    "Bash(beagle crew lead:*)",
+    "Bash(beagle crew manager:*)",
+];
 
 /// Denied to the manager only: it edits no files at all. Claude Code's deny
 /// rules can't carve an exception out of a path, and crew writes its own
@@ -69,7 +100,14 @@ pub const MANAGER_DENY: &[&str] = &["Edit", "Write", "NotebookEdit"];
 
 /// The rules `session` starts with. `config_path` is the crew.toml crew
 /// loaded, denied to edits by absolute path too (it may not be the default).
-pub fn tool_rules(config: &Config, session: Session<'_>, config_path: &Path) -> ToolRules {
+/// `state` is crew's state folder: no session edits it (its records, the
+/// STOP latch, the audit log and the push guard live there).
+pub fn tool_rules(
+    config: &Config,
+    session: Session<'_>,
+    config_path: &Path,
+    state: Option<&Path>,
+) -> ToolRules {
     let (role, merge_ok) = match session {
         Session::Manager => (config.roles.manager.as_ref(), false),
         Session::Lead(project) => (config.roles.lead.as_ref(), config.merge_on_green(project)),
@@ -99,6 +137,10 @@ pub fn tool_rules(config: &Config, session: Session<'_>, config_path: &Path) -> 
     if abs.is_absolute() {
         // `//` starts an absolute path in a Claude Code rule.
         let p = format!("/{}", abs.display());
+        push_all(&mut deny, [format!("Edit({p})"), format!("Write({p})")]);
+    }
+    if let Some(state) = state.map(crate::config::expand).filter(|s| s.is_absolute()) {
+        let p = format!("/{}/**", state.display());
         push_all(&mut deny, [format!("Edit({p})"), format!("Write({p})")]);
     }
     if let Some(role) = role {

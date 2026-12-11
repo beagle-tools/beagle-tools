@@ -1,5 +1,5 @@
-//! `beagle crew stop --all`, `unstop` and `audit` on the real ports, and
-//! the `config.invalid` audit line.
+//! `beagle crew stop --all`, `unstop`, `audit` and `ready` on the real
+//! ports, and the audit lines written before a crew is built.
 
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -118,9 +118,40 @@ pub(crate) fn audit_invalid_config(path: &Path, problems: &[String]) {
         now,
         "config.invalid",
         "refused",
-        audit::ActorView::of(lead::Actor::from_env()),
+        audit::ActorView::of(crate::authority::caller()),
     );
     line.config = Some(path.display().to_string());
     line.detail = serde_json::json!({ "problems": problems.len() });
     let _ = audit::append(&state::StateDir::new(root), &line);
+}
+
+/// Records a command refused before it loaded anything (`--config` or the
+/// watcher from a crew session): `limit.refused`, limit `role`.
+pub(crate) fn audit_refused(actor: lead::Actor, verb: &str) {
+    let Some(root) = state::StateDir::default_root() else {
+        return;
+    };
+    let now = ports::Host::now(&system::RealHost);
+    let mut line = audit::Line::new(now, "limit.refused", "refused", audit::ActorView::of(actor));
+    line.detail = serde_json::json!({ "limit": "role", "verb": verb });
+    let _ = audit::append(&state::StateDir::new(root), &line);
+}
+
+/// `beagle crew ready <project>`: needs no crew.toml.
+pub(crate) fn ready(project: &str, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
+    let Some(root) = state::StateDir::default_root() else {
+        let _ = writeln!(err, "{PROGRAM}: no state folder ($HOME is unset)");
+        return ExitCode::FAILURE;
+    };
+    let state = state::StateDir::new(root);
+    match state.mark_ready(project, ports::Host::now(&system::RealHost)) {
+        Ok(()) => {
+            let _ = writeln!(out, "{project}: handoff marked ready");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }

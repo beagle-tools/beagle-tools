@@ -8,6 +8,9 @@
 use super::{Crew, Report};
 use crate::state::LeadRecord;
 
+/// The longest line crew types into a pane.
+pub const MAX_LINE: usize = 400;
+
 /// Extra Enters crew tries before giving up.
 const RETRIES: usize = 5;
 
@@ -16,7 +19,13 @@ impl Crew<'_> {
     /// sent. A failure is a warning in `out`; the lead runs either way.
     /// Audited as `nudge.sent` with its `kind` (`brief`, `restart`, `stop`,
     /// `retire`), never its text.
+    ///
+    /// The line is made one clean line of at most [`MAX_LINE`] characters
+    /// first: a newline or escape sequence in it would press keys in the
+    /// pane (submit early, type a second line), and crew's lines are fixed
+    /// text anyway.
     pub(super) fn type_line(&self, rec: &LeadRecord, kind: &str, line: &str, out: &mut Report) {
+        let line = &crate::names::clean(line, MAX_LINE);
         let (s, b) = (&rec.rex.session_id, &rec.rex.block_id);
         let sent = self.rex.send_text(s, b, line).and_then(|()| {
             self.host.sleep(self.timing.poll);

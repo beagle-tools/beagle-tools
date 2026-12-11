@@ -52,12 +52,27 @@ pub fn check_slug(slug: &str) -> Result<(), String> {
 /// A lead's Claude name: `lead-<project>`.
 pub use crate::prompts::lead_name;
 
+/// `text` made safe to show or pass on: terminal escape sequences, control
+/// characters (newlines included: the result is one line) and bidi
+/// overrides removed, whitespace runs collapsed, at most `max` characters.
+/// For anything crew didn't write itself (scout titles, log lines, block
+/// reasons, task ids) before it reaches a terminal, a window label or the
+/// manager.
+pub fn clean(text: &str, max: usize) -> String {
+    let stripped: String = beagle_utils::events::strip_terminal(text)
+        .chars()
+        .filter(|c| !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        .collect();
+    beagle_utils::text::one_line(&stripped, max)
+}
+
 /// A lead's window label: `<project> · <NN> <task-slug>` for the current
 /// task (a scout id like `03-add-retry`), else `<project> · idle`. At most
 /// [`MAX_LABEL`] characters: the task slug is cut first and ends in `…`;
 /// the project is never cut.
 pub fn window_label(project: &str, task: Option<&str>) -> String {
-    let tail = match task {
+    let task = task.map(|t| clean(t, 200));
+    let tail = match task.as_deref() {
         None => "idle".to_owned(),
         Some(id) => match id.split_once('-') {
             Some((nn, slug)) if !nn.is_empty() && nn.bytes().all(|b| b.is_ascii_digit()) => {

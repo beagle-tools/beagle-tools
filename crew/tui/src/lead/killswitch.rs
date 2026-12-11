@@ -208,10 +208,11 @@ impl Crew<'_> {
         }])
     }
 
-    /// A lead or the manager may not run `stop --all` or `manager --stop`
-    /// (denied in their tool rules too).
+    /// Only the user runs `stop --all` or `manager --stop` (denied in
+    /// every session's tool rules too); a command claiming to be the
+    /// watcher may not either.
     fn refuse_seat_role(&self, project: &str, verb: &str) -> Result<(), String> {
-        if !matches!(self.actor, Actor::Lead | Actor::Manager) {
+        if self.actor == Actor::User {
             return Ok(());
         }
         Err(self.refuse(

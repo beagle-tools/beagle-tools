@@ -21,6 +21,7 @@ use super::{ProjectRow, Status};
 const PROJECT_MAX: usize = 28;
 const TASK_MAX: usize = 36;
 const LOG_MAX: usize = 64;
+const QUESTION_MAX: usize = 300;
 
 /// The report as pretty JSON.
 pub fn json(status: &Status) -> String {
@@ -78,17 +79,18 @@ fn write_table(out: &mut String, status: &Status) -> std::fmt::Result {
                 .map(|a| format!(" ({} ago)", age(a.age_secs)))
                 .unwrap_or_default();
             let title = w.task.title.as_deref().unwrap_or(&w.task.id);
+            let title = cut(title, TASK_MAX * 2);
             writeln!(out, "  {} {} {title}{when}", w.project, w.task.number)?;
-            let question = w
-                .question
-                .as_deref()
-                .unwrap_or("(no reason given; see the task's log)");
+            let question = w.question.as_deref().map_or_else(
+                || "(no reason given; see the task's log)".to_owned(),
+                |q| cut(q, QUESTION_MAX),
+            );
             writeln!(out, "    {question}")?;
-            writeln!(out, "    go to: {}", w.go_to)?;
+            writeln!(out, "    go to: {}", cut(&w.go_to, LOG_MAX))?;
         }
     }
     for warning in &status.warnings {
-        writeln!(out, "warning: {warning}")?;
+        writeln!(out, "warning: {}", cut(warning, 300))?;
     }
     Ok(())
 }
@@ -141,14 +143,11 @@ pub fn age(secs: i64) -> String {
     }
 }
 
-/// `text` on one line, at most `max` characters, ending in `…` when cut.
+/// `text` on one line with no escape sequences or control characters, at
+/// most `max` characters, ending in `…` when cut: every cell reaches the
+/// user's terminal.
 fn cut(text: &str, max: usize) -> String {
-    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.chars().count() <= max {
-        return flat;
-    }
-    let head: String = flat.chars().take(max.saturating_sub(1)).collect();
-    format!("{}…", head.trim_end())
+    crate::names::clean(text, max)
 }
 
 fn pad(text: &str, width: usize) -> String {

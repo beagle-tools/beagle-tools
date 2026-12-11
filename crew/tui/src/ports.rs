@@ -104,6 +104,11 @@ pub trait Host {
     fn pid_alive(&self, pid: u32) -> bool;
     /// Pids whose command line contains `needle` (`pgrep -f`).
     fn pgrep(&self, needle: &str) -> Vec<u32>;
+    /// This process's parent, its parent, and so on up to launchd: who is
+    /// running this crew command. A crew session's role checks use it, so
+    /// unsetting `BEAGLE_CREW_ROLE` in a lead's shell doesn't make it the
+    /// user.
+    fn ancestors(&self) -> Vec<u32>;
     /// Sends SIGTERM to `pid`.
     fn terminate(&self, pid: u32) -> Result<(), String>;
     /// Removes a file, ignoring a missing one.

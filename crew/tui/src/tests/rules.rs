@@ -21,6 +21,7 @@ fn a_lead_gets_the_built_in_denies_and_its_config() {
         &config(&f, &f.toml()),
         Session::Lead("alpha"),
         Path::new(PATH),
+        Some(Path::new("/st/crew")),
     );
     for rule in BASE_DENY
         .iter()
@@ -31,6 +32,9 @@ fn a_lead_gets_the_built_in_denies_and_its_config() {
     // Config denies come after the built-ins; the loaded file is denied too.
     assert_eq!(r.deny.last().unwrap(), "Bash(terraform apply:*)");
     assert!(r.deny.contains(&"Edit(//cfg/crew.toml)".to_owned()));
+    // Crew's state (STOP, records, audit, the push guard) is not the lead's.
+    assert!(r.deny.contains(&"Edit(//st/crew/**)".to_owned()));
+    assert!(r.deny.contains(&"Write(//st/crew/**)".to_owned()));
     assert!(r.allow.contains(&"Bash(beagle scout:*)".to_owned()));
     assert!(r.allow.contains(&"Bash(beagle crew ready:*)".to_owned()));
     assert!(!r.deny.contains(&"Edit".to_owned()));
@@ -46,16 +50,16 @@ fn merge_on_green_drops_only_the_merge_deny() {
         .toml()
         .replace("brains = [\"personal\"]", "merge_on_green = true");
     let c = config(&f, &text);
-    let on = tool_rules(&c, Session::Lead("alpha"), Path::new(PATH));
+    let on = tool_rules(&c, Session::Lead("alpha"), Path::new(PATH), None);
     assert!(!on.deny.iter().any(|d| d == GH_MERGE_DENY));
     assert!(on
         .deny
         .iter()
         .any(|d| d == "Bash(gh pr review --approve:*)"));
     // Another project, and the manager, still may not merge.
-    let other = tool_rules(&c, Session::Lead("beta"), Path::new(PATH));
+    let other = tool_rules(&c, Session::Lead("beta"), Path::new(PATH), None);
     assert!(other.deny.iter().any(|d| d == GH_MERGE_DENY));
-    let manager = tool_rules(&c, Session::Manager, Path::new(PATH));
+    let manager = tool_rules(&c, Session::Manager, Path::new(PATH), None);
     assert!(manager.deny.iter().any(|d| d == GH_MERGE_DENY));
 }
 
@@ -67,7 +71,12 @@ fn config_cannot_remove_a_built_in_deny() {
         "deny = [\"Bash(terraform apply:*)\"]",
         "allow = [\"Bash(gh pr merge:*)\", \"Bash(make test:*)\"]\ndeny = [\"Bash(git push -f:*)\"]",
     );
-    let r = tool_rules(&config(&f, &text), Session::Lead("alpha"), Path::new(PATH));
+    let r = tool_rules(
+        &config(&f, &text),
+        Session::Lead("alpha"),
+        Path::new(PATH),
+        None,
+    );
     assert!(r.allow.contains(&"Bash(make test:*)".to_owned()));
     assert!(r.deny.iter().any(|d| d == GH_MERGE_DENY));
     // A repeated deny is listed once, at its built-in place.
@@ -83,7 +92,12 @@ fn config_cannot_remove_a_built_in_deny() {
 #[test]
 fn the_manager_edits_nothing_but_may_start_leads() {
     let f = Fixture::new();
-    let r = tool_rules(&config(&f, &f.toml()), Session::Manager, Path::new(PATH));
+    let r = tool_rules(
+        &config(&f, &f.toml()),
+        Session::Manager,
+        Path::new(PATH),
+        None,
+    );
     for rule in [
         "Edit",
         "Write",
