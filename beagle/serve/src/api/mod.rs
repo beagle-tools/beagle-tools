@@ -6,6 +6,7 @@ pub mod devices;
 pub mod rca;
 pub mod recap;
 pub mod rex;
+pub mod sandbox;
 pub mod scout;
 pub mod server_mode;
 pub mod standup;
@@ -22,7 +23,9 @@ use crate::http::Response;
 use crate::stores::Source;
 
 /// The tools the API serves, for `/v1/version`.
-pub const TOOLS: [&str; 7] = ["scout", "rca", "recap", "standup", "tandem", "rex", "agent"];
+pub const TOOLS: [&str; 8] = [
+    "scout", "rca", "recap", "standup", "tandem", "rex", "agent", "sandbox",
+];
 
 /// The API's version: bumped only on a breaking change to the documented
 /// contract.

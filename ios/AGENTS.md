@@ -9,7 +9,7 @@ the contract, and the app never reads a tool's store directly.
 
 One SwiftUI app (iOS 17+, Swift 6, main-actor by default) for every beagle
 tool, read-only. It opens on a home screen of tools; each tool with screens
-shows its data the way its TUI does (Scout, Rex, Agent), the rest are listed as
+shows its data the way its TUI does (Scout, Rex, Agent, Tandem, Sandbox), the rest are listed as
 "coming soon". No third-party dependencies. It lives at the repo root, not in
 a tool folder: it is the app for every tool (`docs/LAYOUT.md`, rule 9).
 
@@ -56,11 +56,17 @@ Beagle/             the app target
                     any other tandem link → the queue), API/ (GET /v1/tandem/queue and
                     /v1/tandem/prs/…), TandemQueueView (PRs by stage) → TandemPRView (verdict,
                     summary, comments in TandemCommentView), TandemStyle (the TUI's words and colours)
+  Tools/Sandbox/    sandbox (read-only): SandboxTool (beagle://sandbox/<id> → that run; any other
+                    sandbox link → the list), API/ (GET /v1/sandbox and /v1/sandbox/{id}),
+                    SandboxListView (live, then ended runs) → SandboxRunView (status, checkpoint,
+                    PRs that open on GitHub, recent proxy traffic; its scout project opens in
+                    Scout's screens), SandboxStyle (the TUI's statuses, words and colours)
   Demo/DemoServer.swift   Debug only: an in-app fake beagle serve (`-demo-server`)
   Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token;
                           `-demo-notification <link>` posts a real banner for UI tests to tap
   Demo/DemoRex.swift      its /v1/rex/sessions routes
   Demo/DemoTandem.swift   its /v1/tandem routes (one PR per stage)
+  Demo/DemoSandbox.swift  its /v1/sandbox routes (running, blocked on a login, done)
   Demo/DemoAgent.swift    its /v1/agent routes (`-demo-agentd-stopped` adds the daemon-down banner)
   Demo/DemoServerMode.swift  its /v1/server-mode routes; POST …/extend moves the demo end
   Assets.xcassets/  AppIcon: the desktop app's beagle, full-bleed (source and how to redo it:

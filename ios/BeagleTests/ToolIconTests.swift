@@ -34,7 +34,7 @@ struct ToolIconTests {
   }
 
   @Test @MainActor func theHomeScreenUsesTheSameSymbols() throws {
-    for id in ["scout", "rex", "agent", "recap", "standup", "rca", "tandem"] {
+    for id in ["scout", "rex", "agent", "recap", "standup", "rca", "tandem", "sandbox"] {
       let tool = try #require(Tools.named(id))
       #expect(tool.systemImage == ToolIcon.named(id)?.systemImage)
       #expect(tool.name == ToolIcon.named(id)?.name)

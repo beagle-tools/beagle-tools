@@ -1,0 +1,40 @@
+{
+    "runs": [
+        {
+            "id": "add-docs-77c1",
+            "title": "Write the API docs",
+            "status": "blocked",
+            "live": false,
+            "attempt": 2,
+            "round": 4,
+            "max_rounds": 10,
+            "cost_usd": 2.1,
+            "max_usd": 5.0,
+            "started": "2026-12-10T11:00:00Z",
+            "updated": "2026-12-10T11:25:00Z",
+            "runtime_secs": 2700,
+            "last_event": "stopped: blocked_auth, exit 10; pushed sandbox/add-docs-77c1/02-api-docs",
+            "stop_reason": "blocked_auth",
+            "detail": "Claude's token was rejected (401) at round 4.",
+            "link": "beagle://sandbox/add-docs-77c1"
+        },
+        {
+            "id": "old-lint-0b2e",
+            "title": "Lint clean-up",
+            "status": "done",
+            "live": false,
+            "attempt": 1,
+            "round": 6,
+            "max_rounds": 10,
+            "cost_usd": 3.5,
+            "max_usd": 5.0,
+            "started": "2026-12-09T09:00:00Z",
+            "updated": "2026-12-09T09:45:00Z",
+            "runtime_secs": 2700,
+            "last_event": "stopped: done, exit 0",
+            "stop_reason": "done",
+            "detail": null,
+            "link": "beagle://sandbox/old-lint-0b2e"
+        }
+    ]
+}

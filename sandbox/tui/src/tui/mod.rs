@@ -17,7 +17,7 @@
 
 mod app;
 mod confirm;
-mod data;
+pub(crate) mod data;
 mod detail;
 mod keys;
 mod traffic;

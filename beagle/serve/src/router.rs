@@ -167,6 +167,8 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
             };
             api::agent::route(&dirs, rest, req)
         }),
+        ["v1", "sandbox", rest @ ..] => api::root("sandbox", &ctx.stores.sandbox)
+            .and_then(|home| api::sandbox::route(home, rest, req)),
         _ => Err(api::ApiError::not_found(format!(
             "no endpoint {}",
             req.path

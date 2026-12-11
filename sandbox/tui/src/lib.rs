@@ -43,6 +43,7 @@ mod run;
 pub mod stop;
 pub mod stream;
 mod tui;
+pub mod view;
 
 #[cfg(test)]
 mod tests;

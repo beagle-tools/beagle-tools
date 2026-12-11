@@ -29,6 +29,9 @@ pub struct Stores {
     pub agent: Source,
     /// agentd's investigations dir (`ui.yaml`), when one is set.
     pub agent_investigations: Option<PathBuf>,
+    /// The home directory `beagle sandbox` keeps its run folders under
+    /// (`~/.local/state/beagle/sandbox/<id>/`).
+    pub sandbox: Source,
 }
 
 impl Stores {
@@ -44,6 +47,10 @@ impl Stores {
             rex: beagle_utils::events::dir().ok_or_else(|| "no home directory".to_owned()),
             agent: agent_core::paths::state_dir().map_err(|e| e.to_string()),
             agent_investigations: agent_core::ui::UiConfig::load().investigations_dir(),
+            sandbox: std::env::var_os("HOME")
+                .filter(|h| !h.is_empty())
+                .map(PathBuf::from)
+                .ok_or_else(|| "HOME is not set".to_owned()),
         }
     }
 
@@ -58,6 +65,7 @@ impl Stores {
             ("tandem", &self.tandem),
             ("rex", &self.rex),
             ("agent", &self.agent),
+            ("sandbox", &self.sandbox),
         ]
         .into_iter()
         .map(|(tool, source)| match source {

@@ -1,0 +1,57 @@
+{
+    "id": "add-docs-77c1",
+    "title": "Write the API docs",
+    "status": "blocked",
+    "live": false,
+    "attempt": 2,
+    "round": 4,
+    "max_rounds": 10,
+    "cost_usd": 2.1,
+    "max_usd": 5.0,
+    "started": "2026-12-10T11:00:00Z",
+    "updated": "2026-12-10T11:25:00Z",
+    "runtime_secs": 2700,
+    "last_event": "stopped: blocked_auth, exit 10; pushed sandbox/add-docs-77c1/02-api-docs",
+    "stop_reason": "blocked_auth",
+    "detail": "Claude's token was rejected (401) at round 4.",
+    "link": "beagle://sandbox/add-docs-77c1",
+    "checkpoint": "+++\nattempt = 2\nprs = [101, 102]\n+++\n\n## Done\n\n- Extracted the client module (#101).\n\n## Blocked by\n\n- Claude's token was rejected (401) at round 4.\n",
+    "prs": [
+        {
+            "name": "01-extract-client",
+            "title": "move the client into its own module",
+            "number": 101,
+            "url": "https://github.com/acme/widgets/pull/101"
+        },
+        {
+            "name": "02-api-docs",
+            "title": "write the endpoint reference",
+            "number": 102,
+            "url": "https://github.com/acme/widgets/pull/102"
+        }
+    ],
+    "prs_planned": false,
+    "scout_project": "sandbox-add-docs-77c1",
+    "traffic": [
+        {
+            "time": "2026-12-10T11:01:00Z",
+            "method": "CONNECT",
+            "host": "github.com",
+            "port": "443",
+            "status": "200",
+            "sent": 2048,
+            "received": 904192,
+            "allowed": true
+        },
+        {
+            "time": "2026-12-10T11:20:00Z",
+            "method": "CONNECT",
+            "host": "telemetry.example.com",
+            "port": "443",
+            "status": "403",
+            "sent": 310,
+            "received": 0,
+            "allowed": false
+        }
+    ]
+}
