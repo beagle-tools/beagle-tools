@@ -1,15 +1,20 @@
-//! Runs the `examples/baseline` scripts the way agentd does: `sh <script>`
-//! with a run's environment, fake tools first on PATH, and a fresh data dir
-//! and `$AGENTD_DB` per run.
+//! Runs the `examples/*` scripts the way agentd does: `sh <script>` with a
+//! run's environment, fake tools first on PATH, and a fresh data dir and
+//! `$AGENTD_DB` per run.
 
 #![allow(clippy::unwrap_used, dead_code)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// `agent/examples`.
+pub fn examples() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+}
+
 /// `agent/examples/baseline`.
 pub fn baseline() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/baseline")
+    examples().join("baseline")
 }
 
 /// A scratch area for one test: `bin/` (fakes, first on PATH), `db` (the
@@ -19,6 +24,9 @@ pub struct Rig {
     pub dir: tempfile::TempDir,
     pub env: Vec<(String, String)>,
     runs: usize,
+    /// What follows `bin/` on PATH: the test's own PATH, or after
+    /// [`Rig::isolate`] only `sys/`.
+    rest_of_path: String,
 }
 
 /// What one run left behind.
@@ -41,6 +49,7 @@ impl Rig {
             dir,
             env: Vec::new(),
             runs: 0,
+            rest_of_path: std::env::var("PATH").unwrap(),
         }
     }
 
@@ -59,21 +68,42 @@ impl Rig {
         self.env.push((key.to_owned(), value.into()));
     }
 
+    /// Leaves only `bin/` and `sys/` on PATH, `sys/` holding links to just
+    /// these system `tools`, so a tool the machine has (gh, beagle) can be
+    /// made missing.
+    pub fn isolate(&mut self, tools: &[&str]) {
+        let sys = self.path().join("sys");
+        std::fs::create_dir_all(&sys).unwrap();
+        for tool in tools {
+            let found = std::env::split_paths(&self.rest_of_path)
+                .map(|dir| dir.join(tool))
+                .find(|p| p.is_file())
+                .unwrap();
+            std::os::unix::fs::symlink(found, sys.join(tool)).unwrap();
+        }
+        self.rest_of_path = sys.display().to_string();
+    }
+
     /// Runs `scripts/<script>` as agent `baseline/<agent>`.
     pub fn run(&mut self, script: &str, agent: &str) -> Outcome {
+        self.run_in("baseline", script, agent)
+    }
+
+    /// Runs `examples/<project>/scripts/<script>` as agent `<project>/<agent>`.
+    pub fn run_in(&mut self, project: &str, script: &str, agent: &str) -> Outcome {
         self.runs += 1;
         let data = self.path().join(format!("data-{}", self.runs));
         std::fs::create_dir_all(&data).unwrap();
         let path = format!(
             "{}:{}",
             self.path().join("bin").display(),
-            std::env::var("PATH").unwrap()
+            self.rest_of_path
         );
-        let out = Command::new("sh")
-            .arg(baseline().join("scripts").join(script))
+        let out = Command::new("/bin/sh")
+            .arg(examples().join(project).join("scripts").join(script))
             .env("PATH", path)
             .env("HOME", self.path())
-            .env("AGENTD_PROJECT", "baseline")
+            .env("AGENTD_PROJECT", project)
             .env("AGENTD_AGENT", agent)
             .env("AGENTD_RUN_ID", format!("{agent}-{}", self.runs))
             .env("AGENTD_DATA_DIR", &data)

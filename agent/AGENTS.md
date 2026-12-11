@@ -82,6 +82,8 @@ examples/demo/      an example project — real manifests usually live
                     elsewhere and are linked in by agentman
 examples/baseline/  upkeep jobs for any machine (scripts only; tested by
                     lib/core/tests/baseline_*.rs)
+examples/recap/     PR recaps for `beagle recap`: a script gate + a claude
+                    writer (tested by lib/core/tests/recap_example.rs)
 docs/               user reference: manifests.md (every field, params, run
                     env), configuration.md (paths, config files, flags, guards)
 deploy/             launchd plist template for the daemon
