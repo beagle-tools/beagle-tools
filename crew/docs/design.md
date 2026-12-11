@@ -2,7 +2,8 @@
 
 > **Status: approved design, being built.** Scout project `beagle-crew`,
 > tasks 05–19, implement it one piece at a time; built so far: crew.toml,
-> `beagle crew config check` and the role tool rules (task 05). The findings
+> `beagle crew config check` and the role tool rules (task 05), the role
+> prompts (06), and `beagle crew start`/`lead`/`stop`/`ready` (07). The findings
 > behind it are in [`research/messaging.md`](research/messaging.md),
 > [`research/lead-launch.md`](research/lead-launch.md) and
 > [`research/brains.md`](research/brains.md).
@@ -213,6 +214,7 @@ max_extra_spend = 0.0              # USD a lead may add on resume, per task
 auto_resume = true                 # resume a lead that crashed (not one that exited 0)
 max_restarts_per_day = 3           # per lead; then it stays dead and shows in status
 retire_timeout = "20m"             # how long a retiring lead gets for its write-up
+stop_timeout = "5m"                # how long beagle crew stop waits for the handoff
 
 [limits]
 max_leads = 3                      # live leads at once
@@ -241,6 +243,7 @@ the `[projects.<slug>]` lines to add. It never edits crew.toml.
 crew.json                   the Rex session id of "crew"; the watcher's pid and heartbeat
 manager.json                the manager's record (same fields as a lead)
 leads/<project>.json        one live or recent lead
+leads/<project>.ready       the lead's "handoff written" mark (beagle crew ready)
 leads/retired/<project>-<date>.json
 locks/<project>.lock        flock: held during start, resume, stop, retire
 locks/leads.lock            flock: held while counting leads for max_leads
@@ -421,7 +424,7 @@ lead has fewer than `max_restarts_per_day` restarts. Otherwise the lead stays
 
 **Stop** (`beagle crew stop <project>`): type `[crew] Stopping: write your
 handoff now and reply when done.`, wait for the lead to run
-`beagle crew ready <project>` (up to 5 minutes), then `ctrl+u`, `/exit`,
+`beagle crew ready <project>` (`[leads] stop_timeout`, 5 minutes), then `ctrl+u`, `/exit`,
 Enter; wait 15 s; then SIGTERM; then `rex window close`. Never `kill -9`
 first. Remove the presence file only after the pid is confirmed gone.
 State becomes `stopped`. A stopped lead is resumed by `beagle crew lead`.

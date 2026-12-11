@@ -1,6 +1,6 @@
 #!/bin/sh
 # agentd's `git`, first on every run's PATH. It pins core.hooksPath to
-# agentd's hook dispatcher (see githook.sh) for every git call — a run that
+# agentd's hook dispatcher (beagle_utils::githook, githook.sh) for every git call — a run that
 # unsets the env var still gets it — and refuses the two ways around a
 # hook: `--no-verify` on a push, and overriding core.hooksPath with -c.
 # Everything else goes to the real git unchanged.

@@ -14,6 +14,38 @@ pub(crate) enum Command {
         /// `--config`, else the default path.
         config: Option<OsString>,
     },
+    /// `start <project> [--dir D] [--config P]`.
+    Start {
+        /// The scout project.
+        project: String,
+        /// `--dir`: the folder, over `[projects.<slug>] dir`.
+        dir: Option<OsString>,
+        /// `--config`.
+        config: Option<OsString>,
+    },
+    /// `lead <project> [--fresh] [--config P]`.
+    Lead {
+        /// The scout project.
+        project: String,
+        /// `--fresh`: a new session instead of a resume.
+        fresh: bool,
+        /// `--config`.
+        config: Option<OsString>,
+    },
+    /// `stop <project> [--now] [--config P]`.
+    Stop {
+        /// The scout project.
+        project: String,
+        /// `--now`: skip the handoff request.
+        now: bool,
+        /// `--config`.
+        config: Option<OsString>,
+    },
+    /// `ready <project>`: the lead's handoff is written.
+    Ready {
+        /// The scout project.
+        project: String,
+    },
 }
 
 /// Parses the arguments after `crew`.
@@ -37,6 +69,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
             "config: unknown command `{other}`; try `config check`"
         )),
         ["config"] => Err("config: expected `config check`".to_owned()),
+        [verb @ ("start" | "lead" | "stop" | "ready"), ..] => lifecycle(verb, &args[1..]),
         [other, ..] => Err(format!("unknown command `{other}`")),
     }
 }
@@ -60,4 +93,67 @@ fn config_flag(rest: impl Iterator<Item = OsString>) -> Result<Option<OsString>,
         }
     }
     Ok(config)
+}
+
+/// `start|lead|stop|ready <project>` and their flags.
+fn lifecycle(verb: &str, rest: &[OsString]) -> Result<Command, String> {
+    let mut project = None;
+    let (mut dir, mut config, mut fresh, mut now) = (None, None, false, false);
+    let mut it = rest.iter();
+    while let Some(arg) = it.next() {
+        let text = arg.to_string_lossy();
+        let mut value = |flag: &str| -> Result<OsString, String> {
+            match text.strip_prefix(&format!("{flag}=")) {
+                Some(v) => Ok(OsString::from(v)),
+                None => it.next().cloned().ok_or(format!("{flag}: needs a value")),
+            }
+        };
+        match (verb, text.as_ref()) {
+            (_, t) if t == "--config" || t.starts_with("--config=") => {
+                if verb == "ready" {
+                    return Err("ready: takes no --config".to_owned());
+                }
+                set_once(&mut config, value("--config")?, "--config")?;
+            }
+            ("start", t) if t == "--dir" || t.starts_with("--dir=") => {
+                set_once(&mut dir, value("--dir")?, "--dir")?;
+            }
+            ("lead", "--fresh") => fresh = true,
+            ("stop", "--now") => now = true,
+            (_, t) if t.starts_with('-') => return Err(format!("{verb}: unknown flag `{t}`")),
+            (_, t) => {
+                if project.replace(t.to_owned()).is_some() {
+                    return Err(format!("{verb}: give one project"));
+                }
+            }
+        }
+    }
+    let project = project.ok_or(format!(
+        "{verb}: give the scout project, e.g. `{verb} alpha`"
+    ))?;
+    Ok(match verb {
+        "start" => Command::Start {
+            project,
+            dir,
+            config,
+        },
+        "lead" => Command::Lead {
+            project,
+            fresh,
+            config,
+        },
+        "stop" => Command::Stop {
+            project,
+            now,
+            config,
+        },
+        _ => Command::Ready { project },
+    })
+}
+
+fn set_once(slot: &mut Option<OsString>, value: OsString, flag: &str) -> Result<(), String> {
+    if slot.replace(value).is_some() {
+        return Err(format!("{flag}: given twice"));
+    }
+    Ok(())
 }

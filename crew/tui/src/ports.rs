@@ -1,0 +1,133 @@
+//! What crew drives, behind traits so tests use fakes: Rex (windows,
+//! blocks, keys, screens), the host (Claude's presence files, processes,
+//! folder trust, ids, the clock) and scout (projects, session attach).
+//! The real versions live in `system/`; the fakes in `tests/fakes.rs`.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// A window to open in a Rex session, with its program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowSpec {
+    /// The Rex session id.
+    pub session: String,
+    /// The window label.
+    pub label: String,
+    /// The folder the program starts in.
+    pub cwd: PathBuf,
+    /// `NAME=VALUE` pairs set for the program.
+    pub env: Vec<(String, String)>,
+    /// The program (absolute) and its arguments.
+    pub argv: Vec<String>,
+}
+
+/// A window Rex created.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Created {
+    /// Its id.
+    pub window_id: String,
+    /// Its first block: the program's pane.
+    pub block_id: String,
+}
+
+/// How a block's program ended, from `rex wait`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    /// Still running when the wait gave up.
+    Running,
+    /// Gone; the exit code when Rex still knew it.
+    Exited(Option<i32>),
+}
+
+/// The Rex CLI. Every call names the session: block ids alone don't reach
+/// another session's blocks.
+pub trait Rex {
+    /// The id of the session labelled `label`, if any.
+    fn find_session(&self, label: &str) -> Result<Option<String>, String>;
+    /// Creates a session labelled `label` whose first window is
+    /// `first_window`; returns its id.
+    fn new_session(&self, label: &str, first_window: &str) -> Result<String, String>;
+    /// Opens a window running `spec.argv` without focusing it.
+    fn new_window(&self, spec: &WindowSpec) -> Result<Created, String>;
+    /// The pid of the program in `block`, or `None` when the block is gone.
+    fn block_pid(&self, session: &str, block: &str) -> Result<Option<u32>, String>;
+    /// Types `text` into `block` (no Enter).
+    fn send_text(&self, session: &str, block: &str, text: &str) -> Result<(), String>;
+    /// Presses `key` (`enter`, `ctrl+u`) in `block`.
+    fn send_key(&self, session: &str, block: &str, key: &str) -> Result<(), String>;
+    /// Waits up to `timeout` for `block`'s program to end.
+    fn wait_exit(&self, session: &str, block: &str, timeout: Duration) -> Result<Exit, String>;
+    /// `block`'s screen as text.
+    fn capture(&self, session: &str, block: &str) -> Result<String, String>;
+    /// Makes `window` the session's active window.
+    fn focus_window(&self, session: &str, window: &str) -> Result<(), String>;
+    /// Relabels `window`.
+    fn rename_window(&self, session: &str, window: &str, label: &str) -> Result<(), String>;
+    /// Closes `window` and everything in it. A window already gone is `Ok`.
+    fn close_window(&self, session: &str, window: &str) -> Result<(), String>;
+}
+
+/// One `~/.claude/sessions/<pid>.json`: a Claude Code session that was
+/// running (the file outlives a `kill -9`, so check the pid).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Presence {
+    /// The process.
+    pub pid: u32,
+    /// Its session id.
+    pub session_id: String,
+    /// Its `--name`, when set.
+    pub name: Option<String>,
+    /// Its folder.
+    pub cwd: Option<String>,
+    /// The file itself.
+    pub file: PathBuf,
+}
+
+/// The machine: Claude Code's files, processes, ids and time.
+pub trait Host {
+    /// Every presence file (unreadable ones skipped).
+    fn presences(&self) -> Vec<Presence>;
+    /// Whether `pid` is a running process.
+    fn pid_alive(&self, pid: u32) -> bool;
+    /// Pids whose command line contains `needle` (`pgrep -f`).
+    fn pgrep(&self, needle: &str) -> Vec<u32>;
+    /// Sends SIGTERM to `pid`.
+    fn terminate(&self, pid: u32) -> Result<(), String>;
+    /// Removes a file, ignoring a missing one.
+    fn remove_file(&self, path: &Path);
+    /// Whether Claude Code has accepted its folder-trust dialog for
+    /// `real_dir` (or a folder above it) in `~/.claude.json`.
+    fn folder_trusted(&self, real_dir: &Path) -> bool;
+    /// The version `claude --version` prints.
+    fn claude_version(&self, claude: &Path) -> Option<String>;
+    /// A new lowercase UUID v4.
+    fn new_uuid(&self) -> String;
+    /// Seconds since the Unix epoch.
+    fn now(&self) -> i64;
+    /// Pauses (the fakes advance their clock instead).
+    fn sleep(&self, duration: Duration);
+}
+
+/// One scout project, as crew needs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScoutProject {
+    /// `planning|active|paused|done|dropped`.
+    pub status: String,
+    /// The current task's id (`03-add-retry`), if any.
+    pub current_task: Option<String>,
+}
+
+impl ScoutProject {
+    /// `done` or `dropped`.
+    pub fn is_closed(&self) -> bool {
+        matches!(self.status.as_str(), "done" | "dropped")
+    }
+}
+
+/// The scout store, through `beagle scout`.
+pub trait Scout {
+    /// The project, or `None` when there is no such project.
+    fn project(&self, slug: &str) -> Result<Option<ScoutProject>, String>;
+    /// Attaches a Claude session to a task (`beagle scout task attach`).
+    fn attach(&self, project: &str, task: &str, session_id: &str) -> Result<(), String>;
+}

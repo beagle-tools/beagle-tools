@@ -312,6 +312,7 @@ fn waiting_tasks_never_auto_pause_and_keep_the_project_active() {
     let row = p.list_json();
     assert_eq!(row["waiting"], serde_json::json!(["01-a"]));
     assert_eq!(row["working"], serde_json::json!([]));
+    assert_eq!(row["blocked"], serde_json::json!([]));
     let log = fs::read_to_string(p.log_file()).unwrap();
     assert!(log.contains("`01-a` todo → waiting"), "{log}");
 }

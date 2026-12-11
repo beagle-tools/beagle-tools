@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-pub use check::{check, check_claude_version, parse_version};
+pub use check::{check, check_claude_version, parse_version, valid_slug};
 
 /// The runners crew can start. Only Claude Code in v1.
 pub const KNOWN_RUNNERS: &[&str] = &["claude"];
@@ -204,6 +204,8 @@ pub struct Leads {
     pub max_restarts_per_day: u32,
     /// How long a retiring lead gets for its write-up: `<n>s|m|h` (`20m`).
     pub retire_timeout: String,
+    /// How long `beagle crew stop` waits for the lead's handoff (`5m`).
+    pub stop_timeout: String,
 }
 
 impl Default for Leads {
@@ -212,6 +214,7 @@ impl Default for Leads {
             auto_resume: true,
             max_restarts_per_day: 3,
             retire_timeout: "20m".to_owned(),
+            stop_timeout: "5m".to_owned(),
         }
     }
 }
@@ -280,6 +283,11 @@ impl Config {
     /// `[leads] retire_timeout` in seconds, when it is well formed.
     pub fn retire_timeout_secs(&self) -> Option<u64> {
         parse_duration(&self.leads.retire_timeout)
+    }
+
+    /// `[leads] stop_timeout` in seconds, when it is well formed.
+    pub fn stop_timeout_secs(&self) -> Option<u64> {
+        parse_duration(&self.leads.stop_timeout)
     }
 
     /// This config with every default filled in: `~` expanded in every
