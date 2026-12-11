@@ -2,7 +2,8 @@
 //! file lives, the sandbox id, `run.toml` and `state.json`.
 //!
 //! ```text
-//! ~/.local/state/beagle/sandbox/<id>/   (0700, never a credential)
+//! ~/.local/state/beagle/sandbox/<id>/   (0700, never a credential;
+//!                                       host-user mode: crate::host)
 //!   plan.md  run.toml  state.json  checkpoint.md  checkpoints/NNN.md
 //!   stop.request            `beagle sandbox stop` asks the runner to stop
 //!   out/   scout/           mounted rw as /sandbox/out, /sandbox/scout
@@ -21,7 +22,7 @@ use crate::net::podman::run_dir;
 
 /// The folder every run folder is in, under `home`.
 pub(crate) fn sandboxes(home: &Path) -> PathBuf {
-    home.join(".local/state/beagle/sandbox")
+    crate::host::runs_root(home)
 }
 
 /// Where one run's files are.

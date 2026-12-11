@@ -48,7 +48,7 @@ pub(crate) fn proxy_tag() -> String {
 
 /// The run folder, `<home>/.local/state/beagle/sandbox/<id>`.
 pub(crate) fn run_dir(home: &Path, id: &str) -> PathBuf {
-    home.join(".local/state/beagle/sandbox").join(id)
+    crate::host::runs_root(home).join(id)
 }
 
 /// Strings → podman arguments.
@@ -220,9 +220,7 @@ pub(crate) fn ensure_proxy_image(runtime: &mut dyn Runtime, tag: &str) -> Result
     ) {
         return Ok(());
     }
-    let context = tempfile::Builder::new()
-        .prefix("beagle-sandbox-proxy-")
-        .tempdir()
+    let context = crate::host::build_dir("beagle-sandbox-proxy-")
         .map_err(|e| format!("create a build dir: {e}"))?;
     fs::write(context.path().join("Containerfile"), PROXY_CONTAINERFILE)
         .map_err(|e| format!("write the proxy Containerfile: {e}"))?;

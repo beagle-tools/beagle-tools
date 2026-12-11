@@ -248,8 +248,14 @@ impl Report<'_> {
 /// required is missing.
 pub(crate) fn doctor(rt: &mut dyn Runtime, home: &Path, out: &mut dyn Write) -> ExitCode {
     let mut r = Report { out, ok: true };
-    if doctor_podman(rt, &mut r) {
+    let running = doctor_podman(rt, &mut r);
+    if running {
         doctor_images(rt, &mut r);
+    }
+    for (good, required, text) in
+        crate::host::doctor_lines(crate::host::active(), rt, home, running)
+    {
+        r.line(good, required, &text);
     }
     let tmux = Command::new("tmux")
         .arg("-V")
@@ -283,12 +289,22 @@ pub(crate) fn doctor(rt: &mut dyn Runtime, home: &Path, out: &mut dyn Write) -> 
 
 /// podman and its machine; `true` when the machine is running.
 fn doctor_podman(rt: &mut dyn Runtime, r: &mut Report<'_>) -> bool {
-    if let Ok((Some(0), v)) = rt.output(PODMAN, &["--version".into()]) {
-        r.line(true, true, v.trim());
-    } else {
-        let hint = "podman: not found (`brew install podman`, then `podman machine init`)";
-        r.line(false, true, hint);
-        return false;
+    match rt.output(PODMAN, &["--version".into()]) {
+        Ok((Some(0), v)) => r.line(true, true, v.trim()),
+        // In host-user mode this is sudo's or the mode's own complaint.
+        Ok((_, why)) if !why.trim().is_empty() => {
+            r.line(false, true, &format!("podman: {}", why.trim()));
+            return false;
+        }
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            r.line(false, true, &format!("podman: {e}"));
+            return false;
+        }
+        _ => {
+            let hint = "podman: not found (`brew install podman`, then `podman machine init`)";
+            r.line(false, true, hint);
+            return false;
+        }
     }
     match engine::machine_state(rt) {
         Some(s) if s == "running" => {

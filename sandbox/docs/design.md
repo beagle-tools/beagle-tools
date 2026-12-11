@@ -96,7 +96,7 @@ them into `/run/creds` over `podman exec -i` before each iteration.
 | Marks a PR ready or opens a non-draft PR | Host watcher checks every PR on `sandbox/<id>/*` each minute; a non-draft one is converted back and the run stops with `critical_command` | Hook requires `--draft`, refuses `gh pr ready` |
 | Calls hosts it shouldn't, leaks data | `--internal` network; squid is the only exit, allows a short domain list, logs every request; the user can block a domain live | — |
 | Leaks data through an allowed host | Residual. Narrowed by the token scopes (one repo, no gists, no other orgs); every request is in the log | Plan's "May not" section |
-| Touches the Mac | Linux VM; non-root user; only `out/` and `scout/` mounted read-write; the Mac is unreachable from the internal network; runtime as a dedicated macOS user (task 8) | — |
+| Touches the Mac | Linux VM; non-root user; only `out/` and `scout/` mounted read-write; the Mac is unreachable from the internal network; in host-user mode podman runs as `beaglesbx` (no `staff`, no admin) through one sudo rule, and its machine shares only `/Users/Shared/beagle-sandbox` | — |
 | Edits its own guard rails | Hook and managed settings are root-owned in the image (`/etc/claude-code/`); runner limits live on the host | — |
 | Runs forever, burns money | Runner: wall-clock limit, iteration limit, spend limit summed from each iteration's `total_cost_usd`; `podman kill` on breach | Plan states its budget; agent sees what's left in each prompt |
 | Loops without getting anywhere | Runner stops after 3 iterations with no new commit, no scout change and no checkpoint change | — |
@@ -240,7 +240,11 @@ names. A resume keeps the id and bumps `attempt`.
   logs/runner.log            runner's own log
 ```
 
-The folder is `0700`. It never holds a credential. The scout store gets a
+The folder is `0700`. It never holds a credential. In host-user mode
+(`sandbox/tui/src/host.rs`, `deploy/host-user/setup.sh`) run folders live in
+`/Users/Shared/beagle-sandbox/runs/<id>/` instead: the folder is group
+`beaglesbx`, and an inherited ACL gives that group read and write past the
+`0700`, so the runner (you) and podman's machine (`beaglesbx`) both reach it. The scout store gets a
 project `sandbox-<id>`, mirrored from `scout/sandbox-<id>/` by the runner, so the
 agent never writes to the real store.
 
@@ -399,9 +403,11 @@ effect without a restart.
 1. ~~**Claude credential**~~: decided in task 11, the `setup-token`
    subscription token; spend is an estimate, so iterations and wall clock
    cap the run too.
-2. **Dedicated macOS user** (task 8): if Podman runs as a second user, the
-   run folder must live where that user and Matt can both reach it, under a
-   machine-shared path. Untested.
+2. ~~**Dedicated macOS user**~~: decided in task 8, podman through
+   `sudo -n -H -u beaglesbx` (one rule: only the podman binary, only as that
+   user; credential names cross via `env_keep`), run folders in
+   `/Users/Shared/beagle-sandbox`, the machine sharing only that folder.
+   Opt-in: `deploy/host-user/setup.sh`.
 3. ~~**Restacking**~~: decided in task 18, `--force-with-lease` on the
    sandbox's own `sandbox/<id>/…` branches only (`sbx-pr restack`); plain
    `--force` stays forbidden everywhere.
