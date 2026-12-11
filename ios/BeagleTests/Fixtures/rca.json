@@ -1,0 +1,74 @@
+{
+    "rca": {
+        "id": "2026-05-12-example-checkout-timeouts",
+        "title": "Checkout timeouts during a config rollout",
+        "severity": "high",
+        "status": "finished",
+        "created": "2026-07-17T20:39:43.814699Z",
+        "updated": "2026-07-17T20:40:51.460283Z",
+        "systems": [
+            "checkout-api",
+            "config-service"
+        ],
+        "tags": [],
+        "prs": [
+            "https://github.com/acme/widgets/pull/42"
+        ],
+        "published": true,
+        "published_at": "2026-07-17T20:40:51.460274Z",
+        "archived": false
+    },
+    "tickets": [
+        "https://github.com/acme/widgets/issues/40"
+    ],
+    "sections": [
+        {
+            "name": "summary",
+            "title": "Summary",
+            "present": true
+        },
+        {
+            "name": "timeline",
+            "title": "Timeline",
+            "present": true
+        },
+        {
+            "name": "root-cause",
+            "title": "Root Cause",
+            "present": true
+        },
+        {
+            "name": "impact",
+            "title": "Impact",
+            "present": true
+        },
+        {
+            "name": "remediation",
+            "title": "Fix",
+            "present": true
+        },
+        {
+            "name": "commands",
+            "title": "Commands",
+            "present": true
+        },
+        {
+            "name": "final-review",
+            "title": "Final Review",
+            "present": true
+        },
+        {
+            "name": "notes",
+            "title": "Notes",
+            "present": true
+        },
+        {
+            "name": "log",
+            "title": "Log",
+            "present": true
+        }
+    ],
+    "diagrams": [
+        "01-request-path.txt"
+    ]
+}
