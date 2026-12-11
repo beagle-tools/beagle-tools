@@ -40,6 +40,15 @@ nonisolated struct RcaRoute: Hashable, Sendable {
   var segments: [String] { ["v1", "rca", id] }
 }
 
+/// One section's screen: the RCA, the section's file stem and its tab title.
+nonisolated struct RcaSectionRoute: Hashable, Sendable {
+  let id: String
+  /// The file stem (`root-cause`).
+  let name: String
+  /// The tab title (`Root Cause`), for the navigation bar before it loads.
+  let title: String
+}
+
 /// `GET /v1/rca`: what `beagle rca list --json` prints for active and archived workspaces, the
 /// folders that failed to load, and any warnings.
 nonisolated struct RcaList: Decodable, Equatable, Sendable {
