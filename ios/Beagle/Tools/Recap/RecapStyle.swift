@@ -57,3 +57,56 @@ struct RecapStateBadge: View {
       .accessibilityLabel(state.title)
   }
 }
+
+extension RecapThreadKind {
+  /// What the thread is, for VoiceOver.
+  nonisolated var word: String {
+    switch self {
+    case .inline: "inline comment"
+    case .conversation: "conversation"
+    case .review: "review"
+    case .unknown: "comment"
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .inline: "chevron.left.forwardslash.chevron.right"
+    case .conversation: "bubble.left.and.bubble.right"
+    case .review: "checkmark.seal"
+    case .unknown: "text.bubble"
+    }
+  }
+}
+
+/// A review thread's GitHub state (`APPROVED`, `CHANGES_REQUESTED`, …) as a chip.
+nonisolated enum RecapReviewState {
+  /// `changes requested` for `CHANGES_REQUESTED`.
+  static func word(_ state: String) -> String {
+    state.lowercased().replacingOccurrences(of: "_", with: " ")
+  }
+
+  static func color(_ state: String) -> Color {
+    switch state.uppercased() {
+    case "APPROVED": .green
+    case "CHANGES_REQUESTED": .red
+    case "DISMISSED": .secondary
+    default: .blue
+    }
+  }
+}
+
+/// A small coloured capsule: a thread's resolved/outdated/review state, a stale review.
+struct RecapChip: View {
+  let text: String
+  let color: Color
+
+  var body: some View {
+    Text(text)
+      .font(.caption2.bold())
+      .foregroundStyle(color)
+      .padding(.horizontal, 5)
+      .padding(.vertical, 1)
+      .background(color.opacity(0.15), in: Capsule())
+  }
+}
