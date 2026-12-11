@@ -45,6 +45,8 @@ pub(crate) struct Stopping<'a> {
     pub base: &'a str,
     /// The plan's `owner/name`: the stack's PR URLs must be on it.
     pub repo: &'a str,
+    /// The plan's model and effort, for the checkpoint turn.
+    pub claude: &'a crate::plan::Claude,
     /// The credentials' variables, for any last exec.
     pub env: &'a [(String, String)],
     /// For a `blocked_auth`, whose credential failed, when known.

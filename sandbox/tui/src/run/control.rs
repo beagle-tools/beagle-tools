@@ -73,8 +73,8 @@ pub(crate) fn ls(home: &Path, out: &mut dyn Write) -> ExitCode {
     }
     let _ = writeln!(
         out,
-        "{:<42} {:<10} {:>7} {:>7} {:>8}  STOP REASON",
-        "ID", "STATUS", "ATTEMPT", "ROUND", "SPEND"
+        "{:<42} {:<10} {:>7} {:>7} {:>8}  {:<20} STOP REASON",
+        "ID", "STATUS", "ATTEMPT", "ROUND", "SPEND", "MODEL"
     );
     for id in ids {
         let layout = Layout::new(home, &id);
@@ -87,10 +87,11 @@ pub(crate) fn ls(home: &Path, out: &mut dyn Write) -> ExitCode {
                 };
                 let _ = writeln!(
                     out,
-                    "{id:<42} {status:<10} {:>7} {:>7} {:>8}  {}",
+                    "{id:<42} {status:<10} {:>7} {:>7} {:>8}  {:<20} {}",
                     s.attempt.max(1),
                     format!("{}/{}", s.round, s.max_rounds),
                     format!("${:.2}", s.cost_usd),
+                    s.model.as_deref().unwrap_or("default"),
                     s.stop_reason.as_deref().unwrap_or("-"),
                 );
             }

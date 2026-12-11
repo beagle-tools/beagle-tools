@@ -33,6 +33,7 @@ pub mod names;
 pub mod ports;
 pub mod prompts;
 pub mod rules;
+pub mod sandbox_plan;
 pub mod state;
 pub mod status;
 pub mod system;

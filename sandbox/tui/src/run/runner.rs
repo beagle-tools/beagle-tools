@@ -78,6 +78,7 @@ pub(crate) struct Runner<'a> {
 impl Runner<'_> {
     /// Runs the sandbox to the end.
     pub(crate) fn run(mut self) -> Outcome {
+        self.choose_claude();
         self.save();
         if self.manage_machine {
             match engine::ensure_machine(self.rt) {
@@ -312,6 +313,7 @@ impl Runner<'_> {
         let env = env_of(&self.creds);
         let state = self.state.clone();
         let repo = self.repo.full();
+        let claude = crate::plan::claude(&self.plan);
         let stopping = Stopping {
             rt: self.rt,
             names: &self.names,
@@ -320,6 +322,7 @@ impl Runner<'_> {
             state: &state,
             base: &self.repo.base,
             repo: &repo,
+            claude: &claude,
             env: &env,
             auth: self.auth,
             hard: self.hard,

@@ -199,6 +199,9 @@ pub(crate) fn prepare(
         parent: Some(parent),
         elapsed_before: elapsed,
         pid: 0,
+        // The last attempt's, so the runner can log a change.
+        model: old.model.clone(),
+        effort: old.effort.clone(),
         ..initial_state(id, max_rounds, &checked.limits)
     };
     folder::write_state(layout, &mut state)

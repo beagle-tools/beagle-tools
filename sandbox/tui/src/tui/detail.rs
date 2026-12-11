@@ -147,6 +147,13 @@ fn status_lines(open: &Open, row: &Row, now: OffsetDateTime) -> Vec<Line<'static
     };
     field("status", Span::styled(status, health_style(row.health)));
     field("attempt", Span::raw(s.attempt.max(1).to_string()));
+    if s.model.is_some() || s.effort.is_some() {
+        let choice = crate::plan::Claude {
+            model: s.model.clone(),
+            effort: s.effort.clone(),
+        };
+        field("claude", Span::raw(choice.describe()));
+    }
     field(
         "round",
         Span::raw(format!("{}/{} · {} turns", s.round, s.max_rounds, s.turns)),

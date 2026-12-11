@@ -17,6 +17,7 @@ mod manager;
 mod names;
 mod prompts;
 mod rules;
+mod sandbox_plan;
 mod security;
 mod status;
 mod stop;

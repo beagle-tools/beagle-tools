@@ -76,6 +76,9 @@ Frontmatter (between the `+++` lines):
 - `toolchains = ["rust"]`, `["python"]` or both when a Done-when command
   (or the work) needs `cargo` or `python3`/`pip`: the base image has
   neither. Leave `created` alone.
+- `model = "…"` and `effort = "…"` (low, medium, high, xhigh, max) only
+  when the user asks for a model or effort; unset, every round uses Claude
+  Code's defaults. A crew lead's plan gets them from crew.toml.
 
 | Section | Write |
 |---|---|

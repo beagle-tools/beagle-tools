@@ -13,6 +13,7 @@ mod frontmatter;
 mod parse;
 
 pub use check::{check, Problem};
+pub use frontmatter::EFFORTS;
 
 /// One fixed `##` section: its heading and the example line the template
 /// puts under it.
@@ -107,6 +108,59 @@ pub fn toolchains(text: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Claude Code's model and effort for every `claude -p` of a run: the
+/// frontmatter's `model` and `effort`. `None` leaves Claude Code's default.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Claude {
+    /// `--model`: a model id or alias.
+    pub model: Option<String>,
+    /// `--effort`: one of [`EFFORTS`].
+    pub effort: Option<String>,
+}
+
+impl Claude {
+    /// The flags they add to `claude -p`: `--model M`, `--effort E`, each
+    /// only when set.
+    #[must_use]
+    pub fn args(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(m) = &self.model {
+            out.extend(["--model".to_owned(), m.clone()]);
+        }
+        if let Some(e) = &self.effort {
+            out.extend(["--effort".to_owned(), e.clone()]);
+        }
+        out
+    }
+
+    /// For the log: `model opus, effort high`, or `Claude Code's defaults`.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        let model = self.model.as_deref().map(|m| format!("model {m}"));
+        let effort = self.effort.as_deref().map(|e| format!("effort {e}"));
+        let parts: Vec<String> = model.into_iter().chain(effort).collect();
+        if parts.is_empty() {
+            "Claude Code's defaults".to_owned()
+        } else {
+            parts.join(", ")
+        }
+    }
+}
+
+/// The plan's [`Claude`] choices; unset when absent or malformed
+/// ([`check`] reports the malformed cases).
+#[must_use]
+pub fn claude(text: &str) -> Claude {
+    let table = parse::parse(text)
+        .frontmatter
+        .and_then(|f| f.parse::<toml::Table>().ok())
+        .unwrap_or_default();
+    Claude {
+        model: frontmatter::model_of(&table).ok().flatten(),
+        effort: frontmatter::effort_of(&table).ok().flatten(),
+    }
+}
+
 /// The frontmatter's `title`, when there is one.
 #[must_use]
 pub fn title(text: &str) -> Option<String> {
@@ -151,3 +205,5 @@ pub fn valid_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_claude;

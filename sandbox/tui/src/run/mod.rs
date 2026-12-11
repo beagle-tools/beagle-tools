@@ -51,6 +51,8 @@ mod tests_loop;
 #[cfg(test)]
 mod tests_mirror;
 #[cfg(test)]
+mod tests_model;
+#[cfg(test)]
 mod tests_reasons;
 #[cfg(test)]
 mod tests_resume;
@@ -58,6 +60,8 @@ mod tests_resume;
 mod tests_stop;
 #[cfg(test)]
 mod tests_wip;
+
+pub(crate) use folder::initial_state;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -67,7 +71,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Instant;
 
-use folder::{Layout, Log, RunToml, State};
+use folder::{Layout, Log, RunToml};
 use graceful::Graceful;
 use hooks::WallClock;
 use runner::{Outcome, Runner};
@@ -383,18 +387,5 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
             let _ = writeln!(err, "{PROGRAM}: {why}");
             1
         }
-    }
-}
-
-/// `state.json` before the first round.
-pub(crate) fn initial_state(id: &str, max_rounds: u32, limits: &Limits) -> State {
-    State {
-        id: id.to_owned(),
-        max_rounds,
-        max_usd: limits.usd,
-        started: crate::now_rfc3339(),
-        pid: std::process::id(),
-        attempt: 1,
-        ..State::default()
     }
 }
