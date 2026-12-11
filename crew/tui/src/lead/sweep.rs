@@ -79,10 +79,36 @@ impl Crew<'_> {
                 windows.insert(now.rex.window_id);
             }
         }
-        out.extend(self.sweep_manager(&mut sessions, &mut windows));
+        out.extend(self.sweep_manager(&mut sessions, &mut windows, dry));
         out.extend(self.sweep_presences(&sessions, dry));
         out.extend(self.sweep_windows(&windows));
+        self.audit_findings(&out);
         out
+    }
+
+    /// Audits what the sweep did itself (`sweep.stale_presence`) and,
+    /// when run by hand, what it only reports (`sweep.orphan`,
+    /// `sweep.unknown_session`, `sweep.unknown_window`); the watcher's
+    /// sweep every 5 minutes would repeat those forever. Retires, resumes
+    /// and stops are audited where they happen.
+    fn audit_findings(&self, findings: &[Finding]) {
+        for f in findings {
+            let reported = matches!(f.kind, "orphan" | "unknown_session" | "unknown_window");
+            if f.kind == "stale_presence" || (reported && self.actor != super::Actor::Watcher) {
+                let project = if f.kind == "orphan" {
+                    f.subject.as_str()
+                } else {
+                    ""
+                };
+                self.audit(
+                    &format!("sweep.{}", f.kind),
+                    project,
+                    None,
+                    "ok",
+                    serde_json::json!({ "subject": f.subject, "detail": f.detail }),
+                );
+            }
+        }
     }
 
     /// One lead record.
@@ -173,8 +199,9 @@ impl Crew<'_> {
         &self,
         sessions: &mut BTreeSet<String>,
         windows: &mut BTreeSet<String>,
+        dry: bool,
     ) -> Option<Finding> {
-        let rec = match self.state.read_manager() {
+        let mut rec = match self.state.read_manager() {
             Ok(Some(rec)) => rec,
             Ok(None) => return None,
             Err(e) => return Some(finding(names::MANAGER_NAME, "error", e)),
@@ -184,6 +211,21 @@ impl Crew<'_> {
         windows.insert(rec.rex.window_id.clone());
         if matches!(rec.state, LeadState::Stopped | LeadState::Stopping) {
             return None;
+        }
+        if self.alive(&rec).is_some() {
+            return None;
+        }
+        if !dry && self.exited_cleanly(&rec) {
+            // Closed with /exit: it left on purpose, like a lead that exits 0.
+            let Ok(Some(_lock)) = self.try_lock(super::manager::LOCK) else {
+                return None;
+            };
+            let _ = self.stop_locked(&mut rec, true);
+            return Some(finding(
+                names::MANAGER_NAME,
+                "stopped",
+                "the manager exited by itself (exit 0); marked stopped",
+            ));
         }
         match self.alive(&rec) {
             Some(_) => None,

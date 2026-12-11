@@ -123,11 +123,18 @@ impl Crew<'_> {
             .rename_window(&rec.rex.session_id, &rec.rex.window_id, &label)
             .is_ok()
         {
+            self.audit(
+                "window.rename",
+                &project,
+                Some(&rec.session_id),
+                "ok",
+                json!({ "from": rec.window_label, "to": label }),
+            );
             rec.window_label = label;
         }
         self.state.write_lead(rec)?;
         let brains = BRAIN_WRITE_READY && !self.config.writable_brains(&project).is_empty();
-        self.type_line(rec, &retire_text(&project, brains), out);
+        self.type_line(rec, "retire", &retire_text(&project, brains), out);
         let limit = self.config.retire_timeout_secs().unwrap_or(1200);
         out.push(format!(
             "{project}: project closed; asked the lead for its lessons and final handoff \
@@ -166,6 +173,13 @@ impl Crew<'_> {
             }),
         );
         let path = self.state.retire_lead(&rec, now)?;
+        self.audit(
+            "lead.retire",
+            &project,
+            Some(&rec.session_id),
+            "ok",
+            json!({ "timed_out": timed_out, "asked": requested.is_some() }),
+        );
         out.push(format!(
             "{project}: lead retired; window closed, record moved to {}",
             path.display()

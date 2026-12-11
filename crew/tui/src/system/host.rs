@@ -124,4 +124,14 @@ impl Host for RealHost {
     fn sleep(&self, duration: Duration) {
         std::thread::sleep(duration);
     }
+
+    fn stop_sandbox(&self, id: &str) -> Result<(), String> {
+        let beagle = beagle_utils::process::which("beagle")
+            .map_or_else(|| "beagle".to_owned(), |p| p.display().to_string());
+        run(
+            Command::new(beagle).args(["sandbox", "stop", id]),
+            Duration::from_secs(60),
+        )
+        .map(drop)
+    }
 }

@@ -49,6 +49,7 @@ pub const BASE_DENY: &[&str] = &[
     "Bash(beagle sandbox run:*)",
     "Bash(beagle sandbox resume:*)",
     "Bash(beagle crew stop --all:*)",
+    "Bash(beagle crew unstop:*)",
     "Edit(~/.claude/settings*)",
     "Write(~/.claude/settings*)",
     "Edit(**/.claude/settings*)",

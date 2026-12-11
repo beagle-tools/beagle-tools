@@ -65,23 +65,13 @@ impl Crew<'_> {
     }
 
     /// Opens `spec` in the crew Rex session, creating the session when
-    /// there is none: the manager then becomes its first window; a lead
-    /// gets a window beside a first shell window labelled `manager`.
-    pub(super) fn open_window(
-        &self,
-        seat: Seat<'_>,
-        spec: &mut WindowSpec,
-    ) -> Result<(String, Created), String> {
-        let session = match self.rex.find_session(&self.rex_label)? {
-            Some(id) => id,
-            None if seat == Seat::Manager => {
-                let (id, created) = self.rex.new_session_with(&self.rex_label, spec)?;
-                spec.session.clone_from(&id);
-                return Ok((id, created));
-            }
-            None => self
-                .rex
-                .new_session(&self.rex_label, names::MANAGER_WINDOW)?,
+    /// there is none with `spec` as its first window (the manager or a
+    /// lead): no empty shell window is left beside it.
+    pub(super) fn open_window(&self, spec: &mut WindowSpec) -> Result<(String, Created), String> {
+        let Some(session) = self.rex.find_session(&self.rex_label)? else {
+            let (id, created) = self.rex.new_session_with(&self.rex_label, spec)?;
+            spec.session.clone_from(&id);
+            return Ok((id, created));
         };
         spec.session.clone_from(&session);
         Ok((session, self.rex.new_window(spec)?))

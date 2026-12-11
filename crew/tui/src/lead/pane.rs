@@ -14,12 +14,21 @@ const RETRIES: usize = 5;
 impl Crew<'_> {
     /// Types `line` and Enter into the lead's pane, then makes sure it was
     /// sent. A failure is a warning in `out`; the lead runs either way.
-    pub(super) fn type_line(&self, rec: &LeadRecord, line: &str, out: &mut Report) {
+    /// Audited as `nudge.sent` with its `kind` (`brief`, `restart`, `stop`,
+    /// `retire`), never its text.
+    pub(super) fn type_line(&self, rec: &LeadRecord, kind: &str, line: &str, out: &mut Report) {
         let (s, b) = (&rec.rex.session_id, &rec.rex.block_id);
         let sent = self.rex.send_text(s, b, line).and_then(|()| {
             self.host.sleep(self.timing.poll);
             self.rex.send_key(s, b, "enter")
         });
+        self.audit(
+            "nudge.sent",
+            &rec.project,
+            Some(&rec.session_id),
+            if sent.is_ok() { "ok" } else { "error" },
+            serde_json::json!({ "kind": kind }),
+        );
         if let Err(e) = sent {
             out.push(format!("warning: could not type into the lead's pane: {e}"));
             return;

@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use serde_json::json;
+
 use super::seat::Seat;
 use super::window::trust_message;
 use super::{Crew, Report};
@@ -64,13 +66,26 @@ impl Crew<'_> {
             }
         };
         let label = names::window_label(project, scout.current_task.as_deref());
-        let (rec, pid) = self.launch_new(
+        let (rec, pid) = match self.launch_new(
             project,
             names::lead_name(project),
             &dir,
             label,
             previous_sessions,
-        )?;
+        ) {
+            Ok(started) => started,
+            Err(e) => {
+                self.audit(
+                    "lead.start",
+                    project,
+                    None,
+                    "error",
+                    json!({ "error": crate::audit::first_line(&e) }),
+                );
+                return Err(e);
+            }
+        };
+        self.audit_launch("lead.start", &rec, pid, None);
         out.push(format!(
             "{project}: lead started (session {}, pid {pid}) in {}, window \"{}\"",
             rec.session_id,
@@ -85,7 +100,7 @@ impl Crew<'_> {
             ));
         }
         out.extend(self.attach(&rec, scout));
-        self.type_line(&rec, &brief_text(project), &mut out);
+        self.type_line(&rec, "brief", &brief_text(project), &mut out);
         Ok(out)
     }
 
@@ -163,14 +178,27 @@ impl Crew<'_> {
             return self.focus(&mut rec, scout, pid);
         }
         let label = names::window_label(&rec.project, scout.current_task.as_deref());
-        let pid = self.relaunch(&mut rec, label, exit_code)?;
+        let pid = match self.relaunch(&mut rec, label, exit_code) {
+            Ok(pid) => pid,
+            Err(e) => {
+                self.audit(
+                    "lead.resume",
+                    &rec.project,
+                    Some(&rec.session_id),
+                    "error",
+                    json!({ "error": crate::audit::first_line(&e), "exit_code": exit_code }),
+                );
+                return Err(e);
+            }
+        };
+        self.audit_launch("lead.resume", &rec, pid, exit_code);
         let mut out = vec![format!(
             "{}: lead resumed (session {}, pid {pid}), window \"{}\"",
             rec.project, rec.session_id, rec.window_label
         )];
         out.extend(self.prompt_warning(&rec));
         out.extend(self.attach(&rec, scout));
-        self.type_line(&rec, &restart_text(), &mut out);
+        self.type_line(&rec, "restart", &restart_text(), &mut out);
         Ok(out)
     }
 
@@ -193,10 +221,15 @@ impl Crew<'_> {
                     Seat::Manager => "beagle crew manager".to_owned(),
                     Seat::Lead(p) => format!("beagle crew lead {p}"),
                 };
-                return Err(format!(
-                    "{}: {recent} automatic restart(s) in the last 24 h ([leads] \
-                     max_restarts_per_day = {cap}); the user resumes it with `{again}`",
-                    rec.name
+                return Err(self.refuse(
+                    &rec.project,
+                    "max_restarts_per_day",
+                    format!(
+                        "{}: {recent} automatic restart(s) in the last 24 h ([leads] \
+                         max_restarts_per_day = {cap}); the user resumes it with `{again}`",
+                        rec.name
+                    ),
+                    json!({ "restarts": recent, "max": cap }),
                 ));
             }
         }
@@ -259,7 +292,7 @@ impl Crew<'_> {
             env: self.session_env(seat, &hooks),
             argv,
         };
-        let (session, created) = self.open_window(seat, &mut spec)?;
+        let (session, created) = self.open_window(&mut spec)?;
         rec.rex = RexIds {
             session_id: session.clone(),
             window_id: created.window_id.clone(),
@@ -282,6 +315,28 @@ impl Crew<'_> {
                 Err(e)
             }
         }
+    }
+
+    /// Audits a start or resume that came up: the session, model, effort,
+    /// window and pid (never the prompt's text).
+    pub(super) fn audit_launch(
+        &self,
+        action: &str,
+        rec: &LeadRecord,
+        pid: u32,
+        exit_code: Option<i32>,
+    ) {
+        let mut detail = json!({
+            "pid": pid,
+            "model": rec.model,
+            "effort": rec.effort,
+            "window": rec.window_label,
+            "role_prompt_sha256": rec.role_prompt_sha256,
+        });
+        if action.ends_with("resume") {
+            detail["exit_code"] = json!(exit_code);
+        }
+        self.audit(action, &rec.project, Some(&rec.session_id), "ok", detail);
     }
 
     /// Attaches the session to the current task, if any; a failure is a

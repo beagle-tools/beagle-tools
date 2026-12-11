@@ -14,6 +14,7 @@
 //! locks/<project>.lock     flock, held during start, resume, stop
 //! locks/leads.lock         flock, held while counting leads for max_leads
 //! STOP                     kill-switch latch: no start or resume while it exists
+//! audit.jsonl              every crew action (crate::audit; locks/audit.lock)
 //! prompts/lead-<sha>.md    the role prompt a session started with
 //! githooks/<hook>          the push guard leads' git runs (core.hooksPath)
 //! ```
@@ -29,6 +30,8 @@ use serde::{Deserialize, Serialize};
 /// The env var that moves the state folder (tests, drills).
 pub const STATE_ENV: &str = "BEAGLE_CREW_STATE";
 
+/// How many times [`StateDir::try_lock`] tries before it says "held".
+const TRY_LOCK_TRIES: u32 = 8;
 /// The state folder.
 #[derive(Debug, Clone)]
 pub struct StateDir {
@@ -73,7 +76,39 @@ impl StateDir {
 
     /// Whether the `STOP` latch is set.
     pub fn stop_latched(&self) -> bool {
-        self.root.join("STOP").exists()
+        self.stop_file().exists()
+    }
+
+    /// `<root>/STOP`.
+    pub fn stop_file(&self) -> PathBuf {
+        self.root.join("STOP")
+    }
+
+    /// Sets the `STOP` latch (when and by whom, as text). `Ok(false)` when
+    /// it was already set: the first setter's note stays.
+    pub fn set_stop(&self, now: i64, by: &str) -> Result<bool, String> {
+        if self.stop_latched() {
+            return Ok(false);
+        }
+        self.dir("").map_err(|e| format!("state folder: {e}"))?;
+        let path = self.stop_file();
+        let text = format!(
+            "set {} by {by}: nothing starts or resumes; `beagle crew unstop` clears it\n",
+            rfc3339(now)
+        );
+        beagle_utils::fs::write_atomic_with_mode(&path, text.as_bytes(), 0o600)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(true)
+    }
+
+    /// Removes the `STOP` latch; `Ok(false)` when it wasn't set.
+    pub fn clear_stop(&self) -> Result<bool, String> {
+        let path = self.stop_file();
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(format!("{}: {e}", path.display())),
+        }
     }
 
     /// Takes `locks/<name>.lock`, waiting for any other holder.
@@ -99,11 +134,18 @@ impl StateDir {
             .write(true)
             .mode(0o600)
             .open(path)?;
-        match file.try_lock() {
-            Ok(()) => Ok(Some(Lock(file))),
-            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-            Err(std::fs::TryLockError::Error(e)) => Err(e),
+        // A few quick retries: a child process this one is starting holds a
+        // copy of every open file until its exec, released lock included.
+        for _ in 0..TRY_LOCK_TRIES {
+            match file.try_lock() {
+                Ok(()) => return Ok(Some(Lock(file))),
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                Err(std::fs::TryLockError::Error(e)) => return Err(e),
+            }
         }
+        Ok(None)
     }
 
     /// `leads/<project>.json`.

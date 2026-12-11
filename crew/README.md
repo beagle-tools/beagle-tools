@@ -11,8 +11,9 @@ crew ships inside the one `beagle` binary; it has no release of its own.
 
 > **Status: in progress.** Built so far: the config file, the tool rules,
 > the role prompts, a lead's lifecycle (`start`, `lead`, `stop`, `ready`),
-> the manager (`manager`), the status report (`beagle crew`), and the
-> watcher with retire and sweep (`watch`, `sweep`). Workers come next. The design:
+> the manager (`manager`), the status report (`beagle crew`), the
+> watcher with retire and sweep (`watch`, `sweep`), and the kill switch,
+> limits and audit log (`stop --all`, `unstop`, `audit`). Workers come next. The design:
 > [`docs/design.md`](docs/design.md); the research behind it:
 > [`docs/research/`](docs/research/).
 
@@ -111,6 +112,7 @@ the window is labelled `<project> · <NN> <task>` (or `· idle`). A resume is
 ```sh
 beagle crew [status] [--json]        # every open project and what waits on you
 beagle crew manager [--fresh]        # open, focus or resume the manager chat
+beagle crew manager --stop           # stop it (/exit, then SIGTERM); shown as stopped
 ```
 
 `beagle crew` prints one line per open scout project (lead `alive`, `dead`,
@@ -165,6 +167,49 @@ beagle crew watch install|uninstall|status   # as launchd agent com.beagle.crew.
   `watch::Hooks` (other spools such as sandbox stops; a step after each
   sweep such as the brain outbox retry).
 
+## Kill switch, limits and the audit log
+
+```sh
+beagle crew stop --all [--yes]           # STOP, then every lead, the manager, crew's sandbox runs
+beagle crew unstop                       # clear STOP (the user only)
+beagle crew audit [--since 2h] [--project P] [--json]
+```
+
+- **`stop --all`** writes `<state>/STOP` first, so nothing new starts and
+  the watcher idles, then takes `leads.lock` and every lead's lock, types
+  the handoff request into every live lead and waits once for all of them
+  (at most 60 s, or `[leads] stop_timeout` if shorter), then `/exit`,
+  SIGTERM and closes each window. The manager is stopped the same way
+  without a handoff, then every sandbox run a lead record lists as running
+  (`workers[].sandbox_id`) gets `beagle sandbox stop`. Windows in crew's Rex
+  session that crew has no record of are reported, never closed. It asks
+  first on a terminal (`--yes` skips that) and works with a broken
+  crew.toml. Exit 1 when anything is still running.
+- **STOP** refuses `start`, `lead` (resume, `--fresh`), `manager` and every
+  automatic resume, with a message naming `beagle crew unstop`. Only the
+  user clears it: `unstop` is refused to the manager, leads and the watcher
+  in code and denied in every session's tool rules. Stopped leads stay
+  stopped after `unstop`.
+- **Limits in code:** `[limits] max_leads` on `start`, on a resume by
+  `start` or `lead`, and on the watcher's automatic resume (under
+  `leads.lock`); `[leads] max_restarts_per_day` on automatic resumes; a lead
+  (`BEAGLE_CREW_ROLE=lead`) may not run `start`, `lead`, `manager`,
+  `stop --all` or `manager --stop` (also denied by tool rules). A manager
+  that exited 0 (`/exit`) shows as `stopped`, not `dead`.
+- **`<state>/audit.jsonl`** (mode 0600, rotated at 10 MB, 5 kept; writers
+  hold `locks/audit.lock` and append whole lines): `{v, time, action,
+  result, actor{kind, project?, session?}, project, session, config,
+  detail}`. Actions: `lead.start|resume|fresh|stop|retire|dead`,
+  `manager.start|resume|fresh|stop`, `window.rename`, `nudge.sent` (its
+  kind only: brief, restart, stop, retire), `limit.refused` (`STOP`,
+  `max_leads`, `max_restarts_per_day`, `role`), `killswitch.on|off`,
+  `crew.stop_all`, `worker.stop`, `sweep.stale_presence`, and, from a sweep
+  run by hand, `sweep.orphan|unknown_session|unknown_window`;
+  `config.invalid` when a command refuses a broken crew.toml. The actor is
+  `BEAGLE_CREW_ROLE` (crew sets it in every session it starts; none means
+  `user`), attribution not authentication. Never logged: message and prompt
+  text.
+
 ## Code
 
 | Path | What |
@@ -174,10 +219,11 @@ beagle crew watch install|uninstall|status   # as launchd agent com.beagle.crew.
 | `tui/src/rules.rs` | A session's tool rules |
 | `tui/src/names.rs` | Slugs, `lead-<project>`, window labels, the current task |
 | `tui/src/state.rs` | The state folder: lead records, locks, `STOP`, ready marks |
+| `tui/src/audit.rs` | `audit.jsonl`: the writer (`Crew::audit`), reader and `beagle crew audit` output |
 | `tui/src/ports.rs` | The `Rex`, `Host` and `Scout` traits crew drives |
 | `tui/src/system/` | Their real versions: the `rex` CLI, this machine, `beagle scout` |
 | `tui/src/lead/` | `start`, `lead`, `stop`, `ready`, `manager` (`Crew`); `launch.rs` (new and resumed sessions), `window.rs` (the Rex window and its environment), `seat.rs` (manager or lead), `manager.rs`, `stop.rs`, `pane.rs` |
-| `tui/src/lead/` (cont.) | `retire.rs` (retire step), `upkeep.rs` (label refresh, crash recovery), `sweep.rs` |
+| `tui/src/lead/` (cont.) | `retire.rs` (retire step), `upkeep.rs` (label refresh, crash recovery), `sweep.rs`, `killswitch.rs` (`stop --all`, `unstop`, `manager --stop`) |
 | `tui/src/watch/` | The watcher (`mod.rs`: `Watcher::tick`, `Hooks`), the real-ports loop and `sweep` command (`run.rs`), the launchd agent (`service.rs`) |
 | `tui/src/status/` | `beagle crew`: the report from scout and crew state (`mod.rs`), `log.md` parsing (`log.rs`), table and JSON (`render.rs`) |
 | `tui/prompts/` | The role prompt templates |

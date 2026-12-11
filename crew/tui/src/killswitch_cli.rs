@@ -1,0 +1,126 @@
+//! `beagle crew stop --all`, `unstop` and `audit` on the real ports, and
+//! the `config.invalid` audit line.
+
+use std::ffi::OsString;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use crate::{audit, config, lead, ports, state, system, PROGRAM};
+
+/// Asks before `stop --all` on a terminal; refuses without one.
+pub(crate) fn confirm(out: &mut dyn Write, err: &mut dyn Write) -> bool {
+    use std::io::{BufRead as _, IsTerminal as _};
+    if !io::stdin().is_terminal() {
+        let _ = writeln!(
+            err,
+            "{PROGRAM}: stop --all stops every lead and the manager and sets STOP; pass --yes \
+             to confirm (stdin is not a terminal)"
+        );
+        return false;
+    }
+    let _ = write!(
+        out,
+        "Stop every lead and the manager, and set STOP so nothing starts until \
+         `beagle crew unstop`? [y/N] "
+    );
+    let _ = out.flush();
+    let mut answer = String::new();
+    let _ = io::stdin().lock().read_line(&mut answer);
+    if matches!(answer.trim(), "y" | "Y" | "yes") {
+        return true;
+    }
+    let _ = writeln!(err, "{PROGRAM}: not confirmed; nothing done");
+    false
+}
+
+/// `stop --all` and `unstop`: they must work with a broken crew.toml (the
+/// kill switch can't depend on it), so a config that doesn't load is a
+/// warning and the defaults are used (`quiet`: `unstop`, which reads none
+/// of it, says nothing).
+pub(crate) fn killswitch(
+    config: Option<OsString>,
+    quiet: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    f: impl FnOnce(&lead::Crew<'_>) -> Result<lead::Report, String>,
+) -> ExitCode {
+    let path = config
+        .map(PathBuf::from)
+        .or_else(config::default_path)
+        .unwrap_or_default();
+    let loaded = config::load(&path).unwrap_or_else(|problems| {
+        if quiet {
+            return config::Config::default();
+        }
+        let _ = writeln!(
+            err,
+            "{PROGRAM}: warning: {}: {} (going on with the defaults)",
+            path.display(),
+            problems.first().map_or("invalid", String::as_str)
+        );
+        config::Config::default()
+    });
+    crate::with_crew(&loaded, &path, err, |crew, err| match f(crew) {
+        Ok(lines) => {
+            for l in lines {
+                let _ = writeln!(out, "{l}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: {e}");
+            ExitCode::FAILURE
+        }
+    })
+}
+
+/// `beagle crew audit`: the audit log, filtered.
+pub(crate) fn audit(
+    since: Option<u64>,
+    project: Option<String>,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> ExitCode {
+    let Some(root) = state::StateDir::default_root() else {
+        let _ = writeln!(err, "{PROGRAM}: no state folder ($HOME is unset)");
+        return ExitCode::FAILURE;
+    };
+    let now = ports::Host::now(&system::RealHost);
+    let filter = audit::Filter {
+        since: since.map(|s| now - i64::try_from(s).unwrap_or(i64::MAX)),
+        project,
+    };
+    let lines = audit::query(&state::StateDir::new(root), &filter);
+    let text = if json {
+        lines
+            .iter()
+            .filter_map(|l| serde_json::to_string(l).ok())
+            .map(|l| l + "\n")
+            .collect()
+    } else if lines.is_empty() {
+        "no audit lines\n".to_owned()
+    } else {
+        audit::render(&lines)
+    };
+    let _ = out.write_all(text.as_bytes());
+    ExitCode::SUCCESS
+}
+
+/// Records `config.invalid` when a command refuses to act on crew.toml.
+pub(crate) fn audit_invalid_config(path: &Path, problems: &[String]) {
+    let Some(root) = state::StateDir::default_root() else {
+        return;
+    };
+    let now = ports::Host::now(&system::RealHost);
+    let mut line = audit::Line::new(
+        now,
+        "config.invalid",
+        "refused",
+        audit::ActorView::of(lead::Actor::from_env()),
+    );
+    line.config = Some(path.display().to_string());
+    line.detail = serde_json::json!({ "problems": problems.len() });
+    let _ = audit::append(&state::StateDir::new(root), &line);
+}
