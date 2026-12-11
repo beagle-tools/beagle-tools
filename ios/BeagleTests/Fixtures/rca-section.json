@@ -1,0 +1,6 @@
+{
+    "id": "2026-05-12-example-checkout-timeouts",
+    "name": "root-cause",
+    "title": "Root Cause",
+    "markdown": "# What happened\n\n1. Checkout requests began timing out under normal peak traffic.\n2. Requests were waiting on a database connection that never became free.\n3. The connection pool had been reduced to a size below what peak\n   checkout traffic requires.\n4. A configuration rollout intended for a lower-traffic environment was\n   applied to production checkout.\n\nThe change passed automated checks because the value was valid in\nisolation — the checks did not compare it against expected traffic.\n"
+}

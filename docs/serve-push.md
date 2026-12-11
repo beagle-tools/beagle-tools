@@ -547,8 +547,8 @@ the orchestrator (`rca/lib/agent/src/orchestrator/mod.rs`) writes it.
 - `body` is the PR's URL, or the last attempt's error cut to 240
   characters (`It stopped without saying why.` when it is empty). Never the
   session's log, the prompt or `remediation.md`.
-- `link` is `beagle://rca/<id>`. The app has no RCA screens yet, so a tap
-  opens its home screen.
+- `link` is `beagle://rca/<id>`; a tap opens that RCA in the app's RCA
+  screens.
 
 **When it's written.**
 

@@ -1,0 +1,103 @@
+{
+    "rcas": [
+        {
+            "id": "2026-12-01-example-queue-backlog",
+            "title": "Job queue backlog after a worker deploy",
+            "severity": "critical",
+            "status": "investigating",
+            "created": "2026-12-01T09:12:00Z",
+            "updated": null,
+            "systems": [
+                "worker",
+                "job-queue"
+            ],
+            "tags": [
+                "queue"
+            ],
+            "prs": [],
+            "published": false,
+            "published_at": null,
+            "archived": false
+        },
+        {
+            "id": "2026-11-20-example-login-errors",
+            "title": "Login errors after a session-store failover",
+            "severity": "medium",
+            "status": "review",
+            "created": "2026-11-20T15:40:00Z",
+            "updated": "2026-11-21T10:05:00Z",
+            "systems": [
+                "auth",
+                "session-store"
+            ],
+            "tags": [
+                "auth"
+            ],
+            "prs": [
+                "https://github.com/acme/widgets/pull/57",
+                "https://github.com/acme/docs-site/pull/8"
+            ],
+            "published": false,
+            "published_at": null,
+            "archived": false
+        },
+        {
+            "id": "2026-11-02-example-stale-cache",
+            "title": "Stale prices served from the edge cache",
+            "severity": "low",
+            "status": "agent",
+            "created": "2026-11-02T08:00:00Z",
+            "updated": null,
+            "systems": [
+                "edge-cache"
+            ],
+            "tags": [],
+            "prs": [],
+            "published": false,
+            "published_at": null,
+            "archived": false
+        },
+        {
+            "id": "2026-05-12-example-checkout-timeouts",
+            "title": "Checkout timeouts during a config rollout",
+            "severity": "high",
+            "status": "finished",
+            "created": "2026-07-17T20:39:43.814699Z",
+            "updated": "2026-07-17T20:40:51.460283Z",
+            "systems": [
+                "checkout-api",
+                "config-service"
+            ],
+            "tags": [],
+            "prs": [
+                "https://github.com/acme/widgets/pull/42"
+            ],
+            "published": true,
+            "published_at": "2026-07-17T20:40:51.460274Z",
+            "archived": false
+        },
+        {
+            "id": "2026-10-01-example-dns-blip",
+            "title": "A short DNS blip for internal names",
+            "severity": "info",
+            "status": "finished",
+            "created": "2026-10-01T12:00:00Z",
+            "updated": "2026-10-02T09:00:00Z",
+            "systems": [
+                "dns"
+            ],
+            "tags": [],
+            "prs": [],
+            "published": false,
+            "published_at": null,
+            "archived": true
+        }
+    ],
+    "broken": [
+        {
+            "dir": "half-written",
+            "reason": "rca.toml: missing field `title`"
+        }
+    ],
+    "warnings": []
+}

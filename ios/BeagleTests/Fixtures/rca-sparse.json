@@ -1,0 +1,72 @@
+{
+    "rca": {
+        "id": "2026-12-01-example-queue-backlog",
+        "title": "Job queue backlog after a worker deploy",
+        "severity": "critical",
+        "status": "investigating",
+        "created": "2026-12-01T09:12:00Z",
+        "updated": null,
+        "systems": [
+            "worker",
+            "job-queue"
+        ],
+        "tags": [
+            "queue"
+        ],
+        "prs": [],
+        "published": false,
+        "published_at": null,
+        "archived": false
+    },
+    "tickets": [
+        "https://github.com/acme/widgets/issues/51"
+    ],
+    "sections": [
+        {
+            "name": "summary",
+            "title": "Summary",
+            "present": true
+        },
+        {
+            "name": "timeline",
+            "title": "Timeline",
+            "present": false
+        },
+        {
+            "name": "root-cause",
+            "title": "Root Cause",
+            "present": false
+        },
+        {
+            "name": "impact",
+            "title": "Impact",
+            "present": false
+        },
+        {
+            "name": "remediation",
+            "title": "Fix",
+            "present": false
+        },
+        {
+            "name": "commands",
+            "title": "Commands",
+            "present": false
+        },
+        {
+            "name": "final-review",
+            "title": "Final Review",
+            "present": false
+        },
+        {
+            "name": "notes",
+            "title": "Notes",
+            "present": false
+        },
+        {
+            "name": "log",
+            "title": "Log",
+            "present": true
+        }
+    ],
+    "diagrams": []
+}

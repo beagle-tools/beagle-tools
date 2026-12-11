@@ -67,7 +67,7 @@ struct RootView: View {
       openedLink = nil
       path = toolPath
     } else if Tools.opensHome(url) {
-      // A push from a tool with no screen for its link yet (Standup, RCA…).
+      // A push from a tool in a link shape its screens don't know.
       openedLink = nil
       path = NavigationPath()
     } else {
@@ -76,9 +76,9 @@ struct RootView: View {
   }
 
   @ViewBuilder private func toolScreen(_ id: String) -> some View {
-    if let tool = Tools.named(id), let screen = tool.screen {
+    if let tool = Tools.named(id) {
       if let api = pairing.api {
-        screen(api).id(pairing.current?.server)
+        tool.screen(api).id(pairing.current?.server)
       } else {
         ContentUnavailableView {
           Label("Not paired", systemImage: tool.systemImage)

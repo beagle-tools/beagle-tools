@@ -1,0 +1,5 @@
+{
+    "name": "01-request-path.txt",
+    "text": "        BEFORE (during the incident)                 AFTER (resolved)\n\n  client ─▶ checkout-api ─▶ [pool: too small] BUG    client ─▶ checkout-api ─▶ [pool: right-sized] OK\n                 │              waiting…                            │              free connection\n                 ▼                                                  ▼\n             timeout (8% of attempts)                          order placed\n",
+    "ansi": "        BEFORE (during the incident)                 AFTER (resolved)\n\n  client ─▶ checkout-api ─▶ [pool: too small] \u001b[1;31mBUG\u001b[0m    client ─▶ checkout-api ─▶ [pool: right-sized] \u001b[1;32mOK\u001b[0m\n                 │              \u001b[31mwaiting…\u001b[0m                            │              free connection\n                 ▼                                                  ▼\n             \u001b[1;31mtimeout (8% of attempts)\u001b[0m                          \u001b[32morder placed\u001b[0m\n"
+}

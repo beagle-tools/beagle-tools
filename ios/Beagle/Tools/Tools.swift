@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Every tool the home screen lists, in order.
 ///
-/// A tool with screens is a folder here (`Scout/`, `Rex/`, `Agent/`, `Tandem/`, `Sandbox/`,
-/// `Recap/`, `Standup/`) with an entry point like ``ScoutTool``; the rest show as coming soon.
+/// Each tool is a folder here (`Scout/`, `Rex/`, `Agent/`, `Tandem/`, `Sandbox/`, `Recap/`,
+/// `Standup/`, `RCA/`) with an entry point like ``ScoutTool``.
 enum Tools {
   static let all: [Tool] = [
     ScoutTool.tool,
@@ -13,9 +13,7 @@ enum Tools {
     SandboxTool.tool,
     RecapTool.tool,
     StandupTool.tool,
-    .comingSoon(
-      .rca,
-      summary: "Root-cause analysis workspaces: what broke, why, and how to fix it"),
+    RcaTool.tool,
   ]
 
   /// The tool with this id, if the app knows it.
@@ -26,7 +24,7 @@ enum Tools {
   /// The tool routes its own link shapes. Nil for `beagle://pair` and links no tool knows.
   static func path(for url: URL) -> NavigationPath? {
     guard url.scheme?.lowercased() == "beagle", let id = url.host(), let tool = named(id),
-      tool.isAvailable, let routes = tool.routes?(url.pathComponents.filter { $0 != "/" })
+      let routes = tool.routes?(url.pathComponents.filter { $0 != "/" })
     else { return nil }
     var path = NavigationPath()
     path.append(HomeRoute.tool(id))
@@ -34,9 +32,9 @@ enum Tools {
     return path
   }
 
-  /// Whether `url` is a push's link from a tool the app can't open there yet (no screens, like
-  /// `beagle://rca/<id>`, or a shape its screens don't know): tapping it opens home rather
-  /// than mistaking it for a pairing link.
+  /// Whether `url` is a push's link from a tool in a shape its screens don't know (like
+  /// `beagle://scout/projects/<id>/log`): tapping it opens home rather than mistaking it for a
+  /// pairing link.
   static func opensHome(_ url: URL) -> Bool {
     guard url.scheme?.lowercased() == "beagle", let id = url.host()?.lowercased() else {
       return false

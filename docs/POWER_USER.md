@@ -412,8 +412,9 @@ summary and local comments, read-only), Sandbox (each `beagle sandbox`
 run's status, checkpoint, PR stack and recent proxy traffic, read-only),
 Recap (each recap's write-up and diagrams, diff and comment threads with
 their agent reviews, read-only), Standup (the latest report's overview,
-tickets and diagrams, older reports a tap away, read-only) and the
-server-mode card. rca shows as "coming soon".
+tickets and diagrams, older reports a tap away, read-only), RCA (each
+root-cause analysis's sections, diagrams, tickets and PRs, read-only) and the
+server-mode card.
 
 ## 10. Pairing and notification settings
 
