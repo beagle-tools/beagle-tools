@@ -2,14 +2,15 @@ import SwiftUI
 
 /// Every tool the home screen lists, in order.
 ///
-/// A tool with screens is a folder here (`Scout/`, `Rex/`, `Agent/`, `Tandem/`) with an entry point like
-/// ``ScoutTool``; the rest show as coming soon.
+/// A tool with screens is a folder here (`Scout/`, `Rex/`, `Agent/`, `Tandem/`, `Sandbox/`) with
+/// an entry point like ``ScoutTool``; the rest show as coming soon.
 enum Tools {
   static let all: [Tool] = [
     ScoutTool.tool,
     RexTool.tool,
     AgentTool.tool,
     TandemTool.tool,
+    SandboxTool.tool,
     .comingSoon(
       .recap,
       summary: "PR recaps: the diff plus a plain-language write-up of what it fixes and why"),
@@ -38,7 +39,7 @@ enum Tools {
   }
 
   /// Whether `url` is a push's link from a tool the app can't open there yet (no screens, like
-  /// `beagle://sandbox/<id>`, or a shape its screens don't know): tapping it opens home rather
+  /// `beagle://recap/<id>`, or a shape its screens don't know): tapping it opens home rather
   /// than mistaking it for a pairing link.
   static func opensHome(_ url: URL) -> Bool {
     guard url.scheme?.lowercased() == "beagle", let id = url.host()?.lowercased() else {

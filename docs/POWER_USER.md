@@ -406,7 +406,9 @@ is needed.
 **What's on the home screen:** Scout (projects, tasks, the log), Agent
 (agentd's jobs as workflows, runs, write-ups and logs), Rex (sessions that
 are done or need you), Tandem (the review queue and each PR's verdict,
-summary and local comments, read-only) and the server-mode card. recap,
+summary and local comments, read-only), Sandbox (each `beagle sandbox`
+run's status, checkpoint, PR stack and recent proxy traffic, read-only)
+and the server-mode card. recap,
 standup and rca show as "coming soon".
 
 ## 10. Pairing and notification settings

@@ -821,8 +821,8 @@ start and at each stop (`sandbox/docs/design.md`, "Stop reasons").
   password, key or auth, the word after `Bearer`) replaced with
   `[redacted]`, long paths cut to their last two parts, and the whole cut
   to 120 characters. Never a log, a diff or an environment.
-- `link` is `beagle://sandbox/<id>`. The app has no Sandbox screens yet,
-  so a tap opens its home screen.
+- `link` is `beagle://sandbox/<id>`: a tap opens that run's page in the
+  app's Sandbox tool (`GET /v1/sandbox/{id}`).
 
 **When it's written.**
 

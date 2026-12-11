@@ -2,7 +2,7 @@
 
 `beagle serve` answers read-only JSON over HTTPS so a phone app can show what
 the beagle TUIs show: scout projects, RCAs, PR recaps, standups, Tandem
-reviews and agentd's jobs and runs. It reads each store through that tool's
+reviews, agentd's jobs and runs, and `beagle sandbox` runs. It reads each store through that tool's
 own crate, the same way `beagle <tool>` does, so the phone sees exactly what
 the terminal sees.
 
@@ -179,7 +179,7 @@ other client is being turned away; the server log says why.
 ### `GET /v1/version`
 
 ```json
-{ "beagle": "0.3.2", "api": 1, "tools": ["scout", "rca", "recap", "standup", "tandem", "rex", "agent"] }
+{ "beagle": "0.3.2", "api": 1, "tools": ["scout", "rca", "recap", "standup", "tandem", "rex", "agent", "sandbox"] }
 ```
 
 `api` changes only on a breaking change to this document.
@@ -993,6 +993,91 @@ final answer), or a script's lines with their level and source.
   `result` and `ERROR` lines) for a week, then nothing, so `entries` may be
   short or `[]`. A live run is never pruned.
 - Poll a live run (`live: true`) for more; there is no streaming.
+
+## Sandbox
+
+Reads `beagle sandbox`'s run folders (`~/.local/state/beagle/sandbox/<id>/`:
+`run.toml`, `state.json`, the runner's `status.json`, `plan.md`,
+`checkpoint.md`, `out/stack.json`, `logs/runner.log` and
+`logs/proxy-access.log`) through `sandbox::view`, the same reads the
+sandbox TUI makes. Stopping and resuming stay on the Mac. Nothing comes
+from the Keychain, a run's env or its credentials; `last_event` and
+`detail` are scrubbed the way the run's pushes are (anything shaped like a
+token becomes `[redacted]`).
+
+### `GET /v1/sandbox`
+
+Every run, newest start first.
+
+```json
+{
+  "runs": [
+    {
+      "id": "fix-retry-3f9a",
+      "title": "Fix the retry loop",
+      "status": "blocked",
+      "live": false,
+      "attempt": 2,
+      "round": 4,
+      "max_rounds": 10,
+      "cost_usd": 2.1,
+      "max_usd": 5.0,
+      "started": "2026-12-10T11:00:00Z",
+      "updated": "2026-12-10T11:59:00Z",
+      "runtime_secs": 3540,
+      "last_event": "stopped: blocked_auth, exit 10",
+      "stop_reason": "blocked_auth",
+      "detail": "Claude's token was rejected (401)",
+      "link": "beagle://sandbox/fix-retry-3f9a"
+    }
+  ]
+}
+```
+
+- `status`: `starting` | `running` | `stopping` | `blocked`
+  (`blocked_auth`, `agent_blocked`, `critical_command`) | `done` |
+  `stopped` (a limit: `budget`, `timeout`, `no_progress`) | `killed` |
+  `failed` | `orphaned` (not ended, its runner is gone). `live` is `true`
+  for the first three.
+- `round`/`max_rounds`, `cost_usd`/`max_usd` and `runtime_secs` count
+  across every attempt; `attempt` goes up by one on each resume.
+- `started`/`updated` are this attempt's, `null` when unknown;
+  `stop_reason` and `detail` are `null` until it stops.
+- No run folders yet is an empty list.
+
+### `GET /v1/sandbox/{id}`
+
+The list's fields, plus:
+
+```json
+{
+  "checkpoint": "+++\nprs = [101]\n+++\n\n## Done\n- ...",
+  "prs": [
+    { "name": "01-retry-policy", "title": "the policy", "number": 101,
+      "url": "https://github.com/acme/widgets/pull/101" },
+    { "name": "02-client-retries", "title": "the client", "number": null, "url": null }
+  ],
+  "prs_planned": false,
+  "scout_project": "sandbox-fix-retry-3f9a",
+  "traffic": [
+    { "time": "2026-12-10T11:02:00Z", "method": "CONNECT", "host": "example.com",
+      "port": "443", "status": "403", "sent": 0, "received": 3870, "allowed": false }
+  ]
+}
+```
+
+- `checkpoint`: `checkpoint.md` as markdown (with its `+++` frontmatter),
+  `null` before the first stop.
+- `prs`: the stack in order, from `out/stack.json` while the run is live,
+  else `state.json`'s `stack`, else the checkpoint's `prs`, else the
+  plan's `## PRs` lines with `prs_planned: true`. `title` is the plan
+  line's scope; `number`/`url` are `null` until the PR is opened.
+- `scout_project`: the scout project the runner mirrors progress into
+  (`/v1/scout/projects/{scout_project}`).
+- `traffic`: the last 50 proxy rows, oldest first. `allowed` is `false`
+  for a refusal; `port`/`status` are `-` when squid logged none.
+- An id other than lowercase letters, digits, `-` and `_`: `400`. Unknown
+  run: `404`.
 
 ## Devices (push notifications)
 

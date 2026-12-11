@@ -1,0 +1,36 @@
+{
+    "id": "old-lint-0b2e",
+    "title": "Lint clean-up",
+    "status": "done",
+    "live": false,
+    "attempt": 1,
+    "round": 6,
+    "max_rounds": 10,
+    "cost_usd": 3.5,
+    "max_usd": 5.0,
+    "started": "2026-12-09T09:00:00Z",
+    "updated": "2026-12-09T09:45:00Z",
+    "runtime_secs": 2700,
+    "last_event": "stopped: done, exit 0",
+    "stop_reason": "done",
+    "detail": null,
+    "link": "beagle://sandbox/old-lint-0b2e",
+    "checkpoint": null,
+    "prs": [
+        {
+            "name": "01-extract-client",
+            "title": "move the client into its own module",
+            "number": null,
+            "url": null
+        },
+        {
+            "name": "02-api-docs",
+            "title": "write the endpoint reference",
+            "number": null,
+            "url": null
+        }
+    ],
+    "prs_planned": true,
+    "scout_project": "sandbox-old-lint-0b2e",
+    "traffic": []
+}

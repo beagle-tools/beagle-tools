@@ -39,7 +39,7 @@ impl Entry {
     }
 
     /// A text field, `-` when missing or empty.
-    fn text(&self, key: &str) -> String {
+    pub(crate) fn text(&self, key: &str) -> String {
         match self.fields.get(key) {
             Some(Value::String(s)) if !s.is_empty() => s.clone(),
             Some(Value::Number(n)) => n.to_string(),
@@ -48,7 +48,7 @@ impl Entry {
     }
 
     /// A byte count, 0 when missing or negative.
-    fn bytes(&self, key: &str) -> u64 {
+    pub(crate) fn bytes(&self, key: &str) -> u64 {
         self.fields.get(key).and_then(Value::as_u64).unwrap_or(0)
     }
 

@@ -23,6 +23,7 @@ pub(crate) fn unavailable() -> Stores {
         rex: Err("none in tests".into()),
         agent: Err("none in tests".into()),
         agent_investigations: None,
+        sandbox: Err("none in tests".into()),
     }
 }
 
@@ -86,6 +87,27 @@ fn an_unresolved_store_is_500_with_the_reason() {
         r.body["error"]["message"],
         "scout store unavailable: none in tests"
     );
+}
+
+#[test]
+fn sandbox_is_read_only_and_needs_the_token() {
+    let r = handle(&ctx(), &Request::get("/v1/sandbox", None));
+    assert_eq!(r.status, 401);
+    let r = handle(&ctx(), &Request::get("/v1/sandbox", Some(&bearer())));
+    assert_eq!(r.status, 500);
+    assert_eq!(
+        r.body["error"]["message"],
+        "sandbox store unavailable: none in tests"
+    );
+    let mut stop = Request::get("/v1/sandbox/fix-retry-3f9a", Some(&bearer()));
+    stop.method = Method::Post;
+    assert_eq!(handle(&ctx(), &stop).status, 405);
+    let r = handle(&ctx(), &Request::get("/v1/version", Some(&bearer())));
+    assert!(r.body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t == "sandbox"));
 }
 
 #[test]

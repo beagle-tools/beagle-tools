@@ -370,8 +370,9 @@ the App can't.
   tested against fakes and by hand with dummy credentials.
 - **PRs:** stop-time WIP PRs aren't titled "WIP:", and there is no summary
   written into the top PR beyond the stack table in every body.
-- **Phone:** progress and notifications only; there is no sandbox screen
-  in the iPhone app yet.
+- **Phone:** read-only. The iPhone app's Sandbox tool shows each run's
+  status, checkpoint, PR stack and recent traffic (a push opens its run),
+  but stopping and resuming stay on the Mac.
 - **`net` ids:** a sandbox can't be called `up` or `down`.
 
 ## Troubleshooting

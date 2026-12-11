@@ -17,7 +17,7 @@ struct ToolsTests {
     // The `beagle` subcommands that are tools (beagle/src/tools.rs, without serve), plus rex,
     // which `beagle serve` pushes for (docs/serve-push.md) without a subcommand of its own.
     let ids = Tools.all.map(\.id)
-    #expect(Set(ids) == ["scout", "rex", "recap", "standup", "rca", "tandem", "agent"])
+    #expect(Set(ids) == ["scout", "rex", "recap", "standup", "rca", "tandem", "agent", "sandbox"])
     #expect(Set(ids).count == ids.count)
   }
 
@@ -27,7 +27,7 @@ struct ToolsTests {
   }
 
   @Test func toolsWithoutScreensAreComingSoon() {
-    for tool in Tools.all where !["scout", "rex", "agent", "tandem"].contains(tool.id) {
+    for tool in Tools.all where !["scout", "rex", "agent", "tandem", "sandbox"].contains(tool.id) {
       #expect(!tool.isAvailable, "\(tool.id)")
     }
   }
@@ -35,6 +35,12 @@ struct ToolsTests {
   @Test func tandemHasScreens() {
     #expect(Tools.named("tandem")?.name == "Tandem")
     #expect(Tools.named("tandem")?.isAvailable == true)
+  }
+
+  @Test func sandboxHasScreens() {
+    #expect(Tools.named("sandbox")?.name == "Sandbox")
+    #expect(Tools.named("sandbox")?.isAvailable == true)
+    #expect(Tools.named("sandbox")?.systemImage == "shippingbox")
   }
 
   @Test func agentHasScreens() {
@@ -83,19 +89,18 @@ struct LinkTests {
     #expect(Tools.path(for: try #require(URL(string: "beagle://scout")))?.count == 1)
     #expect(Tools.path(for: try #require(URL(string: "beagle://pair?server=x&token=y"))) == nil)
     #expect(Tools.path(for: try #require(URL(string: "beagle://recap/x"))) == nil)
-    #expect(Tools.path(for: try #require(URL(string: "beagle://sandbox/fix-retry-3f9a"))) == nil)
+    let run = try #require(URL(string: "beagle://sandbox/fix-retry-3f9a"))
+    #expect(Tools.path(for: run)?.count == 2)
     #expect(Tools.path(for: try #require(URL(string: "https://scout/projects/p"))) == nil)
   }
 
   @Test func aPushLinkWithNoScreenOpensHome() throws {
-    for link in [
-      "beagle://sandbox/fix-retry-3f9a", "beagle://recap/widgets-12", "BEAGLE://Sandbox/x",
-    ] {
+    for link in ["beagle://recap/widgets-12", "BEAGLE://Recap/x", "beagle://rca/2026-12-01-x"] {
       #expect(Tools.opensHome(try #require(URL(string: link))), "\(link)")
     }
     for link in [
       "beagle://pair?server=x&token=y", "beagle://scout/projects/p", "https://sandbox/x",
-      "beagle://made-up-tool/x",
+      "beagle://made-up-tool/x", "beagle://sandbox/fix-retry-3f9a", "beagle://sandbox/Odd/x",
     ] {
       #expect(!Tools.opensHome(try #require(URL(string: link))), "\(link)")
     }
@@ -192,6 +197,36 @@ struct TandemLinkTests {
       #expect(TandemTool.links(segments)?.isEmpty == true, "\(segments)")
     }
     for text in ["beagle://tandem", "beagle://tandem/", "beagle://tandem/acme/widgets/pull/42"] {
+      #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
+    }
+  }
+}
+
+/// Where a sandbox push's link goes: `beagle://sandbox/<id>` (docs/serve-push.md, Sandbox).
+@MainActor
+struct SandboxLinkTests {
+  @Test func aRunLinkOpensThatRun() {
+    #expect(
+      SandboxTool.links(["fix-retry-3f9a"]).map { $0.map { $0 as? SandboxRunRoute } } == [
+        SandboxRunRoute(id: "fix-retry-3f9a", title: "fix-retry-3f9a")
+      ])
+  }
+
+  @Test func theRegistryOpensTheListThenTheRun() throws {
+    let link = try #require(URL(string: "beagle://sandbox/fix-retry-3f9a"))
+    let path = try #require(Tools.path(for: link))
+    var expected = NavigationPath()
+    expected.append(HomeRoute.tool("sandbox"))
+    expected.append(SandboxRunRoute(id: "fix-retry-3f9a", title: "fix-retry-3f9a"))
+    #expect(path == expected)
+    #expect(!Tools.opensHome(link))
+  }
+
+  @Test func anyOtherSandboxLinkOpensTheListNotThePairSheet() throws {
+    for segments in [[], [""], ["Fix"], ["-x"], ["a b"], ["fix-retry-3f9a", "log"]] {
+      #expect(SandboxTool.links(segments)?.isEmpty == true, "\(segments)")
+    }
+    for text in ["beagle://sandbox", "beagle://sandbox/", "beagle://sandbox/a/b"] {
       #expect(Tools.path(for: try #require(URL(string: text)))?.count == 1, "\(text)")
     }
   }

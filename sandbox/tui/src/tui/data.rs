@@ -142,7 +142,7 @@ pub(crate) fn rows(home: &Path, now: OffsetDateTime, alive: &dyn Fn(u32) -> bool
     rows
 }
 
-fn row(home: &Path, id: &str, now: OffsetDateTime, alive: &dyn Fn(u32) -> bool) -> Row {
+pub(crate) fn row(home: &Path, id: &str, now: OffsetDateTime, alive: &dyn Fn(u32) -> bool) -> Row {
     let layout = Layout::new(home, id);
     let (state, unreadable) = match folder::read_state(&layout) {
         Ok(s) => (s, None),
@@ -244,7 +244,7 @@ fn stack_of(layout: &Layout, id: &str, checkpoint: Option<&str>) -> (Vec<String>
 
 /// The checkpoint frontmatter's `prs`: numbers (the runner's, from
 /// `sbx-pr`), or strings or tables the agent added (`run::checkpoint`).
-fn prs(checkpoint: &str) -> Vec<String> {
+pub(crate) fn prs(checkpoint: &str) -> Vec<String> {
     let Some(rest) = checkpoint.trim_start().strip_prefix("+++") else {
         return Vec::new();
     };
@@ -272,7 +272,7 @@ fn prs(checkpoint: &str) -> Vec<String> {
 }
 
 /// The plan's `## PRs` lines: the stack it intends.
-fn planned_prs(plan: &str) -> Vec<String> {
+pub(crate) fn planned_prs(plan: &str) -> Vec<String> {
     let mut lines = plan.lines().skip_while(|l| l.trim() != "## PRs").skip(1);
     let mut out = Vec::new();
     for line in lines.by_ref() {
