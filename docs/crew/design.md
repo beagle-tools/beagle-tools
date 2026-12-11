@@ -86,15 +86,29 @@ Notes:
   names the model too. This is the one model choice crew cannot enforce
   outside the agent; a light worker costs no more than its lead could spend
   itself.
-- **Hard denies.** Each role is launched with `--disallowedTools` rules
-  (like agentd's GitHub write guard in `agent/daemon/src/runscript.rs`).
-  Leads: `gh pr merge`, `git push --force`/`-f`, pushes to the default branch,
-  `beagle sandbox run`/`resume`, `beagle crew start`, `beagle crew stop --all`,
-  edits to `~/.claude/settings*` and `crew.toml`. Manager: the same, plus
-  `Edit`/`Write` outside crew state. `[roles.*] deny` adds more; nothing
-  removes the built-in ones.
-- **Permission mode.** `[roles.*] permission_mode` is passed as
-  `--permission-mode`. Without it, Claude Code's default applies (it asks).
+- **Tool rules, the same way agentd does it.** Claude Code's own allow and
+  deny rules (`--allowedTools`, `--disallowedTools`) decide what each role
+  may run, exactly like `beagle agent` runs (`runner_command` in
+  `agent/daemon/src/runscript.rs`, deny list in `gitguard.rs`). Crew reuses
+  that code: the rule builder and the GitHub write guard move to a shared
+  crate (task 05), so agentd and crew enforce one list.
+  - **Allow** (`[roles.*] allow`): routine commands a role may run without
+    asking (tests, builds, `git` reads and branch pushes, `gh pr create`,
+    `beagle scout …`), so leads don't stall on prompts.
+  - **Deny** (built in, plus `[roles.*] deny`): leads may not run
+    `gh pr merge` (unless the project opts in, below), `git push --force`/`-f`,
+    pushes to the default branch, `beagle sandbox run`/`resume`, `beagle crew
+    start`, `beagle crew stop --all`, or edit `~/.claude/settings*` and
+    `crew.toml`. The manager: the same, plus `Edit`/`Write` outside crew
+    state. Deny wins over allow, and nothing removes the built-in denies.
+  - **Everything else** falls to Claude Code's normal behaviour: it asks in
+    the lead's pane, which is where Matt approves (see Approvals).
+- **Approvals happen in the lead's pane.** Matt approves a risky step by
+  typing in that lead's Rex window; the manager points him there. No crew
+  command or message counts as approval.
+- **Merge on green is per project.** `[projects.<slug>] merge_on_green =
+  true` drops `gh pr merge` from that lead's denies, and its prompt allows
+  merging only when every check is green. Off by default.
 
 ## Names
 
@@ -160,7 +174,7 @@ min_version = "2.1.300"            # crew refuses an older binary
 runner = "claude"                  # the only runner in v1
 model = "claude-sonnet-<version>"
 effort = "medium"                  # low|medium|high|xhigh|max
-permission_mode = "default"        # optional; passed as --permission-mode
+allow = []                         # optional; added to the role's built-in allow rules
 dir = "~/.local/state/beagle/crew/manager"   # optional; the manager's folder
 
 [roles.lead]
@@ -585,11 +599,11 @@ give up → request stays in the outbox; the watcher retries it each sweep
   `brain_conflict` result, and the lead rewrites its change, at most twice.
   Then, or if the lead has retired, the request stays in the outbox and the
   task is blocked ("brain write needs you") with both versions.
-- **Secret scan:** `gitleaks git --staged --redact` plus crew's own rules
-  (`password|secret|token|api key` followed by a value, private key blocks,
-  `user:pass@` URLs, long random strings, email addresses not in
-  `email_allowlist`). A hit aborts, is audited without the value, and blocks
-  the task. Crew never redacts silently.
+- **Secret scan:** an established scanner, not crew's own patterns:
+  `gitleaks git --staged --redact` with the default rules plus a small
+  crew config extending them (research found the defaults miss plain
+  `password: …` lines). Any hit aborts the write and blocks the task; the
+  scan runs again in the brain repo's pre-commit hook as a backstop.
 - Reads stay as today: from the user's checkout (`[[brains]] path`), or
   crew's clone after a fetch.
 
@@ -698,20 +712,15 @@ These feed the drills in task 15. Each must end in the "safe state".
   protocol.
 - Leads messaging each other; several machines; several users.
 
-## Open questions for the user
+## Decisions (Matt, 2026-12-11)
 
-1. **Approvals:** only by typing in the lead's pane (this design), or also a
-   Touch-ID-confirmed `beagle crew approve` from the manager chat in v1?
-2. **Merging:** leads never merge (this design, per the hardening rule).
-   Should a project be able to opt in to "merge when green" in crew.toml,
-   for repos where the user already allows it?
-3. **Lead permission mode:** default (asks, can stall unattended) or auto
-   with the hard denies? This design leaves it to `permission_mode`, unset.
-4. **Brain pushes:** crew pushes each write to the brain repo's `main` from
-   its own clone, without asking. Agreed?
-5. **Brain allowlist:** set per project in crew.toml (this design), or
-   derived from the project's repo owner?
-6. **Crashed leads:** auto-resume on by default with 3 restarts a day,
-   including after a Mac restart. Agreed, or resume only on request?
-7. **Role prompt updates:** warn and offer `--fresh` (this design), or start
-   a fresh session automatically on the next resume?
+1. **Approvals:** by typing in the lead's pane. No `crew approve` in v1.
+2. **Merging:** off by default; `merge_on_green = true` per project.
+3. **Lead permissions:** Claude Code's allow/deny tool rules, as agentd
+   uses them, shared code; anything not allowed asks in the pane.
+4. **Brain pushes:** crew pushes to the brain repo after an established
+   secret scanner (gitleaks) passes.
+5. **Brain allowlist:** per project in crew.toml.
+6. **Crashed leads:** resumed automatically, up to 3 times a day, also after
+   a Mac restart; then the manager reports it.
+7. **Role prompt updates:** warn and offer `beagle crew lead --fresh`.
