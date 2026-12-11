@@ -43,6 +43,13 @@ impl H {
         }
     }
 
+    /// The same harness with crew.toml replaced by `toml`.
+    pub(super) fn with_toml(mut self, toml: &str) -> Self {
+        self.path = self.fx.write(toml);
+        self.config = crate::config::load(&self.path).unwrap();
+        self
+    }
+
     pub(super) fn state(&self) -> StateDir {
         StateDir::new(self.fx.path("state"))
     }

@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::run;
-use crate::ports::{Scout, ScoutProject};
+use crate::ports::{Scout, ScoutProject, ScoutRow};
 
 const CALL: Duration = Duration::from_secs(20);
 
@@ -68,13 +68,57 @@ pub fn project_from_list(text: &str, slug: &str) -> Result<Option<ScoutProject>,
     }))
 }
 
-impl Scout for ScoutCli {
-    fn project(&self, slug: &str) -> Result<Option<ScoutProject>, String> {
-        let text = run(
+/// Every row of `beagle scout list --json` text.
+pub fn rows_from_list(text: &str) -> Result<Vec<ScoutRow>, String> {
+    let v: Value =
+        serde_json::from_str(text).map_err(|e| format!("beagle scout list --json: {e}"))?;
+    let rows = v
+        .as_array()
+        .ok_or("beagle scout list --json: expected an array")?;
+    Ok(rows.iter().map(row).collect())
+}
+
+fn row(r: &Value) -> ScoutRow {
+    let text = |key: &str| r.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    let ids = |key: &str| -> Vec<String> {
+        r.get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect()
+    };
+    let count = |key: &str| r.get(key).and_then(Value::as_u64).unwrap_or(0);
+    ScoutRow {
+        id: text("id"),
+        title: text("title"),
+        status: text("status"),
+        tasks_closed: count("tasks_closed"),
+        tasks_total: count("tasks_total"),
+        working: ids("working"),
+        waiting: ids("waiting"),
+        blocked: ids("blocked"),
+        dir: PathBuf::from(text("dir")),
+    }
+}
+
+impl ScoutCli {
+    fn list_text(&self) -> Result<String, String> {
+        run(
             Command::new(&self.beagle).args(["scout", "list", "--json"]),
             CALL,
-        )?;
-        project_from_list(&text, slug)
+        )
+    }
+}
+
+impl Scout for ScoutCli {
+    fn project(&self, slug: &str) -> Result<Option<ScoutProject>, String> {
+        project_from_list(&self.list_text()?, slug)
+    }
+
+    fn list(&self) -> Result<Vec<ScoutRow>, String> {
+        rows_from_list(&self.list_text()?)
     }
 
     fn attach(&self, project: &str, task: &str, session_id: &str) -> Result<(), String> {

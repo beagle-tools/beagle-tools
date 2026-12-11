@@ -310,9 +310,17 @@ impl Config {
     }
 }
 
-/// `~/.config/beagle/crew.toml` (honouring `XDG_CONFIG_HOME`).
+/// The env var naming the crew.toml to use when `--config` is not given.
+/// Crew sets it in the manager's session, so the manager's `beagle crew`
+/// commands read the same file it was started with.
+pub const CONFIG_ENV: &str = "BEAGLE_CREW_CONFIG";
+
+/// `$BEAGLE_CREW_CONFIG`, else `~/.config/beagle/crew.toml` (honouring
+/// `XDG_CONFIG_HOME`).
 pub fn default_path() -> Option<PathBuf> {
-    beagle_utils::paths::xdg_config_home().map(|d| d.join("beagle").join("crew.toml"))
+    beagle_utils::paths::env_path(CONFIG_ENV).or_else(|| {
+        beagle_utils::paths::xdg_config_home().map(|d| d.join("beagle").join("crew.toml"))
+    })
 }
 
 /// Reads, parses and validates `path`. `Err` holds every problem, each a

@@ -5,8 +5,23 @@ use std::ffi::OsString;
 /// What `beagle crew` was asked to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
-    /// `--help`, `-h`, `help`, or no arguments.
+    /// `--help`, `-h`, `help`.
     Help,
+    /// No arguments, `status`, or `[status] --json`: where every open
+    /// project stands and what waits on the user.
+    Status {
+        /// `--json`: for the manager.
+        json: bool,
+        /// `--config`.
+        config: Option<OsString>,
+    },
+    /// `manager [--fresh] [--config P]`: open, focus or resume the manager.
+    Manager {
+        /// `--fresh`: a new session instead of a resume.
+        fresh: bool,
+        /// `--config`.
+        config: Option<OsString>,
+    },
     /// `version`, `--version`, `-V`.
     Version,
     /// `config check [--config PATH]`.
@@ -60,8 +75,15 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         .collect::<Vec<_>>()
         .as_slice()
     {
-        [] | ["help" | "--help" | "-h"] => Ok(Command::Help),
+        ["help" | "--help" | "-h"] => Ok(Command::Help),
         ["version" | "--version" | "-V"] => Ok(Command::Version),
+        [] => Ok(Command::Status {
+            json: false,
+            config: None,
+        }),
+        ["status", ..] => status(&args[1..]),
+        [first, ..] if first.starts_with("--") => status(&args),
+        ["manager", ..] => manager(&args[1..]),
         ["config", "check", ..] => Ok(Command::ConfigCheck {
             config: config_flag(args.into_iter().skip(2))?,
         }),
@@ -72,6 +94,48 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         [verb @ ("start" | "lead" | "stop" | "ready"), ..] => lifecycle(verb, &args[1..]),
         [other, ..] => Err(format!("unknown command `{other}`")),
     }
+}
+
+/// `[status] [--json] [--config P]`.
+fn status(rest: &[OsString]) -> Result<Command, String> {
+    let (mut json, mut config) = (false, None);
+    let mut it = rest.iter();
+    while let Some(arg) = it.next() {
+        let text = arg.to_string_lossy();
+        match text.as_ref() {
+            "--json" => json = true,
+            "--config" => {
+                let v = it.next().cloned().ok_or("--config: needs a value")?;
+                set_once(&mut config, v, "--config")?;
+            }
+            t if t.starts_with("--config=") => {
+                set_once(&mut config, OsString::from(&t[9..]), "--config")?;
+            }
+            t => return Err(format!("status: unexpected `{t}`")),
+        }
+    }
+    Ok(Command::Status { json, config })
+}
+
+/// `manager [--fresh] [--config P]`.
+fn manager(rest: &[OsString]) -> Result<Command, String> {
+    let (mut fresh, mut config) = (false, None);
+    let mut it = rest.iter();
+    while let Some(arg) = it.next() {
+        let text = arg.to_string_lossy();
+        match text.as_ref() {
+            "--fresh" => fresh = true,
+            "--config" => {
+                let v = it.next().cloned().ok_or("--config: needs a value")?;
+                set_once(&mut config, v, "--config")?;
+            }
+            t if t.starts_with("--config=") => {
+                set_once(&mut config, OsString::from(&t[9..]), "--config")?;
+            }
+            t => return Err(format!("manager: unexpected `{t}`")),
+        }
+    }
+    Ok(Command::Manager { fresh, config })
 }
 
 /// `--config PATH` / `--config=PATH`, at most once; nothing else.

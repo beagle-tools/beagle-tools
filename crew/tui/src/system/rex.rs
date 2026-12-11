@@ -65,6 +65,29 @@ impl Rex for RexCli {
         string_at(&v, "/session_id")
     }
 
+    fn new_session_with(
+        &self,
+        label: &str,
+        spec: &WindowSpec,
+    ) -> Result<(String, Created), String> {
+        let cwd = spec.cwd.display().to_string();
+        let mut args: Vec<String> = ["new", label, "--window", &spec.label, "-c", &cwd, "--json"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        for (k, v) in &spec.env {
+            args.extend(["--env".to_owned(), format!("{k}={v}")]);
+        }
+        args.push("--".to_owned());
+        args.extend(spec.argv.iter().cloned());
+        let v = json(&run(Command::new(&self.bin).args(&args), CALL)?)?;
+        let created = Created {
+            window_id: string_at(&v, "/initial_windows/0/window_id")?,
+            block_id: string_at(&v, "/initial_windows/0/block_ids/0")?,
+        };
+        Ok((string_at(&v, "/session_id")?, created))
+    }
+
     fn new_window(&self, spec: &WindowSpec) -> Result<Created, String> {
         let cwd = spec.cwd.display().to_string();
         let mut args: Vec<String> = [

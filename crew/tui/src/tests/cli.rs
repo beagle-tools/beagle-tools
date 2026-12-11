@@ -13,7 +13,7 @@ fn p(args: &[&str]) -> Result<Command, String> {
 
 #[test]
 fn parses_help_version_and_config_check() {
-    assert_eq!(p(&[]), Ok(Command::Help));
+    assert_eq!(p(&["help"]), Ok(Command::Help));
     assert_eq!(p(&["--help"]), Ok(Command::Help));
     assert_eq!(p(&["-V"]), Ok(Command::Version));
     assert_eq!(
@@ -25,6 +25,47 @@ fn parses_help_version_and_config_check() {
     });
     assert_eq!(p(&["config", "check", "--config", "x.toml"]), with);
     assert_eq!(p(&["config", "check", "--config=x.toml"]), with);
+}
+
+#[test]
+fn parses_status_and_manager() {
+    let status = |json, config: Option<&str>| {
+        Ok(Command::Status {
+            json,
+            config: config.map(OsString::from),
+        })
+    };
+    assert_eq!(p(&[]), status(false, None));
+    assert_eq!(p(&["status"]), status(false, None));
+    assert_eq!(p(&["--json"]), status(true, None));
+    assert_eq!(p(&["status", "--json"]), status(true, None));
+    assert_eq!(
+        p(&["--json", "--config", "c.toml"]),
+        status(true, Some("c.toml"))
+    );
+    assert_eq!(p(&["--config=c.toml"]), status(false, Some("c.toml")));
+    assert_eq!(
+        p(&["manager"]),
+        Ok(Command::Manager {
+            fresh: false,
+            config: None
+        })
+    );
+    assert_eq!(
+        p(&["manager", "--fresh", "--config", "c.toml"]),
+        Ok(Command::Manager {
+            fresh: true,
+            config: Some("c.toml".into())
+        })
+    );
+    for bad in [
+        &["status", "extra"][..],
+        &["--jsn"],
+        &["manager", "x"],
+        &["manager", "--config"],
+    ] {
+        assert!(p(bad).is_err(), "{bad:?}");
+    }
 }
 
 #[test]

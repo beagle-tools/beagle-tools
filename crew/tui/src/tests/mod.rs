@@ -5,9 +5,11 @@ mod cli;
 mod config;
 mod fakes;
 mod lead;
+mod manager;
 mod names;
 mod prompts;
 mod rules;
+mod status;
 mod stop;
 
 use std::os::unix::fs::PermissionsExt;

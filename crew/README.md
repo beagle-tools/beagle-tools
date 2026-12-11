@@ -10,8 +10,9 @@ right model, folder and tool rules, watches them, and enforces the limits.
 crew ships inside the one `beagle` binary; it has no release of its own.
 
 > **Status: in progress.** Built so far: the config file, the tool rules,
-> the role prompts and a lead's lifecycle (`start`, `lead`, `stop`,
-> `ready`). The watcher, the manager and workers come next. The design:
+> the role prompts, a lead's lifecycle (`start`, `lead`, `stop`, `ready`),
+> the manager (`manager`) and the status report (`beagle crew`). The
+> watcher and workers come next. The design:
 > [`docs/design.md`](docs/design.md); the research behind it:
 > [`docs/research/`](docs/research/).
 
@@ -105,6 +106,35 @@ the window is labelled `<project> · <NN> <task>` (or `· idle`). A resume is
   `locks/`, `prompts/`, `githooks/`, `STOP`. `$BEAGLE_CREW_REX_SESSION`
   moves leads to another Rex session (tests and drills).
 
+## Status and the manager
+
+```sh
+beagle crew [status] [--json]        # every open project and what waits on you
+beagle crew manager [--fresh]        # open, focus or resume the manager chat
+```
+
+`beagle crew` prints one line per open scout project (lead `alive`, `dead`,
+`stopped`, `retired` or `none`; the current task `NN title` and its status;
+the project log's last line and its age), then **Waiting on you**: every
+`blocked` task across all projects, with its question (the block reason
+from the project log) and the window to answer it in (`crew · <label>`).
+`--json` is the same report for the manager. It reads `beagle scout list
+--json`, each project's `log.md` and task files, and crew's state; no model
+calls, no network. It works without a valid crew.toml and says so.
+
+`beagle crew manager` runs `claude` in window `manager` of the Rex session
+`crew` (its first window when it creates the session), named
+`crew-manager`, with `[roles.manager]` model and effort, the manager prompt
+and tool rules (no file edits), in `[roles.manager] dir` (default
+`<state>/manager`). It follows the lead rules: `locks/_manager.lock`, every
+sign of life checked before a resume, a live session already named
+`crew-manager` refused, `STOP` honoured, `--fresh` for a new session (a
+dead manager only). Its record is `<state>/manager.json`. Its environment
+carries `BEAGLE_CREW_CONFIG` (the crew.toml it was started with; also read
+by every crew command without `--config`), `BEAGLE_CREW_STATE` and, when
+set, `BEAGLE_CREW_REX_SESSION`, so the `beagle crew` commands it runs act on
+the same crew.
+
 ## Code
 
 | Path | What |
@@ -116,7 +146,8 @@ the window is labelled `<project> · <NN> <task>` (or `· idle`). A resume is
 | `tui/src/state.rs` | The state folder: lead records, locks, `STOP`, ready marks |
 | `tui/src/ports.rs` | The `Rex`, `Host` and `Scout` traits crew drives |
 | `tui/src/system/` | Their real versions: the `rex` CLI, this machine, `beagle scout` |
-| `tui/src/lead/` | `start`, `lead`, `stop`, `ready` (`Crew`); `launch.rs`, `stop.rs`, `pane.rs` |
+| `tui/src/lead/` | `start`, `lead`, `stop`, `ready`, `manager` (`Crew`); `launch.rs` (new and resumed sessions), `window.rs` (the Rex window and its environment), `seat.rs` (manager or lead), `manager.rs`, `stop.rs`, `pane.rs` |
+| `tui/src/status/` | `beagle crew`: the report from scout and crew state (`mod.rs`), `log.md` parsing (`log.rs`), table and JSON (`render.rs`) |
 | `tui/prompts/` | The role prompt templates |
 | `tui/src/prompts/` | Rendering them (`render`, `write_for_launch`) |
 | `tui/src/tests/` | CLI, config, rules, prompt and lifecycle tests (`fakes.rs`: fake Rex, host and scout; `snapshots/`: the rendered prompts) |

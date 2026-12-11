@@ -3,14 +3,16 @@
 //! (`crew/docs/design.md`).
 //!
 //! In progress. Built so far: the config file, the tool rules, the role
-//! prompts, and a lead's lifecycle (start, lead, stop, ready).
+//! prompts, a lead's lifecycle (start, lead, stop, ready), the manager
+//! (`manager`) and the status report (no arguments).
 //!
 //! ```text
 //! run ──▶ cli (parse, pure) ──▶ config check ──▶ config::load ──▶ resolved TOML, or every problem
 //! rules::tool_rules(config, session) ──▶ ToolRules (beagle_utils::claude_tools, shared with agentd)
 //! prompts::write_for_launch(state, role, Context) ──▶ <state>/prompts/<role>-<sha12>.md
-//! start|lead|stop|ready ──▶ lead::Crew (config, state, ports) ──▶ Rex, host, scout
-//!                            (system::* for real, tests/fakes.rs in tests)
+//! start|lead|stop|ready|manager ──▶ lead::Crew (config, state, ports) ──▶ Rex, host, scout
+//!                                    (system::* for real, tests/fakes.rs in tests)
+//! (no arguments) ──▶ Crew::status ──▶ status::render::{table, json}
 //! ```
 
 mod cli;
@@ -21,6 +23,7 @@ pub mod ports;
 pub mod prompts;
 pub mod rules;
 pub mod state;
+pub mod status;
 pub mod system;
 
 #[cfg(test)]
@@ -34,7 +37,8 @@ use std::process::ExitCode;
 use cli::Command;
 
 /// One line for `beagle help`.
-pub const ABOUT: &str = "a manager, a lead per scout project, and workers (in progress: leads)";
+pub const ABOUT: &str =
+    "a manager, a lead per scout project, and workers (in progress: leads, manager, status)";
 
 /// Prefix for every error line.
 const PROGRAM: &str = "beagle crew";
@@ -43,6 +47,15 @@ const PROGRAM: &str = "beagle crew";
 const HELP: &str = "\
 beagle crew — one manager chat, a lead per scout project, and workers.
 
+  beagle crew [status] [--json] [--config PATH]
+      every open scout project: its lead (alive, dead, stopped, retired,
+      none), current task, status, and last log line with its age; then
+      every blocked task's question and the window to answer it in.
+      --json for the manager. Reads files; no model calls
+  beagle crew manager [--fresh] [--config PATH]
+      open the manager chat (window `manager` in the Rex session `crew`,
+      named crew-manager, [roles.manager] model, effort and dir), focus it
+      when it runs, resume it when it died; never a second one
   beagle crew config check [--config PATH]
       validate crew.toml (default ~/.config/beagle/crew.toml) and print it
       with every default filled in, or every problem; exit 1 if any
@@ -80,6 +93,10 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     let mut out = io::stdout().lock();
     let mut err = io::stderr().lock();
     match command {
+        Command::Status { json, config } => status(config, json, &mut out, &mut err),
+        Command::Manager { fresh, config } => {
+            lifecycle(config, &mut out, &mut err, |crew| crew.manager(fresh))
+        }
         Command::Help => {
             let _ = out.write_all(HELP.as_bytes());
             ExitCode::SUCCESS
@@ -162,27 +179,7 @@ fn lifecycle(
             return ExitCode::FAILURE;
         }
     };
-    let Some(root) = state::StateDir::default_root() else {
-        let _ = writeln!(err, "{PROGRAM}: no state folder ($HOME is unset)");
-        return ExitCode::FAILURE;
-    };
-    let (rex, host, scout) = (
-        system::RexCli::default(),
-        system::RealHost,
-        system::ScoutCli::default(),
-    );
-    let crew = lead::Crew {
-        config: &loaded,
-        config_path: &path,
-        state: state::StateDir::new(root),
-        rex: &rex,
-        host: &host,
-        scout: &scout,
-        rex_label: names::rex_session(),
-        actor: lead::Actor::from_env(),
-        timing: lead::Timing::default(),
-    };
-    match f(&crew) {
+    with_crew(&loaded, &path, err, |crew, err| match f(crew) {
         Ok(lines) => {
             for l in lines {
                 let _ = writeln!(out, "{l}");
@@ -193,7 +190,83 @@ fn lifecycle(
             let _ = writeln!(err, "{PROGRAM}: {e}");
             ExitCode::FAILURE
         }
-    }
+    })
+}
+
+/// Runs `f` with a [`lead::Crew`] on the real ports.
+fn with_crew(
+    config: &config::Config,
+    path: &Path,
+    err: &mut dyn Write,
+    f: impl FnOnce(&lead::Crew<'_>, &mut dyn Write) -> ExitCode,
+) -> ExitCode {
+    let Some(root) = state::StateDir::default_root() else {
+        let _ = writeln!(err, "{PROGRAM}: no state folder ($HOME is unset)");
+        return ExitCode::FAILURE;
+    };
+    let (rex, host, scout) = (
+        system::RexCli::default(),
+        system::RealHost,
+        system::ScoutCli::default(),
+    );
+    let crew = lead::Crew {
+        config,
+        config_path: path,
+        state: state::StateDir::new(root),
+        rex: &rex,
+        host: &host,
+        scout: &scout,
+        rex_label: names::rex_session(),
+        actor: lead::Actor::from_env(),
+        timing: lead::Timing::default(),
+    };
+    f(&crew, err)
+}
+
+/// `beagle crew [status] [--json]`. Works without a valid crew.toml (the
+/// report reads only scout and crew state) and says so.
+fn status(
+    config: Option<OsString>,
+    json: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> ExitCode {
+    let path = config
+        .map(PathBuf::from)
+        .or_else(config::default_path)
+        .unwrap_or_default();
+    let (loaded, problem) = match config::load(&path) {
+        Ok(c) => (c, None),
+        Err(p) => (
+            config::Config::default(),
+            Some(format!(
+                "{}: {}{}; `beagle crew config check` lists every problem",
+                path.display(),
+                p.first().map_or("invalid", String::as_str),
+                if p.len() > 1 {
+                    format!(" (and {} more)", p.len() - 1)
+                } else {
+                    String::new()
+                }
+            )),
+        ),
+    };
+    with_crew(&loaded, &path, err, |crew, err| match crew.status() {
+        Ok(mut report) => {
+            report.warnings.extend(problem);
+            let text = if json {
+                status::render::json(&report) + "\n"
+            } else {
+                status::render::table(&report)
+            };
+            let _ = out.write_all(text.as_bytes());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: {e}");
+            ExitCode::FAILURE
+        }
+    })
 }
 
 /// `config check`: the resolved config on stdout, or every problem on

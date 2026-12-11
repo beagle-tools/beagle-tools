@@ -13,16 +13,20 @@
 //! ```
 
 mod launch;
+mod manager;
 mod pane;
+pub(crate) mod seat;
 mod stop;
+mod window;
 
 use std::path::Path;
 use std::time::Duration;
 
-use crate::config::{Config, RoleName};
+use crate::config::Config;
 use crate::names;
 use crate::ports::{Host, Rex, Scout, ScoutProject};
 use crate::state::{LeadRecord, LeadState, StateDir};
+use seat::Seat;
 
 pub use launch::{brief_text, restart_text};
 pub use stop::stop_text;
@@ -263,11 +267,10 @@ impl Crew<'_> {
             .count()
     }
 
-    /// Refuses when a live session other than `own` holds `lead-<project>`.
-    fn name_free(&self, project: &str, own: Option<&str>) -> Result<(), String> {
-        let name = names::lead_name(project);
+    /// Refuses when a live session other than `own` holds `name`.
+    fn name_free(&self, name: &str, own: Option<&str>) -> Result<(), String> {
         let taken = self.host.presences().into_iter().find(|p| {
-            p.name.as_deref() == Some(name.as_str())
+            p.name.as_deref() == Some(name)
                 && Some(p.session_id.as_str()) != own
                 && self.host.pid_alive(p.pid)
         });
@@ -298,7 +301,7 @@ impl Crew<'_> {
             rec.state = LeadState::Alive;
             rec.pid = Some(pid);
         }
-        self.state.write_lead(rec)?;
+        self.save(rec)?;
         if let Err(e) = self
             .rex
             .focus_window(&rec.rex.session_id, &rec.rex.window_id)
@@ -322,27 +325,39 @@ impl Crew<'_> {
         }
     }
 
-    /// The `--model` and `--effort` the lead role runs with now.
-    fn model_effort(&self) -> Result<(String, Option<String>), String> {
+    /// The `--model` and `--effort` the seat's role runs with now.
+    fn model_effort(&self, seat: Seat<'_>) -> Result<(String, Option<String>), String> {
+        let table = seat.table();
         let role = self
             .config
-            .role(RoleName::Lead)
-            .ok_or("crew.toml has no [roles.lead]")?;
-        let model = role.model.clone().ok_or("[roles.lead] has no model")?;
+            .role(seat.role())
+            .ok_or_else(|| format!("crew.toml has no {table}"))?;
+        let model = role
+            .model
+            .clone()
+            .ok_or_else(|| format!("{table} has no model"))?;
         Ok((model, role.effort.clone()))
+    }
+
+    /// Writes a lead's or the manager's record.
+    fn save(&self, rec: &LeadRecord) -> Result<(), String> {
+        Seat::of(rec).save(&self.state, rec)
     }
 
     /// A warning when the rendered role prompt changed since the session
     /// started (a resumed session keeps its first prompt).
     fn prompt_warning(&self, rec: &LeadRecord) -> Option<String> {
-        let ctx = crate::prompts::Context::lead(self.config, &rec.project, &rec.dir);
-        let sha =
-            crate::prompts::sha256_hex(&crate::prompts::render(crate::prompts::Role::Lead, &ctx));
+        let seat = Seat::of(rec);
+        let (role, ctx) = seat.prompt(self.config, &rec.dir);
+        let sha = crate::prompts::sha256_hex(&crate::prompts::render(role, &ctx));
+        let (who, fresh) = match seat {
+            Seat::Manager => ("manager", "beagle crew manager --fresh".to_owned()),
+            Seat::Lead(p) => ("lead", format!("beagle crew lead {p} --fresh")),
+        };
         (sha != rec.role_prompt_sha256).then(|| {
             format!(
-                "warning: the lead role prompt changed since this session started; it still \
-                 runs the old one. `beagle crew lead {} --fresh` starts a new session with it",
-                rec.project
+                "warning: the {who} role prompt changed since this session started; it still \
+                 runs the old one. `{fresh}` starts a new session with it"
             )
         })
     }

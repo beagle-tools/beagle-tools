@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::ports::{Created, Exit, Host, Presence, Rex, Scout, ScoutProject, WindowSpec};
+use crate::ports::{Created, Exit, Host, Presence, Rex, Scout, ScoutProject, ScoutRow, WindowSpec};
 use crate::state::StateDir;
 
 /// A fake process.
@@ -40,6 +40,8 @@ pub struct World {
     pub focused: Vec<String>,
     pub attached: Vec<(String, String, String)>,
     pub projects: BTreeMap<String, ScoutProject>,
+    /// What `Scout::list` answers.
+    pub rows: Vec<ScoutRow>,
     pub clock: i64,
     next: u32,
     pending_exit: Option<String>,
@@ -138,6 +140,17 @@ impl Rex for FakeRex<'_> {
         let id = w.id("session");
         w.sessions.push((id.clone(), label.to_owned()));
         Ok(id)
+    }
+
+    fn new_session_with(
+        &self,
+        label: &str,
+        spec: &WindowSpec,
+    ) -> Result<(String, Created), String> {
+        let id = self.new_session(label, &spec.label)?;
+        let mut spec = spec.clone();
+        spec.session.clone_from(&id);
+        Ok((id, self.new_window(&spec)?))
     }
 
     fn new_window(&self, spec: &WindowSpec) -> Result<Created, String> {
@@ -320,6 +333,10 @@ impl Host for FakeHost<'_> {
 impl Scout for FakeScout<'_> {
     fn project(&self, slug: &str) -> Result<Option<ScoutProject>, String> {
         Ok(self.0.borrow().projects.get(slug).cloned())
+    }
+
+    fn list(&self) -> Result<Vec<ScoutRow>, String> {
+        Ok(self.0.borrow().rows.clone())
     }
 
     fn attach(&self, project: &str, task: &str, session_id: &str) -> Result<(), String> {

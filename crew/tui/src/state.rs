@@ -2,6 +2,7 @@
 //! `~/.local/state/beagle/crew/` (mode 0700), or `$BEAGLE_CREW_STATE`.
 //!
 //! ```text
+//! manager.json             the manager's record (a LeadRecord named crew-manager)
 //! leads/<project>.json     one live or recent lead (LeadRecord), a cache:
 //!                          every command re-checks the live signals
 //! leads/<project>.ready    the lead's "handoff written" mark (beagle crew ready)
@@ -90,14 +91,7 @@ impl StateDir {
 
     /// The recorded lead of `project`, if any.
     pub fn read_lead(&self, project: &str) -> Result<Option<LeadRecord>, String> {
-        let path = self.lead_file(project);
-        match beagle_utils::fs::read_optional(&path) {
-            Ok(None) => Ok(None),
-            Ok(Some(text)) => serde_json::from_str(&text)
-                .map(Some)
-                .map_err(|e| format!("{}: {e}", path.display())),
-            Err(e) => Err(format!("{}: {e}", path.display())),
-        }
+        read_record(&self.lead_file(project))
     }
 
     /// Writes `record` atomically (mode 0600).
@@ -105,11 +99,23 @@ impl StateDir {
         let dir = self
             .dir("leads")
             .map_err(|e| format!("state folder: {e}"))?;
-        let path = dir.join(format!("{}.json", record.project));
-        let mut text = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
-        text.push('\n');
-        beagle_utils::fs::write_atomic_with_mode(&path, text.as_bytes(), 0o600)
-            .map_err(|e| format!("{}: {e}", path.display()))
+        write_record(&dir.join(format!("{}.json", record.project)), record)
+    }
+
+    /// `manager.json`.
+    pub fn manager_file(&self) -> PathBuf {
+        self.root.join("manager.json")
+    }
+
+    /// The manager's record, if any.
+    pub fn read_manager(&self) -> Result<Option<LeadRecord>, String> {
+        read_record(&self.manager_file())
+    }
+
+    /// Writes the manager's record atomically (mode 0600).
+    pub fn write_manager(&self, record: &LeadRecord) -> Result<(), String> {
+        self.dir("").map_err(|e| format!("state folder: {e}"))?;
+        write_record(&self.manager_file(), record)
     }
 
     /// Every recorded lead's project slug.
@@ -248,6 +254,23 @@ pub struct LeadRecord {
     /// Keys from later versions, kept untouched.
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+fn read_record(path: &Path) -> Result<Option<LeadRecord>, String> {
+    match beagle_utils::fs::read_optional(path) {
+        Ok(None) => Ok(None),
+        Ok(Some(text)) => serde_json::from_str(&text)
+            .map(Some)
+            .map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+fn write_record(path: &Path, record: &LeadRecord) -> Result<(), String> {
+    let mut text = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
+    text.push('\n');
+    beagle_utils::fs::write_atomic_with_mode(path, text.as_bytes(), 0o600)
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Unix seconds as RFC 3339 UTC (`2026-12-11T15:30:00Z`).
