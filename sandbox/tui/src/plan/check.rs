@@ -4,7 +4,7 @@
 use std::fmt;
 
 use super::parse::{parse, RawSection};
-use super::SECTIONS;
+use super::{OPTIONAL_SECTIONS, SECTIONS};
 
 /// One thing wrong with a plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +48,9 @@ pub fn check(text: &str) -> Vec<Problem> {
     let mut problems = super::frontmatter::problems(parsed.frontmatter);
 
     for raw in &parsed.sections {
+        if OPTIONAL_SECTIONS.contains(&raw.heading) {
+            continue;
+        }
         if !SECTIONS.iter().any(|s| s.heading == raw.heading) {
             problems.push(Problem::at(
                 raw.line,
@@ -86,6 +89,25 @@ pub fn check(text: &str) -> Vec<Problem> {
                         ),
                     ));
                 }
+            }
+        }
+    }
+    for heading in OPTIONAL_SECTIONS {
+        let found: Vec<&RawSection<'_>> = parsed
+            .sections
+            .iter()
+            .filter(|r| r.heading == *heading)
+            .collect();
+        if let [first, rest @ ..] = found.as_slice() {
+            problems.extend(super::decisions::problems(first, &content_lines(first)));
+            for dup in rest {
+                problems.push(Problem::at(
+                    dup.line,
+                    format!(
+                        "## {heading}: appears again (first at line {}); keep one",
+                        first.line
+                    ),
+                ));
             }
         }
     }
@@ -142,7 +164,7 @@ fn body_problems(raw: &RawSection<'_>) -> Vec<Problem> {
 /// The body's non-blank lines outside HTML comments, with line numbers.
 /// Lines inside fenced code blocks come back as `in_code`: they count as
 /// content but are never scanned for placeholders.
-fn content_lines(raw: &RawSection<'_>) -> Vec<Content> {
+pub(super) fn content_lines(raw: &RawSection<'_>) -> Vec<Content> {
     let mut out = Vec::new();
     let mut in_comment = false;
     let mut fence: Option<&str> = None;
@@ -196,13 +218,13 @@ fn content_lines(raw: &RawSection<'_>) -> Vec<Content> {
 
 /// One line of a section's content.
 #[derive(Debug)]
-struct Content {
+pub(super) struct Content {
     /// 1-based line number.
-    line: usize,
+    pub(super) line: usize,
     /// The text, HTML comments removed.
-    text: String,
+    pub(super) text: String,
     /// Inside a fenced code block.
-    in_code: bool,
+    pub(super) in_code: bool,
 }
 
 /// Every `<placeholder>` in `line`: a `<` not glued to a word (so

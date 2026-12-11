@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::{flag, Window, World};
-use crate::ports::{Created, Exit, Host, Presence, Rex, Scout, ScoutProject, ScoutRow, WindowSpec};
+use crate::ports::{
+    Created, Exit, Host, Presence, Rex, SandboxRun, SandboxStarted, Scout, ScoutProject, ScoutRow,
+    WindowSpec,
+};
 use crate::state::StateDir;
 
 /// [`Rex`] over the world.
@@ -286,6 +289,65 @@ impl Host for FakeHost<'_> {
         self.0.borrow_mut().sandboxes_stopped.push(id.to_owned());
         Ok(())
     }
+
+    fn sandbox_plan_check(&self, _plan: &Path) -> Result<(), String> {
+        match &self.0.borrow().plan_problems {
+            Some(p) => Err(p.clone()),
+            None => Ok(()),
+        }
+    }
+
+    fn sandbox_run(
+        &self,
+        plan: &Path,
+        project: &str,
+        task: &str,
+    ) -> Result<SandboxStarted, String> {
+        let text = std::fs::read_to_string(plan).map_err(|e| e.to_string())?;
+        let mut w = self.0.borrow_mut();
+        if let Some(e) = &w.sandbox_fails {
+            return Err(e.clone());
+        }
+        w.sandbox_runs
+            .push((text, project.to_owned(), task.to_owned()));
+        let id = format!("run-{}", w.sandbox_runs.len());
+        let run_dir = PathBuf::from(format!("/runs/{id}"));
+        w.sandbox_states.insert(
+            run_dir.clone(),
+            SandboxRun {
+                status: "running".to_owned(),
+                attempt: 1,
+                pid: 1,
+                ..SandboxRun::default()
+            },
+        );
+        Ok(SandboxStarted { id, run_dir })
+    }
+
+    fn sandbox_resume(&self, id: &str, plan: Option<&Path>) -> Result<(), String> {
+        let text = plan
+            .map(std::fs::read_to_string)
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        let mut w = self.0.borrow_mut();
+        if let Some(e) = &w.sandbox_fails {
+            return Err(e.clone());
+        }
+        w.sandbox_resumes.push((id.to_owned(), text));
+        let run = w
+            .sandbox_states
+            .entry(PathBuf::from(format!("/runs/{id}")))
+            .or_default();
+        run.attempt += 1;
+        "running".clone_into(&mut run.status);
+        run.stop_reason = None;
+        run.detail = None;
+        Ok(())
+    }
+
+    fn sandbox_state(&self, run_dir: &Path) -> Option<SandboxRun> {
+        self.0.borrow().sandbox_states.get(run_dir).cloned()
+    }
 }
 
 impl Scout for FakeScout<'_> {
@@ -302,6 +364,15 @@ impl Scout for FakeScout<'_> {
             project.to_owned(),
             task.to_owned(),
             session_id.to_owned(),
+        ));
+        Ok(())
+    }
+
+    fn block(&self, project: &str, task: &str, question: &str) -> Result<(), String> {
+        self.0.borrow_mut().blocked.push((
+            project.to_owned(),
+            task.to_owned(),
+            question.to_owned(),
         ));
         Ok(())
     }

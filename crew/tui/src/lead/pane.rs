@@ -24,7 +24,7 @@ impl Crew<'_> {
     /// first: a newline or escape sequence in it would press keys in the
     /// pane (submit early, type a second line), and crew's lines are fixed
     /// text anyway.
-    pub(super) fn type_line(&self, rec: &LeadRecord, kind: &str, line: &str, out: &mut Report) {
+    pub(crate) fn type_line(&self, rec: &LeadRecord, kind: &str, line: &str, out: &mut Report) {
         let line = &crate::names::clean(line, MAX_LINE);
         let (s, b) = (&rec.rex.session_id, &rec.rex.block_id);
         let sent = self.rex.send_text(s, b, line).and_then(|()| {

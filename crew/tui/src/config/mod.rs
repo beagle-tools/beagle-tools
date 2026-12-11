@@ -172,22 +172,31 @@ pub struct Workers {
     pub sandbox: SandboxWorkers,
 }
 
+/// Stop reasons the watcher may resume by itself, when listed in
+/// `[workers.sandbox] auto_resume`: the ones a plain resume can fix. The
+/// others need an answer, a bigger Budget or the user (see
+/// `crew/docs/design.md`, "Stop handling").
+pub const AUTO_RESUMABLE: &[&str] = &["killed", "no_progress"];
+
 /// `[workers.sandbox]`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct SandboxWorkers {
-    /// Whether crew may resume a stopped worker by itself (off).
-    pub auto_resume: bool,
-    /// Auto-resumes per scout task, when `auto_resume` is on (2).
+    /// Stop reasons the watcher resumes by itself, under the caps (none).
+    /// `false` (the old spelling) is the empty list.
+    #[serde(deserialize_with = "check::reasons_or_false")]
+    pub auto_resume: Vec<String>,
+    /// Resumes through crew per scout task, by the watcher or the lead
+    /// (2); past it only the user resumes.
     pub max_auto_resumes: u32,
-    /// USD a lead may add on resume, per task (0).
+    /// USD a lead may add to a worker's Budget on resume, per task (0).
     pub max_extra_spend: f64,
 }
 
 impl Default for SandboxWorkers {
     fn default() -> Self {
         Self {
-            auto_resume: false,
+            auto_resume: Vec::new(),
             max_auto_resumes: 2,
             max_extra_spend: 0.0,
         }
@@ -225,11 +234,16 @@ impl Default for Leads {
 pub struct Limits {
     /// Live leads at once (3).
     pub max_leads: u32,
+    /// Running sandboxed workers per lead (1).
+    pub max_workers_per_lead: u32,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { max_leads: 3 }
+        Self {
+            max_leads: 3,
+            max_workers_per_lead: 1,
+        }
     }
 }
 

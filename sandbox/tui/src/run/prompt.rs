@@ -71,7 +71,9 @@ pub(crate) fn build(r: &Inputs<'_>) -> String {
          `blocked_auth`.\n\
          7. If a command is refused and the message says the run stops, write your checkpoint and \
          end your turn. Never try to get around the proxy, the command policy or these rules.\n\
-         8. The plan is also at `{PLAN}`. Keep your scout project up to date as you go (below).\n\n",
+         8. The plan is also at `{PLAN}`. Keep your scout project up to date as you go (below). \
+         If it has a `## Decisions` section, each line answers a question asked before: follow \
+         it and don't ask it again.\n\n",
         round = r.round,
     );
     scout_format(&mut p, id);

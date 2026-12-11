@@ -206,9 +206,10 @@ brains = ["personal"]              # brains this project's lead may write
 brains = []                        # for projects not listed: write nowhere
 
 [workers.sandbox]
-auto_resume = false                # crew never resumes a stopped worker by itself
-max_auto_resumes = 2               # per scout task, when auto_resume is on
-max_extra_spend = 0.0              # USD a lead may add on resume, per task
+auto_resume = []                   # stop reasons the watcher resumes by itself: none
+                                   # (allowed: "killed", "no_progress"; `false` = [])
+max_auto_resumes = 2               # resumes through crew per scout task (lead or watcher)
+max_extra_spend = 0.0              # USD a lead may add to a Budget on resume, per task
 
 [leads]
 auto_resume = true                 # resume a lead that crashed (not one that exited 0)
@@ -218,6 +219,7 @@ stop_timeout = "5m"                # how long beagle crew stop waits for the han
 
 [limits]
 max_leads = 3                      # live leads at once
+max_workers_per_lead = 1           # running sandboxed workers per lead
 
 [brain_scan]
 email_allowlist = []               # addresses allowed in brain notes
@@ -227,8 +229,10 @@ Validation (task 05): known runner; `path` absolute, executable and at
 least `min_version`; effort in the list; model a non-empty string (checked
 again after launch, see the lifecycle); every brain `path` readable and
 `remote` set; every `projects.*.dir` exists and every `brains` entry names a
-`[[brains]]`; `max_leads ≥ 1`; `max_extra_spend ≥ 0`. Safe defaults: no
-sandbox auto-resume, no extra spend, three leads, write to no brain.
+`[[brains]]`; `max_leads ≥ 1`; `max_workers_per_lead ≥ 1`;
+`max_extra_spend ≥ 0`; `auto_resume` lists only `killed` and
+`no_progress`. Safe defaults: no sandbox auto-resume, no extra spend, three
+leads, one running sandboxed worker per lead, write to no brain.
 
 A project not listed under `[projects]` needs `beagle crew start <project>
 --dir <path>`; crew records the folder in the lead's state file and prints
@@ -276,9 +280,12 @@ brain/outbox/<id>.json      brain writes that gave up, retried after every sweep
   "window_label": "alpha · 03 add-retry",
   "started_at": "2026-12-11T15:30:00Z",
   "restarts": [{ "at": "…", "exit_code": 137, "by": "watcher" }],
-  "workers": [{ "sandbox_id": "alpha-03-3f9a", "task": "03",
-                "attempts": 2, "auto_resumes": 1, "extra_spend_usd": 0.0,
-                "status": "agent_blocked" }],
+  "workers": [{ "sandbox_id": "fix-retry-3f9a", "task": "03-add-retry",
+                "run_dir": "/Users/<you>/.local/state/beagle/sandbox/fix-retry-3f9a",
+                "attempts": 2, "auto_resumes": 0, "resumes": 1,
+                "extra_spend_usd": 0.0, "budget_usd": 10.0,
+                "status": "agent_blocked", "no_progress": 0, "handled": [1, 2],
+                "started_at": "…" }],
   "retire": { "requested_at": null, "ready_at": null }
 }
 ```
@@ -537,21 +544,34 @@ or unattended. The lead never runs `beagle sandbox` directly (it is denied);
 it goes through crew, which applies the caps:
 
 ```text
-beagle crew worker run  --project alpha --task 03 --plan plan.md
-beagle crew worker resume <sandbox-id> [--extra-spend 5] [--plan edited.md]
+beagle crew worker run <plan.md> [--task NN]
+beagle crew worker resume <sandbox-id> [--plan edited.md]
 ```
 
-`worker run` checks the plan (`beagle sandbox plan check`), runs the
-secret scan over `## Context`, fills `model`/`effort` from
-`[roles.sandbox_worker]` (`crew::sandbox_plan::with_sandbox_worker_model`, task 11), and calls `beagle sandbox run --detach
---scout-project alpha --scout-task 03` (task 12), so the run logs into the
-lead's task instead of a project of its own. It records the run in the lead's
-state and links it from the task.
+Both are a lead's alone (crew refuses anyone else, audited `limit.refused`
+role), act on the lead's own project (found from the lead's session among
+the command's parents) and are refused under `STOP`. `worker run` fills
+`model`/`effort` from `[roles.sandbox_worker]`
+(`crew::sandbox_plan::with_sandbox_worker_model`, task 11) into a copy of
+the plan in crew's state, checks it (`beagle sandbox plan check`), and calls
+`beagle sandbox run --detach --scout-project alpha --scout-task <the lead's
+current task, or --task>` (task 12), so the run logs into the lead's task
+and links itself from it. At most `[limits] max_workers_per_lead` (1) run
+at once per lead. It records the run in the lead's `workers[]` and audits
+`worker.run`. Not built yet: the secret scan over `## Context`, and naming
+the run `<project>-<NN>-…` (the id comes from the plan's title).
+
+`worker resume` resumes one of the lead's own stopped workers (`beagle
+sandbox resume --detach [--plan]`). It refuses a running or `done` worker,
+and one that stopped `blocked_auth` or `critical_command` (the user's to
+resume, with `beagle sandbox resume`). Extra spend is the `$` the edited
+plan's `## Budget` adds over the one in force; there is no separate flag.
 
 The plan carries what the worker needs, since it sees no brain and no user
 file: `## Context` holds excerpts the lead chose (see Brains), and a new
-`## Decisions` section (task 13, checked by `plan check`) holds answers given
-between attempts:
+`## Decisions` section (optional; `plan check` requires each line to be
+`- YYYY-MM-DD (who) Q: … A: …`) holds answers given between attempts. The
+plan is in every round's prompt, which tells the agent to follow them:
 
 ```markdown
 ## Decisions
@@ -577,10 +597,36 @@ happens next:
 | `blocked_auth` | **The user** | **Never** | Always a scout block naming the identity. The user fixes it and resumes from the lead's pane or the sandbox CLI. |
 | `critical_command` | **The user** | **Never** | Always a scout block with the refused command. The user edits the plan or does the step. |
 
-Caps are counted by crew per scout task, in the lead's state, and checked by
-`worker resume`, whoever calls it. A refused resume is audited as
-`limit.refused` and blocks the task. Duplicate stop events (the spool can
-repeat) are de-duplicated by `(sandbox id, attempt)`.
+Caps are counted by crew per scout task, in the lead's state: every resume
+through crew (the lead's `worker resume` and the watcher's) counts toward
+`max_auto_resumes`, and every Budget increase toward `max_extra_spend`. A
+refused resume is audited as `limit.refused` and blocks the task for the
+user, who can still resume with `beagle sandbox resume` himself. Duplicate
+stop events (the spool can repeat) are de-duplicated by `(sandbox id,
+attempt)`.
+
+**As built (task 13).** The watcher learns of a stop two ways: an event on
+the `sandbox` spool (`Hooks::on_event`), and a poll of every running
+worker's `state.json` with each 10 s live check (`Hooks::on_live`). The
+poll is needed: `killed` sends no event, and the runner sends its event
+before teardown ends, so a stop counts only once `state.json` says
+`stopped` (or `failed`, or the runner's pid is gone: `crashed`). Then:
+
+| Stop | Crew does |
+|---|---|
+| `done` | `[crew] Worker sbx-<id> done: <summary>. PRs: <urls>. Checkpoint: <path>. …` |
+| `blocked_auth`, `critical_command` | Blocks the task with one question for the user, tells the lead; audit `worker.escalated`. Never resumed by crew or the lead |
+| `killed` after `stop --all` | Recorded only (`stop --all` marks the worker first) |
+| A second `no_progress` on the task | Blocks the task, tells the lead |
+| Listed in `auto_resume` (`killed`, `no_progress`), under `max_auto_resumes` | Resumes it (`beagle sandbox resume --detach`), tells the lead; audit `worker.resume` by the watcher |
+| Listed, cap reached (or the resume failed) | Blocks the task, tells the lead |
+| Anything else (`agent_blocked`, `budget`, `timeout`, `no_progress`, `killed`, `failed`, `crashed`) | `[crew] Worker sbx-<id> stopped: <reason>. Summary: <s>. Checkpoint: <path>. Answer in the plan's ## Decisions and run beagle crew worker resume <id> --plan <edited plan>, or block the task for the user.` |
+
+`agent_blocked`, `budget` and `timeout` can't be in `auto_resume`: a plain
+resume can't answer a question or make room in the Budget. Summaries and
+paths come from the run (partly the agent's text): crew strips control,
+bidi and escape characters, cuts them (120 characters for a summary) and
+types one line of at most 400 characters. The audit log never holds them.
 
 ## Brains
 

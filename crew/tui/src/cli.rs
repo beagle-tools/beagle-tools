@@ -108,8 +108,9 @@ pub(crate) enum Command {
     WatchUninstall,
     /// `watch status`.
     WatchStatus,
-    /// `brain write --brain <name> <changes.json|->`: a lead's notes into
-    /// a brain.
+    /// `worker run|resume …`: a lead's sandboxed workers.
+    Worker(crate::worker::cli::Worker),
+    /// `brain write --brain <name> <changes.json|->`: a lead's notes into a brain.
     BrainWrite {
         /// The `[[brains]]` name.
         brain: String,
@@ -154,6 +155,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["audit", ..] => audit(&args[1..]),
         ["sweep", ..] => sweep(&args[1..]),
         ["brain", "write", ..] => crate::brain::cli::parse(&args[2..]),
+        ["worker", ..] => crate::worker::cli::parse(&args[1..]),
         ["brain", ..] => {
             Err("brain: expected `brain write --brain <name> <changes.json|->`".to_owned())
         }

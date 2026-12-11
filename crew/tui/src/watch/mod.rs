@@ -7,8 +7,9 @@
 //!               the events are handled once STOP is removed)
 //! scout spool (from the saved cursor) ──▶ projects with a lead
 //!     └▶ follow_project: closed → retire step; else window label
-//! other spools (Hooks::tools) ──▶ Hooks::on_event          (task 13: sandbox stops)
+//! other spools (Hooks::tools) ──▶ Hooks::on_event          (sandbox: a worker stopped)
 //! every 10 s   leads that should be running ──▶ recover (resume under the cap)
+//!              ──▶ Hooks::on_live                          (sandbox: poll running workers)
 //! every 60 s   every lead ──▶ follow_project (not every change writes an event)
 //! every 5 min  sweep (no waiting) ──▶ Hooks::on_sweep      (brain outbox retry)
 //! ```
@@ -40,9 +41,14 @@ pub trait Hooks {
     fn tools(&self) -> Vec<String> {
         Vec::new()
     }
-    /// One event from a [`Hooks::tools`] spool (task 13: a sandbox worker
+    /// One event from a [`Hooks::tools`] spool (a sandbox worker
     /// stopped). Returns lines for the log.
     fn on_event(&mut self, _crew: &Crew<'_>, _event: &Record) -> Vec<String> {
+        Vec::new()
+    }
+    /// Every live check (10 s): poll what has no event (a sandbox worker
+    /// killed, or whose runner died). Returns lines for the log.
+    fn on_live(&mut self, _crew: &Crew<'_>) -> Vec<String> {
         Vec::new()
     }
     /// After every sweep (the brain task: retry `brain/outbox/`). Returns
@@ -80,6 +86,64 @@ impl BrainHooks<Gitleaks> {
 impl<S: Scanner> Hooks for BrainHooks<S> {
     fn on_sweep(&mut self, crew: &Crew<'_>) -> Vec<String> {
         crew.brain_retry_outbox(&self.scanner, self.timing)
+    }
+}
+
+/// Sandboxed workers: their stops, from the `sandbox` spool and a poll
+/// (`crate::worker`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WorkerHooks;
+
+/// The sandbox's spool.
+pub const SANDBOX_TOOL: &str = "sandbox";
+
+impl Hooks for WorkerHooks {
+    fn tools(&self) -> Vec<String> {
+        vec![SANDBOX_TOOL.to_owned()]
+    }
+    fn on_event(&mut self, crew: &Crew<'_>, event: &Record) -> Vec<String> {
+        if event.tool == SANDBOX_TOOL {
+            crew.worker_event(event)
+        } else {
+            Vec::new()
+        }
+    }
+    fn on_live(&mut self, crew: &Crew<'_>) -> Vec<String> {
+        crew.poll_workers()
+    }
+}
+
+/// What `beagle crew watch` runs: workers' stops and the brain outbox.
+#[derive(Debug, Clone)]
+pub struct CrewHooks<S: Scanner> {
+    /// Sandboxed workers.
+    pub workers: WorkerHooks,
+    /// The brain outbox.
+    pub brain: BrainHooks<S>,
+}
+
+impl CrewHooks<Gitleaks> {
+    /// The real ones.
+    pub fn real() -> Self {
+        Self {
+            workers: WorkerHooks,
+            brain: BrainHooks::real(),
+        }
+    }
+}
+
+impl<S: Scanner> Hooks for CrewHooks<S> {
+    fn tools(&self) -> Vec<String> {
+        self.workers.tools()
+    }
+    fn on_event(&mut self, crew: &Crew<'_>, event: &Record) -> Vec<String> {
+        self.workers.on_event(crew, event)
+    }
+    fn on_live(&mut self, crew: &Crew<'_>) -> Vec<String> {
+        self.workers.on_live(crew)
+    }
+    fn on_sweep(&mut self, crew: &Crew<'_>) -> Vec<String> {
+        self.brain.on_sweep(crew)
     }
 }
 
@@ -184,6 +248,7 @@ impl<H: Hooks> Watcher<H> {
             for project in leads.difference(&touched) {
                 log.extend(check_alive(crew, project));
             }
+            log.extend(self.hooks.on_live(crew));
         }
         if now >= self.next_sweep {
             self.next_sweep = now + self.every.sweep;

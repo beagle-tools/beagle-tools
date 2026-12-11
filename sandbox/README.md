@@ -194,8 +194,11 @@ filled example: [`examples/plan.md`](examples/plan.md).
 | `## PRs` | The stack, one line per PR in order: `- 01-slug: what it holds`, numbered 01, 02, … Each becomes a draft PR based on the one before. |
 | `## Network` | Hosts to allow beyond the defaults (github, Anthropic, npm, PyPI, crates.io, STS), or "defaults only". `.example.com` covers subdomains. |
 | `## Budget` | Comma-separated clauses, any order, each optional: `2h` (or `90m`), `15 iterations`, `$10`, `4g memory`, `4 CPUs`, `3 rounds without progress`. Defaults: 4h, 30 iterations, $20, 4g, 4 CPUs, 3. |
+| `## Decisions` | Optional. Answers given between attempts, one per line: `- 2026-12-11 (lead) Q: retry on 429 too? A: yes, same backoff.` Add it to an edited plan to answer an `agent_blocked` stop, then `resume --plan`; the agent follows these and doesn't ask again. |
 
-`plan check` fails on a missing, empty, duplicate or unknown section,
+`plan check` fails on a missing, empty, duplicate or unknown section
+(`## Decisions` is the one optional one; each of its lines must be a dated
+`Q: … A: …`),
 leftover `<placeholder>` text (write a literal `<id>` in backticks), a Repo
 without `owner/name` and `base <branch>`, a Done when without a `- [ ]`
 item, PRs lines out of order, a Budget it can't read, a bad `AWS:` line,

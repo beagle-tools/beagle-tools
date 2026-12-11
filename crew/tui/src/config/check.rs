@@ -183,6 +183,27 @@ fn limits(config: &Config, out: &mut Vec<String>) {
     if config.limits.max_leads < 1 {
         out.push("limits.max_leads: must be at least 1".to_owned());
     }
+    if config.limits.max_workers_per_lead < 1 {
+        out.push("limits.max_workers_per_lead: must be at least 1".to_owned());
+    }
+    for reason in &config.workers.sandbox.auto_resume {
+        if !super::AUTO_RESUMABLE.contains(&reason.as_str()) {
+            out.push(
+                format!(
+                    "workers.sandbox.auto_resume: `{reason}` {}",
+                    match reason.as_str() {
+                        "blocked_auth" | "critical_command" => {
+                            "never resumes by itself: it always goes to the user"
+                        }
+                        "agent_blocked" | "budget" | "timeout" | "done" => {
+                            "can't be fixed by a plain resume: the lead answers or edits the plan"
+                        }
+                        _ => "is not a sandbox stop reason",
+                    }
+                ) + &format!(" (allowed: {})", super::AUTO_RESUMABLE.join(", ")),
+            );
+        }
+    }
     let spend = config.workers.sandbox.max_extra_spend;
     if !spend.is_finite() || spend < 0.0 {
         out.push(format!(
@@ -282,6 +303,28 @@ fn valid_rule(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
     let spec_ok = spec.is_none_or(|rest| rest.len() > 1 && rest.ends_with(')'));
     name_ok && spec_ok
+}
+
+/// `auto_resume = ["killed"]`, or `false` for none. `true` is refused: it
+/// would not say which stops.
+pub(super) fn reasons_or_false<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<String>, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        Flag(bool),
+        Reasons(Vec<String>),
+    }
+    match <Value as serde::Deserialize>::deserialize(d)? {
+        Value::Flag(false) => Ok(Vec::new()),
+        Value::Flag(true) => Err(serde::de::Error::custom(format!(
+            "workers.sandbox.auto_resume: list the stop reasons to resume, e.g. [\"killed\"] \
+             (allowed: {})",
+            super::AUTO_RESUMABLE.join(", ")
+        ))),
+        Value::Reasons(r) => Ok(r),
+    }
 }
 
 #[cfg(test)]

@@ -27,7 +27,7 @@ use crew::fakes::{FakeHost, FakeRex, World};
 use crew::lead::{Actor, Crew, Timing};
 use crew::state::{LeadRecord, StateDir};
 use crew::system::ScoutCli;
-use crew::watch::{Every, NoHooks, Watcher};
+use crew::watch::{Every, Hooks, NoHooks, Watcher};
 use tempfile::TempDir;
 
 /// The project the scenario runs; a second one proves STOP refuses starts.
@@ -126,12 +126,22 @@ impl Harness {
 
     /// The watcher `beagle crew watch` runs, on scout's real spool.
     pub fn watcher(&self) -> Watcher<NoHooks> {
-        let events = self.path("xdg-state").join("beagle").join("events");
-        Watcher::new(&self.state(), events, NoHooks, Every::default())
+        self.watcher_with(NoHooks)
+    }
+
+    /// The watcher with `hooks` (the sandbox workers' ones), following the
+    /// real spools in the scenario's events folder.
+    pub fn watcher_with<K: Hooks>(&self, hooks: K) -> Watcher<K> {
+        Watcher::new(&self.state(), self.events(), hooks, Every::default())
+    }
+
+    /// The events folder every spool is in.
+    pub fn events(&self) -> PathBuf {
+        self.path("xdg-state").join("beagle").join("events")
     }
 
     /// One watcher round, `secs` after the last one.
-    pub fn tick(&self, w: &mut Watcher<NoHooks>, secs: i64) -> Vec<String> {
+    pub fn tick<K: Hooks>(&self, w: &mut Watcher<K>, secs: i64) -> Vec<String> {
         self.world.borrow_mut().clock += secs;
         let now = self.world.borrow().clock;
         self.crew(Actor::Watcher, |c| w.tick(c, now))
@@ -204,6 +214,16 @@ impl Harness {
         let mut v: Vec<String> = w.open_windows().iter().map(|w| w.label.clone()).collect();
         v.sort();
         v
+    }
+
+    /// Everything typed into panes, in order.
+    pub fn typed_text(&self) -> Vec<String> {
+        self.world
+            .borrow()
+            .typed
+            .iter()
+            .map(|(_, t)| t.clone())
+            .collect()
     }
 
     /// The argv a window was opened with.
