@@ -30,6 +30,9 @@ beagle-utils = { workspace = true, features = ["events", "update"] }
 tandem-cli.workspace = true
 
 [dev-dependencies]
+# The crew lifecycle scenario (tests/crew_lifecycle) drives crew on its fakes.
+beagle-crew = { workspace = true, features = ["fakes"] }
+serde_json.workspace = true
 tempfile.workspace = true
 
 [lints]

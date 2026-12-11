@@ -228,4 +228,6 @@ beagle crew audit [--since 2h] [--project P] [--json]
 | `tui/src/status/` | `beagle crew`: the report from scout and crew state (`mod.rs`), `log.md` parsing (`log.rs`), table and JSON (`render.rs`) |
 | `tui/prompts/` | The role prompt templates |
 | `tui/src/prompts/` | Rendering them (`render`, `write_for_launch`) |
-| `tui/src/tests/` | CLI, config, rules, prompt and lifecycle tests (`fakes.rs`: fake Rex, host and scout; `snapshots/`: the rendered prompts) |
+| `tui/src/fakes/` | Fake Rex, host and scout over one `World`; crew's tests use them, other crates' tests through the `fakes` feature |
+| `tui/src/tests/` | CLI, config, rules, prompt and lifecycle unit tests (`snapshots/`: the rendered prompts) |
+| `../beagle/tests/crew_lifecycle/` | The end-to-end scenario: a real scout store (the `beagle` binary) and crew on the fakes, from `config check` to a retired lead, `stop --all` and `unstop`; the sandbox steps wait for task 13 (an ignored stub) |

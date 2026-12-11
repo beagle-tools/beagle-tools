@@ -1,0 +1,166 @@
+//! Fake Rex, host and scout over one shared [`World`]: windows run a fake
+//! `claude` that writes a presence file, obeys `/exit` and SIGTERM unless
+//! told not to, and can be `kill -9`ed.
+//!
+//! Compiled for crew's own tests and, with the `fakes` feature, for other
+//! crates' tests (`beagle/tests/crew_lifecycle/` pairs them with a real
+//! scout store). Never part of a build that ships.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use crate::ports::{Presence, ScoutProject, ScoutRow, WindowSpec};
+
+mod ports;
+
+pub use ports::{FakeHost, FakeRex, FakeScout};
+
+/// A fake process.
+#[derive(Debug, Clone)]
+pub struct Proc {
+    /// Still running.
+    pub alive: bool,
+    /// Its command line, for `pgrep`.
+    pub argv: String,
+    /// How it ended: 0 for a clean exit, 137 for `kill -9`.
+    pub exit_code: Option<i32>,
+}
+
+/// A fake window.
+#[derive(Debug, Clone)]
+pub struct Window {
+    /// The Rex session it is in.
+    pub session: String,
+    /// Its label.
+    pub label: String,
+    /// Its one block.
+    pub block: String,
+    /// What it was opened with.
+    pub spec: WindowSpec,
+    /// Closed by crew (or the fake SIGHUP).
+    pub closed: bool,
+}
+
+/// Everything the fakes share, plus knobs.
+#[allow(clippy::struct_excessive_bools)] // knobs, one per failure a test switches on
+#[derive(Debug, Default)]
+pub struct World {
+    /// Rex sessions as `(id, label)`.
+    pub sessions: Vec<(String, String)>,
+    /// Every window ever opened, by id.
+    pub windows: BTreeMap<String, Window>,
+    /// Block id → the pid running in it.
+    pub blocks: BTreeMap<String, u32>,
+    /// Every process, by pid.
+    pub procs: BTreeMap<u32, Proc>,
+    /// Claude's presence files (`~/.claude/sessions/<pid>.json`).
+    pub presences: Vec<Presence>,
+    /// Everything typed or pressed, as `(block, text)`; keys as `<key>`.
+    pub typed: Vec<(String, String)>,
+    /// Windows focused, in order.
+    pub focused: Vec<String>,
+    /// `scout task attach` calls as `(project, task, session)`.
+    pub attached: Vec<(String, String, String)>,
+    /// What `Scout::project` answers.
+    pub projects: BTreeMap<String, ScoutProject>,
+    /// What `Scout::list` answers.
+    pub rows: Vec<ScoutRow>,
+    /// The fake clock (Unix seconds); `Host::sleep` advances it.
+    pub clock: i64,
+    next: u32,
+    pending_exit: Option<String>,
+    input: Option<String>,
+    // Knobs.
+    /// `claude` dies at once: no process, no presence file.
+    pub claude_fails: bool,
+    /// The folder-trust dialog shows on screen.
+    pub trust_dialog: bool,
+    /// `~/.claude.json` has not trusted the folder.
+    pub untrusted: bool,
+    /// `/exit` does nothing.
+    pub ignores_exit: bool,
+    /// SIGTERM does nothing.
+    pub ignores_term: bool,
+    /// Enters lost before Claude's input box takes them (after a resume).
+    pub swallow_enters: u32,
+    /// When set, a lead asked to stop runs `beagle crew ready` here.
+    pub writes_handoff: Option<PathBuf>,
+    /// `beagle sandbox stop` calls.
+    pub sandboxes_stopped: Vec<String>,
+}
+
+impl World {
+    /// An empty world at a fixed clock, shared by the fakes.
+    pub fn new() -> RefCell<Self> {
+        RefCell::new(Self {
+            clock: 1_797_000_000,
+            next: 100,
+            ..Self::default()
+        })
+    }
+
+    fn id(&mut self, kind: &str) -> String {
+        self.next += 1;
+        format!("{kind}:{}", self.next)
+    }
+
+    /// A process outside crew (another session, a stray `--resume`).
+    pub fn spawn(&mut self, argv: &str) -> u32 {
+        self.next += 1;
+        let pid = self.next;
+        self.procs.insert(
+            pid,
+            Proc {
+                alive: true,
+                argv: argv.to_owned(),
+                exit_code: None,
+            },
+        );
+        pid
+    }
+
+    /// `kill -9`: the process dies (exit 137), its presence file stays.
+    pub fn kill9(&mut self, pid: u32) {
+        self.end(pid, 137);
+    }
+
+    fn end(&mut self, pid: u32, code: i32) {
+        if let Some(p) = self.procs.get_mut(&pid) {
+            if p.alive {
+                p.exit_code = Some(code);
+            }
+            p.alive = false;
+        }
+    }
+
+    /// A clean exit (0): the presence file goes too.
+    pub fn exit(&mut self, pid: u32) {
+        self.end(pid, 0);
+        self.presences.retain(|p| p.pid != pid);
+    }
+
+    fn press_enter(&mut self) {
+        if self.swallow_enters > 0 {
+            self.swallow_enters -= 1;
+        } else {
+            self.input = None;
+        }
+    }
+
+    /// Windows not closed.
+    pub fn open_windows(&self) -> Vec<&Window> {
+        self.windows.values().filter(|w| !w.closed).collect()
+    }
+
+    /// Whether `pid` runs.
+    pub fn alive(&self, pid: u32) -> bool {
+        self.procs.get(&pid).is_some_and(|p| p.alive)
+    }
+}
+
+/// The value after `flag` in `argv`.
+pub fn flag<'a>(argv: &'a [String], flag: &str) -> Option<&'a str> {
+    let i = argv.iter().position(|a| a == flag)?;
+    argv.get(i + 1).map(String::as_str)
+}
