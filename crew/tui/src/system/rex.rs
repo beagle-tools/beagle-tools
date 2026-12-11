@@ -190,4 +190,16 @@ impl Rex for RexCli {
             })
             .collect())
     }
+
+    fn kill_session(&self, session: &str) -> Result<(), String> {
+        // The id comes from a record, which is a file: never let it be
+        // read as a flag.
+        if session.is_empty() || session.starts_with('-') {
+            return Err(format!("not a Rex session id: {session:?}"));
+        }
+        match self.rex(&["kill", session]) {
+            Err(e) if !not_found(&e) => Err(e),
+            _ => Ok(()),
+        }
+    }
 }

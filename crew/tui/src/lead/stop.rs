@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use super::identity;
 use super::seat::Seat;
 use super::{Crew, Report};
 use crate::ports::Exit;
@@ -73,13 +74,14 @@ impl Crew<'_> {
         let _ = self.rex.send_key(&s, &b, "enter");
         let mut exit = self.rex.wait_exit(&s, &b, self.timing.exit);
         let mut forced = false;
+        let mut unverified = false;
         if !matches!(exit, Ok(Exit::Exited(_))) && self.host.pid_alive(pid) {
-            out.push(format!(
-                "{who}: /exit did not end it; sending SIGTERM to {pid}"
-            ));
-            self.host.terminate(pid)?;
-            forced = true;
-            exit = self.rex.wait_exit(&s, &b, TERM_WAIT);
+            if self.terminate_checked(rec, pid, &who, &mut out)? {
+                forced = true;
+                exit = self.rex.wait_exit(&s, &b, TERM_WAIT);
+            } else {
+                unverified = true;
+            }
         }
         if !rec.rex.window_id.is_empty() {
             self.rex.close_window(&s, &rec.rex.window_id)?;
@@ -94,9 +96,15 @@ impl Crew<'_> {
                 "error",
                 json!({ "pid": pid, "error": "still running after /exit, SIGTERM and close" }),
             );
+            let what = if unverified {
+                "/exit and closing its window (crew could not confirm it is this session's \
+                 claude, so sent no SIGTERM)"
+            } else {
+                "/exit, SIGTERM and closing its window"
+            };
             return Err(format!(
-                "{who}: pid {pid} is still running after /exit, SIGTERM and closing its \
-                 window; crew never kill -9s a session, so check it by hand"
+                "{who}: pid {pid} is still running after {what}; crew never kill -9s a \
+                 session, so check it by hand"
             ));
         }
         self.clean_presence(rec);
@@ -117,6 +125,39 @@ impl Crew<'_> {
         let code = code.map(|c| format!(" (exit {c})")).unwrap_or_default();
         out.push(format!("{who} stopped{code}; `{again}` resumes it"));
         Ok(out)
+    }
+
+    /// SIGTERM to `pid`, only when its command line is `rec`'s `claude`
+    /// with its session id; otherwise says so and audits
+    /// `sigterm.skipped`. Returns whether the signal was sent.
+    fn terminate_checked(
+        &self,
+        rec: &LeadRecord,
+        pid: u32,
+        who: &str,
+        out: &mut Report,
+    ) -> Result<bool, String> {
+        if self.is_session(rec, pid) {
+            out.push(format!(
+                "{who}: /exit did not end it; sending SIGTERM to {pid}"
+            ));
+            self.host.terminate(pid)?;
+            return Ok(true);
+        }
+        out.push(format!(
+            "{who}: /exit did not end it, and pid {pid}'s command line is not {} with \
+             session {}; not sending SIGTERM to a process crew can't attribute",
+            rec.claude.path.display(),
+            rec.session_id
+        ));
+        self.audit(
+            "sigterm.skipped",
+            &rec.project,
+            Some(&rec.session_id),
+            "refused",
+            json!({ "pid": pid, "reason": "command line does not match" }),
+        );
+        Ok(false)
     }
 
     /// Types the handoff request and waits for `beagle crew ready`, up to
@@ -143,10 +184,16 @@ impl Crew<'_> {
         format!("{project}: no handoff after {limit}s ([leads] stop_timeout); stopping anyway")
     }
 
-    /// Removes presence files of this session whose pid is gone.
+    /// Removes presence files of this session whose pid is gone, or now
+    /// runs something other than `claude` (a reused pid).
     pub(super) fn clean_presence(&self, rec: &LeadRecord) {
         for p in self.host.presences() {
-            if p.session_id == rec.session_id && !self.host.pid_alive(p.pid) {
+            let stale = !self.host.pid_alive(p.pid)
+                || self
+                    .host
+                    .command_line(p.pid)
+                    .is_some_and(|c| !identity::runs_claude(&c, &rec.claude.path));
+            if p.session_id == rec.session_id && stale {
                 self.host.remove_file(&p.file);
             }
         }

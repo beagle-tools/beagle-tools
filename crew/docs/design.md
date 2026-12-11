@@ -301,7 +301,9 @@ stale lock. Lock order is always `leads.lock` then `<project>.lock`.
 - `action`: `lead.start|resume|stop|retire|fresh`, `window.rename`,
   `nudge.sent`, `worker.run|resume|stop_seen|escalated`,
   `brain.write|conflict|scan_hit|outbox_retry`, `limit.refused`,
-  `killswitch.on|off`, `sweep.orphan`, `config.invalid`.
+  `killswitch.on|off`, `sweep.orphan`, `config.invalid` (from commands and
+  from the watcher, once per change of problems), `sigterm.skipped` (a pid
+  whose command line isn't the session's `claude`).
 - `actor.kind`: `user` (a terminal with no crew variables), `manager`,
   `lead`, `watcher`, `sweep`. Crew sets `BEAGLE_CREW_ROLE`,
   `BEAGLE_CREW_PROJECT` in each session it starts and checks
@@ -396,8 +398,16 @@ stale lock. Lock order is always `leads.lock` then `<project>.lock`.
 2. **Presence file** (fallback, also gives `idle`/`busy`): the
    `~/.claude/sessions/*.json` entry with our session id, then `kill -0 pid`.
    The file stays after `kill -9`, so the pid check is required.
-3. **Last resort** before any resume: `pgrep -f <session id>`. Any match
-   means a process is still using the session.
+3. **Last resort** before any resume: `pgrep -f <session id>`. A match
+   that is a `claude` naming the session id means it is still in use.
+
+A presence file's pid can be reused and `pgrep -f` also matches
+`less <id>.jsonl`, so crew reads the pid's command line
+(`ps -o command= -p <pid>`): a presence pid must still run `claude`, a
+pgrep match must be a `claude` naming the session id, and SIGTERM goes only
+to a pid whose command line is the recorded `claude` (or a `claude` binary)
+with the session id. Otherwise crew skips the signal, says so and audits
+`sigterm.skipped`.
 
 **Resume** (`beagle crew lead <project>`, or the watcher):
 

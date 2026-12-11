@@ -20,6 +20,7 @@
 //! ```
 
 mod fresh;
+pub mod identity;
 mod killswitch;
 mod launch;
 mod limits;
@@ -256,9 +257,10 @@ impl Crew<'_> {
     }
 
     /// Any sign of life, in the design's order: the Rex block's process,
-    /// the presence file with a running pid, then any process whose
-    /// command line holds the session id. Resuming a live session would
-    /// make a twin, so every check counts.
+    /// the presence file with a running pid that still runs `claude`, then
+    /// a `claude` whose command line names the session id. Resuming a live
+    /// session would make a twin, so every check counts; a reused pid
+    /// (a stale presence file) or a `less <id>.jsonl` doesn't.
     pub fn alive(&self, rec: &LeadRecord) -> Option<u32> {
         if !rec.rex.block_id.is_empty() {
             if let Ok(Some(pid)) = self.rex.block_pid(&rec.rex.session_id, &rec.rex.block_id) {
@@ -267,15 +269,18 @@ impl Crew<'_> {
                 }
             }
         }
-        let presence = self
-            .host
-            .presences()
-            .into_iter()
-            .find(|p| p.session_id == rec.session_id && self.host.pid_alive(p.pid));
+        let presence = self.host.presences().into_iter().find(|p| {
+            p.session_id == rec.session_id
+                && self.host.pid_alive(p.pid)
+                && self.runs_claude(rec, p.pid)
+        });
         if let Some(p) = presence {
             return Some(p.pid);
         }
-        self.host.pgrep(&rec.session_id).into_iter().next()
+        self.host
+            .pgrep(&rec.session_id)
+            .into_iter()
+            .find(|&pid| self.is_session(rec, pid))
     }
 
     /// Refuses when a live session other than `own` holds `name`.

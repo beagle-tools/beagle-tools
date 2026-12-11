@@ -70,6 +70,10 @@ pub trait Rex {
     /// The session's windows as `(window id, label)`; a missing session
     /// has none.
     fn list_windows(&self, session: &str) -> Result<Vec<(String, String)>, String>;
+    /// Ends the session with id `session` and everything in it
+    /// (`rex kill`). A session already gone is `Ok`. Crew calls it only on
+    /// its own session, by the id its records hold.
+    fn kill_session(&self, session: &str) -> Result<(), String>;
 }
 
 /// One `~/.claude/sessions/<pid>.json`: a Claude Code session that was
@@ -104,6 +108,9 @@ pub trait Host {
     fn pid_alive(&self, pid: u32) -> bool;
     /// Pids whose command line contains `needle` (`pgrep -f`).
     fn pgrep(&self, needle: &str) -> Vec<u32>;
+    /// `pid`'s command line (`ps -o command= -p <pid>`), or `None` when it
+    /// is gone or `ps` can't say.
+    fn command_line(&self, pid: u32) -> Option<String>;
     /// This process's parent, its parent, and so on up to launchd: who is
     /// running this crew command. A crew session's role checks use it, so
     /// unsetting `BEAGLE_CREW_ROLE` in a lead's shell doesn't make it the

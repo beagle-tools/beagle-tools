@@ -178,6 +178,16 @@ impl Host for RealHost {
             .collect()
     }
 
+    fn command_line(&self, pid: u32) -> Option<String> {
+        let out = run(
+            Command::new("ps").args(["-o", "command=", "-p", &pid.to_string()]),
+            QUICK,
+        )
+        .ok()?;
+        let line = out.trim();
+        (!line.is_empty()).then(|| line.to_owned())
+    }
+
     fn ancestors(&self) -> Vec<u32> {
         let table =
             run(Command::new("ps").args(["-A", "-o", "pid=,ppid="]), QUICK).unwrap_or_default();

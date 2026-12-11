@@ -130,6 +130,66 @@ fn stop_all_stops_crew_sandbox_runs_and_reports_unknown_windows() {
     );
     assert_eq!(h.windows(), 1, "the unknown window stays");
     assert!(actions(&h).contains(&"worker.stop ok".to_owned()));
+    // ...and so does the session holding it.
+    assert_eq!(h.world.borrow().killed_sessions, Vec::<String>::new());
+    let last = audit::read(&h.state()).pop().unwrap();
+    assert_eq!(last.detail["session_closed"], false);
+}
+
+#[test]
+fn stop_all_closes_the_emptied_crew_session_by_its_recorded_id() {
+    let h = H::new("");
+    h.start("alpha").unwrap();
+    h.run(Actor::User, |c| c.manager(false)).unwrap();
+    let session = h.record("alpha").rex.session_id;
+    // Another Rex session, not crew's, stays untouched.
+    h.world
+        .borrow_mut()
+        .sessions
+        .push(("session:other".to_owned(), "work".to_owned()));
+    let report = h.run(Actor::User, |c| c.stop_all()).unwrap();
+    assert!(
+        report.iter().any(|l| l == "Rex session `crew-test` closed"),
+        "{report:?}"
+    );
+    let w = h.world.borrow();
+    assert_eq!(w.killed_sessions, [session]);
+    assert_eq!(
+        w.sessions,
+        [("session:other".to_owned(), "work".to_owned())]
+    );
+    drop(w);
+    let last = audit::read(&h.state()).pop().unwrap();
+    assert_eq!(last.action, "crew.stop_all");
+    assert_eq!(last.detail["session_closed"], true);
+    // After `unstop`, a start opens a new crew session.
+    h.run(Actor::User, |c| c.unstop()).unwrap();
+    h.lead("alpha", false).unwrap();
+    assert_ne!(
+        h.record("alpha").rex.session_id,
+        h.world.borrow().killed_sessions[0]
+    );
+}
+
+#[test]
+fn stop_all_leaves_a_crew_labelled_session_it_never_recorded() {
+    let h = H::new("");
+    h.start("alpha").unwrap();
+    // Crew's records point at one session; Rex's `crew-test` is another.
+    let mut rec = h.record("alpha");
+    rec.rex.session_id = "session:gone".to_owned();
+    h.state().write_lead(&rec).unwrap();
+    {
+        let mut w = h.world.borrow_mut();
+        let ours = w.sessions.remove(0);
+        w.sessions.push(("session:stranger".to_owned(), ours.1));
+    }
+    let report = h.run(Actor::User, |c| c.stop_all()).unwrap();
+    assert!(
+        report.iter().any(|l| l.contains("not one crew recorded")),
+        "{report:?}"
+    );
+    assert_eq!(h.world.borrow().killed_sessions, Vec::<String>::new());
 }
 
 #[test]

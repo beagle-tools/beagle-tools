@@ -13,7 +13,7 @@ use crate::config::{self, Config};
 use crate::lead::{Actor, Crew, SweepOptions, Timing};
 use crate::ports::Host;
 use crate::state::{rfc3339, StateDir};
-use crate::{names, system};
+use crate::{audit, names, system};
 
 const PROGRAM: &str = "beagle crew";
 
@@ -162,7 +162,7 @@ pub fn watch(config: Option<OsString>, out: &mut dyn Write, err: &mut dyn Write)
     let mut next_beat = 0;
     while !term.load(Ordering::Relaxed) {
         let now = host.now();
-        config.refresh(&path, now, &mut log);
+        config.refresh(&path, &state, now, &mut log);
         if let Some(loaded) = &config.current {
             let crew = Crew {
                 config: loaded,
@@ -192,16 +192,23 @@ pub fn watch(config: Option<OsString>, out: &mut dyn Write, err: &mut dyn Write)
 }
 
 /// crew.toml, re-read every [`CONFIG_EVERY`] seconds while watching. An
-/// invalid file leaves the watcher idle (its problems logged once).
+/// invalid file leaves the watcher idle; its problems are logged, and
+/// audited as `config.invalid` (actor `watcher`), once per change.
 #[derive(Default)]
-struct Reloader {
-    current: Option<Config>,
+pub(crate) struct Reloader {
+    pub(crate) current: Option<Config>,
     problems: Vec<String>,
     next: i64,
 }
 
 impl Reloader {
-    fn refresh(&mut self, path: &std::path::Path, now: i64, log: &mut dyn FnMut(&str)) {
+    pub(crate) fn refresh(
+        &mut self,
+        path: &std::path::Path,
+        state: &StateDir,
+        now: i64,
+        log: &mut dyn FnMut(&str),
+    ) {
         if now < self.next {
             return;
         }
@@ -220,6 +227,17 @@ impl Reloader {
                         log(&format!("{}: {p}", path.display()));
                     }
                     log("doing nothing until crew.toml is fixed");
+                    let mut line = audit::Line::new(
+                        now,
+                        "config.invalid",
+                        "refused",
+                        audit::ActorView::of(Actor::Watcher),
+                    );
+                    line.config = Some(path.display().to_string());
+                    line.detail = serde_json::json!({ "problems": found.len() });
+                    if let Err(e) = audit::append(state, &line) {
+                        log(&format!("audit: {e}"));
+                    }
                 }
                 self.problems = found;
                 self.current = None;

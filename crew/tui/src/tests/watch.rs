@@ -266,3 +266,48 @@ fn the_plist_runs_the_watcher_kept_alive_with_its_logs_in_state() {
         (Some("waiting".to_owned()), None)
     );
 }
+
+#[test]
+fn the_watcher_audits_an_invalid_crew_toml_once_per_change() {
+    use crate::watch::run::Reloader;
+    let h = H::new("");
+    let path = h.fx.path("crew.toml");
+    let state = h.state();
+    let mut r = Reloader::default();
+    let mut lines = Vec::new();
+    let mut log = |l: &str| lines.push(l.to_owned());
+    let invalid = || {
+        crate::audit::read(&state)
+            .into_iter()
+            .filter(|l| l.action == "config.invalid")
+            .collect::<Vec<_>>()
+    };
+    r.refresh(&path, &state, 0, &mut log);
+    assert!(r.current.is_some());
+    std::fs::write(&path, "[roles.lead]\nmodel = 3\n").unwrap();
+    for now in [60, 120, 125, 180] {
+        r.refresh(&path, &state, now, &mut log);
+    }
+    assert!(r.current.is_none());
+    let found = invalid();
+    assert_eq!(found.len(), 1, "once, not every reload");
+    assert_eq!(found[0].actor.kind, "watcher");
+    assert_eq!(found[0].result, "refused");
+    assert_eq!(found[0].config.as_deref(), Some(path.to_str().unwrap()));
+    // Different problems: audited again. Fixed, then broken the same way:
+    // a change too.
+    std::fs::write(&path, "nonsense = [\n").unwrap();
+    r.refresh(&path, &state, 240, &mut log);
+    assert_eq!(invalid().len(), 2);
+    std::fs::write(&path, h.fx.toml()).unwrap();
+    r.refresh(&path, &state, 300, &mut log);
+    assert!(r.current.is_some());
+    std::fs::write(&path, "nonsense = [\n").unwrap();
+    r.refresh(&path, &state, 360, &mut log);
+    r.refresh(&path, &state, 420, &mut log);
+    assert_eq!(invalid().len(), 3);
+    drop(log);
+    assert!(lines
+        .iter()
+        .any(|l| l == "crew.toml is valid again: acting again"));
+}
