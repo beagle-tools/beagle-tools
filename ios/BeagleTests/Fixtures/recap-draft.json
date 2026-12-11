@@ -1,0 +1,25 @@
+{
+    "id": "widgets-44",
+    "archived": false,
+    "manifest": {
+        "repo": "acme/widgets",
+        "number": 44,
+        "title": "ABC-130: draft the retry dashboard",
+        "url": "https://github.com/acme/widgets/pull/44",
+        "state": "draft",
+        "author": "octocat",
+        "branch": null,
+        "base": null,
+        "ticket": "ABC-130",
+        "ticket_url": null,
+        "additions": 40,
+        "deletions": 2,
+        "files": 3,
+        "created": "2026-11-20T10:00:00Z",
+        "updated": null,
+        "merged_at": null
+    },
+    "summary": "",
+    "diagrams": [],
+    "warnings": []
+}

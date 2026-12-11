@@ -1,0 +1,36 @@
+{
+    "id": "widgets-42",
+    "archived": false,
+    "manifest": {
+        "repo": "acme/widgets",
+        "number": 42,
+        "title": "ABC-123: retry webhook deliveries",
+        "url": "https://github.com/acme/widgets/pull/42",
+        "state": "open",
+        "author": "octocat",
+        "branch": "retry-webhooks",
+        "base": "main",
+        "ticket": "ABC-123",
+        "ticket_url": "https://tracker.example.com/ABC-123",
+        "additions": 120,
+        "deletions": 14,
+        "files": 6,
+        "created": "2026-11-18T15:20:00Z",
+        "updated": "2026-11-19T09:02:00Z",
+        "merged_at": null
+    },
+    "summary": "## TL;DR\n\nWebhook deliveries that fail are retried with exponential backoff instead of being dropped.\n\n## What changed\n\n- `src/hooks.rs` retries up to 5 times.\n- `src/retry.rs` adds `Backoff`.\n",
+    "diagrams": [
+        {
+            "name": "01-retry-loop",
+            "text": " deliver \u2500\u2500\u25b6 webhook endpoint \u2500\u2500\u25b6 2xx? \u2500\u2500yes\u2500\u2500\u25b6 done\n                                   \u2502\n                                   no\n                                   \u25bc\n                  wait 1s, 2s, 4s, 8s, 16s (Backoff) \u2500\u2500\u25b6 deliver again (up to 5 times) \u2500\u2500\u25b6 give up, log\n",
+            "ansi": " deliver \u2500\u2500\u25b6 webhook endpoint \u2500\u2500\u25b6 2xx? \u2500\u2500yes\u2500\u2500\u25b6 done\n                                   \u2502\n                                   no\n                                   \u25bc\n                  wait 1s, 2s, 4s, 8s, 16s (Backoff) \u2500\u2500\u25b6 deliver again (up to 5 times) \u2500\u2500\u25b6 give up, log\n"
+        },
+        {
+            "name": "02-colour",
+            "text": "ok \u2500\u2500\u25b6 done\n",
+            "ansi": "\u001b[32mok\u001b[0m \u2500\u2500\u25b6 done\n"
+        }
+    ],
+    "warnings": []
+}

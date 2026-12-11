@@ -1,0 +1,45 @@
+{
+    "recaps": [
+        {
+            "id": "widgets-44",
+            "repo": "acme/widgets",
+            "number": 44,
+            "title": "ABC-130: draft the retry dashboard",
+            "state": "draft",
+            "ticket": "ABC-130",
+            "created": "2026-11-20T10:00:00Z",
+            "url": "https://github.com/acme/widgets/pull/44"
+        },
+        {
+            "id": "widgets-42",
+            "repo": "acme/widgets",
+            "number": 42,
+            "title": "ABC-123: retry webhook deliveries",
+            "state": "open",
+            "ticket": "ABC-123",
+            "created": "2026-11-18T15:20:00Z",
+            "url": "https://github.com/acme/widgets/pull/42"
+        },
+        {
+            "id": "docs-site-7",
+            "repo": "acme/docs-site",
+            "number": 7,
+            "title": "Fix broken links in the guide",
+            "state": "merged",
+            "ticket": null,
+            "created": "2026-11-10T08:00:00Z",
+            "url": "https://github.com/acme/docs-site/pull/7"
+        },
+        {
+            "id": "widgets-38",
+            "repo": "acme/widgets",
+            "number": 38,
+            "title": "Try a second queue",
+            "state": "closed",
+            "ticket": null,
+            "created": "2026-11-01T09:00:00Z",
+            "url": "https://github.com/acme/widgets/pull/38"
+        }
+    ],
+    "warnings": []
+}
