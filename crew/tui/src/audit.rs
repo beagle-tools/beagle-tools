@@ -53,7 +53,12 @@ impl ActorView {
     /// `actor` plus what its environment says about it. Attribution, not
     /// authentication: any local process could set these.
     pub fn of(actor: Actor) -> Self {
-        let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let env = |k: &str| {
+            std::env::var(k)
+                .ok()
+                .map(|v| crate::names::clean(&v, 80))
+                .filter(|v| !v.is_empty())
+        };
         let (project, session) = match actor {
             Actor::Lead => (env("BEAGLE_CREW_PROJECT"), env("CLAUDE_CODE_SESSION_ID")),
             Actor::Manager => (None, env("CLAUDE_CODE_SESSION_ID")),
@@ -219,17 +224,17 @@ pub fn render(lines: &[Line]) -> String {
             l.detail.to_string()
         };
         let project = if l.project.is_empty() {
-            "-"
+            "-".to_owned()
         } else {
-            l.project.as_str()
+            crate::names::clean(&l.project, 40)
         };
         let _ = writeln!(
             out,
             "{}  {:<18} {:<8} {:<14} {:<16} {detail}",
-            l.time,
-            l.action,
-            l.result,
-            l.actor.label(),
+            crate::names::clean(&l.time, 40),
+            crate::names::clean(&l.action, 40),
+            crate::names::clean(&l.result, 16),
+            crate::names::clean(&l.actor.label(), 60),
             project
         );
     }

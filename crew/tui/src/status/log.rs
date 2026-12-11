@@ -10,6 +10,9 @@ use time::PrimitiveDateTime;
 
 use super::LogView;
 
+/// A log line's text is cut to this many characters.
+pub const LOG_TEXT_MAX: usize = 500;
+
 /// One parsed log line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogLine {
@@ -49,10 +52,11 @@ pub fn parse_line(line: &str) -> Option<LogLine> {
         Some((task, text)) => (Some(task.to_owned()), text),
         None => (None, rest),
     };
+    // Agents and project text write these lines: one clean line each.
     Some(LogLine {
         at,
-        task,
-        text: text.trim().to_owned(),
+        task: task.map(|t| crate::names::clean(&t, 80)),
+        text: crate::names::clean(text, LOG_TEXT_MAX),
     })
 }
 

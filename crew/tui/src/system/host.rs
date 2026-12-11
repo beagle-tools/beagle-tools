@@ -47,6 +47,39 @@ pub fn trusted_in(claude_json: &str, real_dir: &Path) -> bool {
     })
 }
 
+/// `sbx-…`-style ids: ASCII letters, digits, `-` and `_`, not starting with
+/// `-`, at most 64 characters.
+pub fn valid_sandbox_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && !id.starts_with('-')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The parent chain of `pid` in `ps -A -o pid=,ppid=` output, nearest
+/// first, without `pid` itself; stops at pid 1 or a loop.
+pub fn ancestors_in(ps: &str, pid: u32) -> Vec<u32> {
+    let parents: std::collections::HashMap<u32, u32> = ps
+        .lines()
+        .filter_map(|l| {
+            let mut words = l.split_whitespace();
+            Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+        })
+        .collect();
+    let mut out = Vec::new();
+    let mut at = pid;
+    while let Some(&parent) = parents.get(&at) {
+        if parent <= 1 || parent == at || out.contains(&parent) || out.len() >= 256 {
+            break;
+        }
+        out.push(parent);
+        at = parent;
+    }
+    out
+}
+
 fn presence(file: &Path) -> Option<Presence> {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
     Some(Presence {
@@ -145,6 +178,12 @@ impl Host for RealHost {
             .collect()
     }
 
+    fn ancestors(&self) -> Vec<u32> {
+        let table =
+            run(Command::new("ps").args(["-A", "-o", "pid=,ppid="]), QUICK).unwrap_or_default();
+        ancestors_in(&table, std::process::id())
+    }
+
     fn terminate(&self, pid: u32) -> Result<(), String> {
         run(
             Command::new("kill").args(["-TERM", &pid.to_string()]),
@@ -183,6 +222,11 @@ impl Host for RealHost {
     }
 
     fn stop_sandbox(&self, id: &str) -> Result<(), String> {
+        // The id comes from a lead record, which is a file: never let it be
+        // read as a flag or carry anything but an id's characters.
+        if !valid_sandbox_id(id) {
+            return Err(format!("not a sandbox id: {id:?}"));
+        }
         let beagle = beagle_utils::process::which("beagle")
             .map_or_else(|| "beagle".to_owned(), |p| p.display().to_string());
         run(

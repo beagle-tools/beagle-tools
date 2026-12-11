@@ -21,6 +21,8 @@ fakes = []
 beagle-utils = { workspace = true, features = ["events"] }
 serde.workspace = true
 serde_json.workspace = true
+# Names a rendered role prompt (file name, role_prompt_sha256).
+sha2.workspace = true
 signal-hook.workspace = true
 time.workspace = true
 toml.workspace = true

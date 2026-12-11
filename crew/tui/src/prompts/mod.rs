@@ -16,7 +16,6 @@
 //! top of every light worker's brief; a subagent has no prompt file of its
 //! own.
 
-mod sha256;
 mod template;
 
 use std::fs;
@@ -181,7 +180,14 @@ pub fn render(role: Role, ctx: &Context) -> String {
 /// The lowercase hex SHA-256 of a rendered prompt (the lead record's
 /// `role_prompt_sha256`).
 pub fn sha256_hex(text: &str) -> String {
-    sha256::hex(text.as_bytes())
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .fold(String::with_capacity(64), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
 }
 
 /// A prompt written for a launch.

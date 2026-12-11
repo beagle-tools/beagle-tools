@@ -20,6 +20,7 @@
 //! ```
 
 pub mod audit;
+mod authority;
 mod cli;
 pub mod config;
 #[cfg(any(test, feature = "fakes"))]
@@ -131,6 +132,10 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     };
     let mut out = io::stdout().lock();
     let mut err = io::stderr().lock();
+    if let Err(e) = authority::authorize(&command, authority::caller()) {
+        eprintln!("{PROGRAM}: {e}");
+        return ExitCode::FAILURE;
+    }
     match command {
         Command::Status { json, config } => status(config, json, &mut out, &mut err),
         Command::Manager {
@@ -206,26 +211,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         }),
         Command::WatchUninstall => service(&mut out, &mut err, |_| watch::service::uninstall()),
         Command::WatchStatus => service(&mut out, &mut err, watch::service::status),
-        Command::Ready { project } => ready(&project, &mut out, &mut err),
-    }
-}
-
-/// `beagle crew ready <project>`: needs no crew.toml.
-fn ready(project: &str, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
-    let Some(root) = state::StateDir::default_root() else {
-        let _ = writeln!(err, "{PROGRAM}: no state folder ($HOME is unset)");
-        return ExitCode::FAILURE;
-    };
-    let state = state::StateDir::new(root);
-    match state.mark_ready(project, ports::Host::now(&system::RealHost)) {
-        Ok(()) => {
-            let _ = writeln!(out, "{project}: handoff marked ready");
-            ExitCode::SUCCESS
-        }
-        Err(e) => {
-            let _ = writeln!(err, "{PROGRAM}: {e}");
-            ExitCode::FAILURE
-        }
+        Command::Ready { project } => killswitch_cli::ready(&project, &mut out, &mut err),
     }
 }
 
@@ -315,7 +301,7 @@ fn with_crew(
         host: &host,
         scout: &scout,
         rex_label: names::rex_session(),
-        actor: lead::Actor::from_env(),
+        actor: authority::caller(),
         timing: lead::Timing::default(),
     };
     f(&crew, err)

@@ -219,6 +219,10 @@ impl Host for FakeHost<'_> {
             .collect()
     }
 
+    fn ancestors(&self) -> Vec<u32> {
+        self.0.borrow().ancestors.clone()
+    }
+
     fn terminate(&self, pid: u32) -> Result<(), String> {
         let mut w = self.0.borrow_mut();
         if !w.ignores_term {

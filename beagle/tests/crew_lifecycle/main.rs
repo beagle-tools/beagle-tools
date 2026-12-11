@@ -109,7 +109,14 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
     );
     assert_eq!(lead.dir, h.path(P).canonicalize().unwrap());
     let argv = h.argv(&lead.rex.window_id);
-    let rules = tool_rules(&h.config, Session::Lead(P), &h.config_path).args();
+    let state_root = h.path("state");
+    let rules = tool_rules(
+        &h.config,
+        Session::Lead(P),
+        &h.config_path,
+        Some(&state_root),
+    )
+    .args();
     assert_eq!(
         argv[1..3],
         ["--session-id".to_owned(), lead.session_id.clone()]

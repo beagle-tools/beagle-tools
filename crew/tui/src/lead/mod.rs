@@ -43,13 +43,19 @@ use seat::Seat;
 
 pub use killswitch::{running_sandboxes, STOP_ALL_HANDOFF};
 pub use launch::{brief_text, restart_text};
+pub use limits::caller_actor;
+pub use pane::MAX_LINE;
 pub use retire::{retire_text, Retire};
 pub use stop::stop_text;
 pub use sweep::{Finding, SweepOptions};
 pub use upkeep::Recovery;
 
-/// Who ran a crew command (`BEAGLE_CREW_ROLE`, set in every session crew
-/// starts). Attribution, not authentication.
+/// Who ran a crew command: `BEAGLE_CREW_ROLE` (set in every session crew
+/// starts), narrowed by [`caller_actor`] to a crew session found
+/// among the command's parent processes. Either signal can only lower what
+/// the caller may do, never raise it. Not a boundary against code that
+/// detaches itself from its session on purpose (see
+/// `crew/docs/design.md`, "What the deny rules can't catch").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Actor {
     /// A terminal with no crew variables.

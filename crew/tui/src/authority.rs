@@ -1,0 +1,65 @@
+//! Who runs a crew command, and what only the user may do before anything
+//! is loaded (`crew/docs/design.md`, "What the deny rules can't catch").
+
+use crate::cli::Command;
+use crate::{killswitch_cli, lead, state, system};
+
+/// Who runs this command: `BEAGLE_CREW_ROLE`, narrowed by the crew
+/// sessions among its parent processes ([`lead::caller_actor`]).
+pub(crate) fn caller() -> lead::Actor {
+    let claimed = lead::Actor::from_env();
+    state::StateDir::default_root().map_or(claimed, |root| {
+        lead::caller_actor(&state::StateDir::new(root), &system::RealHost, claimed)
+    })
+}
+
+/// What only the user may do, checked before anything is loaded:
+/// picking another crew.toml (`--config` on any command but `config
+/// check`: its runner path and rules would be run), and running or
+/// installing the watcher (it resumes leads). Crew sessions get their
+/// crew.toml from crew (`BEAGLE_CREW_CONFIG`). Refusals are audited as
+/// `limit.refused`.
+pub(crate) fn authorize(command: &Command, actor: lead::Actor) -> Result<(), String> {
+    use lead::Actor;
+    if actor == Actor::User {
+        return Ok(());
+    }
+    let config = match command {
+        Command::Status { config, .. }
+        | Command::Manager { config, .. }
+        | Command::StopAll { config, .. }
+        | Command::Unstop { config }
+        | Command::Start { config, .. }
+        | Command::Lead { config, .. }
+        | Command::Stop { config, .. }
+        | Command::Sweep { config, .. }
+        | Command::WatchInstall { config }
+        | Command::Watch { config } => config.is_some(),
+        _ => false,
+    };
+    let watcher_only = matches!(command, Command::Watch { .. } | Command::Sweep { .. })
+        && matches!(actor, Actor::Lead | Actor::Manager);
+    let service = matches!(
+        command,
+        Command::WatchInstall { .. } | Command::WatchUninstall
+    );
+    let verb = if config {
+        "--config"
+    } else if watcher_only || service {
+        "watch"
+    } else {
+        return Ok(());
+    };
+    killswitch_cli::audit_refused(actor, verb);
+    Err(if config {
+        format!(
+            "only the user picks another crew.toml (--config); a {} uses the one crew gave it",
+            actor.as_str()
+        )
+    } else {
+        format!(
+            "only the user runs, installs or removes crew's watcher (a {} may not)",
+            actor.as_str()
+        )
+    })
+}

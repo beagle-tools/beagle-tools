@@ -649,6 +649,33 @@ builds it and how it is proved.
 | Public repo | Private data only in crew.toml; prompts rendered with placeholders filled at run time; affiliation check in `make standards`; brain secret scan | 05, 06, 16 | `make standards`; prompt snapshots contain no paths (06); secrets and affiliation sweep (16) |
 | Sandboxed workers can't see brains or the user's files | Sandbox mounts only its run folder; `worker run` passes only the plan; `## Context` scanned | 11–13 (sandbox design) | Test that `worker run` never passes a brain or home path (13); review (16); live run (17) |
 
+### What the deny rules can't catch
+
+Claude Code's `Bash(<prefix>:*)` rules match how a command (each part of
+`&&`, `;`, `|`) starts. Task 16 tested the built-in denies against
+spellings (`crew/tui/src/tests/security.rs`). Caught: the usual forms of
+merge, approve, force push, push to main, branch delete, `--no-verify`,
+`git -c core.hooksPath`, any `gh api`, `gh pr review`, `beagle crew
+start|lead|manager` (leads), `stop --all`, `unstop`, `manager --stop`,
+`watch install|uninstall`, `beagle sandbox run|resume`, and edits to
+Claude's settings, crew.toml and crew's state folder. Not caught, by design
+of prefix rules:
+
+| Spelling | Example | Backstop |
+|---|---|---|
+| Flag after the arguments | `git push origin x --force`, `git push origin +x` | The push guard (pre-push hook): non-fast-forward and deletes refused however spelled |
+| Refspec to the default branch | `git push origin x:main` | The push guard; the forge's branch protection |
+| `git -C dir …`, env prefixes, `sh -c '…'`, `xargs`, aliases, scripts, Makefiles, test code | `GH_TOKEN=… gh pr merge 1`, `make release` | None of these is on a role's allow list, so Claude asks in the pane and the user answers. What a lead's allowed `make`/`cargo test` runs is code it may have written: the remaining backstops below are what hold |
+| Skipping the hook | `git push x --no-verify`, `GIT_CONFIG_COUNT=0 git push`, a script that does either | The forge's branch protection only. Crew can't stop a session's own git from skipping a client hook |
+| Crew commands with the role variable changed | `env -u BEAGLE_CREW_ROLE beagle crew unstop`, `BEAGLE_CREW_ROLE=watcher beagle crew stop --all` | Crew's role checks: the caller's role is `BEAGLE_CREW_ROLE` narrowed by any live crew session among its parent processes, so the variable only ever lowers power; `stop --all`, `unstop`, `manager --stop`, `--config` and the watcher are the user's alone |
+| A reordered crew command the manager's allow rule lets through | `beagle crew stop --yes --all`, `beagle crew start x --config evil.toml` | The same role checks (user only) |
+| Removing crew's files from the shell | `rm <state>/STOP` | Asks in the pane (`rm` is not allowed); Edit/Write on the state folder are denied |
+
+Crew is not a boundary against code that sets out to escape its session
+(double-fork to detach from the lead's process tree, then skip the hook):
+any process running as the user can do what the user can (Threat model).
+The hard limits for untrusted code are the sandbox's.
+
 ## Threat model
 
 **Assets.** The user's authority (GitHub push and merge, cloud and other
