@@ -1,8 +1,9 @@
-//! Tests for crew: the CLI, crew.toml and the tool rules.
+//! Tests for crew: the CLI, crew.toml, the tool rules and the role prompts.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // panicking is the correct failure mode in tests
 
 mod cli;
 mod config;
+mod prompts;
 mod rules;
 
 use std::os::unix::fs::PermissionsExt;
