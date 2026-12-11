@@ -54,7 +54,7 @@ beagle sandbox auth status
 ```
 
 The key goes straight from AWS into the Keychain (service
-`beagle-sandbox.aws-assumer-key`) and is never printed. `set-aws` refuses
+`beagle-sandbox.aws-assumer-key.v2`) and is never printed. `set-aws` refuses
 a key that belongs to any other IAM user, and a temporary (`ASIA…`) key.
 To rotate: create a second key the same way, then delete the old one with
 `aws iam delete-access-key --user-name beagle-sandbox-assumer
@@ -144,5 +144,5 @@ those endpoints).
 aws iam list-access-keys --user-name beagle-sandbox-assumer --profile <your-personal-profile>
 aws iam delete-access-key --user-name beagle-sandbox-assumer --access-key-id <key-id> --profile <your-personal-profile>
 aws cloudformation delete-stack --stack-name beagle-sandbox-readonly --region us-east-1 --profile <your-personal-profile>
-security delete-generic-password -s beagle-sandbox.aws-assumer-key -a beagle
+security delete-generic-password -s beagle-sandbox.aws-assumer-key.v2 -a beagle
 ```

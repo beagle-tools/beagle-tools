@@ -8,7 +8,11 @@ use super::ASSUMER_USER;
 use crate::auth::{Keychain, SecretStore, NEEDS_APPROVAL};
 
 /// The Keychain service the key is stored under.
-pub const SERVICE: &str = "beagle-sandbox.aws-assumer-key";
+pub const SERVICE: &str = "beagle-sandbox.aws-assumer-key.v2";
+
+/// Where older builds kept it ([`crate::auth::Keychain`] moves it
+/// over).
+pub const LEGACY_SERVICE: &str = "beagle-sandbox.aws-assumer-key";
 
 /// The Keychain account under [`SERVICE`].
 pub const ACCOUNT: &str = "beagle";
@@ -16,7 +20,7 @@ pub const ACCOUNT: &str = "beagle";
 /// The Keychain store the key lives in.
 #[must_use]
 pub fn keychain() -> Keychain {
-    Keychain::new(SERVICE)
+    Keychain::new(SERVICE, LEGACY_SERVICE)
 }
 
 /// The assumer user's long-lived key. No `Display`; `Debug` hides the
@@ -107,7 +111,7 @@ fn from_json(raw: &str) -> Result<(String, String), String> {
     Ok((field("AccessKeyId")?, field("SecretAccessKey")?))
 }
 
-/// Stores `key`, deleting any old item first so this build owns the new one.
+/// Stores `key`, replacing any old item.
 ///
 /// # Errors
 /// The store's error.

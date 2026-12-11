@@ -26,13 +26,13 @@ Don't `gh auth switch`: the sandbox doesn't care which account is active.
 
 ```sh
 beagle sandbox auth set-github-user <your-login>
-#  stored GitHub login <your-login> (beagle-sandbox.github): sandbox commits
+#  stored GitHub login <your-login> (beagle-sandbox.github.v2): sandbox commits
 #  and PRs will be by <Your Name> <<id>+<your-login>@users.noreply.github.com>
 ```
 
 It checks before storing: `gh auth token --user <your-login>` must give a
 token, and `gh api user` with that token must answer `<your-login>`. Only
-the login is stored (Keychain, service `beagle-sandbox.github`, account
+the login is stored (Keychain, service `beagle-sandbox.github.v2`, account
 `user-login`), never the token. A stored login wins over the App; to go
 back to the App:
 

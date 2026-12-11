@@ -5,7 +5,7 @@
 //! that login can do, so the login is never guessed:
 //!
 //! ```text
-//! auth set-github-user <login>  ─▶ Keychain beagle-sandbox.github / user-login
+//! auth set-github-user <login>  ─▶ Keychain beagle-sandbox.github.v2 / user-login
 //!
 //! each round:
 //!   gh auth token --hostname github.com --user <login>   (never the active account;
@@ -222,12 +222,23 @@ impl<'a> UserMinter<'a> {
     }
 }
 
+/// What reading the stored login says when the Keychain wants approval
+/// for this build.
+pub const NEEDS_APPROVAL: &str = "the Keychain wants approval for this build of beagle; store the login again with `beagle sandbox auth set-github-user <login>`";
+
 /// The login set with `auth set-github-user`, if any.
 ///
 /// # Errors
 /// When the store can't be read or holds something that isn't a login.
 pub fn stored_login(store: &dyn SecretStore) -> Result<Option<String>, String> {
-    match store.get(USER_LOGIN)? {
+    let stored = store.get(USER_LOGIN).map_err(|e| {
+        if e == crate::auth::NEEDS_APPROVAL {
+            NEEDS_APPROVAL.to_owned()
+        } else {
+            e
+        }
+    })?;
+    match stored {
         None => Ok(None),
         Some(v) if valid_login(v.trim()) => Ok(Some(v.trim().to_owned())),
         Some(_) => Err(

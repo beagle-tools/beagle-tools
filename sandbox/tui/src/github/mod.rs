@@ -46,7 +46,11 @@ pub use jwt::AppKey;
 pub use token::{Grant, Http, InstallationToken, Minter};
 
 /// The Keychain service the App's values are stored under.
-pub const SERVICE: &str = "beagle-sandbox.github";
+pub const SERVICE: &str = "beagle-sandbox.github.v2";
+
+/// Where older builds kept them ([`crate::auth::Keychain`] moves
+/// them over).
+pub const LEGACY_SERVICE: &str = "beagle-sandbox.github";
 
 /// Keychain accounts under [`SERVICE`].
 const APP_ID: &str = "app-id";
@@ -59,7 +63,7 @@ const MAX_KEY_FILE: u64 = 16 * 1024;
 /// The Keychain store the App lives in.
 #[must_use]
 pub fn keychain() -> Keychain {
-    Keychain::new(SERVICE)
+    Keychain::new(SERVICE, LEGACY_SERVICE)
 }
 
 /// A credential (a JWT or an installation token). No `Display`, and

@@ -180,6 +180,33 @@ fn a_broken_stored_login_is_an_error() {
     assert!(stored_login(&store).is_err());
 }
 
+/// A store whose every read wants Keychain approval.
+struct WantsApproval;
+
+impl SecretStore for WantsApproval {
+    fn get(&self, _: &str) -> Result<Option<String>, String> {
+        Err(crate::auth::NEEDS_APPROVAL.to_owned())
+    }
+    fn set(&self, _: &str, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn delete(&self, _: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+}
+
+#[test]
+fn a_login_the_keychain_wants_approved_names_set_github_user() {
+    let e = stored_login(&WantsApproval).unwrap_err();
+    assert_eq!(e, user::NEEDS_APPROVAL);
+    assert!(e.contains("auth set-github-user <login>"), "{e}");
+    let mut out = Vec::new();
+    assert_eq!(status(&WantsApproval, &mut out), ExitCode::FAILURE);
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("set-github-user"), "{out}");
+    assert!(!out.contains("set-claude"), "{out}");
+}
+
 #[test]
 fn user_vars_carry_the_token_and_the_noreply_identity() {
     let gh = FakeGh::with(LOGIN, "gho_fake1", LOGIN);
