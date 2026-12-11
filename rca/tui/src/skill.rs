@@ -19,7 +19,7 @@ pub enum Skill {
     Beagle,
     /// `/beagle-review` — load an RCA by id and answer questions about it.
     Review,
-    /// `/review-pr` — hand one pull request to `beagle agent`'s `pr-review`
+    /// `/beagle-review-pr` — hand one pull request to `beagle agent`'s `pr-review`
     /// job and say where to follow it. Bundled here so every `beagle`
     /// skill installs from one place.
     ReviewPr,
@@ -35,7 +35,7 @@ impl Skill {
         match self {
             Self::Beagle => "beagle",
             Self::Review => "beagle-review",
-            Self::ReviewPr => "review-pr",
+            Self::ReviewPr => "beagle-review-pr",
         }
     }
 
@@ -47,7 +47,7 @@ impl Skill {
         match self {
             Self::Beagle => include_str!("../../../skills/beagle/SKILL.md"),
             Self::Review => include_str!("../../../skills/beagle-review/SKILL.md"),
-            Self::ReviewPr => include_str!("../../../skills/review-pr/SKILL.md"),
+            Self::ReviewPr => include_str!("../../../skills/beagle-review-pr/SKILL.md"),
         }
     }
 }

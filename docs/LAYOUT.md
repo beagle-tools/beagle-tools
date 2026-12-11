@@ -288,7 +288,7 @@ PRs follow it unless decided otherwise.
    (`rca/examples/rcas/`, `agent/examples/demo/`). The rca web build then
    reads `../examples/rcas` (default in `rcas.ts`, `COPY` in the Dockerfile).
    *Alternative:* allow `rcas/` as a named exception and change nothing.
-4. **`skills/`.** It holds rca's embedded skills (`beagle`, `beagle-review`, `review-pr`)
+4. **`skills/`.** It holds rca's embedded skills (`beagle`, `beagle-review`, `beagle-review-pr`)
    and the repo's own (`beagle-create-issue`, `beagle-complete-issue`), while
    scout's embedded skills live in its crate. **Recommend:** keep top-level
    `skills/` as is. `scripts/skills/install.sh` symlinks users'

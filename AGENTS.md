@@ -27,7 +27,7 @@ with one folder per runnable part (`tui/`, `daemon/`, `desktop/`, `web/`,
 | `ios/` | The Beagle iPhone app for every tool (home screen of tools; each tool's screens in `ios/Beagle/Tools/<Tool>/`) | `ios/AGENTS.md` |
 | `utils/` | `beagle-utils` and `beagle-tui`: Rust helpers shared by two or more tools; `swift/` BeagleKit, the Swift package the iPhone apps share | `utils/README.md` |
 | `standards/`, `scripts/`, root configs | Shared lint, format, compiler and CI configuration | `docs/CODING_STANDARDS.md` |
-| `skills/` | Agent skills: `beagle-create-issue`, `beagle-complete-issue`, `sandbox-plan`, and the bundled `beagle` / `beagle-review` / `review-pr` (embedded into `beagle`, served by `beagle rca skill install`). `.claude/skills/*` symlink here | `skills/README.md` |
+| `skills/` | Agent skills: `beagle-create-issue`, `beagle-complete-issue`, `sandbox-plan`, and the bundled `beagle` / `beagle-review` / `beagle-review-pr` (embedded into `beagle`, served by `beagle rca skill install`). `.claude/skills/*` symlink here | `skills/README.md` |
 | `packaging/`, `scripts/release/` | Homebrew formulas and casks, plus the per-app release pipeline | `docs/RELEASING.md` |
 
 ## How work flows

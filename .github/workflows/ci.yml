@@ -117,7 +117,7 @@ jobs:
               - "agent/examples/**"
               - "skills/beagle/**"
               - "skills/beagle-review/**"
-              - "skills/review-pr/**"
+              - "skills/beagle-review-pr/**"
             # The Beagle iPhone app runs on a macOS runner (scarce), so only
             # its own files and its gate's script and format config select it.
             ios:

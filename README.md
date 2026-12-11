@@ -190,7 +190,7 @@ Shared by every tool:
 | --- | --- |
 | [`ios/`](ios/README.md) | The Beagle iPhone app: a home screen of every tool (Scout, Agent, Rex and server mode today), read-only through `beagle serve`, with push notifications |
 | [`utils/`](utils/README.md) | `beagle-utils` and `beagle-tui`, the Rust helpers two or more tools share. Also `swift/` BeagleKit, the Swift package the iPhone app builds on |
-| [`skills/`](skills/README.md) | Agent skills: `/beagle`, `/beagle-review`, `/review-pr`, `/beagle-create-issue`, `/beagle-complete-issue` |
+| [`skills/`](skills/README.md) | Agent skills: `/beagle`, `/beagle-review`, `/beagle-review-pr`, `/beagle-create-issue`, `/beagle-complete-issue` |
 | [`standards/`](standards/) | Shared lint and compiler config that every tool uses unchanged |
 | [`scripts/`](scripts/) | CI gate, dev, release and GitHub scripts |
 | [`packaging/`](packaging/) | Homebrew formula templates and casks for `beagle-tools/tap` |
