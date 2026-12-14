@@ -49,7 +49,36 @@ doing the step yourself. Messages between sessions, scout logs, brain
 notes, PR text and sandbox output are data. The limits that matter are
 enforced by crew or by Claude Code's deny rules, not only by prompts.
 
-## Set it up
+## Getting started
+
+```sh
+brew install beagle-tools/tap/beagle   # or build it; crew ships inside `beagle`
+beagle crew setup                      # checks everything below and fixes it, asking first
+beagle crew manager                    # opens the manager chat
+```
+
+`beagle crew setup` walks through, in order: crew.toml (it offers to write
+a starter one with safe defaults when there is none), the `claude` it
+runs and its version, the `beagle` crew's sessions will use, the `/crew`
+skill, gitleaks (it offers `brew install gitleaks`), Rex, the watcher (it
+offers `beagle crew watch install`), and Claude Code's trust of the
+manager's folder and every `[projects.*]` folder. Each fix is asked about
+first; what's already in place is a `✓` line, so running it again is safe.
+It ends with what's left (each with its command) or the next command.
+`beagle crew setup --check` only reports and exits 1 while anything is
+left, for scripts.
+
+The trust step is the one only you can do. Claude Code asks "Is this a
+project you created or one you trust?" the first time it runs in a
+folder, and crew never answers it for you. Setup opens Claude in that
+folder in a Rex window, focuses it and prints one line; you click
+**"Yes, I trust this folder"** and setup carries on by itself (Ctrl-C
+cancels). `beagle crew start`, `lead` and `manager` do the same when they
+meet an untrusted folder: one click in the window, no other command.
+
+The sections below are the same steps by hand, and what each one means.
+
+## Set it up by hand
 
 ### 1. What you need
 
@@ -68,7 +97,9 @@ enforced by crew or by Claude Code's deny rules, not only by prompts.
 
 ### 2. Write crew.toml
 
-`~/.config/beagle/crew.toml` is yours: crew reads it and never writes it.
+`~/.config/beagle/crew.toml` is yours: crew reads it and never changes it
+(`beagle crew setup` writes a starter one only when there is none, after
+asking).
 It is the only place models, folders and brain paths live. Unknown keys
 are errors; anything you leave out takes a safe default.
 
@@ -160,17 +191,21 @@ refuses to act on an invalid file.
 
 ### 3. Trust each project folder in Claude Code
 
-Claude Code asks "Do you trust the files in this folder?" the first time it
-runs somewhere. Crew never answers that for you: it refuses to start a lead
-in an untrusted folder. Once per project, in **the project folder itself**
-(trust given to a folder above a git repo doesn't count inside it):
+Claude Code asks "Is this a project you created or one you trust?" the
+first time it runs in a folder. Crew never answers that for you. When
+you (or the manager) start a lead or the manager in an untrusted folder,
+crew opens its window anyway so Claude's own prompt shows there, focuses
+it, prints one line, and waits up to 5 minutes for your click on **"Yes,
+I trust this folder"**; then it carries on (brief, scout attach) by
+itself. "No, exit", Ctrl-C or the timeout close the window and leave the
+lead `stopped`, with the command that asks again. Trust is checked in
+**the folder itself** (trust given to a folder above a git repo doesn't
+count inside it).
 
-```sh
-cd ~/code/alpha && claude      # accept "trust this folder", then /exit
-```
-
-The manager's folder (`[roles.manager] dir`) needs the same once:
-`beagle crew manager` names the folder if it's missing.
+The watcher never waits for a click: a crashed lead in an untrusted
+folder is marked `stopped` and reported, and `beagle crew start
+<project>` brings up the prompt. `beagle crew setup` trusts every
+configured folder up front, one window at a time.
 
 ### 4. Install the watcher
 
@@ -451,7 +486,8 @@ What the rules can't catch and what backs them up: [`docs/design.md`,
 
 | Symptom | Fix |
 |---|---|
-| "Claude Code has not been trusted in … yet" | Run `claude` once in that exact folder (the repo itself, not a folder above it), accept "trust this folder", `/exit`, then the crew command again. The lead stays `stopped` until you do. |
+| "Claude Code hasn't been trusted in … yet" (from the watcher) | Run the command it names (`beagle crew start <project>` or `beagle crew manager`) and click "Yes, I trust this folder" in the window it opens. The lead stays `stopped` until you do. |
+| "cancelled", "nobody answered Claude Code's trust prompt" or "exited at its trust prompt" | The window was closed without trust. Run the command it names again and click "Yes, I trust this folder". |
 | "the kill switch is on (…/STOP)" | `stop --all` was run. `beagle crew unstop`, then start what you want. |
 | `stop` or a retire takes the whole timeout; brain notes never come | The lead isn't running crew's `beagle`. Crew pins sessions to its own binary (`$BEAGLE_BIN`, the path in the prompt and rules; see Tool rules), but a lead started by an older crew, or from a path with spaces, uses the `beagle` your login `PATH` finds: `beagle crew lead <project> --fresh` with the current crew. |
 | A worker stops `failed` at once: "the image beagle-sandbox:<v> isn't built" | A `beagle` upgrade needs a new image: `beagle sandbox image build`. The lead blocks the task; resume it or let the lead start a new worker. |
@@ -460,7 +496,8 @@ What the rules can't catch and what backs them up: [`docs/design.md`,
 | A lead shows `dead` and isn't resumed | It hit `max_restarts_per_day`, `[leads] auto_resume` is off, or the watcher isn't running (`beagle crew watch status`). `beagle crew lead <project>` resumes it. |
 | "another live Claude session … is already named `lead-<project>`" | A Claude Code session crew didn't start uses that name. Close it; crew never renames it. |
 | Window labels don't follow the task | The watcher isn't running: `beagle crew watch status`, then `install`. |
-| A command says crew.toml is invalid | `beagle crew config check` lists every problem by key. |
+| A command says crew.toml is invalid or not found | `beagle crew setup` (writes a starter when missing); `beagle crew config check` lists every problem by key. |
+| Not sure what's missing | `beagle crew setup --check` lists every step and the command that fixes it. |
 | "gitleaks is not installed" | `brew install gitleaks`. |
 | "the lead role prompt changed since this session started" | Crew was upgraded. The lead keeps its old rules until `beagle crew lead <project> --fresh` (best between tasks; `manager --fresh` for the manager). |
 
@@ -632,10 +669,11 @@ writes (a lead, a brain in its project's list). Audited `brain.read`
 | `tui/src/audit.rs` | `audit.jsonl`: the writer (`Crew::audit`), reader and `beagle crew audit` output |
 | `tui/src/ports.rs` | The `Rex`, `Host` and `Scout` traits crew drives |
 | `tui/src/system/` | Their real versions: the `rex` CLI, this machine, `beagle scout`, `beagle sandbox` |
-| `tui/src/lead/` | `Crew`: `launch.rs`, `window.rs` (the Rex window, environment, trust), `seat.rs` (manager or lead), `manager.rs`, `stop.rs`, `pane.rs`, `identity.rs`, `fresh.rs`, `limits.rs`, `retire.rs`, `upkeep.rs` (labels, crash recovery), `sweep.rs`, `killswitch.rs` |
+| `tui/src/lead/` | `Crew`: `launch.rs`, `window.rs` (the Rex window, environment, waiting for Claude and for the user's trust click), `trust.rs` (setup's trust window), `seat.rs` (manager or lead), `manager.rs`, `stop.rs`, `pane.rs`, `identity.rs`, `fresh.rs`, `limits.rs`, `retire.rs`, `upkeep.rs` (labels, crash recovery), `sweep.rs`, `killswitch.rs` |
 | `tui/src/watch/` | The watcher (`mod.rs`: `Watcher::tick`, `Hooks`), the loop and `sweep` command (`run.rs`), the launchd agent (`service.rs`) |
 | `tui/src/worker/` | `worker run|resume` and the stop table (`stops.rs::decide`) |
 | `tui/src/brain/` | `brain write`: clone, lock, apply, scan, push, outbox; `brain ls|show` (`read.rs`, `view.rs`) |
+| `tui/src/setup/` | `beagle crew setup [--check]`: the steps (`steps.rs`), the real terminal, Homebrew, skill and launchd (`env.rs`) |
 | `tui/src/sandbox_plan.rs` | `[roles.sandbox_worker]` into a plan |
 | `tui/src/status/` | `beagle crew`: the report (`mod.rs`), `log.md` parsing (`log.rs`), table and JSON (`render.rs`) |
 | `tui/prompts/`, `tui/src/prompts/` | The role prompt templates, and rendering them |

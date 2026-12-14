@@ -155,3 +155,21 @@ pub(crate) fn ready(project: &str, out: &mut dyn Write, err: &mut dyn Write) -> 
         }
     }
 }
+
+/// crew.toml's problems, one line each; a lone problem is the whole
+/// message, several end with what to do.
+pub(crate) fn print_config_problems(
+    path: &std::path::Path,
+    problems: &[String],
+    err: &mut dyn std::io::Write,
+) {
+    for p in problems {
+        let _ = writeln!(err, "{PROGRAM}: {}: {p}", path.display());
+    }
+    if problems.len() > 1 {
+        let _ = writeln!(
+            err,
+            "{PROGRAM}: crew won't act until crew.toml is fixed (`beagle crew setup` checks it)"
+        );
+    }
+}

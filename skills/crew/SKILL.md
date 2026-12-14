@@ -131,8 +131,12 @@ beagle crew stop <project>     # handoff, /exit, close its window
 - Only on the user's ask, or to resume a dead lead you need to reach.
 - Run `beagle crew --json` again afterwards and say what changed.
 - Pass crew's refusals on as they are; don't work around them:
-  - "not been trusted": the user runs `claude` once in that folder and
-    accepts the trust dialog.
+  - A folder Claude Code doesn't trust yet: `start` opens the lead's
+    window with Claude's own trust prompt and waits up to 5 minutes (run
+    it with a Bash timeout of 6 minutes). Tell the user to click "Yes, I
+    trust this folder" in that window; never answer the prompt yourself.
+    If it says "cancelled", "nobody answered" or "No, exit", the user
+    runs the command it names.
   - "the kill switch is on": only the user runs `beagle crew unstop`.
   - "max_leads": stop a lead first, or the user raises the limit.
   - A project not in crew.toml: the user adds `[projects.<slug>] dir`, or

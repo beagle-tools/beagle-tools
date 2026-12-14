@@ -55,13 +55,14 @@ impl Rex for FakeRex<'_> {
                 .or_else(|| flag(&spec.argv, "--resume"))
                 .unwrap_or_default()
                 .to_owned();
-            w.presences.push(Presence {
+            let presence = Presence {
                 pid,
                 session_id,
                 name: flag(&spec.argv, "--name").map(str::to_owned),
                 cwd: Some(spec.cwd.display().to_string()),
                 file: PathBuf::from(format!("/fake/sessions/{pid}.json")),
-            });
+            };
+            w.add_presence(presence);
             w.blocks.insert(block.clone(), pid);
         }
         w.windows.insert(
@@ -135,7 +136,7 @@ impl Rex for FakeRex<'_> {
 
     fn capture(&self, _session: &str, _block: &str) -> Result<String, String> {
         let w = self.0.borrow();
-        Ok(if w.trust_dialog {
+        Ok(if w.trust_dialog || w.untrusted {
             "Do you trust the files in this folder?\n Is this a project you created or one you trust?"
                 .to_owned()
         } else {
@@ -270,6 +271,18 @@ impl Host for FakeHost<'_> {
         self.0.borrow().beagle_bin.clone()
     }
 
+    fn notify(&self, line: &str) {
+        self.0.borrow_mut().notices.push(line.to_owned());
+    }
+
+    fn catch_interrupts(&self, on: bool) {
+        self.0.borrow_mut().catch(on);
+    }
+
+    fn interrupted(&self) -> bool {
+        self.0.borrow().interrupted
+    }
+
     fn claude_version(&self, _claude: &Path) -> Option<String> {
         Some("2.1.306".to_owned())
     }
@@ -286,7 +299,9 @@ impl Host for FakeHost<'_> {
 
     fn sleep(&self, duration: Duration) {
         let secs = i64::try_from(duration.as_secs()).unwrap_or(1).max(1);
-        self.0.borrow_mut().clock += secs;
+        let mut w = self.0.borrow_mut();
+        w.clock += secs;
+        w.tick_user();
     }
 
     fn stop_sandbox(&self, id: &str) -> Result<(), String> {

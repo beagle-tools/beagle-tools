@@ -119,6 +119,7 @@ impl Harness {
                 ready: Duration::from_secs(3),
                 poll: Duration::from_millis(300),
                 exit: Duration::from_secs(1),
+                trust: Duration::from_secs(10),
             },
         };
         f(&crew)

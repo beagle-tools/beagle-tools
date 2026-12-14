@@ -9,7 +9,8 @@ use super::Crew;
 use crate::config::RoleName;
 use crate::names;
 use crate::ports::{Created, WindowSpec};
-use crate::state::ClaudeBin;
+use crate::state::{ClaudeBin, LeadRecord};
+use serde_json::json;
 
 /// Crew's own `beagle` (absolute path) in every session it starts.
 pub const BEAGLE_BIN_ENV: &str = "BEAGLE_BIN";
@@ -26,52 +27,149 @@ impl Crew<'_> {
     }
 
     /// Waits for `~/.claude/sessions/<pid>.json` with our session id.
-    /// Fails (the caller closes the window) when the program exits, the
-    /// folder-trust dialog shows, or the wait runs out.
-    pub(super) fn wait_ready(
-        &self,
-        session: &str,
-        created: &Created,
-        session_id: &str,
-        dir: &Path,
-    ) -> Result<u32, String> {
+    /// When Claude Code's folder-trust dialog shows, waits for the user
+    /// to answer it ([`Crew::await_trust`]) or, for a caller with nobody
+    /// at hand, fails at once. Fails (the caller closes the window) when
+    /// the program exits or the wait runs out.
+    pub(super) fn wait_ready(&self, w: &Waiting<'_>) -> Result<u32, WaitError> {
         let polls = (self.timing.ready.as_millis() / self.timing.poll.as_millis().max(1)).max(1);
         let mut screen = String::new();
-        for i in 0..polls {
-            if self.rex.block_pid(session, &created.block_id)?.is_none() {
-                return Err(format!("claude exited at once:\n{}", tail(&screen)));
-            }
-            if i % 5 == 0 || i + 1 == polls {
-                screen = self
+        let mut asked = false;
+        'wait: loop {
+            for i in 0..polls {
+                if self
                     .rex
-                    .capture(session, &created.block_id)
-                    .unwrap_or_default();
-                if shows_trust_dialog(&screen) {
-                    return Err(trust_message(dir));
+                    .block_pid(w.session, &w.created.block_id)?
+                    .is_none()
+                {
+                    return Err(WaitError::Failed(format!(
+                        "claude exited at once:\n{}",
+                        tail(&screen)
+                    )));
                 }
+                let up = self
+                    .host
+                    .presences()
+                    .into_iter()
+                    .find(|p| p.session_id == w.session_id && self.host.pid_alive(p.pid));
+                if up.is_some() || i % 5 == 0 || i + 1 == polls {
+                    screen = self
+                        .rex
+                        .capture(w.session, &w.created.block_id)
+                        .unwrap_or_default();
+                    if shows_trust_dialog(&screen) && !asked {
+                        self.await_trust(w)?;
+                        asked = true;
+                        continue 'wait;
+                    }
+                }
+                if let Some(p) = up.filter(|_| !shows_trust_dialog(&screen)) {
+                    return Ok(p.pid);
+                }
+                self.host.sleep(self.timing.poll);
             }
-            let up = self
-                .host
-                .presences()
-                .into_iter()
-                .find(|p| p.session_id == session_id && self.host.pid_alive(p.pid));
-            if let Some(p) = up {
+            return Err(WaitError::Failed(format!(
+                "claude did not come up within {}s:\n{}",
+                self.timing.ready.as_secs(),
+                tail(&screen)
+            )));
+        }
+    }
+
+    /// Whether this command may wait for the user to answer Claude Code's
+    /// trust prompt: someone who can click is at hand when the user or the
+    /// manager (the user's chat) asked. The watcher, a sweep and leads
+    /// never wait; they report.
+    pub(super) fn waits_for_trust(&self) -> bool {
+        matches!(self.actor, super::Actor::User | super::Actor::Manager)
+    }
+
+    /// Claude Code's trust prompt shows in `w`'s window: focuses it, tells
+    /// the user once what to click, and waits until `~/.claude.json`
+    /// records the trust and the prompt is gone. Crew never sends a key
+    /// to the prompt. "No, exit" (Claude exits), Ctrl-C and the timeout
+    /// end the wait with [`WaitError::NeedsUser`].
+    pub(super) fn await_trust(&self, w: &Waiting<'_>) -> Result<(), WaitError> {
+        if !self.waits_for_trust() {
+            return Err(WaitError::NeedsUser(trust_message(w.dir, w.again)));
+        }
+        let _ = self.rex.focus_window(w.session, &w.created.window_id);
+        self.host.notify(&format!(
+            "Click \"Yes, I trust this folder\" in the Rex window \"{}\" (session {}) to \
+             let Claude Code work in {}; crew carries on by itself (Ctrl-C cancels)",
+            w.label,
+            self.rex_label,
+            w.dir.display()
+        ));
+        self.host.catch_interrupts(true);
+        let answered = self.trust_answer(w);
+        self.host.catch_interrupts(false);
+        answered
+    }
+
+    fn trust_answer(&self, w: &Waiting<'_>) -> Result<(), WaitError> {
+        let step = self.timing.poll * 3;
+        let polls = (self.timing.trust.as_millis() / step.as_millis().max(1)).max(1);
+        let again = |what: String| {
+            WaitError::NeedsUser(format!(
+                "{what}; crew closed the window. `{}` asks again",
+                w.again
+            ))
+        };
+        for _ in 0..polls {
+            if self.host.interrupted() {
+                return Err(again("cancelled".to_owned()));
+            }
+            if self
+                .rex
+                .block_pid(w.session, &w.created.block_id)?
+                .is_none()
+            {
+                return Err(WaitError::NeedsUser(format!(
+                    "Claude Code exited at its trust prompt (\"No, exit\"), so {} stays \
+                     untrusted; `{}` asks again",
+                    w.dir.display(),
+                    w.again
+                )));
+            }
+            if self.host.folder_trusted(w.dir) {
                 let screen = self
                     .rex
-                    .capture(session, &created.block_id)
+                    .capture(w.session, &w.created.block_id)
                     .unwrap_or_default();
-                if shows_trust_dialog(&screen) {
-                    return Err(trust_message(dir));
+                if !screen.trim().is_empty() && !shows_trust_dialog(&screen) {
+                    return Ok(());
                 }
-                return Ok(p.pid);
             }
-            self.host.sleep(self.timing.poll);
+            self.host.sleep(step);
         }
-        Err(format!(
-            "claude did not come up within {}s:\n{}",
-            self.timing.ready.as_secs(),
-            tail(&screen)
-        ))
+        Err(again(format!(
+            "nobody answered Claude Code's trust prompt for {} within {}s",
+            w.dir.display(),
+            self.timing.trust.as_secs()
+        )))
+    }
+
+    /// Audits a start or resume that came up: the session, model, effort,
+    /// window and pid (never the prompt's text).
+    pub(super) fn audit_launch(
+        &self,
+        action: &str,
+        rec: &LeadRecord,
+        pid: u32,
+        exit_code: Option<i32>,
+    ) {
+        let mut detail = json!({
+            "pid": pid,
+            "model": rec.model,
+            "effort": rec.effort,
+            "window": rec.window_label,
+            "role_prompt_sha256": rec.role_prompt_sha256,
+        });
+        if action.ends_with("resume") {
+            detail["exit_code"] = json!(exit_code);
+        }
+        self.audit(action, &rec.project, Some(&rec.session_id), "ok", detail);
     }
 
     /// Opens `spec` in the crew Rex session, creating the session when
@@ -162,19 +260,51 @@ impl Crew<'_> {
     }
 }
 
-fn shows_trust_dialog(screen: &str) -> bool {
+pub(super) fn shows_trust_dialog(screen: &str) -> bool {
     let lower = screen.to_lowercase();
     TRUST_MARKERS.iter().any(|m| lower.contains(m))
 }
 
-/// Crew never answers the trust dialog for the user.
-pub(super) fn trust_message(dir: &Path) -> String {
+/// Crew never answers the trust dialog for the user: what a caller that
+/// can't wait for them (the watcher, a sweep) reports.
+pub(super) fn trust_message(dir: &Path, again: &str) -> String {
     format!(
-        "Claude Code has not been trusted in {} yet. Run `claude` there once and accept \
-         \"trust this folder\", then run the crew command again (crew never answers \
-         that dialog for you)",
+        "Claude Code hasn't been trusted in {} yet, and only you can trust it: run `{again}` \
+         and click \"Yes, I trust this folder\" in the window it opens",
         dir.display()
     )
+}
+
+/// What [`Crew::wait_ready`] waits on.
+pub(super) struct Waiting<'a> {
+    /// The Rex session id.
+    pub session: &'a str,
+    /// The window and its block.
+    pub created: &'a Created,
+    /// The Claude session id.
+    pub session_id: &'a str,
+    /// The folder (real path).
+    pub dir: &'a Path,
+    /// The window's label, for the user.
+    pub label: &'a str,
+    /// The command that asks again.
+    pub again: &'a str,
+}
+
+/// Why a window didn't come up.
+#[derive(Debug)]
+pub(super) enum WaitError {
+    /// Only the user can go on (trust): the record is `stopped`, so the
+    /// watcher doesn't retry.
+    NeedsUser(String),
+    /// Anything else: a crash the watcher may resume.
+    Failed(String),
+}
+
+impl From<String> for WaitError {
+    fn from(e: String) -> Self {
+        Self::Failed(e)
+    }
 }
 
 /// The last lines of a screen, for an error.

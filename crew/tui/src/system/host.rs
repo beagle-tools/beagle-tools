@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -146,6 +148,34 @@ pub fn last_prompt_in(text: &str, session_id: &str) -> Option<(String, i64)> {
 
 const QUICK: Duration = Duration::from_secs(10);
 
+/// Ctrl-C, SIGTERM and SIGHUP while crew waits on the user: `hit` records
+/// one; `usual` (true outside a wait) lets the signal act as it always
+/// does (end the process). Registered once, on the first wait.
+struct Interrupts {
+    hit: Arc<AtomicBool>,
+    usual: Arc<AtomicBool>,
+}
+
+fn interrupts() -> Option<&'static Interrupts> {
+    static CELL: OnceLock<Option<Interrupts>> = OnceLock::new();
+    CELL.get_or_init(|| {
+        let i = Interrupts {
+            hit: Arc::new(AtomicBool::new(false)),
+            usual: Arc::new(AtomicBool::new(true)),
+        };
+        for sig in [
+            signal_hook::consts::SIGINT,
+            signal_hook::consts::SIGTERM,
+            signal_hook::consts::SIGHUP,
+        ] {
+            signal_hook::flag::register_conditional_default(sig, Arc::clone(&i.usual)).ok()?;
+            signal_hook::flag::register(sig, Arc::clone(&i.hit)).ok()?;
+        }
+        Some(i)
+    })
+    .as_ref()
+}
+
 impl Host for RealHost {
     fn presences(&self) -> Vec<Presence> {
         let Some(dir) = claude_dir().map(|d| d.join("sessions")) else {
@@ -227,6 +257,23 @@ impl Host for RealHost {
 
     fn beagle_bin(&self) -> Option<PathBuf> {
         super::own_beagle()
+    }
+
+    fn notify(&self, line: &str) {
+        eprintln!("{line}");
+    }
+
+    fn catch_interrupts(&self, on: bool) {
+        if let Some(i) = interrupts() {
+            if on {
+                i.hit.store(false, Ordering::SeqCst);
+            }
+            i.usual.store(!on, Ordering::SeqCst);
+        }
+    }
+
+    fn interrupted(&self) -> bool {
+        interrupts().is_some_and(|i| i.hit.load(Ordering::SeqCst))
     }
 
     fn claude_version(&self, claude: &Path) -> Option<String> {
