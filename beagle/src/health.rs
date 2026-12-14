@@ -123,7 +123,7 @@ fn tmux(path_var: &OsStr) -> Check {
     }
 }
 
-/// rca's and scout's agent skills match this binary's copies.
+/// rca's, scout's and crew's agent skills match this binary's copies.
 fn skills(home: &Path) -> Check {
     let mut stale = Vec::new();
     if !crate::setup::rca_skills_current(home) {
@@ -132,12 +132,15 @@ fn skills(home: &Path) -> Check {
     if !crate::setup::scout_skills_current(home) {
         stale.push("scout");
     }
+    if !crate::setup::crew_skills_current(home) {
+        stale.push("crew");
+    }
     if stale.is_empty() {
         Check::Ok("agent skills are current".to_owned())
     } else {
         Check::Warn(format!(
             "{} agent skills are missing or stale — run `beagle setup`",
-            stale.join(" and ")
+            stale.join(", ")
         ))
     }
 }

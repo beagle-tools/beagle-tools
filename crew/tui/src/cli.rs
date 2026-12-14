@@ -112,6 +112,8 @@ pub(crate) enum Command {
     Worker(crate::worker::cli::Worker),
     /// `brain write|ls|show …`: a lead's brain writes and reads.
     Brain(crate::brain::cli::Brain),
+    /// `skill install|status`: the `/crew` skill in `~/.claude/skills`.
+    Skill(crate::skill::Skill),
 }
 
 /// Parses the arguments after `crew`.
@@ -151,6 +153,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["sweep", ..] => sweep(&args[1..]),
         ["worker", ..] => crate::worker::cli::parse(&args[1..]),
         ["brain", ..] => crate::brain::cli::parse(&args[1..]),
+        ["skill", ..] => crate::skill::parse(&args[1..]),
         ["watch", "uninstall"] => Ok(Command::WatchUninstall),
         ["watch", "status"] => Ok(Command::WatchStatus),
         ["watch", "install", ..] => Ok(Command::WatchInstall {

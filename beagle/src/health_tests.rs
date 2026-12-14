@@ -71,6 +71,8 @@ fn hooks_and_skills_pass_once_installed() {
             agent.install(skill, home.path()).unwrap();
         }
     }
+    assert!(matches!(skills(home.path()), Check::Warn(w) if w.starts_with("crew agent skills")));
+    crew::skill::install(home.path()).unwrap();
     assert_eq!(
         skills(home.path()),
         Check::Ok("agent skills are current".to_owned())

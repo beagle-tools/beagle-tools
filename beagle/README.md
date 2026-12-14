@@ -71,6 +71,7 @@ tool's own command, so it does exactly what the documented commands do.
 |---|---|---|
 | `rca-skills` | installs the `/beagle`, `/beagle-review` and `/beagle-review-pr` agent skills | `beagle rca skill install` |
 | `scout-skills` | installs the `/scout` and `/scout-build` agent skills (and, on macOS, Scout's notifier app) | `beagle scout skill install` |
+| `crew-skills` | installs the `/crew` agent skill in `~/.claude/skills/crew` (a symlink there, e.g. to a checkout, is replaced by the copy, never written through) | `beagle crew skill install` |
 | `scout-hooks` | records Claude Code sessions for `beagle scout watch` (adds hooks to `~/.claude/settings.json`, keeping a one-time backup) | `beagle scout hook install` |
 | `scout-store` | creates the default scout store at `~/.scout` | `beagle scout init ~/.scout` |
 
@@ -78,12 +79,12 @@ tool's own command, so it does exactly what the documented commands do.
 beagle setup                         # asks [Y/n] before each step that isn't done yet
 beagle setup --yes                   # run them all without asking (needed when not on a terminal)
 beagle setup --skip scout-hooks      # leave one out (repeatable)
-beagle setup --only rca-skills,scout-skills
+beagle setup --only rca-skills,scout-skills,crew-skills
 ```
 
 Steps already in place print `✓ … already in place` and are skipped, so
 running it again is always safe. `beagle update` re-runs
-`setup --only rca-skills,scout-skills` with the new binary, so the skills
+`setup --only rca-skills,scout-skills,crew-skills` with the new binary, so the skills
 always match the CLI they drive.
 
 What `setup` does **not** do (each is a choice, not a default):
@@ -199,7 +200,7 @@ install (`<beagle> agent`).
 |---|---|
 | `beagle rca` (or another tool) says "unknown command", or behaves like an old version | Another `beagle` is earlier on `PATH` (often the old `beagle-rca` formula). `beagle doctor` names it; remove it (`brew uninstall beagle-rca`). |
 | `beagle setup: not a terminal to ask on` | You ran it from a script or agent: pass `--yes`. |
-| `/scout` or `/beagle` missing in Claude Code | `beagle setup --only rca-skills,scout-skills`, then start a new Claude Code session. |
+| `/scout`, `/beagle` or `/crew` missing in Claude Code | `beagle setup --only rca-skills,scout-skills,crew-skills`, then start a new Claude Code session. |
 | `beagle doctor` says a service still runs `agentd` / `beagle-agentd` | Run the command it prints (`beagle agent daemon install` or `beagle rca agent install`) to repoint it at `beagle`. |
 | `beagle update` only prints a `cargo install` line | It's a source build; run that line, or `beagle update --version X.Y.Z` to switch to a release binary. |
 

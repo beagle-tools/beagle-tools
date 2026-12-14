@@ -226,18 +226,22 @@ fn install(version: Option<Version>, exe: &Path) -> Result<(), String> {
 }
 
 /// After an update, offers to refresh every tool's agent skills: runs the
-/// NEW binary's `beagle setup --only rca-skills,scout-skills` (this process
+/// NEW binary's `beagle setup --only rca-skills,scout-skills,crew-skills` (this process
 /// still holds the old skills), which asks per step on a terminal. Piped
 /// output only prints the command. Best effort: never fails the update.
 fn offer_skill_refresh(exe: &Path) {
-    let command = "beagle setup --only rca-skills,scout-skills";
+    let command = "beagle setup --only rca-skills,scout-skills,crew-skills";
     if !std::io::stdin().is_terminal() {
         println!("  `{command}` refreshes the agent skills it bundles");
         return;
     }
     println!("  refreshing the agent skills it bundles (`{command}`) …");
     let ran = beagle_utils::process::status_with_timeout(
-        std::process::Command::new(exe).args(["setup", "--only", "rca-skills,scout-skills"]),
+        std::process::Command::new(exe).args([
+            "setup",
+            "--only",
+            "rca-skills,scout-skills,crew-skills",
+        ]),
         std::time::Duration::from_secs(300),
     );
     if !ran.is_ok_and(|s| s.success()) {

@@ -80,7 +80,7 @@ map.
 |---|---|
 | `beagle help [tool]`, `beagle version [list]` | The tool list or one tool's help; the version, or a picker of releases to install |
 | `beagle update [--check] [--version X.Y.Z]` | Update every tool at once (`brew upgrade` under Homebrew) |
-| `beagle setup [--yes] [--skip <id>] [--only <ids>]` | One-time steps: `rca-skills`, `scout-skills`, `scout-hooks`, `scout-store` |
+| `beagle setup [--yes] [--skip <id>] [--only <ids>]` | One-time steps: `rca-skills`, `scout-skills`, `crew-skills`, `scout-hooks`, `scout-store` |
 | `beagle doctor` | Read-only checks: old binaries on `PATH`, `gh`, `tmux`, skills, hooks, serve, push, a leftover lid setting |
 | `beagle events emit …` | Write a push event to the spool (today only `--tool rex`; [§12](#12-beagle-events-emit)) |
 | `beagle agent` | agentd: `top` (the default), `apply`, `get`, `run`, `logs`, `resume`, `kill`, `attach`, `status`, `errors`, `daemon`, `examples list`/`examples install <name>` (ready-made projects: demo, baseline, recap); `-j <job> -p k=v` runs a job |

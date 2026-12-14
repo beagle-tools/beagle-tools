@@ -21,6 +21,7 @@ mod prompts;
 mod rules;
 mod sandbox_plan;
 mod security;
+mod skill;
 mod status;
 mod stop;
 mod sweep;

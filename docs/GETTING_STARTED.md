@@ -48,6 +48,7 @@ already done:
 |---|---|---|
 | `rca-skills` | `beagle rca skill install` | Installs the `/beagle`, `/beagle-review` and `/beagle-review-pr` agent skills |
 | `scout-skills` | `beagle scout skill install` | Installs the `/scout` and `/scout-build` agent skills (plus, on macOS, Scout's notifier) |
+| `crew-skills` | `beagle crew skill install` | Installs the `/crew` agent skill in `~/.claude/skills/crew` (replacing a symlink there with the copy) |
 | `scout-hooks` | `beagle scout hook install` | Adds hooks to `~/.claude/settings.json` so `beagle scout watch` can follow Claude Code sessions |
 | `scout-store` | `beagle scout init ~/.scout` | Creates the default scout store |
 

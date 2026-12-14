@@ -74,10 +74,11 @@ tool may be named after one:
   prints the `cargo install` that rebuilds it. Release CI marks release
   builds with `BEAGLE_RELEASE_TARGET`; anything without it is a source build.
 - `setup [--yes] [--skip <id>] [--only <ids>]` (`setup.rs`): every tool's
-  one-time install steps (rca skills, scout skills, scout hooks, the scout
-  store), each run through the tool's own command and skipped when already
+  one-time install steps (rca skills, scout skills, the crew skill —
+  `crew-skills` replaces a symlink at `~/.claude/skills/crew` with a copy,
+  never writing through it —, scout hooks, the scout store), each run through the tool's own command and skipped when already
   in place. `beagle update` runs the new binary's `setup --only
-  rca-skills,scout-skills` afterwards, after restarting a loaded `beagle
+  rca-skills,scout-skills,crew-skills` afterwards, after restarting a loaded `beagle
   serve` agent onto the new binary (serve also exits by itself when its
   binary changes: `serve/src/upgrade.rs`). A tool with a new install step adds
   it to `STEPS`.

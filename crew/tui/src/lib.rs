@@ -19,6 +19,7 @@
 //! brain write ──▶ lead::Crew::brain_write (brain/: own clone, lock, re-apply, gitleaks, push, outbox)
 //! brain ls|show ──▶ lead::Crew::brain_read (brain/read.rs: the same clone and lock, fetched first)
 //! watch install|uninstall|status ──▶ watch::service (launchd com.beagle.crew.watch)
+//! skill install|status ──▶ skill (the embedded skills/crew → ~/.claude/skills/crew)
 //! ```
 
 pub mod audit;
@@ -35,6 +36,7 @@ pub mod ports;
 pub mod prompts;
 pub mod rules;
 pub mod sandbox_plan;
+pub mod skill;
 pub mod state;
 pub mod status;
 pub mod system;
@@ -125,6 +127,9 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       run by a lead: a sandboxed worker on its task (`beagle sandbox run
       --detach`, model from [roles.sandbox_worker]), or resume its own
       stopped one within the [workers.sandbox] caps (past one: task blocked)
+  beagle crew skill install | status
+      copy the /crew skill to ~/.claude/skills/crew (a symlink there is
+      replaced by the copy), or say whether it matches this binary's
   beagle crew version
 
 crew.toml sets each role's runner, model and effort ([roles.manager],
@@ -236,6 +241,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Command::Ready { project } => killswitch_cli::ready(&project, &mut out, &mut err),
         Command::Worker(w) => worker::cli::run(&w, &mut out, &mut err),
         Command::Brain(b) => brain::cli::run(&b, &mut out, &mut err),
+        Command::Skill(s) => skill::run(s, &mut out, &mut err),
     }
 }
 
