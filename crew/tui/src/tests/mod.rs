@@ -37,6 +37,7 @@ mod watch;
 mod workdir;
 mod worker_stops;
 mod workers;
+mod worktrees;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

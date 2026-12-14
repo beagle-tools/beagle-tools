@@ -13,7 +13,7 @@ use crate::ports::ScoutProject;
 use crate::workdir::{clone_url, ensure_clone, is_clone_of, same_repo, Ensured, WORKTREES};
 
 /// `git` for the test's own setup, away from the user's config.
-fn git(dir: &Path, args: &[&str]) {
+pub(super) fn git(dir: &Path, args: &[&str]) {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -269,7 +269,7 @@ fn a_dir_with_a_repo_must_be_that_repos_clone() {
 }
 
 /// A lead harness whose crew.toml has a `repo`-only project `gamma`.
-fn gamma(repo: Option<String>) -> (H, PathBuf) {
+pub(super) fn gamma(repo: Option<String>) -> (H, PathBuf) {
     let h = H::new("");
     let url = repo.unwrap_or_else(|| bare(h.fx.dir.path(), "gamma"));
     let work = h.fx.path("work");
