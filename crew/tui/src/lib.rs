@@ -51,8 +51,7 @@ use std::process::ExitCode;
 use cli::Command;
 
 /// One line for `beagle help`.
-pub const ABOUT: &str =
-    "a manager, a lead per scout project, and workers (in progress: leads, manager, status, kill switch, brain writes, sandboxed workers)";
+pub const ABOUT: &str = "one manager chat, a lead per scout project, and workers under rules";
 
 /// Prefix for every error line.
 const PROGRAM: &str = "beagle crew";
@@ -89,12 +88,13 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       watcher idles), asks every lead for its handoff (one wait, at most
       60s), stops every lead and the manager, and stops sandbox runs crew
       started. Asks first unless --yes. Works with a broken crew.toml
-  beagle crew unstop
+  beagle crew unstop [--config PATH]
       clear STOP (the user's alone); stopped leads stay stopped
   beagle crew audit [--since DUR] [--project P] [--json]
       the audit log (<state>/audit.jsonl): every start, resume, stop,
-      retire, rename, nudge, refusal and kill-switch change, who asked
-      (user, manager, lead:<project>, watcher, sweep) and the result
+      retire, rename, nudge, refusal, kill-switch change, worker run and
+      brain write, who asked (user, manager, lead:<project>, watcher,
+      sweep) and the result. DUR: 30m, 2h, 1d
   beagle crew ready <project>
       run by a lead: its handoff is written, stop may go on
   beagle crew sweep [--dry-run] [--json] [--config PATH]
@@ -106,8 +106,10 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       brain outbox (not with --dry-run)
   beagle crew watch [--config PATH]
       the background watcher: follows scout's events (window labels follow
-      the task, closed projects retire), resumes crashed leads, sweeps
-      every 5 minutes; SIGTERM stops it. STOP makes it idle
+      the task, closed projects retire), resumes crashed leads, tells
+      leads when their sandboxed workers stop (and applies the
+      [workers.sandbox] rules), sweeps every 5 minutes; SIGTERM stops it.
+      STOP makes it idle
   beagle crew watch install [--config PATH] | uninstall | status
       the watcher as the launchd agent com.beagle.crew.watch (macOS; logs
       in <state>/logs)
