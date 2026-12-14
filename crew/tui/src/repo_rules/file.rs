@@ -222,12 +222,13 @@ pub fn repo_of_url(url: &str) -> Option<String> {
         Some((_, rest)) => rest.split_once('/')?.1,
         None => url.split_once(':').map_or(url, |(_, p)| p),
     };
-    let path = path.trim_end_matches('/');
-    let path = path.strip_suffix(".git").unwrap_or(path);
+    // Names are compared lower-cased, so `.GIT` is the same suffix.
+    let path = path.trim_end_matches('/').to_ascii_lowercase();
+    let path = path.strip_suffix(".git").unwrap_or(&path);
     let mut parts = path.rsplit('/');
     let repo = parts.next()?;
     let owner = parts.next()?;
-    (valid_name(owner) && valid_name(repo)).then(|| format!("{owner}/{repo}").to_ascii_lowercase())
+    (valid_name(owner) && valid_name(repo)).then(|| format!("{owner}/{repo}"))
 }
 
 /// The `owner/repo` of `dir`'s `origin` remote, when it has one crew can

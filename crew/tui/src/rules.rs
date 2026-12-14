@@ -19,7 +19,8 @@
 //! - the forge's branch protection.
 //!
 //! A lead's merge and push rules come from the user's repo rule file
-//! ([`crate::repo_rules`]): `when-ready` lifts [`GH_MERGE_DENY`] (keeping
+//! ([`crate::repo_rules`]): `when-ready` lifts [`GH_MERGE_DENY`] for the
+//! lead's own repo only (adding [`MERGE_ELSEWHERE_DENY`], and
 //! [`ADMIN_DENY`] unless `admin = true`), `push-main` lifts
 //! [`PUSH_MAIN_DENY`].
 
@@ -115,6 +116,21 @@ pub const PUSH_MAIN_DENY: &[&str] = &[
 /// (`crew/docs/design.md`, "Repo rules").
 pub const ADMIN_DENY: &[&str] = &["Bash(gh pr merge --admin:*)", "Bash(gh pr merge *--admin*)"];
 
+/// Added for every lead that may merge: `gh pr merge` aimed at another
+/// repo (`-R`/`--repo`, or a pull request URL). The rule file grants
+/// merging in the lead's own repo, where its clone's `gh pr merge <n>`
+/// lands; without these a `when-ready` (or `admin = true`) lead could
+/// merge in any repo its login can. `GH_REPO=… gh pr merge` and the other
+/// prefixed spellings are not on the allow list, so they ask in the pane.
+pub const MERGE_ELSEWHERE_DENY: &[&str] = &[
+    "Bash(gh pr merge -R*)",
+    "Bash(gh pr merge * -R*)",
+    "Bash(gh pr merge --repo*)",
+    "Bash(gh pr merge * --repo*)",
+    "Bash(gh pr merge *://*)",
+    "Bash(gh pr merge */pull/*)",
+];
+
 /// Denied to leads only: starting, resuming and replacing sessions is the
 /// manager's or the user's job.
 pub const LEAD_DENY: &[&str] = &[
@@ -177,6 +193,9 @@ pub fn tool_rules_for(
             .copied()
             .filter(|r| !(merge_ok && *r == GH_MERGE_DENY)),
     );
+    if merge_ok {
+        push_all(&mut deny, MERGE_ELSEWHERE_DENY.iter().copied());
+    }
     if merge_ok && !admin_ok {
         push_all(&mut deny, ADMIN_DENY.iter().copied());
     }

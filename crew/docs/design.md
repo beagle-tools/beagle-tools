@@ -527,6 +527,7 @@ reports below match a `repo` project whose clone doesn't exist yet by its
 | Prompt | today's: open a PR, merging is the user's step | the rules section; may merge its own ready PR with `gh pr merge` | the rules section; no PRs, push the default branch |
 | `gh pr merge` deny | kept | lifted | kept (nothing to merge) |
 | `gh pr merge --admin` | denied with the rest | denied (`admin = false`) or allowed (`admin = true`) | denied |
+| `gh pr merge` on another repo (`-R`, `--repo`, a PR URL) | denied with the rest | denied (with or without `admin`) | denied |
 | Push guard (pre-push) | no push to `main`/`master` | same | push to `main`/`master` of this repo allowed (fast-forward only) |
 | `git push origin main` denies | kept | kept | lifted (force-push denies kept) |
 
@@ -596,7 +597,12 @@ window opens, crew:
 1. reads `gh auth status` (with `GH_TOKEN`, `GITHUB_TOKEN` and `GH_HOST`
    cleared) and refuses the lead, in one line, when the login isn't there:
    "`<login>` isn't signed in to gh: run `gh auth login` and pick it";
-2. sets the clone's repo-local `user.name` and `user.email`;
+2. sets the clone's repo-local `user.name` and `user.email`, and its
+   `credential.https://github.com.helper` to an empty value (dropping the
+   helpers the user's global or included git config sets) then
+   `!'<gh>' auth git-credential`, so HTTPS pushes authenticate with
+   `GH_TOKEN` (the rule's login), not whichever account a global helper
+   picks;
 3. starts the window as `/bin/sh -c '<token script>' beagle-crew-gh <gh>
    <login> <claude …>`: the window's own shell runs `gh auth token
    --hostname github.com --user <login>` (inherited tokens cleared), exports
@@ -609,7 +615,7 @@ window opens, crew:
 
 The lead's prompt says it runs as that login and never to run `gh auth
 switch`/`login`/`token`, change git's `user.*` or print the token. `gh` and
-git's HTTPS pushes (through gh's credential helper) use `GH_TOKEN`; an SSH
+git's HTTPS pushes (through the clone's gh credential helper) use `GH_TOKEN`; an SSH
 `origin` still pushes with your SSH key. `gh auth switch` is never used, so
 other terminals keep gh's active account. Reports (`config check`, `beagle
 crew rules`) end each line with `; as <login>, git author <name> <email>`.
@@ -1042,6 +1048,7 @@ of prefix rules:
 | Crew commands with the role variable changed | `env -u BEAGLE_CREW_ROLE beagle crew unstop`, `BEAGLE_CREW_ROLE=watcher beagle crew stop --all` | Crew's role checks: the caller's role is `BEAGLE_CREW_ROLE` narrowed by any live crew session among its parent processes, so the variable only ever lowers power; `stop --all`, `unstop`, `manager --stop`, `--config` and the watcher are the user's alone |
 | A reordered crew command the manager's allow rule lets through | `beagle crew stop --yes --all`, `beagle crew start x --config evil.toml` | The same role checks (user only) |
 | `--admin` after the PR number | `gh pr merge 12 --admin` (a `when-ready` lead with `admin = false`) | `Bash(gh pr merge *--admin*)`, then the prompt and GitHub's own bypass rights (Repo rules) |
+| Merging in another repo | `gh pr merge 12 -R other/repo`, a PR URL (a `when-ready` lead) | `Bash(gh pr merge * -R*)`, `--repo`, `*://*` and `*/pull/*` denies (`MERGE_ELSEWHERE_DENY`); `GH_REPO=… gh pr merge` and `cd other && …` ask in the pane |
 | Removing crew's files from the shell | `rm <state>/STOP` | Asks in the pane (`rm` is not allowed); Edit/Write on the state folder are denied |
 
 Crew is not a boundary against code that sets out to escape its session

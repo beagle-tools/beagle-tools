@@ -4,6 +4,9 @@
 //! ```text
 //! rule: gh_user = X ─▶ X in `gh auth status`? no ─▶ refuse: "`X` isn't signed in to gh…"
 //!                   ─▶ git config --local user.name / user.email in the lead's clone
+//!                   ─▶ git config --local credential.https://github.com.helper = "", then
+//!                      `!'<gh>' auth git-credential` (HTTPS pushes use GH_TOKEN, not
+//!                      whatever helper the user's global git config picks)
 //!                   ─▶ window: sh -c 'GH_TOKEN=$(gh auth token --user X) … exec claude …'
 //!                   ─▶ audit identity.applied { login }
 //! git_email unset ─▶ <id>+X@users.noreply.github.com, id from `gh api users/X`
@@ -33,6 +36,17 @@ const TOKEN_SCRIPT: &str = "t=$(env -u GH_TOKEN -u GITHUB_TOKEN -u GH_HOST \"$1\
      --hostname github.com --user \"$2\") && [ -n \"$t\" ] || { echo \"beagle crew: \\`$2\\` \
      isn't signed in to gh: run \\`gh auth login\\` and pick it\" >&2; exit 1; }; \
      GH_TOKEN=$t; export GH_TOKEN; unset t GITHUB_TOKEN; shift 2; exec \"$@\"";
+
+/// The clone's credential helper key for github.com over HTTPS.
+pub const CREDENTIAL_KEY: &str = "credential.https://github.com.helper";
+
+/// The helper crew sets for a lead with a login: gh, which answers with
+/// `GH_TOKEN` (the window's token for the rule's login). Single-quoted for
+/// the shell git runs it with.
+pub fn credential_helper(gh: &Path) -> String {
+    let quoted = gh.display().to_string().replace('\'', "'\\''");
+    format!("!'{quoted}' auth git-credential")
+}
 
 /// `$0` of the token script, as `ps` shows it for a moment.
 pub const TOKEN_ARGV0: &str = "beagle-crew-gh";
@@ -139,6 +153,20 @@ impl Crew<'_> {
         for (key, value) in [("user.name", &name), ("user.email", &email)] {
             crate::brain::git::git(dir, &["config", "--local", key, value])
                 .map_err(|e| format!("git config {key} in {}: {e}", dir.display()))?;
+        }
+        if let Some(gh) = &gh {
+            // Repo-local config is read last: an empty value drops every
+            // helper the user's global or included config set for
+            // github.com, so git's HTTPS pushes ask gh, which uses GH_TOKEN.
+            let _ =
+                crate::brain::git::git(dir, &["config", "--local", "--unset-all", CREDENTIAL_KEY]);
+            for value in [String::new(), credential_helper(gh)] {
+                crate::brain::git::git(
+                    dir,
+                    &["config", "--local", "--add", CREDENTIAL_KEY, &value],
+                )
+                .map_err(|e| format!("git config {CREDENTIAL_KEY} in {}: {e}", dir.display()))?;
+            }
         }
         self.audit(
             "identity.applied",

@@ -33,6 +33,18 @@ pub(super) fn harness(extra: &str, signed_in: &[&str]) -> H {
     h
 }
 
+fn git_all(dir: &Path, key: &str) -> Vec<String> {
+    let out = std::process::Command::new("git")
+        .args(["config", "--local", "--get-all", key])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
 fn git_config(dir: &Path, key: &str) -> String {
     let out = Command::new("git")
         .args(["config", "--local", key])
@@ -111,6 +123,11 @@ fn a_lead_runs_gh_and_git_as_its_repos_login() {
     assert_eq!(git_config(&alpha, "user.name"), LOGIN);
     assert_eq!(git_config(&alpha, "user.email"), NOREPLY);
     assert_eq!(w.gh_id_lookups, [LOGIN]);
+    // HTTPS pushes ask gh (GH_TOKEN), whatever the user's global helpers.
+    assert_eq!(
+        git_all(&alpha, crate::lead::gh_user::CREDENTIAL_KEY),
+        ["", "!'/opt/fake/bin/gh' auth git-credential"]
+    );
     let prompt = std::fs::read_to_string(&rec.role_prompt_file).unwrap();
     assert!(
         prompt.contains("as the GitHub login `your-login`") && prompt.contains("gh auth switch"),
@@ -126,8 +143,13 @@ fn a_lead_runs_gh_and_git_as_its_repos_login() {
         applied[0]["detail"],
         serde_json::json!({ "login": LOGIN, "repo": "acme/widgets" })
     );
-    // The id is cached: a fresh session asks gh nothing more.
+    // The id is cached: a fresh session asks gh nothing more, and the
+    // helper is set again, not added twice.
     h.lead("alpha", true).unwrap();
+    assert_eq!(
+        git_all(&alpha, crate::lead::gh_user::CREDENTIAL_KEY).len(),
+        2
+    );
     assert_eq!(h.world.borrow().gh_id_lookups, [LOGIN]);
     let cache = std::fs::read_to_string(h.fx.path("state").join("gh-users.json")).unwrap();
     assert!(cache.contains("\"your-login\": 4242"), "{cache}");
