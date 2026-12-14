@@ -174,7 +174,30 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
     // 5. The task blocks: `beagle crew` shows it under Waiting on you.
     h.scout_as_lead(&["task", "block", P, "1", "--reason", "Which database?"]);
     assert_eq!(h.status_of("tasks/01-first-task.md"), "blocked");
-    assert_eq!(h.tick(&mut w, 1), Vec::<String>::new());
+    // The watcher tells the manager once, from scout's `blocked` event.
+    assert_eq!(
+        h.tick(&mut w, 1),
+        [format!("needs you: told the manager ({P} 01-first-task)")]
+    );
+    assert_eq!(
+        h.typed_text()
+            .iter()
+            .rev()
+            .find(|t| t.starts_with("[crew]"))
+            .map(String::as_str),
+        Some(
+            format!(
+                "[crew] needs you: {P} 01-first-task: Which database? (window \"{REX} · \
+                 {task_label}\"). Tell the user now, in one line."
+            )
+            .as_str()
+        )
+    );
+    assert_eq!(
+        audit(&h),
+        ["nudge.sent ok by watcher {\"kind\":\"needs_you\"}"]
+    );
+    assert_eq!(h.tick(&mut w, 60), Vec::<String>::new(), "once per block");
     let status = h.crew(Actor::User, |c| c.status()).unwrap();
     assert_eq!(status.manager.state, "alive");
     let rows: Vec<_> = status

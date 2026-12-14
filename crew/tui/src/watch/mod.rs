@@ -11,6 +11,9 @@
 //! other spools (Hooks::tools) ──▶ Hooks::on_event          (sandbox: a worker stopped)
 //! every 10 s   leads that should be running ──▶ recover (resume under the cap)
 //!              ──▶ Hooks::on_live                          (sandbox: poll running workers)
+//! scout `blocked` (a lead's project) ──▶ needs_you: one `[crew] needs you`
+//!     line typed into the manager's pane (once per block; held while the
+//!     user is typing there; retried every live check)
 //! every 60 s   every lead ──▶ follow_project (not every change writes an event)
 //! every 5 min  sweep (no waiting) ──▶ Hooks::on_sweep      (brain outbox retry)
 //! ```
@@ -24,6 +27,7 @@
 //! Timings live in [`Every`]; tests drive `tick` with the fakes and a
 //! made-up clock.
 
+pub mod needs_you;
 pub mod run;
 pub mod service;
 
@@ -190,6 +194,8 @@ pub struct Watcher<H: Hooks> {
     /// Each lead's scout `log.md` (learned at the poll) and how it looked
     /// last round.
     logs: BTreeMap<String, (PathBuf, Option<LogMark>)>,
+    /// Blocks to tell the manager about.
+    needs_you: needs_you::NeedsYou,
 }
 
 /// A log file's size and modification time: it changed when either did.
@@ -221,6 +227,7 @@ impl<H: Hooks> Watcher<H> {
             last_sweep: Vec::new(),
             idle_for_stop: false,
             logs: BTreeMap::new(),
+            needs_you: needs_you::NeedsYou::default(),
         }
     }
 
@@ -271,6 +278,7 @@ impl<H: Hooks> Watcher<H> {
                 if leads.contains(&event.project) {
                     touched.insert(event.project.clone());
                 }
+                self.needs_you.note(event, &leads, now);
             } else {
                 log.extend(self.hooks.on_event(crew, event));
             }
@@ -291,6 +299,13 @@ impl<H: Hooks> Watcher<H> {
         }
         for project in &touched {
             log.extend(crew.follow_project(project));
+        }
+        // After follow_project, so the window named is the blocked task's.
+        // A new block is told at once; one held for a busy manager is
+        // retried at the live check.
+        let retry = now >= self.next_live;
+        if self.needs_you.has_pending() && (retry || !events.is_empty()) {
+            log.extend(self.needs_you.flush(crew, now));
         }
         if now >= self.next_live {
             self.next_live = now + self.every.live;

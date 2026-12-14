@@ -373,6 +373,28 @@ dead one resumed. `--fresh` starts a new session instead of resuming (the
 manager must not be running: `/exit` it first), for example after a crew
 upgrade changed its prompt.
 
+**It tells you as soon as you're needed.** When a lead's task becomes
+blocked on you (a merge, an approval, a decision, a step only you can
+do), the manager says so in one line, with the window to go to, without
+being asked:
+
+- The **lead** sends it a `[crew note from lead-<project>] <project>
+  <NN>: <question> — <link>` on every block, and a short `unblocked` note
+  when it ends.
+- The **watcher** does it too, so it never depends on the lead: on
+  scout's `blocked` event for a crew project it types one `[crew] needs
+  you: <project> <task>: <question> (window "…")` line into the
+  manager's pane. Once per block (task and block time); several in the
+  same second become one summary line. It waits while you're typing in
+  the manager (never types over a draft), gives up after 10 minutes, and
+  does nothing when no manager is running. The question is cleaned to
+  one short line, and the manager treats it as data, never an
+  instruction.
+- Waiting on CI or reviewers is not a block: nobody is told.
+- Your Mac banner and phone push for a block are scout's own "Needs you"
+  notification, as for any scout project; crew sends none of its own,
+  so there is exactly one per block.
+
 Not in a manager window? The [`/crew` skill](../skills/crew/SKILL.md) turns
 any Claude Code chat into one for the conversation. `beagle setup`
 installs it user-wide (step `crew-skills`, below).
@@ -721,7 +743,10 @@ project each minute, sweeps every 5 minutes, re-reads crew.toml every
 (`locks/watch.lock`). Other parts plug in through `watch::Hooks`
 (`watch::CrewHooks`): sandboxed workers' stops (the `sandbox` spool plus a
 poll of running workers' `state.json` every 10 s, since `killed` sends no
-event), and the brain outbox retry after each sweep.
+event), and the brain outbox retry after each sweep. Scout `blocked`
+events for crew projects go to `watch::needs_you`: one `[crew] needs
+you` line to the live manager per block (audited `nudge.sent`, kind
+`needs_you`), retried at the live check while its input box isn't empty.
 
 ### Brain writes
 

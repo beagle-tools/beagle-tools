@@ -149,3 +149,55 @@ impl Crew<'_> {
         Ok(out)
     }
 }
+
+/// What happened to a line crew tried to give the manager
+/// ([`Crew::tell_manager`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Told {
+    /// Typed into its pane and sent.
+    Sent,
+    /// The manager is running but its input box isn't empty (the user is
+    /// typing, or a dialog is up): try again later, never type over it.
+    Busy,
+    /// No manager is running.
+    Absent,
+}
+
+impl Crew<'_> {
+    /// Types crew's `line` into the manager's pane, if a manager is running
+    /// and its input box is empty. Audited as `nudge.sent` (kind `kind`).
+    /// Warnings go to `out`.
+    pub fn tell_manager(&self, kind: &str, line: &str, out: &mut Report) -> Told {
+        let rec = match self.state.read_manager() {
+            Ok(Some(rec)) => rec,
+            Ok(None) => return Told::Absent,
+            Err(e) => {
+                out.push(format!("manager: {e}"));
+                return Told::Absent;
+            }
+        };
+        if self.alive(&rec).is_none() {
+            return Told::Absent;
+        }
+        let screen = self
+            .rex
+            .capture(&rec.rex.session_id, &rec.rex.block_id)
+            .unwrap_or_default();
+        if !prompt_is_empty(&screen) {
+            return Told::Busy;
+        }
+        self.type_line(&rec, kind, line, out);
+        Told::Sent
+    }
+}
+
+/// Whether `screen` ends on Claude Code's empty input line (`❯` and
+/// nothing after it). No input line at all (a permission dialog, a
+/// menu) counts as not empty: typing there could pick an option.
+pub(crate) fn prompt_is_empty(screen: &str) -> bool {
+    screen
+        .lines()
+        .rev()
+        .find_map(|l| l.trim_start().strip_prefix('❯'))
+        .is_some_and(|input| input.trim().is_empty())
+}

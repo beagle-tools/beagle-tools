@@ -29,7 +29,7 @@ pub mod identity;
 mod killswitch;
 mod launch;
 mod limits;
-mod manager;
+pub(crate) mod manager;
 mod pane;
 mod retire;
 pub(crate) mod seat;
