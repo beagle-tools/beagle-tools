@@ -70,6 +70,11 @@ pub fn run() -> ExitCode {
             println!("{}", check.line());
         }
     }
+    let agentd = agent_core::daemon::running_version();
+    if let Some(check) = crate::health::agentd_version(agentd.as_deref(), env!("CARGO_PKG_VERSION"))
+    {
+        println!("{}", check.line());
+    }
     for line in exposure_lines(&beagle_utils::exposure::gather(serve_token_created())) {
         println!("{line}");
     }

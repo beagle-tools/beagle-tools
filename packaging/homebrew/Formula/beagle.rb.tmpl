@@ -52,6 +52,10 @@ class Beagle < Formula
       (`agentd`, `beagle-agentd`), which go away in the next release:
         beagle agent daemon install   # agentd → beagle agent daemon run
         beagle rca agent install      # beagle-agentd → beagle rca agentd run
+
+      After `brew upgrade beagle` the agent daemons move onto the new binary
+      by themselves within a minute; `beagle agent daemon restart` does it at
+      once (`beagle doctor` warns while agentd still runs the old version).
     EOS
   end
 

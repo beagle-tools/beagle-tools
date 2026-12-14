@@ -67,10 +67,18 @@ by hand in the foreground (stop the launchd one first), pass any of:
 - **Retention.** Logs are pruned after 4 hours. A run's state, result and
   `ERROR` lines stay in the store for a week, and so does its data
   directory — which is why `beagle agent resume` works for a week.
-- **Heartbeat.** The daemon writes `agentd.heartbeat` every tick.
+- **Heartbeat.** The daemon writes `agentd.heartbeat` every tick
+  (`<pid> <tick seconds> <unix time> <version>`; the version is the
+  `beagle` running it, which `beagle doctor` compares with its own).
   `beagle agent status`, the dashboard and Agentdesk show a red banner
   when the daemon is stopped or stalled. They read only the state dir in
   use: a daemon serving another state dir does not count as running.
+- **Upgrades.** Every 30 s, between ticks, the daemon checks whether the
+  binary it was started as changed (`brew upgrade`). Under launchd it then
+  runs `<ctl> daemon restart` in the tmux session `agentd-upgrade` (output
+  in `<state>/logs/daemon-upgrade.log`), which registers the unit again and
+  starts the new binary; if nothing stops the old daemon within 2 minutes
+  it carries on and tries again in 30. Started any other way, it exits 75.
 - **Keep-awake.** Runs keep the Mac from idle-sleeping (`caffeinate -i`)
   while they run. Closing the lid still sleeps it.
 

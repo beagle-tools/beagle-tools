@@ -24,7 +24,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "agent",
         about: agentctl::ABOUT,
-        run: agentctl::beagle::run,
+        run: run_agent,
     },
     Tool {
         name: "crew",
@@ -72,6 +72,13 @@ pub const TOOLS: &[Tool] = &[
         run: tandem,
     },
 ];
+
+/// `beagle agent`: agentctl, with heartbeats from a daemon it runs naming
+/// this `beagle`'s version, which `beagle doctor` compares with its own.
+fn run_agent(args: Vec<OsString>) -> ExitCode {
+    agent_core::daemon::set_version(env!("CARGO_PKG_VERSION"));
+    agentctl::beagle::run(args)
+}
 
 /// What `beagle rca …` runs: its daemon for `agentd`, else rca itself.
 #[derive(Debug, PartialEq, Eq)]

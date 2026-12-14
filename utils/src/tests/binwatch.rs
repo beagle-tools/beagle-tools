@@ -54,3 +54,19 @@ fn deleted_or_rewritten_binary_is_replaced() {
     std::fs::remove_file(&old).unwrap();
     assert!(replaced(&started, &old).unwrap().contains("is gone"));
 }
+
+#[test]
+fn a_watch_checks_only_when_due() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = cellar(dir.path(), "0.28.0", "old");
+    let launched = link(dir.path(), &old);
+    let mut lazy = Watch::new(launched.clone(), Duration::from_secs(3600)).unwrap();
+    let mut eager = Watch::new(launched.clone(), Duration::ZERO).unwrap();
+    assert_eq!(eager.poll(), None);
+    let new = cellar(dir.path(), "0.29.0", "new");
+    link(dir.path(), &new);
+    assert_eq!(lazy.poll(), None, "not due yet");
+    assert!(eager.poll().unwrap().contains("0.29.0"));
+    assert_eq!(eager.launched(), launched.as_path());
+    assert!(Watch::new(dir.path().join("missing"), Duration::ZERO).is_none());
+}

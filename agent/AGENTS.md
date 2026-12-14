@@ -170,6 +170,11 @@ checkout — keep it that way: anything the setup reads from the repo at run
 time breaks brew users. A Homebrew Cellar path is mapped to the stable
 `<prefix>/bin` so the unit survives `brew upgrade`. `KeepAlive` only
 revives a crashed daemon, so a clean exit stays down until kickstarted.
+`daemon restart` registers the unit again (bootout + bootstrap, as
+`install` does, `tui/src/unit.rs`): after an upgrade a plain kickstart can
+leave launchd at exit 78 `EX_CONFIG`. The daemon itself watches its binary
+(`daemon/src/upgrade.rs`) and hands over to `daemon restart` between ticks;
+`beagle update` restarts a loaded unit at once.
 Daemon logs: `~/Library/Logs/agentd/agentd.{out,err}.log`.
 
 Notifications prefer `terminal-notifier` (icons) and fall back to

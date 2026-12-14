@@ -7,8 +7,12 @@
 //! through [`status`]:
 //!
 //! ```text
-//! ~/.local/state/agentd/agentd.heartbeat    <pid> <tick seconds> <unix time>
+//! ~/.local/state/agentd/agentd.heartbeat    <pid> <tick seconds> <unix time> <version>
 //! ```
+//!
+//! The version (added later, so readers treat it as optional) is the
+//! release of the binary running the daemon ([`set_version`]): after an upgrade an old daemon keeps
+//! running until it restarts, and [`running_version`] lets the CLI say so.
 //!
 //! - process alive, beat recent       → [`DaemonStatus::Running`]
 //! - process alive, beat stale        → [`DaemonStatus::Stalled`] (a hung tick)
@@ -100,12 +104,30 @@ pub fn heartbeat_path() -> Result<PathBuf, CoreError> {
     Ok(paths::state_dir()?.join("agentd.heartbeat"))
 }
 
+static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Records the version of the binary hosting the daemon (the unified
+/// `beagle` sets its own; first call wins). Heartbeats carry it.
+pub fn set_version(version: &str) {
+    let _ = VERSION.set(version.to_owned());
+}
+
+/// The version heartbeats carry: the one [`set_version`] recorded, else
+/// this crate's (the standalone binaries' release).
+#[must_use]
+pub fn version() -> &'static str {
+    VERSION
+        .get()
+        .map_or(env!("CARGO_PKG_VERSION"), String::as_str)
+}
+
 /// Written by agentd once per tick.
 pub fn beat(tick_seconds: u64) -> Result<(), CoreError> {
     let line = format!(
-        "{} {tick_seconds} {}\n",
+        "{} {tick_seconds} {} {}\n",
         std::process::id(),
-        Utc::now().timestamp()
+        Utc::now().timestamp(),
+        version()
     );
     let path = heartbeat_path()?;
     std::fs::write(&path, line).map_err(|e| CoreError::io(&path, e))
@@ -118,6 +140,24 @@ fn parse(text: &str) -> Option<Beat> {
         tick_seconds: it.next()?.parse().ok()?,
         at: it.next()?.parse().ok()?,
     })
+}
+
+/// The version a heartbeat names: its fourth field, absent in beats from
+/// daemons that predate it.
+fn parse_version(text: &str) -> Option<String> {
+    text.split_whitespace().nth(3).map(str::to_owned)
+}
+
+/// The version of the daemon serving the state dir in use, while it runs:
+/// `None` when it is not running or its heartbeat predates versions.
+#[must_use]
+pub fn running_version() -> Option<String> {
+    let path = heartbeat_path().ok()?;
+    let (_, status) = status_at(&path, Utc::now());
+    if !status.is_running() {
+        return None;
+    }
+    parse_version(&std::fs::read_to_string(&path).ok()?)
 }
 
 /// The decision, pure: `alive` is whether the heartbeat's pid is running.
@@ -191,6 +231,12 @@ mod tests {
             })
         );
         assert_eq!(parse("garbage"), None);
+        assert_eq!(parse("123 5 1700000000 0.37.0\n").unwrap().pid, 123);
+        assert_eq!(
+            parse_version("123 5 1700000000 0.37.0\n").as_deref(),
+            Some("0.37.0")
+        );
+        assert_eq!(parse_version("123 5 1700000000\n"), None);
     }
 
     #[test]

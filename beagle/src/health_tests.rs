@@ -127,3 +127,21 @@ fn a_systemd_unit_running_beagle_agentd_warns() {
     .unwrap();
     assert!(matches!(agent_services(home.path()), Check::Ok(_)));
 }
+
+#[test]
+fn a_daemon_on_another_version_is_reported_with_the_fix() {
+    assert_eq!(agentd_version(None, "0.38.0"), None);
+    assert!(matches!(
+        agentd_version(Some("0.38.0"), "0.38.0"),
+        Some(Check::Ok(_))
+    ));
+    let w = match agentd_version(Some("0.37.0"), "0.38.0") {
+        Some(Check::Warn(w)) => w,
+        other => format!("{other:?}"),
+    };
+    assert!(
+        w.starts_with("agentd runs beagle 0.37.0, not this 0.38.0"),
+        "{w}"
+    );
+    assert!(w.contains("`beagle agent daemon restart`"), "{w}");
+}
