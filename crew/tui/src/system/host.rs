@@ -30,21 +30,34 @@ fn claude_json() -> Option<PathBuf> {
 
 /// Whether `projects["<dir or a folder above it>"].hasTrustDialogAccepted`
 /// is true in `claude_json` text. Claude Code honours trust given to a
-/// parent folder.
-pub fn trusted_in(claude_json: &str, real_dir: &Path) -> bool {
+/// parent folder, but not past the git repository `real_dir` is in: inside
+/// `repo_root` it still shows the dialog when only a folder above the repo
+/// is trusted (checked live with Claude Code 2.1.306), so the walk stops
+/// there.
+pub fn trusted_in(claude_json: &str, real_dir: &Path, repo_root: Option<&Path>) -> bool {
     let Ok(v) = serde_json::from_str::<Value>(claude_json) else {
         return false;
     };
     let Some(projects) = v.get("projects").and_then(Value::as_object) else {
         return false;
     };
+    let mut seen_root = false;
     real_dir.ancestors().any(|d| {
+        if seen_root {
+            return false;
+        }
+        seen_root = repo_root == Some(d);
         projects
             .get(&d.display().to_string())
             .and_then(|p| p.get("hasTrustDialogAccepted"))
             .and_then(Value::as_bool)
             == Some(true)
     })
+}
+
+/// The git repository `dir` is in: the nearest folder holding `.git`.
+fn repo_root(dir: &Path) -> Option<&Path> {
+    dir.ancestors().find(|d| d.join(".git").exists())
 }
 
 /// `sbx-…`-style ids: ASCII letters, digits, `-` and `_`, not starting with
@@ -209,7 +222,7 @@ impl Host for RealHost {
     fn folder_trusted(&self, real_dir: &Path) -> bool {
         claude_json()
             .and_then(|p| std::fs::read_to_string(p).ok())
-            .is_some_and(|text| trusted_in(&text, real_dir))
+            .is_some_and(|text| trusted_in(&text, real_dir, repo_root(real_dir)))
     }
 
     fn claude_version(&self, claude: &Path) -> Option<String> {

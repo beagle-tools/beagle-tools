@@ -331,8 +331,7 @@ fn state_dir_is_not_editable_by_sessions() {
             Some(Path::new("/home/u/.local/state/beagle/crew")),
         )
     });
-    for verb in ["Edit", "Write"] {
-        let rule = format!("{verb}(//home/u/.local/state/beagle/crew/**)");
-        assert!(rules.deny.contains(&rule), "{rule}");
-    }
+    // `Edit(<path>)` covers the Write tool too (checked live).
+    let rule = "Edit(//home/u/.local/state/beagle/crew/**)".to_owned();
+    assert!(rules.deny.contains(&rule), "{rule}");
 }

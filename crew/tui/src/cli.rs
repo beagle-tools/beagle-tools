@@ -117,6 +117,8 @@ pub(crate) enum Command {
         /// The request file, or `-` for stdin.
         request: String,
     },
+    /// `brain write --help`: its usage and the changes format.
+    BrainWriteHelp,
 }
 
 /// Parses the arguments after `crew`.
@@ -156,9 +158,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["sweep", ..] => sweep(&args[1..]),
         ["brain", "write", ..] => crate::brain::cli::parse(&args[2..]),
         ["worker", ..] => crate::worker::cli::parse(&args[1..]),
-        ["brain", ..] => {
-            Err("brain: expected `brain write --brain <name> <changes.json|->`".to_owned())
-        }
+        ["brain", ..] => Err(crate::brain::cli::EXPECTED.to_owned()),
         ["watch", "uninstall"] => Ok(Command::WatchUninstall),
         ["watch", "status"] => Ok(Command::WatchStatus),
         ["watch", "install", ..] => Ok(Command::WatchInstall {

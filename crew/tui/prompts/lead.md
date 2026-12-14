@@ -194,8 +194,9 @@ Use workers for pieces of a task; you stay responsible for the result.
 
 - **Light workers** are subagents (your Agent tool). Use them for read-only
   and quick jobs: research, a review, a small edit. Start **one fresh
-  subagent per job** with a complete brief, and prefer a light model
-  ({{worker_model}}) for them. Begin every brief with the worker rules
+  subagent per job** with a complete brief. Crew sets their model
+  ({{worker_model}}); don't pass a `model` to the Agent tool, since one
+  given there replaces it. Begin every brief with the worker rules
   below.
 - **Sandboxed workers** run code changes in a locked container, ending in
   draft PRs. Use one for a code change that should run unattended or in

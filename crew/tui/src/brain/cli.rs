@@ -8,6 +8,28 @@ use std::process::ExitCode;
 use crate::cli::Command;
 use crate::{brain, lead, PROGRAM};
 
+/// What `beagle crew brain <anything but write>` says.
+pub(crate) const EXPECTED: &str = "brain: expected `brain write --brain <name> <changes.json|->`";
+
+/// `beagle crew brain write --help`: the usage and the changes format, so a
+/// lead can write one without crew's docs at hand.
+pub(crate) const HELP: &str = r###"beagle crew brain write --brain <name> <changes.json | ->
+
+Run by a lead: notes into a brain its project may write, through crew's own
+clone (gitleaks scan, commit, push, retry); one that can't land waits in the
+outbox. <changes.json> (or stdin with `-`) is a JSON list:
+
+  [{"path": "Retry budget.md", "kind": "add",
+    "content": "---\ntitle: Retry budget\n---\n\n# Retry budget\n…",
+    "hubs": [{"hub": "Tools.md", "summary": "how many retries a job gets"}]},
+   {"path": "Cache.md", "kind": "update",
+    "patch": {"heading": "## Details", "text": "…"},
+    "base_sha256": "<optional: the note's sha256 you read>"}]
+
+Paths are relative to the brain, `.md` only, no `..` or hidden parts. `hubs`
+links each note from a hub note (added only when missing).
+"###;
+
 /// `brain write --brain <name> [--request] <changes.json|->`. No
 /// `--config`: a lead uses the crew.toml crew gave it.
 pub(crate) fn parse(rest: &[OsString]) -> Result<Command, String> {
@@ -15,6 +37,9 @@ pub(crate) fn parse(rest: &[OsString]) -> Result<Command, String> {
     let mut it = rest.iter();
     while let Some(arg) = it.next() {
         let text = arg.to_string_lossy().into_owned();
+        if text == "--help" || text == "-h" {
+            return Ok(Command::BrainWriteHelp);
+        }
         let mut value = |flag: &str| -> Result<String, String> {
             match text.strip_prefix(&format!("{flag}=")) {
                 Some(v) => Ok(v.to_owned()),

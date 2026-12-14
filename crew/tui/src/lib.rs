@@ -114,7 +114,7 @@ beagle crew — one manager chat, a lead per scout project, and workers.
   beagle crew brain write --brain <name> <changes.json | ->
       run by a lead: notes into a brain its project may write, through
       crew's own clone (gitleaks scan, push, retry); one that can't land
-      waits in the outbox for the watcher. Format: crew/docs/design.md
+      waits in the outbox for the watcher. Format: `brain write --help`
   beagle crew worker run <plan.md> [--task NN] | resume <id> [--plan P]
       run by a lead: a sandboxed worker on its task (`beagle sandbox run
       --detach`, model from [roles.sandbox_worker]), or resume its own
@@ -179,6 +179,10 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         } => killswitch_cli::audit(since, project, json, &mut out, &mut err),
         Command::Help => {
             let _ = out.write_all(HELP.as_bytes());
+            ExitCode::SUCCESS
+        }
+        Command::BrainWriteHelp => {
+            let _ = out.write_all(brain::cli::HELP.as_bytes());
             ExitCode::SUCCESS
         }
         Command::Version => {

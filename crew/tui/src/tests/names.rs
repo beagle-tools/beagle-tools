@@ -54,15 +54,29 @@ fn scout_rows_give_status_and_current_task() {
 fn trust_is_read_from_the_folder_or_one_above() {
     let json = r#"{"projects":{"/code/alpha":{"hasTrustDialogAccepted":true},
         "/code/beta":{"hasTrustDialogAccepted":false},"/work":{"hasTrustDialogAccepted":true}}}"#;
-    let trusted = |d: &str| crate::system::trusted_in(json, Path::new(d));
+    let trusted = |d: &str| crate::system::trusted_in(json, Path::new(d), None);
     assert!(trusted("/code/alpha"));
     assert!(trusted("/work/deep/repo"));
     assert!(!trusted("/code/beta"));
     assert!(!trusted("/code"));
     assert!(!crate::system::trusted_in(
         "not json",
-        Path::new("/code/alpha")
+        Path::new("/code/alpha"),
+        None
     ));
+}
+
+#[test]
+fn trust_above_the_git_repo_does_not_count() {
+    // Claude Code shows the dialog in a repo whose parent alone is trusted.
+    let json = r#"{"projects":{"/work":{"hasTrustDialogAccepted":true},
+        "/code/alpha":{"hasTrustDialogAccepted":true}}}"#;
+    let in_repo =
+        |d: &str, root: &str| crate::system::trusted_in(json, Path::new(d), Some(Path::new(root)));
+    assert!(!in_repo("/work/repo", "/work/repo"));
+    assert!(!in_repo("/work/repo/sub", "/work/repo"));
+    assert!(in_repo("/code/alpha/sub", "/code/alpha"));
+    assert!(in_repo("/code/alpha", "/code/alpha"));
 }
 
 fn args(words: &[&str]) -> Vec<OsString> {
