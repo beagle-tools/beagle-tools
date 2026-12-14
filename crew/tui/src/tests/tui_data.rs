@@ -16,7 +16,7 @@ use crate::tui::data::LOG_LINES;
 use crate::tui::{CrewView, Refresher};
 use crate::worker::{self, Worker};
 
-fn view(h: &H) -> CrewView {
+pub(super) fn view(h: &H) -> CrewView {
     #[allow(clippy::redundant_closure_for_method_calls)]
     // a method path is not general over Crew's lifetime
     let v = h.run(Actor::User, |c| c.view());

@@ -35,7 +35,7 @@ fn parses_status_and_manager() {
             config: config.map(OsString::from),
         })
     };
-    assert_eq!(p(&[]), status(false, None));
+    assert_eq!(p(&[]), Ok(Command::Tui));
     assert_eq!(p(&["status"]), status(false, None));
     assert_eq!(p(&["--json"]), status(true, None));
     assert_eq!(p(&["status", "--json"]), status(true, None));

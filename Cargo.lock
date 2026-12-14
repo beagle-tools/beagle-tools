@@ -248,7 +248,10 @@ dependencies = [
 name = "beagle-crew"
 version = "0.1.0"
 dependencies = [
+ "beagle-tui",
  "beagle-utils",
+ "crossterm",
+ "ratatui",
  "serde",
  "serde_json",
  "sha2",
