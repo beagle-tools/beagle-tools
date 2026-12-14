@@ -39,14 +39,14 @@ Only `kind`, `name`, `runner` and `workdir` are required.
 |---|---|---|---|
 | `kind` | `Agent` | — | Required. (`project.yaml` uses `kind: Project`.) |
 | `name` | string | — | Unique within the project; the run is `<project>/<name>`. |
-| `runner` | `claude` \| `codex` \| `script` | — | `claude -p` headless, `codex exec`, or a plain shell `command`. |
+| `runner` | `claude` \| `codex` \| `script` \| `sandbox` | — | `claude -p` headless, `codex exec`, a plain shell `command`, or one `beagle sandbox` run of the manifest's `plan:` ([below](#sandbox-steps)). |
 | `workdir` | path | — | Where the run executes. |
 | `prompt` | path | — | Model runners: a prompt file, or a directory whose `.md` files are joined in name order. |
 | `command` | string | — | `script` runner: the shell command, run in `workdir`. |
 | `model` | string | the CLI's default | Passed as `--model` / `-m`. `-m` / `--model` on the command line overrides it per run. |
 | `schedule` | 5-field cron | manual only | When the daemon starts it on its own. |
 | `timezone` | `utc` \| `local` | `utc` | The clock `schedule` is read in. `local` follows this Mac's clock, daylight saving included. |
-| `timeout_minutes` | integer | `30` | Wall-clock limit; the daemon then kills the run as `timedout`. |
+| `timeout_minutes` | integer | `30` (`300` for `sandbox`) | Wall-clock limit; the daemon then kills the run as `timedout`. |
 | `max_concurrent` | integer | unlimited | At most this many running runs of this agent; extras wait as `pending`. |
 | `concurrency` | `forbid` \| `allow` | `forbid` | What a cron tick does while a previous run is still active: skip it, or start another. |
 | `enabled` | bool | `true` | `false` keeps the agent loaded but never schedules it. |
@@ -72,6 +72,9 @@ Claude-only fields:
 | `add_dirs` | Extra directories (`--add-dir`). |
 | `mcp_config` | Pin the run to the MCP servers in this JSON file (`--mcp-config` + `--strict-mcp-config`); every other configured server is ignored. |
 | `requires_mcp` | MCP server names (as `claude mcp get <name>` knows them) that must be connected before `-j` queues a run. A server that needs sign-in is refused up front with the fix. |
+
+Sandbox-only: `plan:` (required), see [Sandbox steps](#sandbox-steps).
+`prompt` is optional there.
 
 Codex-only: `sandbox: read-only | workspace-write` (default off) passes
 `--sandbox`. `workspace-write` limits writes to the workdir and the run's
@@ -167,3 +170,85 @@ what `resume` uses to re-run a failed step in place. Declare
 `triggers: [report-claude, report-codex]` on the parent (or
 `entrypoint: false` on the children) so the views know the shape before
 anything has run.
+
+## Sandbox steps
+
+`runner: sandbox` runs the step as one [`beagle sandbox`](../../sandbox/README.md)
+run: Claude in a locked container with its own short-lived credentials,
+a proxy allowlist and nothing of yours mounted, instead of `claude -p` on
+this Mac as you. It is still an agentd run, in a tmux session, so `top`,
+`logs`, `kill`, `errors`, `resume`, timeouts and pushes work as for any
+step. Use it for steps that change code in one repo and open draft PRs.
+
+```yaml
+kind: Agent
+name: fix
+runner: sandbox
+workdir: ~
+prompt: prompts/fix.md          # optional: goes into the plan's Context
+params:
+  - name: repo
+    required: true
+  - name: ticket
+    required: true
+plan:
+  repo: "{{repo}}"              # owner/name, or a {{param}}
+  base: main                    # default main
+  goal: Fix {{ticket}}; the client retries 502, 503 and 504 with backoff.
+  context: ["Tests use the fake server in tests/support/."]
+  done_when: ["`cargo test -p widgets-client`", "docs/http.md describes the retries"]
+  may_not: ["Add new dependencies"]
+  stop_when: ["The fix needs a breaking API change"]
+  prs: ["01-retry: retry with backoff and jitter, with a test"]
+  network: [docs.rs]            # beyond the sandbox's defaults
+  budget: 2h, 15 iterations, $10   # default: the sandbox's
+  toolchains: [rust]            # also browser: true, effort: high
+  inputs: [context.md]          # files from the step before
+```
+
+At spawn, agentd writes `<data dir>/plan.md` from `plan:` (the sections of
+[a sandbox plan](../../sandbox/README.md#write-a-plan); empty `may`,
+`may_not` and `stop_when` become "nothing extra"), with every `{{name}}`
+filled from the run's params (or a declared param's `default`), and runs
+`beagle sandbox run <plan>` in the foreground. The run's `model` (or
+`--model`) becomes the plan's model. `## Context` lists the step, its
+params and `context:`, then the step's `prompt` and each `inputs:` file,
+fenced. An input is a file name in the parent run's data dir, at most
+64 KiB (256 KiB in all): this is how tracker or MCP data a host step
+fetched reaches the box, which has no MCP servers and no tokens for them.
+A missing param or input fails the run before anything starts, with an
+`ERROR sandbox:` line saying which.
+
+`login:` names the stored GitHub login the run uses, written as the plan's
+`login` frontmatter key. It needs a sandbox that keeps several logins;
+until then the sandbox ignores it and uses its one login (or its App).
+
+The sandbox's first line, `sandbox <id>: <run folder>`, links the run:
+`<data dir>/sandbox-run` holds the id and `<data dir>/sandbox` points at
+the run folder (`state.json`, `checkpoint.md`, `out/`, `logs/`). How it
+ends:
+
+| Sandbox exit | Reason | agentd state |
+|---|---|---|
+| 0 | `done` | `succeeded`; the `triggers` are queued as children with the same params |
+| 10, 11, 12, 14, 15 | `blocked_auth`, `critical_command`, `budget`, `no_progress`, `agent_blocked` | `failed` |
+| 13 | `timeout` | `timedout` |
+| 16 | `killed` (`beagle sandbox stop`) | `killed` |
+| 1 | it could not start | `failed` |
+
+Anything but `done` adds one `ERROR sandbox: stopped <reason> (exit N),
+run <id>: <detail> — next: <what to do>` line, so `beagle agent errors`
+groups stops by reason. Every run gets `result.md` (reason, the run, the
+draft PRs) and, unless the step wrote one, `notify.txt` (the banner and
+phone headline: "Sandbox done: 2 draft PRs", "Sandbox stopped budget: …").
+The sandbox's spend and rounds become the run's cost and turns.
+
+`beagle agent resume <run>` on a sandbox step whose run reached the
+sandbox runs `beagle sandbox resume <id> --plan <new plan>`: the same
+sandbox run continues from its checkpoint and branch, with the plan
+rewritten from the manifest as it is now. So raise `plan.budget`, or
+answer an `agent_blocked` question in `context:`, then resume. Set
+`timeout_minutes` above the plan's wall clock (`300` by default, for the
+sandbox's default 4h); agentd's timeout stops the sandbox, which still
+checkpoints and pushes its work.
+

@@ -75,7 +75,8 @@ lib/core            agent-core, the shared lib: types, manifest loading, Store (
                     daemon (heartbeat), ui (ui.yaml), guard (agentd.yaml)
 daemon/             agentd, the daemon (reconciler, scheduler, spawner, monitor,
                     retention, notify, caps, gitguard, runscript/runenv =
-                    the shell a run gets)
+                    the shell a run gets; sandbox/ = `runner: sandbox`:
+                    the plan, `beagle sandbox run|resume`, exit codes)
 tui/                agentctl, the CLI (`beagle agent` runs it)
 lib/top             agenttop, the TUI (ratatui; `beagle agent top`)
 desktop/            Agentdesk — its own cargo workspace + pnpm package

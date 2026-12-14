@@ -163,6 +163,7 @@ mod tests {
             entrypoint: None,
             triggers: Vec::new(),
             allow_github_writes: false,
+            plan: None,
         }
     }
 

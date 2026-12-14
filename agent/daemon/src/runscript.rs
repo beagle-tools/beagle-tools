@@ -33,6 +33,7 @@ pub(crate) fn build_run_script(
     log: &Path,
     root: &str,
     purpose: Option<&JobPurpose>,
+    resume: Option<&str>,
 ) -> Result<String> {
     let data_dir = paths::data_dir()?.join(&run.id);
     std::fs::create_dir_all(&data_dir)
@@ -68,6 +69,16 @@ pub(crate) fn build_run_script(
             let model = run.model.as_deref().or(spec.model.as_deref());
             run_script(spec, model, &sources, log)
         }
+        Runner::Sandbox => {
+            // The step's prompt, if any, goes into the plan's Context.
+            let prompt = match spec.prompt.as_deref() {
+                Some(p) => Some(read_prompt(p)?),
+                None => None,
+            };
+            let plan = crate::sandbox::write_plan(spec, run, &data_dir, prompt)?;
+            let beagle = crate::sandbox::beagle_command(crate::ctlcmd::get());
+            crate::sandbox::body(&beagle, &plan, log, resume)
+        }
     };
     // Values (often secrets) go in a 0600 file the run sources and removes,
     // never on the tmux `sh -c` line where `ps` would show them.
@@ -88,12 +99,14 @@ fn runner_command(spec: &AgentSpec, model: Option<&str>) -> String {
     // (e.g. ~) fails instantly.
     let mut cmd = match spec.runner {
         Runner::Claude => "claude -p --output-format stream-json --verbose".to_owned(),
-        Runner::Codex | Runner::Script => "codex exec --json --skip-git-repo-check".to_owned(),
+        Runner::Codex | Runner::Script | Runner::Sandbox => {
+            "codex exec --json --skip-git-repo-check".to_owned()
+        }
     };
     if let Some(model) = model {
         let flag = match spec.runner {
             Runner::Claude => "--model",
-            Runner::Codex | Runner::Script => "-m",
+            Runner::Codex | Runner::Script | Runner::Sandbox => "-m",
         };
         let _ = write!(cmd, " {flag} {}", shell_quote(model));
     }
@@ -179,6 +192,18 @@ fn prompt_sources(prompt: &Path) -> Result<Vec<PathBuf>> {
         bail!("prompt directory {} has no .md files", prompt.display());
     }
     Ok(files)
+}
+
+/// Every prompt source joined, for a step that inlines its prompt.
+fn read_prompt(prompt: &Path) -> Result<String> {
+    let mut text = String::new();
+    for file in prompt_sources(prompt)? {
+        let part = std::fs::read_to_string(&file)
+            .with_context(|| format!("read prompt {}", file.display()))?;
+        text.push_str(&part);
+        text.push('\n');
+    }
+    Ok(text)
 }
 
 /// The full shell script run inside the tmux session: runner reading the

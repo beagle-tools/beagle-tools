@@ -27,7 +27,8 @@ pub(crate) enum Kind {
 impl Kind {
     pub(crate) fn of(runner: Runner) -> Self {
         match runner {
-            Runner::Claude | Runner::Codex => Self::Model,
+            // A sandbox run holds a model session too, just not on this Mac.
+            Runner::Claude | Runner::Codex | Runner::Sandbox => Self::Model,
             Runner::Script => Self::Script,
         }
     }

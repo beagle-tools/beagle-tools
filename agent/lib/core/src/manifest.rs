@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::paths::expand_tilde;
+use crate::sandbox_plan;
 use crate::types::{
     AgentSpec, CodexSandbox, ConcurrencyPolicy, Isolation, NotifyPolicy, ProjectSpec, Runner,
     ScheduleTz,
@@ -72,6 +73,8 @@ struct RawAgentManifest {
     triggers: Option<Vec<String>>,
     #[serde(default)]
     allow_github_writes: Option<bool>,
+    #[serde(default)]
+    plan: Option<crate::sandbox_plan::SandboxPlan>,
 }
 
 /// Raw YAML shape of an optional `project.yaml`.
@@ -231,18 +234,10 @@ fn load_agent_file(path: &Path, project: &str) -> Result<AgentSpec, CoreError> {
 
     let base = path.parent().unwrap_or(Path::new("."));
     let prompt = validate_brain(&raw, base, path)?;
+    let isolation = raw.isolation.unwrap_or_default();
+    sandbox_plan::check_agent(raw.runner, raw.plan.as_ref(), isolation, &raw.params)
+        .map_err(|m| CoreError::manifest(path, m))?;
 
-    if (raw.allowed_tools.is_some()
-        || raw.disallowed_tools.is_some()
-        || raw.append_system_prompt.is_some()
-        || raw.mcp_config.is_some())
-        && raw.runner != Runner::Claude
-    {
-        return Err(CoreError::manifest(
-            path,
-            "allowed_tools / append_system_prompt / mcp_config are only supported for the claude runner",
-        ));
-    }
     let mcp_config = resolve_existing_file(base, raw.mcp_config.as_ref(), path, "mcp_config")?;
     let append_system_prompt = resolve_existing_file(
         base,
@@ -261,7 +256,9 @@ fn load_agent_file(path: &Path, project: &str) -> Result<AgentSpec, CoreError> {
         ));
     }
 
-    let timeout_minutes = raw.timeout_minutes.unwrap_or(30);
+    let timeout_minutes = raw
+        .timeout_minutes
+        .unwrap_or(sandbox_plan::default_timeout(raw.runner));
     if timeout_minutes == 0 {
         return Err(CoreError::manifest(
             path,
@@ -298,12 +295,13 @@ fn load_agent_file(path: &Path, project: &str) -> Result<AgentSpec, CoreError> {
         notify_icon: resolve_opt(base, raw.notify_icon.as_ref())?,
         notify_icon_failure: resolve_opt(base, raw.notify_icon_failure.as_ref())?,
         concurrency: raw.concurrency.unwrap_or_default(),
-        isolation: raw.isolation.unwrap_or_default(),
+        isolation,
         sandbox: raw.sandbox.unwrap_or_default(),
         enabled: raw.enabled.unwrap_or(true),
         entrypoint: raw.entrypoint,
         triggers: raw.triggers.unwrap_or_default(),
         allow_github_writes: raw.allow_github_writes.unwrap_or(false),
+        plan: raw.plan,
     })
 }
 
@@ -328,13 +326,25 @@ fn resolve_existing_file(
 }
 
 /// Check the runner has the right "brain" input: LLM runners take `prompt`
-/// (file or directory of .md), the script runner takes `command`. Returns
+/// (file or directory of .md), the script runner takes `command`, and only
+/// claude takes the tool and MCP fields. Returns
 /// the resolved prompt path for LLM runners.
 fn validate_brain(
     raw: &RawAgentManifest,
     base: &Path,
     path: &Path,
 ) -> Result<Option<PathBuf>, CoreError> {
+    if (raw.allowed_tools.is_some()
+        || raw.disallowed_tools.is_some()
+        || raw.append_system_prompt.is_some()
+        || raw.mcp_config.is_some())
+        && raw.runner != Runner::Claude
+    {
+        return Err(CoreError::manifest(
+            path,
+            "allowed_tools / append_system_prompt / mcp_config are only supported for the claude runner",
+        ));
+    }
     if raw.runner == Runner::Script {
         if raw.command.as_deref().is_none_or(str::is_empty) {
             return Err(CoreError::manifest(path, "script runner requires command"));
@@ -354,6 +364,9 @@ fn validate_brain(
         ));
     }
     let Some(raw_prompt) = &raw.prompt else {
+        if raw.runner == Runner::Sandbox {
+            return Ok(None);
+        }
         return Err(CoreError::manifest(path, "prompt is required"));
     };
     let prompt = resolve_relative(base, &expand_tilde(raw_prompt)?);
