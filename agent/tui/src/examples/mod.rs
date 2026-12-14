@@ -8,7 +8,8 @@
 //! reviewer only the latter. When this machine
 //! keeps any of those elsewhere (`$AGENTD_MANIFESTS_DIR`,
 //! `$AGENTD_STATE_DIR`/`$XDG_STATE_HOME`, a recap `root`), install rewrites
-//! those lines to match ([`render`]).
+//! those lines to match ([`render`]); a recap store outside `~` also goes
+//! into the writer's `add_dirs`, so its Grep checks may search it.
 
 mod files;
 #[cfg(test)]
@@ -194,9 +195,25 @@ pub(crate) fn render(name: &str, rel: &str, body: &str, target: &Target<'_>) -> 
     if name == "recap" && rel == "recap-write.yaml" {
         if let Some(store) = target.recap_store {
             out = out.replace("Edit(~/recaps/**)", &edit_rule(store, target.home));
+            if !store.starts_with(target.home) {
+                out = out.replacen("# add_dirs:\n", &store_add_dir(store), 1);
+            }
         }
     }
     out
+}
+
+/// The live `add_dirs:` key (in place of the commented-out one, so its
+/// commented examples still belong to it) listing a recap store outside
+/// `~`: Claude Code only lets Grep and `grep` search the workdir (`~`) and
+/// `add_dirs`, and the writer checks the store with them.
+fn store_add_dir(store: &Path) -> String {
+    let path = store.display().to_string();
+    let scalar = serde_yaml::to_string(&path).map_or_else(
+        |_| format!("'{}'", path.replace('\'', "''")),
+        |s| s.trim_end().to_owned(),
+    );
+    format!("add_dirs:\n  - {scalar} # the recap store (outside ~), added by install\n")
 }
 
 /// A path as a manifest `command:` writes it: `~/…` under home, absolute
