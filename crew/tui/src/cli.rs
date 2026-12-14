@@ -7,8 +7,10 @@ use std::ffi::OsString;
 pub(crate) enum Command {
     /// `--help`, `-h`, `help`.
     Help,
-    /// No arguments, `status`, or `[status] --json`: where every open
-    /// project stands and what waits on the user.
+    /// No arguments: the TUI on a terminal, else the status table.
+    Tui,
+    /// `status`, or `[status] --json`: where every open project stands
+    /// and what waits on the user.
     Status {
         /// `--json`: for the manager.
         json: bool,
@@ -132,10 +134,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
     {
         ["help" | "--help" | "-h"] => Ok(Command::Help),
         ["version" | "--version" | "-V"] => Ok(Command::Version),
-        [] => Ok(Command::Status {
-            json: false,
-            config: None,
-        }),
+        [] => Ok(Command::Tui),
         ["status", ..] => status(&args[1..]),
         [first, ..] if first.starts_with("--") => status(&args),
         ["manager", ..] => manager(&args[1..]),

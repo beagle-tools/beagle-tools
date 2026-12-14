@@ -29,7 +29,8 @@
     "standup/tui": "standup/tui/src/tests/ui_keymap.rs",
     "tandem/lib/queue": "tandem/lib/queue/src/ui/tests.rs",
     "agent/lib/top": "agent/lib/top/src/tests/keymap.rs",
-    "sandbox/tui": "sandbox/tui/src/tui/keymap_tests.rs"
+    "sandbox/tui": "sandbox/tui/src/tui/keymap_tests.rs",
+    "crew/tui": "crew/tui/src/tests/tui_keymap.rs"
   },
   "not_tuis": {
     "utils/tui": "the shared crate itself",

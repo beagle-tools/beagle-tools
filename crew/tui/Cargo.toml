@@ -19,6 +19,10 @@ fakes = []
 [dependencies]
 # Tool rules shared with agentd (claude_tools), paths, bounded processes.
 beagle-utils = { workspace = true, features = ["events"] }
+# The TUI (`beagle crew` on a terminal): shared chrome, help and keymap.
+beagle-tui.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # Names a rendered role prompt (file name, role_prompt_sha256).

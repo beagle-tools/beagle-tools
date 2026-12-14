@@ -14,7 +14,8 @@
 //! stop --all|unstop ──▶ lead::Crew::{stop_all, unstop}   every action ──▶ audit.jsonl
 //! audit ──▶ audit::query ──▶ audit::render
 //!                                    (system::* for real, fakes/ in tests)   
-//! (no arguments) ──▶ Crew::status ──▶ status::render::{table, json}
+//! (no arguments) ──▶ a terminal? tui (refresh thread: Crew::view) : status table
+//! status [--json] ──▶ Crew::status ──▶ status::render::{table, json}
 //! sweep ──▶ lead::Crew::sweep        watch ──▶ watch::Watcher::tick, once a second
 //! brain write ──▶ lead::Crew::brain_write (brain/: own clone, lock, re-apply, gitleaks, push, outbox)
 //! brain ls|show ──▶ lead::Crew::brain_read (brain/read.rs: the same clone and lock, fetched first)
@@ -77,7 +78,8 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       every open scout project: its lead (alive, dead, stopped, retired,
       none), current task, status, and last log line with its age; then
       every blocked task's question and the window to answer it in.
-      --json for the manager. Reads files; no model calls
+      --json for the manager. Reads files; no model calls. With no
+      arguments on a terminal: the live TUI (crew/docs/tui.md)
   beagle crew manager [--fresh | --stop] [--config PATH]
       open the manager chat (window `manager` in the Rex session `crew`,
       named crew-manager, [roles.manager] model, effort and dir), focus it
@@ -172,6 +174,8 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         return ExitCode::FAILURE;
     }
     match command {
+        Command::Tui if tui::on_terminal() => tui::main(out, &mut err),
+        Command::Tui => status(None, false, &mut out, &mut err),
         Command::Status { json, config } => status(config, json, &mut out, &mut err),
         Command::Manager {
             fresh,

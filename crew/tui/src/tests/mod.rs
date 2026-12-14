@@ -29,6 +29,8 @@ mod sweep;
 mod terminal;
 mod trust;
 mod tui_data;
+mod tui_keymap;
+mod tui_screen;
 mod watch;
 mod workdir;
 mod worker_stops;
