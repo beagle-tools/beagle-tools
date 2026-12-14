@@ -37,6 +37,7 @@ pub(crate) fn authorize(
         | Command::Lead { config, .. }
         | Command::Stop { config, .. }
         | Command::Sweep { config, .. }
+        | Command::Rules(crate::repo_rules::cli::Args { config, .. })
         | Command::WatchInstall { config }
         | Command::Setup(crate::setup::Args { config, .. })
         | Command::Watch { config } => config.is_some(),

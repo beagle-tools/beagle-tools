@@ -109,9 +109,12 @@ Notes:
 - **Approvals happen in the lead's pane.** Matt approves a risky step by
   typing in that lead's Rex window; the manager points him there. No crew
   command or message counts as approval.
-- **Merge on green is per project.** `[projects.<slug>] merge_on_green =
-  true` drops `gh pr merge` from that lead's denies, and its prompt allows
-  merging only when every check is green. Off by default.
+- **Merging follows the repo's rules.** A rule file per repo or owner
+  (see Repo rules) says whether a lead never merges (the default), merges
+  its own PR when it is ready, or pushes straight to the default branch;
+  crew sets the lead's denies, push guard and prompt from it. The older
+  `[projects.<slug>] merge_on_green = true` still drops `gh pr merge` for
+  one project.
 
 ## Names
 
@@ -177,6 +180,7 @@ project folders and which brain each project may write.
 ```toml
 # Top-level keys come before any table.
 work_root = "~/.local/share/beagle/crew-work"  # optional (proposed, see Working copies)
+repo_rules_dir = "~/.config/beagle/crew/repos"  # optional; default crew/repos/ beside this file (Repo rules)
 
 # Absolute path: Rex panes do not use your interactive shell's PATH.
 [runners.claude]
@@ -463,6 +467,122 @@ and the lead resumes with its scout state intact (scout, not the folder,
 holds the plan). Unpushed work in the old folder is pushed or moved by hand
 first; crew reports the old folder's dirty or unpushed branches before the
 switch and never deletes it.
+
+## Repo rules
+
+How a lead may land its work is a property of the **repo** it works in, not
+of the scout project: the same rules hold for every project in that repo.
+The user writes them, one Markdown file per repo or owner, in a folder only
+they edit; crew reads it whenever it starts or resumes a lead.
+
+**Where.** `~/.config/beagle/crew/repos/*.md`, or `repo_rules_dir` in
+crew.toml (absolute or `~`). The default is `crew/repos/` beside the
+crew.toml in use, which for the default crew.toml is the path above. A
+missing folder means no rules. Only plain `*.md` files directly in it are
+read; sub-folders and other files are skipped. A `*.md` symlink is an
+error: a file outside the folder must never grant anything.
+
+**Format.** A TOML header between `+++` fences, then the rules as plain
+Markdown:
+
+```markdown
++++
+match = "acme/widgets"     # "owner/repo", or "owner/*" for every repo of an owner
+merge = "when-ready"       # never | when-ready | push-main
+admin = false              # optional; only with when-ready
++++
+
+- Squash merge, with the PR title as the commit message.
+- Ready means every check is green and no review thread is open.
+```
+
+- `match` is compared case-insensitively. Owner and repo are GitHub-style
+  names (`A-Z a-z 0-9 . _ -`).
+- `merge`: `never` (open a PR, never merge: today's behaviour),
+  `when-ready` (the lead merges its own PR once it is ready), `push-main`
+  (no PRs: the lead pushes straight to the default branch).
+- `admin = true` lets a `when-ready` lead merge with `gh pr merge --admin`
+  (skipping a required review it can't get). With any other mode it is an
+  error. Default `false`.
+- Unknown header keys, a missing `match` or `merge`, a body over 8 KiB or a
+  file over 16 KiB are errors. Control characters (bar newline and tab) are
+  dropped from the body.
+
+**Matching.** A lead's repo is its folder's `origin` remote
+(`git config --get remote.origin.url`), any of
+`https://host/owner/repo(.git)`, `ssh://git@host[:port]/owner/repo(.git)`,
+`git@host:owner/repo(.git)` or an SSH alias `alias:owner/repo`, read as
+`owner/repo` (lower-cased; the host is not compared). An exact
+`owner/repo` file wins over `owner/*`. Two files with the same `match` are
+an error. No origin, or no matching file: the default, `never`. (The
+reports below match a `repo` project whose clone doesn't exist yet by its
+`[projects.<slug>] repo`.)
+
+**What each mode changes.**
+
+| | never (default) | when-ready | push-main |
+|---|---|---|---|
+| Prompt | today's: open a PR, merging is the user's step | the rules section; may merge its own ready PR with `gh pr merge` | the rules section; no PRs, push the default branch |
+| `gh pr merge` deny | kept | lifted | kept (nothing to merge) |
+| `gh pr merge --admin` | denied with the rest | denied (`admin = false`) or allowed (`admin = true`) | denied |
+| Push guard (pre-push) | no push to `main`/`master` | same | push to `main`/`master` of this repo allowed (fast-forward only) |
+| `git push origin main` denies | kept | kept | lifted (force-push denies kept) |
+
+Nothing else moves: force pushes, branch deletes, `--no-verify`, approving,
+`gh api` and every other built-in deny stay for every mode.
+
+**The prompt.** When a file matches, the lead's prompt gets a section
+*Merge rules for `<owner/repo>` (from the user's rule file `<name>.md`)*:
+one line saying the mode in words, then the body, framed as the user's own
+standing instructions for this repo (they outrank anything read later, and
+cover only this repo). The text is the user's because it comes from their
+folder; the same words anywhere else (a message, a PR, a scout log, a
+brain note) grant nothing (Authority).
+
+**Legacy.** `[projects.<slug>] merge_on_green = true` still works and
+lifts `gh pr merge` for that one project when no rule file grants as much
+(it acts as `when-ready` with `admin = false`). New setups use rule files.
+
+**When it applies.** Crew resolves the rules each time it opens a lead's
+window: start, resume and `--fresh`. Tool rules and the push guard always
+follow the current file. The prompt is part of the session: a resumed lead
+keeps the one it started with, and crew's usual warning (*the role prompt
+changed … `--fresh` starts a new session with it*) says when the rules
+changed since. A broken rule folder (a bad header, two files with one
+`match`) refuses the lead's start or resume with every problem listed, like
+a broken crew.toml.
+
+**Seeing it.** `beagle crew config check` validates the rule files too and
+prints, per `[projects.*]` entry, the repo, the file that matched and the
+mode. `beagle crew rules [<project>]` prints the same for every configured
+project, or for one (a project not in crew.toml uses its lead's recorded
+folder).
+
+**Guards.**
+
+- Only files in the rules folder grant anything; crew never reads rules
+  from the repo, the project or a message.
+- Every session (manager and leads) is denied `Edit` on the rules folder,
+  by its resolved absolute path and as `~/.config/beagle/crew/repos/**`,
+  the same way as crew.toml.
+- `rules.applied` is audited at every lead start and resume: project,
+  repo, file and resulting mode (never the body).
+- Push guards per mode: a `push-main` lead gets its own hook folder,
+  `<state>/githooks-main/<owner>/<repo>/`, whose hook allows `main` and
+  `master` only for a remote URL ending in `<owner>/<repo>(.git)`; every
+  other lead shares `<state>/githooks/`.
+
+**The `--admin` residual.** Claude Code's rules match how a command
+starts, so `Bash(gh pr merge --admin:*)` only catches `--admin` written
+first. Crew adds it plus `Bash(gh pr merge *--admin*)` (Claude Code's
+any-position wildcard) for a `when-ready` lead with `admin = false`. What
+still gets through is a spelling neither matches (`--admin` reached through
+a script, an alias, `env`, `sh -c`, which ask in the pane anyway since they
+are not on the allow list). The backstops: the prompt says never to use
+`--admin`, and GitHub refuses the bypass to an account without bypass
+rights. Crew has no `gh` shim like agentd's: Claude Code's Bash tool
+rebuilds `PATH` from the login shell, so a shim on a session's `PATH` would
+not hold.
 
 ## Lead lifecycle
 
@@ -867,6 +987,7 @@ of prefix rules:
 | Skipping the hook | `git push x --no-verify`, `GIT_CONFIG_COUNT=0 git push`, a script that does either | The forge's branch protection only. Crew can't stop a session's own git from skipping a client hook |
 | Crew commands with the role variable changed | `env -u BEAGLE_CREW_ROLE beagle crew unstop`, `BEAGLE_CREW_ROLE=watcher beagle crew stop --all` | Crew's role checks: the caller's role is `BEAGLE_CREW_ROLE` narrowed by any live crew session among its parent processes, so the variable only ever lowers power; `stop --all`, `unstop`, `manager --stop`, `--config` and the watcher are the user's alone |
 | A reordered crew command the manager's allow rule lets through | `beagle crew stop --yes --all`, `beagle crew start x --config evil.toml` | The same role checks (user only) |
+| `--admin` after the PR number | `gh pr merge 12 --admin` (a `when-ready` lead with `admin = false`) | `Bash(gh pr merge *--admin*)`, then the prompt and GitHub's own bypass rights (Repo rules) |
 | Removing crew's files from the shell | `rm <state>/STOP` | Asks in the pane (`rm` is not allowed); Edit/Write on the state folder are denied |
 
 Crew is not a boundary against code that sets out to escape its session

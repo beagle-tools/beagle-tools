@@ -78,6 +78,7 @@ pub(crate) fn hook_body(protected: &[String]) -> String {
         who: "agentd",
         protected,
         refuse_force: false,
+        allow_main: &[],
     })
 }
 

@@ -9,6 +9,7 @@ use super::Crew;
 use crate::config::RoleName;
 use crate::names;
 use crate::ports::{Created, WindowSpec};
+use crate::repo_rules::Policy;
 use crate::state::{ClaudeBin, LeadRecord};
 use serde_json::json;
 
@@ -191,13 +192,34 @@ impl Crew<'_> {
         Ok((session, self.rex.new_window(spec)?))
     }
 
-    /// Writes the push guard into `githooks/` and returns the folder.
-    pub(super) fn install_guard(&self) -> Result<PathBuf, String> {
-        let dir = self.state.root().join("githooks");
+    /// Writes the push guard and returns its folder: `githooks/`, or for a
+    /// `push-main` lead `githooks-main/<owner>/<repo>/`, whose hook also
+    /// lets that repo's `main` and `master` be pushed (fast-forward only).
+    pub(super) fn install_guard(
+        &self,
+        policy: &crate::repo_rules::Policy,
+    ) -> Result<PathBuf, String> {
+        let main_repo = policy
+            .repo
+            .as_deref()
+            .filter(|_| policy.push_main())
+            .and_then(|r| r.split_once('/'));
+        let (dir, allow_main) = match main_repo {
+            Some((owner, repo)) => (
+                self.state
+                    .root()
+                    .join("githooks-main")
+                    .join(owner)
+                    .join(repo),
+                vec![format!("{owner}/{repo}")],
+            ),
+            None => (self.state.root().join("githooks"), Vec::new()),
+        };
         let body = beagle_utils::githook::hook_body(&beagle_utils::githook::PushPolicy {
             who: "beagle crew",
             protected: &[],
             refuse_force: true,
+            allow_main: &allow_main,
         });
         beagle_utils::githook::install(&dir, &body)
             .map_err(|e| format!("push guard {}: {e}", dir.display()))?;
@@ -317,4 +339,52 @@ impl From<String> for WaitError {
 pub(super) fn tail(screen: &str) -> String {
     let lines: Vec<&str> = screen.lines().collect();
     lines[lines.len().saturating_sub(15)..].join("\n")
+}
+
+// A lead's repo rules at launch (`crew/docs/design.md`, "Repo rules").
+impl Crew<'_> {
+    /// A seat's repo rules: the manager has none; a lead's come from its
+    /// folder's `origin` and the user's rule files. `Err` lists the rules
+    /// folder's problems: crew starts no lead until they are fixed.
+    pub(super) fn repo_policy(&self, seat: Seat<'_>, dir: &Path) -> Result<Policy, String> {
+        let Seat::Lead(project) = seat else {
+            return Ok(Policy::default());
+        };
+        crate::repo_rules::resolve(self.config, self.config_path, project, dir).map_err(|p| {
+            format!(
+                "repo rules in {}: {}; `beagle crew config check` lists them",
+                crate::repo_rules::dir(self.config, self.config_path).display(),
+                p.join("; ")
+            )
+        })
+    }
+
+    /// Audits `rules.applied` for `project`'s launch: the repo, the rule
+    /// file, the mode (never the rules' text).
+    pub(super) fn audit_rules(&self, project: &str, session: &str, policy: &Policy) {
+        self.audit(
+            "rules.applied",
+            project,
+            Some(session),
+            "ok",
+            json!({
+                "repo": policy.repo,
+                "file": policy.file.as_ref().map(|f| f.name.clone()),
+                "mode": policy.merge.as_str(),
+                "admin": policy.admin,
+                "legacy_merge_on_green": policy.legacy,
+            }),
+        );
+    }
+
+    /// A seat's role prompt and repo rules for `dir` ([`Self::repo_policy`]).
+    pub(super) fn role_prompt(
+        &self,
+        seat: Seat<'_>,
+        dir: &Path,
+    ) -> Result<(crate::prompts::Role, crate::prompts::Context, Policy), String> {
+        let policy = self.repo_policy(seat, dir)?;
+        let (role, ctx) = seat.prompt(self.config, dir, &self.beagle(), &policy);
+        Ok((role, ctx, policy))
+    }
 }

@@ -29,6 +29,14 @@ pub fn check_with_state(config: &Config, state: Option<&Path>) -> Vec<String> {
     folders::work_root(config, state, &mut out);
     projects(config, &mut out);
     limits(config, &mut out);
+    if let Some(dir) = &config.repo_rules_dir {
+        if !expand(dir).is_absolute() {
+            out.push(format!(
+                "repo_rules_dir: `{}` is not absolute (or `~/…`)",
+                dir.display()
+            ));
+        }
+    }
     out
 }
 

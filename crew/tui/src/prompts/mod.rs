@@ -102,8 +102,11 @@ pub struct Context {
     pub project_dir: PathBuf,
     /// Names of the brains this project's lead may write.
     pub brains: Vec<String>,
-    /// `[projects.<slug>] merge_on_green`.
+    /// `[projects.<slug>] merge_on_green` (legacy; the lead may merge).
     pub merge_on_green: bool,
+    /// The lead's repo rules ([`crate::repo_rules`]): its mode, and the
+    /// rule file's section for the prompt.
+    pub repo: crate::repo_rules::Policy,
     /// Model names.
     pub models: Models,
     /// How the session runs `beagle`: crew's own binary's absolute path,
@@ -116,6 +119,22 @@ impl Context {
     /// `dir` the folder the lead runs in (resolved by the caller, since a
     /// project not in crew.toml gets `--dir`).
     pub fn lead(config: &Config, project: &str, dir: &Path) -> Self {
+        Self::lead_with(
+            config,
+            project,
+            dir,
+            crate::repo_rules::Policy::legacy(config, project),
+        )
+    }
+
+    /// [`Context::lead`] with the lead's repo rules, as crew resolved them
+    /// from the user's rule files ([`crate::repo_rules::resolve`]).
+    pub fn lead_with(
+        config: &Config,
+        project: &str,
+        dir: &Path,
+        repo: crate::repo_rules::Policy,
+    ) -> Self {
         Self {
             project: project.to_owned(),
             scout_project: project.to_owned(),
@@ -126,6 +145,7 @@ impl Context {
                 .map(|b| b.name.clone())
                 .collect(),
             merge_on_green: config.merge_on_green(project),
+            repo,
             models: Models::from_config(config),
             beagle: String::new(),
         }
@@ -169,13 +189,19 @@ impl Context {
             "worker_model" => model(&self.models.worker),
             "sandbox_worker_model" => model(&self.models.sandbox_worker),
             "worker_rules" => render(Role::Worker, self).trim_end().to_owned(),
+            "repo_rules" => self.repo.prompt_section().trim_end().to_owned(),
             _ => return None,
         })
     }
 
     fn flag(&self, name: &str) -> Option<bool> {
         match name {
-            "merge_on_green" => Some(self.merge_on_green),
+            "may_merge" => Some(self.merge_on_green || self.repo.may_merge()),
+            "push_main" => Some(self.repo.push_main()),
+            "user_merges" => {
+                Some(!self.merge_on_green && !self.repo.may_merge() && !self.repo.push_main())
+            }
+            "repo_rules" => Some(self.repo.file.is_some()),
             "writes_brains" => Some(!self.brains.is_empty()),
             "pinned_beagle" => Some(!self.beagle.is_empty() && self.beagle != "beagle"),
             _ => None,

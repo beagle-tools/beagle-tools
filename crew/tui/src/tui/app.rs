@@ -4,6 +4,8 @@
 
 use beagle_tui::chrome::Tone;
 
+use super::act::Job;
+use super::confirm::Confirm;
 use super::keys::Action;
 use super::open::{scout_show, Open};
 use super::CrewView;
@@ -39,6 +41,8 @@ pub(crate) enum Effect {
     Pager(Vec<String>),
     /// Put this on the clipboard.
     Copy(String),
+    /// Run this action on the job thread.
+    Run(Job),
 }
 
 /// Everything the screen shows and where the cursor is.
@@ -57,6 +61,10 @@ pub(crate) struct App {
     pub(crate) open: Option<Open>,
     /// The Session tab's newest capture of the lead's pane.
     pub(crate) session: Option<Result<String, String>>,
+    /// The question over the screen, when an action asks first.
+    pub(crate) confirm: Option<Confirm>,
+    /// The action running on the job thread (its label).
+    pub(crate) busy: Option<String>,
 }
 
 impl App {
@@ -134,6 +142,12 @@ impl App {
         }
         match action {
             Action::ForceQuit | Action::Quit => return Effect::Quit,
+            Action::Jump
+            | Action::Start
+            | Action::Stop
+            | Action::Fresh
+            | Action::StopAll
+            | Action::Unstop => return self.act(action),
             Action::Reload | Action::ToggleHelp => {}
             _ if self.open.is_some() => return self.apply_open(action),
             _ => {}

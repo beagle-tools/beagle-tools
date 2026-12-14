@@ -47,11 +47,18 @@ pub struct PushPolicy<'a> {
     pub protected: &'a [String],
     /// Also refuse branch deletes and non-fast-forward pushes.
     pub refuse_force: bool,
+    /// `owner/repo` names whose `main` or `master` may be pushed (crew's
+    /// `push-main` repo rule): a push whose URL ends in `owner/repo` or
+    /// `owner/repo.git` (any host, any case). Force and delete refusals
+    /// still apply. Empty for agentd.
+    pub allow_main: &'a [String],
 }
 
 /// The dispatcher with `policy` baked in. Anything but `[A-Za-z0-9._-]` is
-/// dropped from an org name, and anything but `[A-Za-z0-9 ._-]` from
-/// `who`, so config can never inject shell into the hook.
+/// dropped from an org name, anything but `[A-Za-z0-9 ._-]` from `who`,
+/// and anything but `[A-Za-z0-9._-]` from each side of an `allow_main`
+/// name (which must have both), so config can never inject shell into the
+/// hook.
 pub fn hook_body(policy: &PushPolicy<'_>) -> String {
     let clean = |s: &str, space: bool| -> String {
         s.chars()
@@ -71,7 +78,18 @@ pub fn hook_body(policy: &PushPolicy<'_>) -> String {
     } else {
         orgs.join(" ")
     };
+    let allow_main: Vec<String> = policy
+        .allow_main
+        .iter()
+        .filter_map(|r| {
+            let (owner, repo) = r.split_once('/')?;
+            let (owner, repo) = (clean(owner, false), clean(repo, false));
+            let bad = |s: &str| s.is_empty() || s == "." || s == "..";
+            (!bad(&owner) && !bad(&repo)).then(|| format!("{owner}/{repo}").to_ascii_lowercase())
+        })
+        .collect();
     DISPATCHER
+        .replace("__GUARD_ALLOW_MAIN__", &allow_main.join(" "))
         .replace("__GUARD_WHO__", &clean(policy.who, true))
         .replace("__GUARD_PROTECTED_ORGS__", &protected)
         .replace(

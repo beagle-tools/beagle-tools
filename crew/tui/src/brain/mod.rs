@@ -22,7 +22,7 @@
 
 pub mod apply;
 pub(crate) mod cli;
-mod git;
+pub(crate) mod git;
 mod land;
 pub mod outbox;
 pub mod read;

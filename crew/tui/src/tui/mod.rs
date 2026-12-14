@@ -11,9 +11,12 @@
 //! (the live checks in [`crate::lead::Crew::status`]), so it runs on its own
 //! thread with its own ports.
 
+pub(crate) mod act;
 pub(crate) mod app;
+pub(crate) mod confirm;
 pub mod data;
 pub(crate) mod detail;
+pub(crate) mod host;
 pub(crate) mod keys;
 pub(crate) mod open;
 pub(crate) mod parts;
@@ -25,7 +28,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use beagle_tui::chrome::Tone;
-use crossterm::event::{self, Event, KeyEventKind};
+use std::sync::mpsc;
+
+use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use ratatui::DefaultTerminal;
 
 pub use data::{CrewView, LeadDetail, TaskLine, Watcher, WorkerView};
@@ -50,7 +55,8 @@ pub fn on_terminal() -> bool {
 pub fn main(out: impl Write, err: &mut dyn Write) -> ExitCode {
     drop(out);
     let path = crate::config::default_path().unwrap_or_default();
-    let refresher = refresh::spawn_real(path);
+    let refresher = refresh::spawn_real(path.clone());
+    let jobs = Jobs::new(path);
     let mut terminal = match ratatui::try_init() {
         Ok(t) => t,
         Err(e) => {
@@ -58,7 +64,7 @@ pub fn main(out: impl Write, err: &mut dyn Write) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let result = run(&mut terminal, &refresher);
+    let result = run(&mut terminal, &refresher, &jobs);
     ratatui::restore();
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -72,6 +78,7 @@ pub fn main(out: impl Write, err: &mut dyn Write) -> ExitCode {
 fn run(
     terminal: &mut DefaultTerminal,
     refresher: &Refresher<Result<CrewView, String>>,
+    jobs: &Jobs,
 ) -> io::Result<()> {
     let mut app = App::default();
     // The Session tab's capture thread, and the pane it captures.
@@ -88,6 +95,9 @@ fn run(
         if let Some(text) = capture.as_ref().and_then(|(_, r)| r.latest()) {
             app.session = Some(text);
         }
+        if jobs.poll(&mut app) {
+            refresher.poke();
+        }
         app.half_page = usize::from(terminal.size()?.height / 2).max(1);
         terminal.draw(|frame| view::draw(frame, &app))?;
         if !event::poll(POLL)? {
@@ -102,6 +112,8 @@ fn run(
         let effect = if app.show_help {
             app.show_help = false;
             Effect::None
+        } else if app.confirm.is_some() {
+            app.confirm_key(confirm_answer(key.code))
         } else {
             app.apply(keys::map_key(key))
         };
@@ -119,8 +131,81 @@ fn run(
                     Err(e) => (format!("copy: {e}"), Tone::Error),
                 });
             }
+            Effect::Run(job) => jobs.start(&mut app, job),
             Effect::None => {}
         }
+    }
+}
+
+/// y / enter → yes, n / esc / q → no, anything else → still asking.
+fn confirm_answer(code: KeyCode) -> Option<bool> {
+    match code {
+        KeyCode::Enter | KeyCode::Char('y') => Some(true),
+        KeyCode::Esc | KeyCode::Char('n' | 'q') => Some(false),
+        _ => None,
+    }
+}
+
+/// A job's outcome.
+type Done = Result<crate::lead::Report, String>;
+
+/// The job thread's ends: actions go out one at a time, their notices and
+/// results come back.
+struct Jobs {
+    config: std::path::PathBuf,
+    /// Who the actions run as: decided once, from the TUI's process.
+    actor: crate::lead::Actor,
+    notes: (mpsc::Sender<String>, mpsc::Receiver<String>),
+    done: (mpsc::Sender<Done>, mpsc::Receiver<Done>),
+}
+
+impl Jobs {
+    fn new(config: std::path::PathBuf) -> Self {
+        Self {
+            config,
+            actor: crate::authority::caller(),
+            notes: mpsc::channel(),
+            done: mpsc::channel(),
+        }
+    }
+
+    /// Runs `job` on its own thread and says so in the footer.
+    fn start(&self, app: &mut App, job: act::Job) {
+        let label = job.label();
+        app.status = Some((format!("{label}…"), Tone::Busy));
+        app.busy = Some(label);
+        let (path, actor) = (self.config.clone(), self.actor);
+        let (notes, done) = (self.notes.0.clone(), self.done.0.clone());
+        std::thread::spawn(move || {
+            let host = host::TuiHost { notes };
+            let result = refresh::on_real_crew(&path, actor, &host, |crew| crew.tui_job(&job))
+                .and_then(|(r, _)| r);
+            let _ = done.send(result);
+        });
+    }
+
+    /// Takes the job's notices and result into the footer; `true` when it
+    /// ended (the view should refresh now).
+    fn poll(&self, app: &mut App) -> bool {
+        for note in self.notes.1.try_iter() {
+            app.status = Some((one_line(&note), Tone::Info));
+        }
+        let Ok(result) = self.done.1.try_recv() else {
+            return false;
+        };
+        let label = app.busy.take().unwrap_or_default();
+        app.status = Some(match result {
+            Ok(report) => {
+                let text = if report.is_empty() {
+                    format!("{label}: done")
+                } else {
+                    report.join(" · ")
+                };
+                (beagle_utils::text::one_line(&text, 300), Tone::Ok)
+            }
+            Err(e) => (format!("{label}: {}", one_line(&e)), Tone::Error),
+        });
+        true
     }
 }
 
@@ -157,7 +242,7 @@ fn pager(terminal: &mut DefaultTerminal, args: &[String]) -> io::Result<Option<S
     })
 }
 
-/// The first line of `text`, cut to fit a footer.
+/// `text` on one line, cut to fit a footer.
 fn one_line(text: &str) -> String {
-    beagle_utils::text::one_line(text, 60)
+    beagle_utils::text::one_line(text, 160)
 }

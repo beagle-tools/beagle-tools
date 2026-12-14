@@ -49,18 +49,23 @@ impl<'a> Seat<'a> {
         }
     }
 
-    /// Its role prompt, rendered for `dir`, with every `beagle` command
-    /// it is told to run spelled `beagle` (crew's own binary's path, or
-    /// plain `beagle`: [`crate::rules::pinned_beagle`]).
+    /// Its role prompt, rendered for `dir` under the lead's repo rules
+    /// `policy` (ignored for the manager), with every `beagle` command it
+    /// is told to run spelled `beagle` (crew's own binary's path, or plain
+    /// `beagle`: [`crate::rules::pinned_beagle`]).
     pub(crate) fn prompt(
         self,
         config: &crate::config::Config,
         dir: &std::path::Path,
         beagle: &str,
+        policy: &crate::repo_rules::Policy,
     ) -> (Role, Context) {
         let (role, ctx) = match self {
             Seat::Manager => (Role::Manager, Context::manager(config)),
-            Seat::Lead(p) => (Role::Lead, Context::lead(config, p, dir)),
+            Seat::Lead(p) => (
+                Role::Lead,
+                Context::lead_with(config, p, dir, policy.clone()),
+            ),
         };
         (role, ctx.with_beagle(beagle))
     }

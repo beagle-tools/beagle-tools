@@ -12,7 +12,7 @@ use super::window::{trust_message, WaitError, Waiting};
 use super::{Crew, Report};
 use crate::names;
 use crate::ports::{ScoutProject, WindowSpec};
-use crate::rules::tool_rules;
+use crate::rules::tool_rules_for;
 use crate::state::{ClaudeBin, LeadRecord, LeadState, Restart, RexIds};
 
 /// Typed into a new lead's pane once Claude is up.
@@ -144,7 +144,7 @@ impl Crew<'_> {
         let seat = Seat::of(&rec);
         let (model, effort) = self.model_effort(seat)?;
         let claude = self.claude_bin(seat)?;
-        let (role, ctx) = seat.prompt(self.config, &real, &self.beagle());
+        let (role, ctx, policy) = self.role_prompt(seat, &real)?;
         let written = crate::prompts::write_for_launch(self.state.root(), role, &ctx)
             .map_err(|e| format!("role prompt: {e}"))?;
         rec.model = model;
@@ -158,7 +158,7 @@ impl Crew<'_> {
             session_id: &session_id,
             prompt: &prompt,
         };
-        let pid = self.open(&mut rec, &launch)?;
+        let pid = self.open(&mut rec, &launch, &policy)?;
         Ok((rec, pid))
     }
 
@@ -250,6 +250,7 @@ impl Crew<'_> {
             }
         }
         self.name_free(&rec.name, Some(&rec.session_id))?;
+        let policy = self.repo_policy(Seat::of(rec), &rec.dir)?;
         let (model, effort) = self.model_effort(Seat::of(rec))?;
         rec.model = model;
         rec.effort = effort;
@@ -262,6 +263,7 @@ impl Crew<'_> {
             &Launch::Resume {
                 session_id: &session_id,
             },
+            &policy,
         )?;
         rec.restarts.push(Restart {
             at: crate::state::rfc3339(now),
@@ -283,15 +285,23 @@ impl Crew<'_> {
         }
     }
 
-    /// Opens the window, waits for Claude, and records the lead as alive.
-    fn open(&self, rec: &mut LeadRecord, launch: &Launch<'_>) -> Result<u32, String> {
-        let hooks = self.install_guard()?;
+    /// Opens the window under the lead's repo rules, waits, records it alive.
+    fn open(
+        &self,
+        rec: &mut LeadRecord,
+        launch: &Launch<'_>,
+        policy: &crate::repo_rules::Policy,
+    ) -> Result<u32, String> {
+        let hooks = self.install_guard(policy)?;
         let project = rec.project.clone();
         let seat = if Seat::of(rec) == Seat::Manager {
             Seat::Manager
         } else {
             Seat::Lead(&project)
         };
+        if let Seat::Lead(p) = seat {
+            self.audit_rules(p, &rec.session_id, policy);
+        }
         let mut argv = vec![rec.claude.path.display().to_string()];
         match launch {
             Launch::New { session_id, prompt } => {
@@ -305,9 +315,10 @@ impl Crew<'_> {
                 argv.extend(name_model_effort(rec));
             }
         }
-        let rules = tool_rules(
+        let rules = tool_rules_for(
             self.config,
             seat.session(),
+            policy,
             self.config_path,
             Some(self.state.root()),
         );
