@@ -16,8 +16,9 @@ path = "src/lib.rs"
 # reqwest for the token exchange. All three are already in the lockfile
 # (beagle serve, server-mode), so no new crates.
 base64.workspace = true
-# The event spool `beagle serve` turns into phone pushes (sandbox::push).
-beagle-utils = { workspace = true, features = ["events"] }
+# The event spool `beagle serve` turns into phone pushes (sandbox::push),
+# and the Keychain store that survives upgrades (sandbox::auth::keychain).
+beagle-utils = { workspace = true, features = ["events", "keychain"] }
 # The `beagle sandbox` TUI (src/tui/): the same ratatui pieces as scout
 # and agenttop.
 beagle-tui.workspace = true
@@ -37,9 +38,3 @@ uuid.workspace = true
 
 [lints]
 workspace = true
-
-# The Keychain holds Claude's token, the GitHub App's key and the AWS
-# assumer key (sandbox::auth::keychain), the same way beagle serve keeps
-# its secrets.
-[target.'cfg(target_os = "macos")'.dependencies]
-security-framework = "3"

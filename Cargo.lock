@@ -294,7 +294,6 @@ dependencies = [
  "ratatui",
  "reqwest",
  "ring",
- "security-framework",
  "serde",
  "serde_json",
  "signal-hook",
@@ -351,7 +350,6 @@ dependencies = [
  "rqrr",
  "rustls",
  "rustls-pki-types",
- "security-framework",
  "serde",
  "serde_json",
  "tandem-cache",
@@ -413,6 +411,8 @@ dependencies = [
 name = "beagle-utils"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "security-framework",
  "serde",
  "serde_json",
  "tempfile",

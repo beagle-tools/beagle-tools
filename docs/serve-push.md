@@ -901,9 +901,11 @@ beagle serve secrets sync --from "doppler secrets download --project <project> -
 `secrets sync` runs the command with `sh -c` (30 s timeout), keeps only the
 three names (everything else it prints is dropped), checks they make a
 working key, then deletes and re-creates each as a generic-password item
-in the login Keychain (service `dev.beagletools.serve`, account = the
-name), so the binary running the sync owns it, saves the command
-as `[secrets] command` in `serve.toml`, and restarts the service. Then:
+in the login Keychain (service `dev.beagletools.serve.v2`, account = the
+name), saves the command as `[secrets] command` in `serve.toml`, and
+restarts the service. The items are written and read through Apple's
+`/usr/bin/security`, so every later build of `beagle` reads them without a
+dialog: updates keep push on. Then:
 
 - `beagle serve secrets sync` (no `--from`) reruns the saved command, e.g.
   after rotating the key. `beagle serve` also reruns it at startup, in
@@ -915,13 +917,14 @@ as `[secrets] command` in `serve.toml`, and restarts the service. Then:
   (never values), the saved command, and where push config comes from.
 - `beagle serve secrets clear` removes the three items.
 - `beagle serve status` and `beagle doctor` name the source. They read the
-  Keychain without ever showing a dialog: when macOS wants approval (often
-  after an update), they say "the Keychain hasn't allowed this beagle
-  version — run `beagle serve install` in a terminal and click Always
-  Allow (or `beagle serve secrets sync`)" instead of waiting for a click.
-- `beagle serve install`, run at a terminal, reads any item the Keychain
-  won't hand over quietly once more, letting it ask, so its "Always
-  Allow" prompt shows while you are there.
+  Keychain without ever showing a dialog. When the only item is one an
+  older build stored (below), they say "the push key in the Keychain was
+  stored by an older beagle — run `beagle serve secrets sync` once (later
+  updates keep it)" instead of waiting for a click.
+- `beagle serve install`, run at a terminal, reads any older build's item
+  the Keychain won't hand over quietly once more, letting it ask, so its
+  "Always Allow" prompt shows while you are there; an item it can read
+  moves to the new service.
 - `beagle serve` itself reads it the same way: it answers at once with
   push held, loads the key in the background, and turns push on when it
   loads. If the Keychain needs approval, push stays off, the log says so,
@@ -944,24 +947,27 @@ the next, so you never push with a key you didn't mean to use.
 - Values are never printed or logged; only the names, the source and the
   two ids are. The key stays in the server's memory; with the Keychain it
   is never written to a file by beagle.
-- Values reach the Keychain through the Security framework, never a
-  command line (`security add-generic-password -w` would show them in
-  `ps`).
+- Values reach the Keychain on `/usr/bin/security`'s stdin (`security
+  -i`, base64-encoded), never a command line (`security
+  add-generic-password -w` there would show them in `ps`).
+- Any process running as you can read the items through
+  `/usr/bin/security` without a dialog. It could already run `beagle` to
+  the same effect.
 - The command is run, not stored output: let the secret manager inject or
   print secrets for the pipe, and don't paste `secrets get` output into
   shells, logs or issues.
-- After `brew upgrade beagle`, the new binary can't read the items:
-  `beagle` is ad-hoc signed, so each build is a new app to the Keychain,
-  and an item answers only the build that created it. The serve log says
-  "the Keychain hasn't allowed this beagle version …" (the Keychain's own
-  words are "The user name or passphrase you entered is not correct").
-  Run `beagle serve install` at a terminal and click Always Allow, or
-  `beagle serve secrets sync`: it deletes the items and
-  creates them again from the current binary. If a sync stops part way it
-  names the item it stopped at; run it again. If the Keychain refuses the
-  delete, remove the items by hand with `security delete-generic-password
-  -s dev.beagletools.serve -a <name>` for each of the three names, then
-  sync.
+- Why `/usr/bin/security`: `beagle` is ad-hoc signed, so each build is a
+  new app to the Keychain, and an item the Security framework creates
+  answers only the build that created it. Apple's tool is the same signed
+  program across `beagle` updates, so the items it creates stay readable.
+- Builds before this kept the items under `dev.beagletools.serve` through
+  the framework. The build that made them moves them to
+  `dev.beagletools.serve.v2` on its first read; a newer build can't read
+  them, so after the first update to this version run `beagle serve
+  secrets sync` once (the serve log says "the push key in the Keychain was
+  stored by an older beagle …"). The sync also removes the old items.
+  After that, updates keep the key. If a sync stops part way it names the
+  item it stopped at; run it again.
 - Off macOS there is no Keychain: use the environment or `[push]`.
 
 ## Build order

@@ -172,7 +172,7 @@ All of it is plain files on your Mac. `$XDG_CONFIG_HOME` and
 | `~/.config/beagle/crew.toml`, `~/.local/state/beagle/crew/` | crew's config (models, folders, brains, limits); its state: lead records, `audit.jsonl`, `STOP`, watcher logs, brain outbox | you; crew | config no; state yes once `beagle crew stop --all` has run, but you lose the audit log and leads start fresh |
 | `~/.claude/settings.json` | Claude Code hooks (scout's, and the Rex hook in [§13](#13-rex)) | `scout hook install`, you | no: remove a hook with its `uninstall` |
 | `~/.claude/skills/<name>/` | the agent skills | `beagle setup` | yes: `beagle setup` puts them back |
-| macOS Keychain, service `dev.beagletools.serve` | the APNs key, Key ID and Team ID | `serve secrets sync` | yes: `beagle serve secrets clear` |
+| macOS Keychain, service `dev.beagletools.serve.v2` | the APNs key, Key ID and Team ID | `serve secrets sync` | yes: `beagle serve secrets clear` |
 | iPhone Keychain (this device only) | the pairing token | the app | Unpair in the app |
 
 Per-tool detail: [scout](../scout/tui/README.md#on-disk),
@@ -240,19 +240,19 @@ beagle doctor             # anything missing, or old binaries shadowing this one
 After every upgrade, also run:
 
 ```sh
-beagle serve secrets sync   # only if the push key is in the Keychain (it also restarts serve)
-beagle serve install        # otherwise: restart serve on the new binary
+beagle serve install        # restart serve on the new binary
 ```
 
 If server mode manages serve ([§8](#8-server-mode)), skip `install` (it would
 make serve start at every login again): run `beagle server-mode off`, then
 `beagle server-mode on`.
 
-Why the sync: `beagle` is ad-hoc signed, so each build is a new app to the
-Keychain, and a Keychain item answers only the build that created it. The
-sync deletes the three items and creates them again from the new binary.
-Until you run it, `beagle serve status` says "Keychain access needs
-approval" and push stays off. Details in
+If the push key is in the Keychain, the first update to a build that
+stores it through Apple's `/usr/bin/security` needs one `beagle serve
+secrets sync` (it also restarts serve): the items older builds made answer
+only the build that created them. Until you run it, `beagle serve status`
+says "the push key in the Keychain was stored by an older beagle" and push
+stays off. Later updates keep the key. Details in
 [`serve-push.md`](serve-push.md#keeping-the-key-in-a-secret-manager).
 
 The desktop apps (Tandem, Beagle RCA, Agentdesk) update themselves from
@@ -751,7 +751,7 @@ Each tool has its own table; this one covers what crosses tools.
 | The app can't find the Mac | Tailscale is off on the phone, or the Mac is asleep | Turn Tailscale on, on the phone; `beagle serve status` on the Mac |
 | "certificate isn't trusted or has expired" | `tailscale cert` certificates last 90 days | Re-run the `tailscale cert` command ([§7](#7-your-mac-as-a-server-beagle-serve-over-tailscale)), then `beagle serve install` |
 | "rejected this phone's token" | The token was rotated | `beagle serve pair`, then pair again in the app |
-| No pushes after `brew upgrade` | The new binary can't read the Keychain items | `beagle serve secrets sync`, then `beagle serve install` |
+| No pushes after `brew upgrade` | The push key was stored by an older build, which this one can't read (once, on the first update to the `/usr/bin/security` store) | `beagle serve secrets sync` |
 | `beagle serve status` shows 0 phones | Notifications aren't on in the app, or the phone was unpaired | The gear → Notifications → Turn on notifications |
 | Pushes stopped overnight | The Mac slept, or serve stopped with server mode | Events older than 10 minutes are dropped. Use `beagle server-mode on -t <hours>` |
 | The phone shows an empty or wrong store | serve kept the store variables from when you ran `install` | Re-run `beagle serve install` from a shell where `beagle scout root` is right |

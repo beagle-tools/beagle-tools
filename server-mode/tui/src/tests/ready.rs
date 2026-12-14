@@ -188,7 +188,7 @@ fn a_server_that_never_answers_is_not_ready() {
 }
 
 #[test]
-fn a_keychain_that_has_not_allowed_this_beagle_is_not_ready() {
+fn a_push_key_only_an_older_beagle_can_read_is_not_ready() {
     let rig = Rig::new();
     *rig.host.push.borrow_mut() = Err(format!(
         "APNS_KEY: {}",
@@ -197,8 +197,8 @@ fn a_keychain_that_has_not_allowed_this_beagle_is_not_ready() {
     let out = rig.run(&["on"]).unwrap();
     assert!(
         out.contains(
-            "  ✗ push: APNS_KEY: the Keychain hasn't allowed this beagle version — run \
-         `beagle serve install` in a terminal and click Always Allow"
+            "  ✗ push: APNS_KEY: the push key in the Keychain was stored by an older beagle — run \
+         `beagle serve secrets sync` once"
         ),
         "{out}"
     );

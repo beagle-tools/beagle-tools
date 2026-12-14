@@ -285,3 +285,14 @@ fn install_asks_the_keychain_only_for_items_it_cannot_read_quietly() {
     assert!(still.contains("still can't read"), "{still}");
     assert!(still.contains("beagle serve secrets sync"), "{still}");
 }
+
+/// Items live under a new service, written through `/usr/bin/security` so
+/// later builds read them; an older build's item says to sync once.
+#[test]
+fn the_push_key_lives_under_the_v2_service_and_old_items_say_sync() {
+    assert_eq!(
+        keychain::SERVICE,
+        format!("{}.v2", keychain::LEGACY_SERVICE)
+    );
+    assert!(NEEDS_APPROVAL.contains("`beagle serve secrets sync`"));
+}

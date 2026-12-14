@@ -127,14 +127,11 @@ pub(crate) fn audit_invalid_config(path: &Path, problems: &[String]) {
 
 /// Records a command refused before it loaded anything (`--config` or the
 /// watcher from a crew session): `limit.refused`, limit `role`.
-pub(crate) fn audit_refused(actor: lead::Actor, verb: &str) {
-    let Some(root) = state::StateDir::default_root() else {
-        return;
-    };
+pub(crate) fn audit_refused(state: &state::StateDir, actor: lead::Actor, verb: &str) {
     let now = ports::Host::now(&system::RealHost);
     let mut line = audit::Line::new(now, "limit.refused", "refused", audit::ActorView::of(actor));
     line.detail = serde_json::json!({ "limit": "role", "verb": verb });
-    let _ = audit::append(&state::StateDir::new(root), &line);
+    let _ = audit::append(state, &line);
 }
 
 /// `beagle crew ready <project>`: needs no crew.toml.
