@@ -113,12 +113,16 @@ pub(crate) fn read(
     })
 }
 
-/// Where the WIP goes: the current stack branch (`sandbox/<id>/NN-…`),
-/// else `sandbox/<id>/wip`. Never the base branch.
-pub(crate) fn branch_for(id: &str, current: Option<&str>, base: &str) -> String {
+/// Where the WIP goes: the current stack branch (`sandbox/<id>/NN-…`,
+/// or one of `named`, the branches the plan names), else
+/// `sandbox/<id>/wip`. Never the base branch.
+pub(crate) fn branch_for(id: &str, current: Option<&str>, base: &str, named: &[String]) -> String {
     let prefix = format!("sandbox/{id}/");
     match current {
         Some(b) if b != base && b.len() > prefix.len() && b.starts_with(&prefix) => b.to_owned(),
+        Some(b) if beagle_sandbox_policy::branches::plan_allows(b, named, Some(base)) => {
+            b.to_owned()
+        }
         _ => format!("{prefix}wip"),
     }
 }

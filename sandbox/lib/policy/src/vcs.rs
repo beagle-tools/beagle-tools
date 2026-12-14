@@ -1,5 +1,6 @@
 //! git, gh and sbx-pr. Pushes go only to this sandbox's own
-//! `sandbox/<id>/…` branches, never deleting, and forced only with
+//! `sandbox/<id>/…` branches and the stack branches the plan names
+//! ([`crate::branches`]), never the base, never deleting, and forced only with
 //! `--force-with-lease` (restacking); PRs stay drafts; `gh` is read-only
 //! apart from creating draft PRs and editing or commenting on them
 //! ([`crate::gh`]). Pushes go only to `origin`, whose URL can't be changed,
@@ -134,8 +135,14 @@ fn config(args: &[String]) -> Verdict {
     }
 }
 
-/// The branch a push may go to: `sandbox/<id>/…`.
+/// The branch a push may go to: `sandbox/<id>/…`, or one the plan names.
 fn allowed_branch(branch: &str, ctx: &Context) -> bool {
+    if ctx.base.as_deref() == Some(branch) {
+        return false;
+    }
+    if crate::branches::plan_allows(branch, &ctx.plan_branches, ctx.base.as_deref()) {
+        return true;
+    }
     match &ctx.sandbox_id {
         Some(id) => branch
             .strip_prefix(&format!("sandbox/{id}/"))
@@ -171,7 +178,7 @@ fn push(args: &[String], ctx: &Context) -> Verdict {
             let r = r.strip_prefix("refs/heads/").unwrap_or(r);
             if !allowed_branch(r, ctx) {
                 return Verdict::stop(format!(
-                    "`git push {a}`: forced pushes may only go to this sandbox's sandbox/ branches"
+                    "`git push {a}`: forced pushes may only go to this sandbox's sandbox/ branches or the plan's stack branches"
                 ));
             }
             lease = true;
@@ -212,7 +219,7 @@ fn push(args: &[String], ctx: &Context) -> Verdict {
     if refspecs.is_empty() {
         return match &ctx.branch {
             Some(b) if allowed_branch(b, ctx) => Verdict::allow(),
-            Some(b) => Verdict::stop(format!("`git push` from branch {b}: pushes may only go to this sandbox's sandbox/ branches")),
+            Some(b) => Verdict::stop(format!("`git push` from branch {b}: pushes may only go to this sandbox's sandbox/ branches or the plan's stack branches")),
             None => Verdict::stop("`git push` without a branch, and the current branch is unknown"),
         };
     }
@@ -234,7 +241,7 @@ fn push(args: &[String], ctx: &Context) -> Verdict {
         let dst = dst.strip_prefix("refs/heads/").unwrap_or(dst);
         if dst.contains('*') || !allowed_branch(dst, ctx) {
             return Verdict::stop(format!(
-                "push to `{dst}`: pushes may only go to this sandbox's sandbox/ branches"
+                "push to `{dst}`: pushes may only go to this sandbox's sandbox/ branches or the plan's stack branches"
             ));
         }
     }

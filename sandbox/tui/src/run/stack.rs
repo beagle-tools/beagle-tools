@@ -8,12 +8,14 @@
 //! ```
 //!
 //! `out/` is the agent's to write, so nothing here is trusted beyond its
-//! shape: a URL must be this repo's pull request and the branch this
-//! sandbox's own.
+//! shape: a URL must be this repo's pull request and the branch the one
+//! the plan gives that PR (`sandbox/<id>/NN-slug` unless the plan names
+//! its own, `beagle_sandbox_policy::branches`).
 
 use std::fs;
 use std::path::Path;
 
+use beagle_sandbox_policy::stack::Plan;
 use serde::{Deserialize, Serialize};
 
 /// The file `sbx-pr` writes in `out/`.
@@ -27,14 +29,15 @@ const MAX_PRS: usize = 99;
 pub(crate) struct StackPr {
     /// The plan's `NN-slug`.
     pub name: String,
-    /// `sandbox/<id>/NN-slug`.
+    /// `sandbox/<id>/NN-slug`, or the branch the plan names for it.
     pub branch: String,
     pub number: u64,
     pub url: String,
 }
 
 /// The opened PRs in `out/stack.json`, in stack order; empty when there
-/// is no file or nothing in it passes.
+/// is no file or nothing in it passes. The plan is the run folder's
+/// `plan.md`, next to `out/`.
 pub(crate) fn read(out: &Path, id: &str, repo: &str) -> Vec<StackPr> {
     let path = out.join(FILE);
     let small =
@@ -45,11 +48,29 @@ pub(crate) fn read(out: &Path, id: &str, repo: &str) -> Vec<StackPr> {
     let Ok(text) = fs::read_to_string(&path) else {
         return Vec::new();
     };
-    parse(&text, id, repo)
+    let plan = out
+        .parent()
+        .and_then(|root| fs::read_to_string(root.join("plan.md")).ok())
+        .and_then(|t| Plan::parse(&t).ok());
+    parse_for(&text, id, repo, plan.as_ref())
 }
 
-/// The checked PRs of a `stack.json` text.
+/// The checked PRs of a `stack.json` text, for a plan with the default
+/// branches.
+#[cfg(test)]
 pub(crate) fn parse(text: &str, id: &str, repo: &str) -> Vec<StackPr> {
+    parse_for(text, id, repo, None)
+}
+
+/// The branch PR `name` must be on: the one the plan names for it, else
+/// the sandbox's own `sandbox/<id>/<name>`.
+fn expected_branch(plan: Option<&Plan>, id: &str, name: &str) -> String {
+    plan.and_then(|p| p.branch_of(id, name))
+        .unwrap_or_else(|| format!("sandbox/{id}/{name}"))
+}
+
+/// The checked PRs of a `stack.json` text, against `plan`'s branches.
+pub(crate) fn parse_for(text: &str, id: &str, repo: &str, plan: Option<&Plan>) -> Vec<StackPr> {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else {
         return Vec::new();
     };
@@ -69,12 +90,13 @@ pub(crate) fn parse(text: &str, id: &str, repo: &str) -> Vec<StackPr> {
         let Some(number) = p.get("number").and_then(serde_json::Value::as_u64) else {
             continue;
         };
-        let named = valid_name(name) && s("branch") == format!("sandbox/{id}/{name}");
+        let expected = expected_branch(plan, id, name);
+        let named = valid_name(name) && s("branch") == expected;
         let linked = url.strip_prefix(&prefix) == Some(number.to_string().as_str());
         if named && linked && number > 0 && !prs.iter().any(|q| q.name == name) {
             prs.push(StackPr {
                 name: name.to_owned(),
-                branch: format!("sandbox/{id}/{name}"),
+                branch: expected,
                 number,
                 url: url.to_owned(),
             });
@@ -164,6 +186,34 @@ mod tests {
         assert_eq!(parse(&evil, "x-1a2b", "acme/widgets").len(), 1);
         assert_eq!(parse("not json", "x-1a2b", "acme/widgets").len(), 0);
         assert_eq!(summary(&[]), "No draft PRs opened yet.");
+    }
+
+    #[test]
+    fn takes_the_branches_the_plan_names() {
+        let plan = Plan::parse(
+            &include_str!("../../../examples/plan.md")
+                .replace("unit-tested\n", "unit-tested -> branch fix/retry-policy\n"),
+        )
+        .unwrap();
+        let text = GOOD.replace("01-a", "01-retry-policy").replace(
+            "sandbox/x-1a2b/01-retry-policy\", \"base\": \"main\"",
+            "fix/retry-policy\", \"base\": \"main\"",
+        );
+        let prs = parse_for(&text, "x-1a2b", "acme/widgets", Some(&plan));
+        assert_eq!(prs.len(), 2, "{prs:?}");
+        assert_eq!(prs[0].branch, "fix/retry-policy");
+        let elsewhere = text.replace("\"fix/retry-policy\"", "\"fix/other\"");
+        assert_eq!(
+            parse_for(&elsewhere, "x-1a2b", "acme/widgets", Some(&plan)).len(),
+            1
+        );
+        let default = parse(&text, "x-1a2b", "acme/widgets");
+        assert_eq!(
+            default.len(),
+            1,
+            "without the plan only sandbox/ branches pass"
+        );
+        assert_eq!(default[0].name, "02-b");
     }
 
     #[test]

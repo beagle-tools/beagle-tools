@@ -31,6 +31,8 @@ pub mod token;
 pub mod user;
 
 #[cfg(test)]
+mod author_tests;
+#[cfg(test)]
 mod check_tests;
 #[cfg(test)]
 mod logins_tests;

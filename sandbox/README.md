@@ -390,13 +390,19 @@ task must exist and be open; see `docs/reference.md`, "The scout mirror".
 
 Each `## PRs` line becomes a branch `sandbox/<id>/NN-slug` and a draft PR
 whose base is the previous line's branch (the first one's is the plan's
-base). The agent drives it with `sbx-pr`, a tool in the image:
+base). To make the branches look like any other, set
+`branch_prefix = "feature/retry"` in the plan's frontmatter
+(`feature/retry/NN-slug`) or end a line with `-> branch fix/retry-policy`;
+the hook pushes only to those and `sandbox/<id>/…`, never the base, `main`
+or `master`. Commits are by the GitHub identity (a login's profile name
+and public email, else its noreply address) unless the frontmatter sets
+`author = "Name <email>"`. The agent drives it with `sbx-pr`, a tool in the image:
 
 | In the sandbox | What it does |
 |---|---|
 | `sbx-pr start 02-client-retries` | Branch from 01's tip (or check it out if it exists) |
 | `sbx-pr open` | Push the branch, open or reuse its draft PR titled `[02/03] …`, and refresh the stack table in every PR's body |
-| `sbx-pr restack` | After a fix lower down, rebase every later branch onto it and push with `--force-with-lease` (only ever to its own `sandbox/<id>/…` branches) |
+| `sbx-pr restack` | After a fix lower down, rebase every later branch onto it and push with `--force-with-lease` (only ever to its own stack branches) |
 | `sbx-pr status` | Each branch's state |
 
 When the run ends, `ls`, the TUI, the checkpoint (`prs`, `stack`) and the

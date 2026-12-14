@@ -15,7 +15,7 @@ mod parse;
 mod repo_login;
 
 pub use check::{check, Problem};
-pub use frontmatter::{EFFORTS, TOOLCHAINS};
+pub use frontmatter::{Author, EFFORTS, TOOLCHAINS};
 pub use repo_login::repo_login;
 
 /// One fixed `##` section: its heading and the example line the template
@@ -60,7 +60,7 @@ pub const SECTIONS: &[Section] = &[
     },
     Section {
         heading: "PRs",
-        example: "- <NN-slug: what it holds, one line per PR in stack order. Example: 01-extract-client: move the client into its own module>",
+        example: "- <NN-slug: what it holds, one line per PR in stack order (optionally then: -> branch your/branch-name; the default is sandbox/ID/NN-slug). Example: 01-extract-client: move the client into its own module>",
     },
     Section {
         heading: "Network",
@@ -169,6 +169,16 @@ pub fn claude(text: &str) -> Claude {
     }
 }
 
+/// The commit author the plan sets with `author = "Name <email>"`;
+/// `None` when absent or malformed ([`check`] reports the malformed case).
+#[must_use]
+pub fn author(text: &str) -> Option<Author> {
+    parse::parse(text)
+        .frontmatter
+        .and_then(|f| f.parse::<toml::Table>().ok())
+        .and_then(|t| frontmatter::author_of(&t).ok().flatten())
+}
+
 /// The frontmatter's `title`, when there is one.
 #[must_use]
 pub fn title(text: &str) -> Option<String> {
@@ -213,6 +223,8 @@ pub fn valid_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_branches;
 #[cfg(test)]
 mod tests_claude;
 #[cfg(test)]

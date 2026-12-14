@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! github: Minter::current(now) ─▶ GH_TOKEN + git's env-only credential helper
+//!   (commits by the plan's `author` when it sets one, else the identity's)
 //!   or user mode: the plan's login (or the default), still on the stored
 //!   list, then UserMinter::current() (gh auth token --user <login>, checked)
 //! aws:    Session::start / refresh_if_needed ─▶ AWS_ACCESS_KEY_ID, …, AWS_REGION, …
@@ -21,11 +22,22 @@ use crate::aws::sts::{Credentials, Session, Sts};
 use crate::aws::Access;
 use crate::github::user::{Gh, UserMinter};
 use crate::github::{self, Minter};
+use crate::plan::Author;
 
 /// The sandbox's GitHub App for the plan's repo.
 pub(crate) struct Github<'a> {
     minter: Minter<'a>,
+    author: Option<Author>,
     vars: Vec<(String, String)>,
+}
+
+/// The variables as owned pairs, with the plan's `author` when it sets one.
+fn owned(vars: Vec<(&'static str, String)>, author: Option<&Author>) -> Vec<(String, String)> {
+    let vars = match author {
+        Some(a) => github::env::with_author(vars, &a.name, &a.email),
+        None => vars,
+    };
+    vars.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
 }
 
 impl std::fmt::Debug for Github<'_> {
@@ -35,9 +47,10 @@ impl std::fmt::Debug for Github<'_> {
 }
 
 impl<'a> Github<'a> {
-    pub(crate) fn new(minter: Minter<'a>) -> Self {
+    pub(crate) fn new(minter: Minter<'a>, author: Option<Author>) -> Self {
         Self {
             minter,
+            author,
             vars: Vec::new(),
         }
     }
@@ -50,10 +63,7 @@ impl Credential for Github<'_> {
 
     fn refresh(&mut self, now: OffsetDateTime, _: Duration) -> Result<bool, String> {
         let grant = self.minter.current(now)?;
-        let vars: Vec<(String, String)> = github::env::vars(grant)
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
-            .collect();
+        let vars = owned(github::env::vars(grant), self.author.as_ref());
         let changed = vars != self.vars;
         self.vars = vars;
         Ok(changed)
@@ -77,6 +87,7 @@ fn listed_in_keychain(login: &str) -> Result<(), String> {
 pub(crate) struct GithubUser<'a> {
     minter: UserMinter<'a>,
     listed: &'a Listed<'a>,
+    author: Option<Author>,
     vars: Vec<(String, String)>,
 }
 
@@ -89,10 +100,16 @@ impl std::fmt::Debug for GithubUser<'_> {
 }
 
 impl<'a> GithubUser<'a> {
-    pub(crate) fn new(gh: &'a dyn Gh, login: &str, listed: &'a Listed<'a>) -> Self {
+    pub(crate) fn new(
+        gh: &'a dyn Gh,
+        login: &str,
+        listed: &'a Listed<'a>,
+        author: Option<Author>,
+    ) -> Self {
         Self {
             minter: UserMinter::new(gh, login),
             listed,
+            author,
             vars: Vec::new(),
         }
     }
@@ -106,10 +123,7 @@ impl Credential for GithubUser<'_> {
     fn refresh(&mut self, _: OffsetDateTime, _: Duration) -> Result<bool, String> {
         (self.listed)(self.minter.login())?;
         let grant = self.minter.current()?;
-        let vars: Vec<(String, String)> = github::env::user_vars(grant)
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
-            .collect();
+        let vars = owned(github::env::user_vars(grant), self.author.as_ref());
         let changed = vars != self.vars;
         self.vars = vars;
         Ok(changed)
@@ -249,6 +263,13 @@ pub(crate) fn for_run<'a>(
         &crate::auth::keychain(),
     )?)];
     let store = crate::github::keychain();
+    let author = crate::plan::author(&checked.text);
+    if let Some(a) = &author {
+        log.line(&format!(
+            "github: commits by {} <{}> (the plan's author)",
+            a.name, a.email
+        ));
+    }
     let named = checked.repo.login.as_deref();
     let user =
         crate::github::logins::for_plan(&store, named).map_err(|e| format!("github: {e}"))?;
@@ -265,9 +286,10 @@ pub(crate) fn for_run<'a>(
             &crate::github::user::GhCli,
             &login,
             &listed_in_keychain,
+            author,
         )));
     } else {
-        github_app(&mut list, checked, http, log, &store)?;
+        github_app(&mut list, checked, http, log, &store, author)?;
     }
     match crate::aws::plan::access(&checked.text)? {
         Some(access) if access.profile.is_some() => {
@@ -300,13 +322,14 @@ fn github_app<'a>(
     http: Option<&'a crate::github::token::Reqwest>,
     log: &super::folder::Log,
     store: &crate::github::Keychain,
+    author: Option<Author>,
 ) -> Result<(), String> {
     match crate::github::load(store) {
         Ok(app) => {
             let http = http.ok_or("github: can't start an HTTPS client")?;
             let repo = crate::github::Repo::parse(&checked.repo.full())?;
             let minter = Minter::new(http, app, repo);
-            list.push(Box::new(Github::new(minter)));
+            list.push(Box::new(Github::new(minter, author)));
         }
         Err(e) if e.starts_with("no GitHub App stored") => {
             log.line(

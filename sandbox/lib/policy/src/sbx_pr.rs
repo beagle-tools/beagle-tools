@@ -2,7 +2,7 @@
 //! plan (`sandbox/docs/design.md`, "Stacked draft PRs").
 //!
 //! ```text
-//! sbx-pr start NN-slug   branch sandbox/<id>/NN-slug from the previous stack branch
+//! sbx-pr start NN-slug   branch sandbox/<id>/NN-slug (or the plan's name for it) from the previous stack branch
 //!                        (the plan's base for the first); checks it out if it exists
 //! sbx-pr open [NN-slug]  push it; open a draft PR based on the previous branch;
 //!                        rewrite the stack table in every opened PR's body
@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use beagle_sandbox_policy::netdeny::run;
-use beagle_sandbox_policy::stack::{self, branch, Plan, Record};
+use beagle_sandbox_policy::stack::{self, Plan, Record};
 
 const USAGE: &str = "usage: sbx-pr start NN-slug | open [NN-slug] | restack | status";
 
@@ -197,7 +197,7 @@ impl Ctx {
                 base.clone()
             });
         };
-        let prev = branch(&self.id, &self.plan.entries[p].name);
+        let prev = self.plan.branch(&self.id, p);
         if self.local(&prev) {
             Ok(prev)
         } else if self.remote(&prev) {
@@ -221,7 +221,7 @@ impl Ctx {
 
     fn start(&mut self, name: &str) -> Result<(), String> {
         let i = self.index(name)?;
-        let b = branch(&self.id, name);
+        let b = self.plan.branch(&self.id, i);
         if self.local(&b) {
             self.git(&["checkout", "--quiet", &b])?;
             println!("on {b} (it already existed)");
@@ -259,7 +259,8 @@ impl Ctx {
 
     fn current(&self) -> Result<String, String> {
         let head = self.git(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
-        head.strip_prefix(&format!("sandbox/{}/", self.id))
+        self.plan
+            .name_of(&self.id, &head)
             .map(str::to_owned)
             .ok_or_else(|| {
                 format!("{head} is not a stack branch; say which: `sbx-pr open NN-slug`")
@@ -272,7 +273,7 @@ impl Ctx {
             None => self.current()?,
         };
         let i = self.index(&name)?;
-        let b = branch(&self.id, &name);
+        let b = self.plan.branch(&self.id, i);
         if !self.local(&b) {
             return Err(format!("{b} doesn't exist: `sbx-pr start {name}` first"));
         }
@@ -283,7 +284,7 @@ impl Ctx {
                 if self.record.get(prev).and_then(|p| p.number).is_none() {
                     return Err(format!("open {prev} first: this PR is based on it"));
                 }
-                branch(&self.id, prev)
+                self.plan.branch(&self.id, p)
             }
         };
         let base_ref = if self.remote(&base) {
@@ -356,8 +357,8 @@ impl Ctx {
 
     fn status(&self) -> String {
         let mut out = format!("base {}\n", self.plan.base);
-        for e in &self.plan.entries {
-            let b = branch(&self.id, &e.name);
+        for (i, e) in self.plan.entries.iter().enumerate() {
+            let b = self.plan.branch(&self.id, i);
             let pr = self.record.get(&e.name);
             let state = match pr.and_then(|p| Some((p.number?, p.url.as_deref()?))) {
                 Some((n, url)) => format!("draft #{n} {url}"),

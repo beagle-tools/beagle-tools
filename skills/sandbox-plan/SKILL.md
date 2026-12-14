@@ -83,6 +83,8 @@ Frontmatter (between the `+++` lines):
 - `model = "…"` and `effort = "…"` (low, medium, high, xhigh, max) only
   when the user asks for a model or effort; unset, every round uses Claude
   Code's defaults. A crew lead's plan gets them from crew.toml.
+- `author = "Name <email>"` only when the user wants commits by someone
+  other than the GitHub login's profile name and email.
 
 | Section | Write |
 |---|---|
@@ -93,7 +95,7 @@ Frontmatter (between the `+++` lines):
 | `## May` | Extra permissions, or `nothing extra`. For AWS: `- AWS: s3, logs in us-east-1` (CLI service names and regions; add `s3-objects` only if it must read object contents). To use the Mac's current AWS SSO login instead of the sandbox role, end the line with `via profile <name>` (always a named, read-only profile; no `s3-objects` then). Never `iam`, `organizations`, `account`, `sso` or `identitystore`. |
 | `## May not` | Extra limits: no new dependencies, don't touch a directory, keep a public API. Or `nothing extra`. |
 | `## Stop when` | Cases where it should stop and ask rather than guess: a breaking API change, an unclear requirement, a failing dependency it may not fix. |
-| `## PRs` | The stack, one line per PR, numbered from 01 in order: `- 01-slug: what it holds`. Small, reviewable steps; one line is fine for small work. |
+| `## PRs` | The stack, one line per PR, numbered from 01 in order: `- 01-slug: what it holds`. Only when the user wants normal-looking branches: end a line with `-> branch <name>`, or set `branch_prefix = "feature/x"` in the frontmatter (never the base, `main` or `master`). Small, reviewable steps; one line is fine for small work. |
 | `## Network` | Extra hosts beyond the defaults (github, Anthropic, npm, PyPI, crates.io, STS), comma-separated, `.example.com` for a domain and its subdomains. Host names only, no IPs, no URLs. Or `defaults only`. |
 | `## Budget` | Comma-separated clauses: wall clock (`2h`, `90m`), `N iterations`, `$N`, optionally `4g memory`, `4 CPUs`, `N rounds without progress`. Defaults: 4h, 30 iterations, $20. Size it to the work; say what you chose. |
 

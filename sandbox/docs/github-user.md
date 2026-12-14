@@ -112,8 +112,10 @@ as `blocked_auth` before anything is pushed.
 
 The container gets the same variables as with the App: `GH_TOKEN`, git's
 env-only credential helper (`GIT_CONFIG_*`), and `GIT_AUTHOR_*` /
-`GIT_COMMITTER_*` set to your profile name and your GitHub noreply address
-`<id>+<login>@users.noreply.github.com`, looked up at run time. The
+`GIT_COMMITTER_*` set to your profile name and your profile's public
+email, or your GitHub noreply address `<id>+<login>@users.noreply.github.com`
+when it shows none, looked up at run time. A plan's frontmatter
+`author = "Name <email>"` replaces both. The
 token is in no file.
 
 ## What the hook blocks
@@ -121,7 +123,8 @@ token is in no file.
 The command policy (`sandbox/lib/policy`, rows in `tests/table.rs` and
 `tests/as_user.rs`) ends the run (`critical_command`) on:
 
-- pushes to the default branch or anywhere outside `sandbox/<id>/…`,
+- pushes to the default branch or anywhere outside `sandbox/<id>/…` and
+  the stack branches the plan names (`branch_prefix`, `-> branch`),
   forced pushes (`--force-with-lease` only on this sandbox's own branches,
   for restacking), deleting remote branches (`:branch`, `--delete`),
   `--all`/`--mirror`/`--tags`;

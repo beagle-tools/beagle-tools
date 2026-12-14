@@ -225,8 +225,10 @@ login and no default, is `blocked_auth`. Before the clone and every round
 the runner checks the login is still listed, takes `gh auth token
 --hostname github.com --user <login>` (token variables cleared, never the
 active account), checks it with `gh api user` when it changes (a different
-account is `blocked_auth`), and commits as
-`<id>+<login>@users.noreply.github.com`. Stored logins win over the App;
+account is `blocked_auth`), and commits as the profile name with its public
+email, or `<id>+<login>@users.noreply.github.com` when it shows none.
+A plan's frontmatter `author = "Name <email>"` replaces the author and
+committer in either mode (`plan check` refuses another shape). Stored logins win over the App;
 `--clear` goes back to it.
 
 ### AWS
@@ -298,8 +300,10 @@ or stop, for the design's forbidden list: it also writes
 `/sandbox/out/stop.json` (`{"reason":"critical_command","summary",
 "tool","command","time"}`, the first stop wins) and tells the agent to
 checkpoint and end its turn. Every decision is appended to
-`/sandbox/out/hook.jsonl`. `git push --force-with-lease` is allowed only to
-this sandbox's `sandbox/<id>/…` branches, for restacking. The rule table is
+`/sandbox/out/hook.jsonl`. Pushes, and `git push --force-with-lease` for
+restacking, are allowed only to this sandbox's `sandbox/<id>/…` branches
+and the stack branches the plan names (`branch_prefix`, `-> branch`),
+never its base, `main` or `master`. The rule table is
 [`lib/policy/tests/table.rs`](../lib/policy/tests/table.rs). Try it by hand:
 
 ```sh
@@ -309,7 +313,8 @@ echo '{"tool_name":"Bash","tool_input":{"command":"aws s3 rb s3://x"}}' |
 ```
 
 The runner sets `BEAGLE_SANDBOX_OUT` (default `/sandbox/out`),
-`BEAGLE_SANDBOX_ID` (pushes must go to `sandbox/<id>/…`) and
+`BEAGLE_SANDBOX_ID` (pushes must go to `sandbox/<id>/…` or the plan's
+named branches, read from `BEAGLE_SANDBOX_PLAN`) and
 `BEAGLE_SANDBOX_REPO` (default `/work`).
 
 ### The browser image

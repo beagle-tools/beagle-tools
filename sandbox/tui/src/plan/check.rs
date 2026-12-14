@@ -126,6 +126,13 @@ pub fn check(text: &str) -> Vec<Problem> {
             None => Problem::general(e),
         });
     }
+    // The stack branches (`branch_prefix`, `-> branch`), read the way
+    // `sbx-pr` and the policy hook read them, once the rest is right.
+    if problems.is_empty() {
+        if let Err(e) = beagle_sandbox_policy::stack::Plan::parse(text) {
+            problems.push(Problem::general(e));
+        }
+    }
     problems.sort_by_key(|p| p.line.unwrap_or(0));
     problems
 }

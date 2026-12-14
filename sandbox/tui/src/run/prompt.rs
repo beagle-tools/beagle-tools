@@ -43,8 +43,8 @@ pub(crate) fn build(r: &Inputs<'_>) -> String {
          the next round.\n\
          2. The repo is cloned in `{WORK}` on the plan's base branch. Deliver the work as a stack \
          of draft PRs, one per `## PRs` line of the plan, in order, with `sbx-pr`: \
-         `sbx-pr start NN-slug` before working on a line (it branches `sandbox/{id}/NN-slug` from \
-         the previous line's branch, or from the base for the first; on an existing branch it just \
+         `sbx-pr start NN-slug` before working on a line (it branches `sandbox/{id}/NN-slug`, or \
+         the branch the plan names for that line, from the previous line's branch, or from the base for the first; on an existing branch it just \
          checks it out), commit as you go, then `sbx-pr open` when the line's change is complete \
          (it pushes, opens the draft PR based on the previous branch and keeps the stack table in \
          every PR body). After changing an earlier branch (a fix, a review note), commit there and \

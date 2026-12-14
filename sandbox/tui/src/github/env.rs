@@ -8,7 +8,8 @@
 //!           credential.https://github.com.helper = ""     (drop any other helper)
 //!           credential.https://github.com.helper = !f() { … echo "password=$GH_TOKEN"; }; f
 //!      ── GIT_AUTHOR_* / GIT_COMMITTER_* = <slug>[bot] <id+slug[bot]@users.noreply.github.com>
-//!                                          (user mode: <name> <id+login@users.noreply.github.com>)
+//!                                          (user mode: <name> <public email, else id+login@users.noreply.github.com>;
+//!                                           a plan's `author` replaces both, [`with_author`])
 //! ```
 //!
 //! [`apply`] puts them on a `podman exec` as `--env NAME` (name only) and
@@ -66,6 +67,24 @@ fn git_vars(name: String, email: String) -> Vec<(&'static str, String)> {
         ("GIT_COMMITTER_NAME", name),
         ("GIT_COMMITTER_EMAIL", email),
     ]
+}
+
+/// `vars` with the author and committer set to `name <email>`: a plan's
+/// `author = "Name <email>"`.
+#[must_use]
+pub fn with_author(
+    mut vars: Vec<(&'static str, String)>,
+    name: &str,
+    email: &str,
+) -> Vec<(&'static str, String)> {
+    for (k, v) in &mut vars {
+        match *k {
+            "GIT_AUTHOR_NAME" | "GIT_COMMITTER_NAME" => name.clone_into(v),
+            "GIT_AUTHOR_EMAIL" | "GIT_COMMITTER_EMAIL" => email.clone_into(v),
+            _ => {}
+        }
+    }
+    vars
 }
 
 /// Adds `--env NAME` for each variable to `exec` (a `podman exec` being
