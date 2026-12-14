@@ -147,7 +147,7 @@ impl Crew<'_> {
         let seat = Seat::of(&rec);
         let (model, effort) = self.model_effort(seat)?;
         let claude = self.claude_bin(seat)?;
-        let (role, ctx) = seat.prompt(self.config, &real);
+        let (role, ctx) = seat.prompt(self.config, &real, &self.beagle());
         let written = crate::prompts::write_for_launch(self.state.root(), role, &ctx)
             .map_err(|e| format!("role prompt: {e}"))?;
         rec.model = model;
@@ -292,15 +292,13 @@ impl Crew<'_> {
                 argv.extend(name_model_effort(rec));
             }
         }
-        argv.extend(
-            tool_rules(
-                self.config,
-                seat.session(),
-                self.config_path,
-                Some(self.state.root()),
-            )
-            .args(),
+        let rules = tool_rules(
+            self.config,
+            seat.session(),
+            self.config_path,
+            Some(self.state.root()),
         );
+        argv.extend(crate::rules::pin(rules, &self.beagle()).args());
         let mut spec = WindowSpec {
             session: String::new(),
             label: rec.window_label.clone(),

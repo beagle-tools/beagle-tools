@@ -225,6 +225,10 @@ impl Host for RealHost {
             .is_some_and(|text| trusted_in(&text, real_dir, repo_root(real_dir)))
     }
 
+    fn beagle_bin(&self) -> Option<PathBuf> {
+        super::own_beagle()
+    }
+
     fn claude_version(&self, claude: &Path) -> Option<String> {
         let out = run(Command::new(claude).arg("--version"), QUICK).ok()?;
         out.split_whitespace()
@@ -250,10 +254,8 @@ impl Host for RealHost {
         if !valid_sandbox_id(id) {
             return Err(format!("not a sandbox id: {id:?}"));
         }
-        let beagle = beagle_utils::process::which("beagle")
-            .map_or_else(|| "beagle".to_owned(), |p| p.display().to_string());
         run(
-            Command::new(beagle).args(["sandbox", "stop", id]),
+            Command::new(super::beagle_program()).args(["sandbox", "stop", id]),
             Duration::from_secs(60),
         )
         .map(drop)

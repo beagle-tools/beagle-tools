@@ -19,16 +19,20 @@ use crate::state::{LeadRecord, LeadState};
 pub const BRAIN_WRITE_READY: bool = true;
 
 /// Typed into a retiring lead's pane. `brains`: the lead may write a brain
-/// and the brain write path exists.
-pub fn retire_text(project: &str, brains: bool) -> String {
+/// and the brain write path exists. `beagle`: the binary the lead runs
+/// ([`Crew::beagle`]).
+pub fn retire_text(project: &str, brains: bool, beagle: &str) -> String {
     let lessons = if brains {
-        "Write its lessons to the brain with `beagle crew brain write`"
+        format!(
+            "Search the brain (`{beagle} crew brain ls`), then write its lessons with `crew \
+             brain write`, each note linked from an existing hub"
+        )
     } else {
-        "Put its lessons in your current task's Outcome"
+        "Put its lessons in your current task's Outcome".to_owned()
     };
     format!(
         "[crew] The project is closed. {lessons}, write the final handoff, then run \
-         `beagle crew ready {project}`."
+         `{beagle} crew ready {project}`."
     )
 }
 
@@ -133,7 +137,12 @@ impl Crew<'_> {
         }
         self.state.write_lead(rec)?;
         let brains = BRAIN_WRITE_READY && !self.config.writable_brains(&project).is_empty();
-        self.type_line(rec, "retire", &retire_text(&project, brains), out);
+        self.type_line(
+            rec,
+            "retire",
+            &retire_text(&project, brains, &self.beagle()),
+            out,
+        );
         let limit = self.config.retire_timeout_secs().unwrap_or(1200);
         out.push(format!(
             "{project}: project closed; asked the lead for its lessons and final handoff \

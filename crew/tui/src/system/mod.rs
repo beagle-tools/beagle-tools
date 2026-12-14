@@ -11,8 +11,32 @@ pub use rex::RexCli;
 pub use sandbox::{run_from_state_json, started_from_output};
 pub use scout::{project_from_list, rows_from_list, ScoutCli};
 
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
+
+/// The `beagle` this crew runs as: this process's own executable when it
+/// is named `beagle`, at the path that survives a Homebrew upgrade (a
+/// `Cellar/<v>/bin/beagle` keg maps to `<prefix>/bin/beagle`). Crew pins
+/// its sessions and its own `beagle scout`/`beagle sandbox` calls to it, so
+/// a different `beagle` first on someone's `PATH` never runs instead
+/// (Claude Code's Bash tool rebuilds `PATH` from the login shell). `None`
+/// when this process is not `beagle` (a test binary).
+pub fn own_beagle() -> Option<PathBuf> {
+    let this = std::env::current_exe().ok()?;
+    if this.file_name().and_then(|n| n.to_str()) != Some("beagle") || !this.is_absolute() {
+        return None;
+    }
+    let stable = beagle_utils::paths::stable_exe(&this);
+    Some(if stable.is_file() { stable } else { this })
+}
+
+/// [`own_beagle`], else `beagle` on `PATH`, else plain `beagle`.
+pub(crate) fn beagle_program() -> PathBuf {
+    own_beagle()
+        .or_else(|| beagle_utils::process::which("beagle"))
+        .unwrap_or_else(|| PathBuf::from("beagle"))
+}
 
 /// Runs `cmd` bounded by `timeout`: stdout on success, else stderr (or
 /// the failure) as the error.

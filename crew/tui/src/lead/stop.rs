@@ -12,10 +12,11 @@ use crate::ports::Exit;
 use crate::state::{LeadRecord, LeadState};
 
 /// Typed into the lead's pane before it is stopped.
-pub fn stop_text(project: &str) -> String {
+/// `beagle`: the binary the lead runs ([`Crew::beagle`]).
+pub fn stop_text(project: &str, beagle: &str) -> String {
     format!(
         "[crew] Stopping: write your handoff now (your current task's Outcome and Next \
-         steps in scout), then run `beagle crew ready {project}`."
+         steps in scout), then run `{beagle} crew ready {project}`."
     )
 }
 
@@ -166,7 +167,7 @@ impl Crew<'_> {
         let project = &rec.project;
         let asked = self.host.now();
         let mut out = Vec::new();
-        self.type_line(rec, "stop", &stop_text(project), &mut out);
+        self.type_line(rec, "stop", &stop_text(project, &self.beagle()), &mut out);
         if let Some(warning) = out.pop() {
             return warning;
         }

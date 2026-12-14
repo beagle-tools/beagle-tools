@@ -266,6 +266,10 @@ impl Host for FakeHost<'_> {
         !self.0.borrow().untrusted
     }
 
+    fn beagle_bin(&self) -> Option<PathBuf> {
+        self.0.borrow().beagle_bin.clone()
+    }
+
     fn claude_version(&self, _claude: &Path) -> Option<String> {
         Some("2.1.306".to_owned())
     }

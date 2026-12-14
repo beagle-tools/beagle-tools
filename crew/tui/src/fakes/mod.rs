@@ -115,6 +115,10 @@ pub struct World {
     pub terminated: Vec<u32>,
     /// Sessions ended with `Rex::kill_session`, in order.
     pub killed_sessions: Vec<String>,
+    /// What `Host::beagle_bin` answers: crew's own `beagle`. `None` (the
+    /// default) is a crew not running as `beagle`: sessions use plain
+    /// `beagle`.
+    pub beagle_bin: Option<PathBuf>,
 }
 
 impl World {

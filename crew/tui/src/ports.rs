@@ -125,6 +125,10 @@ pub trait Host {
     fn folder_trusted(&self, real_dir: &Path) -> bool;
     /// The version `claude --version` prints.
     fn claude_version(&self, claude: &Path) -> Option<String>;
+    /// The `beagle` binary this crew runs as (absolute), which crew pins
+    /// its sessions to ([`crate::system::own_beagle`]); `None` when this
+    /// process isn't `beagle` (tests), so sessions run plain `beagle`.
+    fn beagle_bin(&self) -> Option<PathBuf>;
     /// A new lowercase UUID v4.
     fn new_uuid(&self) -> String;
     /// Seconds since the Unix epoch.

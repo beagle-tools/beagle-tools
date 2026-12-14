@@ -25,6 +25,7 @@ fn ctx(merge_on_green: bool) -> Context {
             worker: Some("model-w".into()),
             sandbox_worker: Some("model-s".into()),
         },
+        beagle: String::new(),
     }
 }
 
@@ -196,7 +197,11 @@ fn merge_on_green_changes_the_lead_prompt_only() {
 #[test]
 fn brains_appear_by_name_and_only_when_writable() {
     let with = render(Role::Lead, &ctx(false));
-    assert!(with.contains("This\nproject may write: notes."));
+    assert!(with.contains("This\nproject may read and write: notes."));
+    assert!(with.contains("crew brain ls --brain <name> --query"));
+    assert!(with.contains("crew brain show --brain <name> <note>"));
+    assert!(with.contains("**Search before you write.**"));
+    assert!(with.contains("never invent a hub"));
     let none = render(
         Role::Lead,
         &Context {
@@ -204,7 +209,8 @@ fn brains_appear_by_name_and_only_when_writable() {
             ..ctx(false)
         },
     );
-    assert!(none.contains("This project may not write any brain"));
+    assert!(none.contains("This project has no brain"));
+    assert!(!none.contains("You read a brain only through crew"));
     assert!(none.contains("With no writable brain"));
     assert!(!with.contains("With no writable brain"));
 }
@@ -245,7 +251,7 @@ fn a_context_from_crew_toml_names_brains_but_never_their_paths() {
     assert_eq!(c.models.lead.as_deref(), Some("opus"));
     assert_eq!(c.models.sandbox_worker.as_deref(), Some("haiku"));
     let lead = render(Role::Lead, &c);
-    assert!(lead.contains("may write: personal."));
+    assert!(lead.contains("may read and write: personal."));
     let brain = &config.brains[0];
     for text in [lead, render(Role::Manager, &Context::manager(&config))] {
         assert!(!text.contains(&brain.path.display().to_string()));

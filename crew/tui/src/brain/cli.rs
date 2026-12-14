@@ -1,15 +1,121 @@
-//! `beagle crew brain write` on the command line: its arguments, and the
-//! run on the real ports.
+//! `beagle crew brain write|ls|show` on the command line: their
+//! arguments, and the run on the real ports.
 
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
+use super::read::Read;
 use crate::cli::Command;
 use crate::{brain, lead, PROGRAM};
 
-/// What `beagle crew brain <anything but write>` says.
-pub(crate) const EXPECTED: &str = "brain: expected `brain write --brain <name> <changes.json|->`";
+/// What `beagle crew brain <anything else>` says.
+pub(crate) const EXPECTED: &str = "brain: expected `brain write --brain <name> <changes.json|->`, \
+     `brain ls --brain <name> [--query <words>]` or `brain show --brain <name> <note>`";
+
+/// `beagle crew brain …`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Brain {
+    /// `write --brain <name> <changes.json|->`: a lead's notes into a brain.
+    Write {
+        /// The `[[brains]]` name.
+        brain: String,
+        /// The request file, or `-` for stdin.
+        request: String,
+    },
+    /// `ls --brain <name> [--query <words>]`: its notes and hubs.
+    Ls {
+        /// The `[[brains]]` name.
+        brain: String,
+        /// Only notes holding every word.
+        query: Option<String>,
+    },
+    /// `show --brain <name> <note>`: one note's text.
+    Show {
+        /// The `[[brains]]` name.
+        brain: String,
+        /// Its path or title.
+        note: String,
+    },
+    /// `--help` of one of them.
+    Help(&'static str),
+}
+
+/// `beagle crew brain ls|show --help`.
+pub(crate) const READ_HELP: &str = r"beagle crew brain ls --brain <name> [--query <words>]
+beagle crew brain show --brain <name> <note>
+
+Run by a lead: read a brain its project may write (crew.toml [projects.<p>]
+brains), from crew's own copy of the brain repo, fetched first.
+
+  ls     every note, Home and hubs first (marked [home], [hub]), each with its
+         title and a short excerpt; --query keeps the notes holding every
+         word (path, title or text), each with the line that matched
+  show   one note's whole text, by path (`Topic.md`, `area/Topic.md`) or
+         title, with its sha256 (an update's `base_sha256`)
+
+Search before you write: update an existing note rather than adding a
+near-duplicate, and link a new note from a hub `ls` marks.
+";
+
+/// `brain <write|ls|show> …` (the words after `brain`).
+pub(crate) fn parse(rest: &[OsString]) -> Result<Command, String> {
+    let verb = rest.first().map(|a| a.to_string_lossy().into_owned());
+    let brain = match verb.as_deref() {
+        Some("write") => write(&rest[1..])?,
+        Some(v @ ("ls" | "show")) => read(v, &rest[1..])?,
+        _ => return Err(EXPECTED.to_owned()),
+    };
+    Ok(Command::Brain(brain))
+}
+
+/// `ls --brain <name> [--query Q]` and `show --brain <name> <note…>` (the
+/// note's words are joined, so an unquoted `Retry budget.md` works).
+fn read(verb: &str, rest: &[OsString]) -> Result<Brain, String> {
+    let (mut brain, mut query, mut words) = (None, None, Vec::new());
+    let mut it = rest.iter();
+    while let Some(arg) = it.next() {
+        let text = arg.to_string_lossy().into_owned();
+        if text == "--help" || text == "-h" {
+            return Ok(Brain::Help(READ_HELP));
+        }
+        let mut value = |flag: &str| -> Result<String, String> {
+            match text.strip_prefix(&format!("{flag}=")) {
+                Some(v) => Ok(v.to_owned()),
+                None => it
+                    .next()
+                    .map(|v| v.to_string_lossy().into_owned())
+                    .ok_or(format!("{flag}: needs a value")),
+            }
+        };
+        let (slot, v) = if text == "--brain" || text.starts_with("--brain=") {
+            (&mut brain, value("--brain")?)
+        } else if verb == "ls" && (text == "--query" || text.starts_with("--query=")) {
+            (&mut query, value("--query")?)
+        } else if verb == "show" && !text.starts_with('-') {
+            words.push(text);
+            continue;
+        } else {
+            return Err(format!("brain {verb}: unexpected `{text}`"));
+        };
+        if slot.replace(v).is_some() {
+            return Err(format!("brain {verb}: give each flag once"));
+        }
+    }
+    let brain = brain.ok_or(format!(
+        "brain {verb}: give the brain, e.g. `--brain personal`"
+    ))?;
+    if verb == "ls" {
+        return Ok(Brain::Ls { brain, query });
+    }
+    if words.is_empty() {
+        return Err("brain show: give the note, by path (`Topic.md`) or title".to_owned());
+    }
+    Ok(Brain::Show {
+        brain,
+        note: words.join(" "),
+    })
+}
 
 /// `beagle crew brain write --help`: the usage and the changes format, so a
 /// lead can write one without crew's docs at hand.
@@ -32,13 +138,13 @@ links each note from a hub note (added only when missing).
 
 /// `brain write --brain <name> [--request] <changes.json|->`. No
 /// `--config`: a lead uses the crew.toml crew gave it.
-pub(crate) fn parse(rest: &[OsString]) -> Result<Command, String> {
+fn write(rest: &[OsString]) -> Result<Brain, String> {
     let (mut brain, mut request) = (None, None);
     let mut it = rest.iter();
     while let Some(arg) = it.next() {
         let text = arg.to_string_lossy().into_owned();
         if text == "--help" || text == "-h" {
-            return Ok(Command::BrainWriteHelp);
+            return Ok(Brain::Help(HELP));
         }
         let mut value = |flag: &str| -> Result<String, String> {
             match text.strip_prefix(&format!("{flag}=")) {
@@ -62,20 +168,44 @@ pub(crate) fn parse(rest: &[OsString]) -> Result<Command, String> {
             return Err("brain write: give one --brain and one changes file".to_owned());
         }
     }
-    Ok(Command::BrainWrite {
+    Ok(Brain::Write {
         brain: brain.ok_or("brain write: give the brain, e.g. `--brain personal`")?,
         request: request.ok_or("brain write: give the changes file, or `-` for stdin")?,
     })
 }
 
+/// `beagle crew brain …` on the real ports.
+pub(crate) fn run(command: &Brain, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
+    match command {
+        Brain::Help(text) => {
+            let _ = out.write_all(text.as_bytes());
+            ExitCode::SUCCESS
+        }
+        Brain::Write { brain, request } => run_write(brain, request, out, err),
+        Brain::Ls { brain, query } => run_read(
+            brain,
+            Read::List {
+                query: query.as_deref(),
+            },
+            out,
+            err,
+        ),
+        Brain::Show { brain, note } => run_read(brain, Read::Show { note }, out, err),
+    }
+}
+
+/// `brain ls|show`, as the lead running this command
+/// ([`lead::Crew::brain_read`]).
+fn run_read(brain: &str, read: Read<'_>, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
+    crate::lifecycle(None, out, err, |crew| {
+        let caller = crew.brain_caller()?;
+        crew.brain_read(brain, &caller, read)
+    })
+}
+
 /// `beagle crew brain write`: reads the request, then lands it as the
 /// lead running this command ([`lead::Crew::brain_write`]).
-pub(crate) fn run(
-    brain: &str,
-    request: &str,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> ExitCode {
+fn run_write(brain: &str, request: &str, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     use std::io::Read as _;
     let text = if request == "-" {
         let mut t = String::new();

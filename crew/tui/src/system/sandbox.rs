@@ -20,9 +20,7 @@ const CHECK: Duration = Duration::from_secs(30);
 const MAX_STATE: u64 = 1 << 20;
 
 fn beagle() -> Command {
-    let beagle = beagle_utils::process::which("beagle")
-        .map_or_else(|| "beagle".to_owned(), |p| p.display().to_string());
-    Command::new(beagle)
+    Command::new(super::beagle_program())
 }
 
 /// `beagle sandbox plan check <plan>`.

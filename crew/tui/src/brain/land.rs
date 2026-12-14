@@ -28,8 +28,9 @@ pub(super) enum Step {
     Secret(Vec<Hit>),
     /// The scan could not run; nothing written.
     ScanFailed(String),
-    /// The lead must re-read and resend. `current`: where to read the note.
-    Conflict { message: String, current: PathBuf },
+    /// The lead must re-read and resend. `note`: the note's path in the
+    /// brain, for `brain show`.
+    Conflict { message: String, note: String },
     /// Something in the brain is not what a write may touch.
     Invalid(String),
 }
@@ -50,9 +51,13 @@ pub(super) fn repo_key(remote: &str) -> String {
 }
 
 /// Holds `brain/<repo>.lock` (flock) until dropped.
-struct RepoLock(#[allow(dead_code)] File);
+pub(super) struct RepoLock(#[allow(dead_code)] File);
 
-fn lock(state: &StateDir, key: &str, wait: Duration) -> Result<Option<RepoLock>, String> {
+pub(super) fn lock(
+    state: &StateDir,
+    key: &str,
+    wait: Duration,
+) -> Result<Option<RepoLock>, String> {
     let path = state
         .dir("brain")
         .map_err(|e| format!("state folder: {e}"))?
@@ -231,24 +236,27 @@ fn message(job: &Job<'_>) -> String {
 
 /// The brain's folder in the clone, refusing a symlinked or missing one.
 fn brain_root(job: &Job<'_>, clone: &Clone) -> Result<(PathBuf, String), Step> {
-    let sub = job.brain.subdir.as_deref().unwrap_or("").trim_matches('/');
+    brain_dir(job.brain, clone).map_err(Step::Invalid)
+}
+
+/// The brain's folder in `clone` and its path prefix in the repo
+/// (`<subdir>/`, or empty), refusing a symlinked or missing one.
+pub(super) fn brain_dir(brain: &Brain, clone: &Clone) -> Result<(PathBuf, String), String> {
+    let sub = brain.subdir.as_deref().unwrap_or("").trim_matches('/');
     if sub.split('/').any(|p| p == "..") {
-        return Err(Step::Invalid(format!(
-            "[[brains]] `{}` subdir has `..`",
-            job.brain.name
-        )));
+        return Err(format!("[[brains]] `{}` subdir has `..`", brain.name));
     }
     let root = if sub.is_empty() {
         clone.dir.clone()
     } else {
         clone.dir.join(sub)
     };
-    no_symlinks(&clone.dir, sub).map_err(Step::Invalid)?;
+    no_symlinks(&clone.dir, sub)?;
     if !root.is_dir() {
-        return Err(Step::Invalid(format!(
+        return Err(format!(
             "the brain `{}` has no folder `{sub}` in its repo",
-            job.brain.name
-        )));
+            brain.name
+        ));
     }
     let prefix = if sub.is_empty() {
         String::new()
@@ -311,7 +319,7 @@ fn apply_all(job: &Job<'_>, clone: &Clone) -> Result<Vec<String>, Step> {
             Applied::Conflict(message) => {
                 return Err(Step::Conflict {
                     message,
-                    current: file,
+                    note: c.path.clone(),
                 })
             }
         }

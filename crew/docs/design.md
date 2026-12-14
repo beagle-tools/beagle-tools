@@ -687,8 +687,9 @@ fetch fails, or give up → the request goes to the outbox; the watcher (and `sw
   blobs `git add` stored and answers `brain_refused` (block-worthy: the lead
   takes the secret out, or blocks its task on a false positive). Without
   gitleaks crew refuses every write and says how to install it.
-- Reads stay as today: from the user's checkout (`[[brains]] path`), or
-  crew's clone after a fetch.
+- Reads: a lead reads through crew (`beagle crew brain ls|show`, tasks
+  24-25), from crew's clone after a fetch, only the brains its project may
+  write; the manager and the user read the checkout (`[[brains]] path`).
 
 **Sandbox hand-off.** A sandboxed worker never sees a brain: nothing is
 mounted, copied in or allowlisted. Into the plan, the lead writes short

@@ -65,7 +65,9 @@ fn a_done_project_retires_its_lead_after_the_write_up() {
     );
     // alpha may write `personal`: the lessons go to the brain.
     assert!(
-        typed[ask].contains("`beagle crew brain write`"),
+        typed[ask].contains("`beagle crew brain ls`")
+            && typed[ask].contains("`crew brain write`")
+            && typed[ask].contains("linked from an existing hub"),
         "{typed:?}"
     );
     assert!(typed[ask..].iter().any(|t| t == "/exit"), "{typed:?}");
