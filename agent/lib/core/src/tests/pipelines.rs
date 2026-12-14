@@ -39,6 +39,7 @@ fn spec(name: &str, schedule: Option<&str>, entrypoint: Option<bool>) -> AgentSp
         entrypoint,
         triggers: Vec::new(),
         allow_github_writes: false,
+        plan: None,
     }
 }
 

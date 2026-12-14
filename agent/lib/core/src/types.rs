@@ -152,6 +152,9 @@ pub struct AgentSpec {
     /// manifest can turn this on, never a run's environment.
     #[serde(default)]
     pub allow_github_writes: bool,
+    /// `runner: sandbox` only: the plan each run hands to `beagle sandbox`.
+    #[serde(default)]
+    pub plan: Option<crate::sandbox_plan::SandboxPlan>,
 }
 
 impl AgentSpec {

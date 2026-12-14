@@ -20,6 +20,7 @@ mod reconciler;
 mod retention;
 mod runenv;
 mod runscript;
+mod sandbox;
 mod scheduler;
 mod spawner;
 mod summaries;

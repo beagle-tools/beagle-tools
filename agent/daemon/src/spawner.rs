@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use agent_core::state::Store;
-use agent_core::types::{AgentSpec, Isolation, Run, RunState};
+use agent_core::types::{AgentSpec, Isolation, Run, RunState, Runner};
 use agent_core::{ids, paths};
 use anyhow::{bail, Context, Result};
 use tracing::{info, warn};
@@ -96,9 +96,25 @@ fn spawn_one(store: &Store, run: &Run, notify_cfg: &crate::notify::NotifyConfig)
     let log_path = paths::logs_dir()?.join(format!("{}.jsonl", run.id));
     let root = chain_root(store, run);
     let purpose = job_purpose(store, &spec, &root);
-    let script = match build_run_script(&spec, run, &log_path, &root, purpose.as_ref()) {
+    let resume = sandbox_resume(store, &spec, run);
+    let built = build_run_script(
+        &spec,
+        run,
+        &log_path,
+        &root,
+        purpose.as_ref(),
+        resume.as_deref(),
+    );
+    let script = match built {
         Ok(script) => script,
-        Err(e) => return fail_run(store, run, &format!("run setup failed: {e:#}"), notify_cfg),
+        Err(e) => {
+            let reason = format!("run setup failed: {e:#}");
+            if spec.runner == Runner::Sandbox {
+                // An ERROR line, so `errors` names the cause.
+                store.insert_event(&run.id, "raw", Some(&format!("ERROR sandbox: {reason}")))?;
+            }
+            return fail_run(store, run, &reason, notify_cfg);
+        }
     };
     let session = ids::tmux_session_name(&run.id);
     if let Err(e) = tmux::new_session(&session, &workdir, &script) {
@@ -109,6 +125,15 @@ fn spawn_one(store: &Store, run: &Run, notify_cfg: &crate::notify::NotifyConfig)
     store.insert_event(&run.id, "state", Some("running"))?;
     info!(run = %run.id, agent = %spec.qualified_name(), session = %session, "spawned run");
     Ok(true)
+}
+
+/// For a resumed sandbox step: the sandbox run to continue. `None` for a
+/// fresh run, or one that is not a sandbox step.
+fn sandbox_resume(store: &Store, spec: &AgentSpec, run: &Run) -> Option<String> {
+    if spec.runner != Runner::Sandbox {
+        return None;
+    }
+    crate::sandbox::resume_target(store, run, &paths::data_dir().ok()?)
 }
 
 /// The directory the run executes in: the declared workdir, or a fresh

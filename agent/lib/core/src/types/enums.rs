@@ -21,6 +21,9 @@ pub enum Runner {
     Codex,
     /// A plain shell command (`command:`), no LLM.
     Script,
+    /// One `beagle sandbox` run of the manifest's `plan:`: Claude in a
+    /// locked container with its own credentials, not on this Mac.
+    Sandbox,
 }
 
 impl Runner {
@@ -30,6 +33,7 @@ impl Runner {
             Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Script => "script",
+            Self::Sandbox => "sandbox",
         }
     }
 }
@@ -48,6 +52,7 @@ impl FromStr for Runner {
             "claude" => Ok(Self::Claude),
             "codex" => Ok(Self::Codex),
             "script" => Ok(Self::Script),
+            "sandbox" => Ok(Self::Sandbox),
             other => Err(CoreError::UnknownVariant {
                 kind: "runner",
                 value: other.to_owned(),

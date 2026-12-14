@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use agent_core::state::Store;
-use agent_core::types::{AgentSpec, Run, RunState};
+use agent_core::types::{AgentSpec, Run, RunState, Runner};
 use agent_core::{ids, paths};
 use anyhow::Result;
 use beagle_utils::process::output_with_timeout;
@@ -68,7 +68,8 @@ impl Monitor {
 
     fn check_run(&mut self, store: &Store, run: &Run) -> Result<()> {
         let spec = store.get_agent(&run.project, &run.agent)?;
-        self.ingest_log(store, run)?;
+        let sandbox = spec.as_ref().is_some_and(|s| s.runner == Runner::Sandbox);
+        self.ingest_log(store, run, sandbox)?;
 
         let session = run
             .tmux_session
@@ -91,9 +92,14 @@ impl Monitor {
 
         if !tmux::has_session(&session)? {
             // Catch log lines written between the ingest above and session exit.
-            self.ingest_log(store, run)?;
+            self.ingest_log(store, run, sandbox)?;
             let exit_code = run.log_path.as_deref().and_then(read_exit_code);
-            let state = final_state(exit_code);
+            let state = if sandbox {
+                let data = paths::data_dir()?.join(&run.id);
+                crate::sandbox::finish::finish(store, spec.as_ref(), run, &data, exit_code)
+            } else {
+                final_state(exit_code)
+            };
             store.finish_run(&run.id, state, exit_code)?;
             store.insert_event(&run.id, "state", Some(state.as_str()))?;
             record_announcement(store, run);
@@ -108,7 +114,8 @@ impl Monitor {
 
     /// Ingest complete newline-terminated log lines written since the last
     /// pass into the run's event feed.
-    fn ingest_log(&mut self, store: &Store, run: &Run) -> Result<()> {
+    /// A `sandbox` run's start line also links its sandbox run folder.
+    fn ingest_log(&mut self, store: &Store, run: &Run, sandbox: bool) -> Result<()> {
         let Some(path) = run.log_path.as_deref() else {
             return Ok(());
         };
@@ -139,6 +146,9 @@ impl Monitor {
                     usage.num_turns,
                     usage.usage_json.as_deref(),
                 )?;
+            }
+            if sandbox {
+                crate::sandbox::link_from_line(&paths::data_dir()?.join(&run.id), line);
             }
             if let Some((kind, payload)) = classify_line(line) {
                 store.insert_event(&run.id, &kind, Some(&payload))?;

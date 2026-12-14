@@ -38,6 +38,7 @@ pub mod purpose;
 pub mod push;
 pub mod repotrace;
 pub mod resume;
+pub mod sandbox_plan;
 mod schema;
 /// The `SQLite` [`state::Store`]: runs, events, agents, and daemon metadata.
 pub mod state;

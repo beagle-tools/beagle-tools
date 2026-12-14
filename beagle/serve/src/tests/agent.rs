@@ -44,6 +44,7 @@ fn spec(name: &str, triggers: &[&str], schedule: Option<&str>) -> AgentSpec {
         entrypoint: None,
         triggers: triggers.iter().map(|t| (*t).to_owned()).collect(),
         allow_github_writes: false,
+        plan: None,
     }
 }
 
