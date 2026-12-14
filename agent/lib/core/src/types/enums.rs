@@ -136,6 +136,17 @@ impl Trigger {
             Self::Manual => "manual",
         }
     }
+
+    /// What a run list shows: a manual run started by another run
+    /// (`agentctl run --parent`, as a gate starts its writer) reads
+    /// `run:<parent id>`, so the chain is visible; anything else is
+    /// [`Trigger::as_str`].
+    pub fn label(self, parent_run_id: Option<&str>) -> String {
+        match (self, parent_run_id) {
+            (Self::Manual, Some(parent)) => format!("run:{parent}"),
+            _ => self.as_str().to_owned(),
+        }
+    }
 }
 
 impl fmt::Display for Trigger {

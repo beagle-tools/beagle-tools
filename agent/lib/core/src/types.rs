@@ -256,6 +256,13 @@ mod tests {
     }
 
     #[test]
+    fn a_run_started_by_another_shows_its_parent() {
+        assert_eq!(Trigger::Manual.label(Some("r-1")), "run:r-1");
+        assert_eq!(Trigger::Manual.label(None), "manual");
+        assert_eq!(Trigger::Cron.label(None), "cron");
+    }
+
+    #[test]
     fn terminal_states() {
         assert!(!RunState::Pending.is_terminal());
         assert!(!RunState::Running.is_terminal());

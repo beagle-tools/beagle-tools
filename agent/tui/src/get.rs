@@ -107,7 +107,7 @@ pub fn runs(
             run.project.clone(),
             run.agent.clone(),
             run.state.to_string(),
-            run.trigger.to_string(),
+            run.trigger.label(run.parent_run_id.as_deref()),
             fmt::age(run.created_at, now),
             fmt::run_duration(&run, now),
             fmt::cost(run.cost_usd),

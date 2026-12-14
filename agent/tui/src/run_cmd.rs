@@ -219,6 +219,28 @@ mod tests {
     }
 
     #[test]
+    fn a_parent_started_run_lists_as_triggered_by_its_parent() {
+        let mut store = temp_store("parent-trigger");
+        store
+            .reconcile_agents(&[spec("p", "gate"), spec("p", "write")])
+            .unwrap();
+        run(&store, "p/gate", None, &[], None).unwrap();
+        let gate = store.pending_runs().unwrap().remove(0);
+        run(&store, "p/write", Some(&gate.id), &[], None).unwrap();
+        let label = |agent: &str| {
+            let run = store
+                .pending_runs()
+                .unwrap()
+                .into_iter()
+                .find(|r| r.agent == agent)
+                .unwrap();
+            run.trigger.label(run.parent_run_id.as_deref())
+        };
+        assert_eq!(label("gate"), "manual");
+        assert_eq!(label("write"), format!("run:{}", gate.id));
+    }
+
+    #[test]
     fn kill_rejects_non_running_runs() {
         let store = temp_store("kill-pending");
         let created = store
