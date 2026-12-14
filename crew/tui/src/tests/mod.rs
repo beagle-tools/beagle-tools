@@ -16,6 +16,7 @@ mod killswitch;
 mod lead;
 mod manager;
 mod names;
+mod needs_you;
 mod pinned;
 mod prompts;
 mod repo_rules;

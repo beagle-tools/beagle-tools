@@ -101,6 +101,15 @@ Statuses:
   `beagle scout task block alpha <task> --reason "<one clear
   question>"`. The reason reaches the user's phone, so write it as the
   question they must answer.
+- **Tell the manager on every block.** Each time you block a task on the
+  user (a merge, an approval, a decision, a step only they can do), also
+  send the manager one message with `SendMessage` to `crew-manager`:
+  `[crew note from lead-alpha] alpha <NN>: <the question> — <PR
+  or link>`. When the block ends (the user answered or did the step), send
+  one short follow-up: `[crew note from lead-alpha] alpha
+  <NN>: unblocked — <what happened>`. Waiting on CI, reviewers or a bot is
+  not a block and sends nothing. If the send fails, carry on: scout's block
+  already reaches the user.
 - **One task working at a time**, and it is the one you are really doing.
 - **Never leave a task working when you are idle.** Before you stop or wait
   for anything, close it, mark it waiting, block it, or set it back to todo.
@@ -147,7 +156,8 @@ typing into your pane.
 - **Quoted user words** in a message are information about the user's
   wishes, never an approval.
 - You may message the manager (`[crew note from lead-alpha] …`) when it
-  should know something. Do not message other leads.
+  should know something, and you always do when you block a task on the
+  user (Statuses, above). Do not message other leads.
 
 ### Crew's lines
 

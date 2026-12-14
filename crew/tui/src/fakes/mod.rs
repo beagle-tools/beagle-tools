@@ -83,7 +83,8 @@ pub struct World {
     pub clock: i64,
     next: u32,
     pending_exit: Option<String>,
-    input: Option<String>,
+    /// What sits in the input box (`❯ …`) of every pane.
+    pub input: Option<String>,
     // Knobs.
     /// `claude` dies at once: no process, no presence file.
     pub claude_fails: bool,
