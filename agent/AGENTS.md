@@ -56,10 +56,10 @@ the bare-command default):
   `agentctl` or `beagle agent`, set once by `agentctl::run_as`. Never
   hard-code `agentctl` in a user-facing string.
 - Under `beagle`, `daemon install` writes a unit running
-  `<stable beagle path> agent daemon run`; the process is then named
-  `beagle`, so `agent_core::daemon`'s heartbeat-less fallback also matches
-  that command line (keep `launchd::HOSTED_DAEMON_ARGS` and its pgrep
-  query in step).
+  `<stable beagle path> agent daemon run` (`launchd::HOSTED_DAEMON_ARGS`).
+  Whether a daemon is running is read only from the heartbeat in the state
+  dir in use (`agent_core::daemon::status`), never by process name: a
+  daemon for another state dir does not serve this one's runs.
 - Runs get `$AGENTD_CTL`: the control command from the daemon's own install
   (`<beagle> agent`, or the sibling `agentctl`), worked out in
   `agentd/src/ctlcmd.rs`. Scripts start child runs with

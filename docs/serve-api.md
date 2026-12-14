@@ -95,7 +95,9 @@ plus the URL and token as plain text. `url` and `token` are
 percent-encoded query values. The first `pair` makes the token and saves
 it (with the MagicDNS name) to `serve.toml`; later runs show the same
 code. `pair --rotate` makes a new token and restarts the background
-service so it takes effect.
+service so it takes effect — only when that service reads the
+`serve.toml` it changed; with another config (`XDG_CONFIG_HOME`) it
+leaves the service alone and says so.
 
 ### Running it
 

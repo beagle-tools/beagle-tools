@@ -14,8 +14,10 @@
 //! - process alive, beat stale        → [`DaemonStatus::Stalled`] (a hung tick)
 //! - process gone                     → [`DaemonStatus::Stopped`]
 //!
-//! With no heartbeat file (a daemon from before it existed), a running
-//! `agentd` process (or `beagle agent daemon run`) still counts as running.
+//! Only the heartbeat in the state dir in use counts: an `agentd` running
+//! for another state dir (another `AGENTD_STATE_DIR` / `XDG_STATE_HOME`)
+//! serves other runs, so finding one by process name would say "running"
+//! while this dir's runs sit pending. No heartbeat means stopped.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -118,8 +120,7 @@ fn parse(text: &str) -> Option<Beat> {
     })
 }
 
-/// The decision, pure: `alive` is whether the heartbeat's pid (or, with no
-/// heartbeat, any `agentd` process) is running.
+/// The decision, pure: `alive` is whether the heartbeat's pid is running.
 #[must_use]
 pub fn classify(beat: Option<Beat>, alive: bool, now: DateTime<Utc>) -> DaemonStatus {
     let last = beat.and_then(|b| Utc.timestamp_opt(b.at, 0).single());
@@ -143,7 +144,7 @@ pub fn classify(beat: Option<Beat>, alive: bool, now: DateTime<Utc>) -> DaemonSt
     }
 }
 
-/// Bound on the `kill -0` / `pgrep` liveness probes.
+/// Bound on the `kill -0` liveness probe.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn pid_alive(pid: u32) -> bool {
@@ -154,36 +155,18 @@ fn pid_alive(pid: u32) -> bool {
     .is_ok_and(|o| o.status.success())
 }
 
-/// The `pgrep` arguments that find a daemon by process: the standalone
-/// `agentd` binary by exact name, and the one hosted by the unified
-/// `beagle` command, whose process is named `beagle`, by its command line.
-const PGREP_QUERIES: [[&str; 2]; 2] = [["-x", "agentd"], ["-f", "beagle agent daemon run"]];
-
-fn any_agentd() -> bool {
-    PGREP_QUERIES.iter().any(|args| {
-        output_with_timeout(Command::new("pgrep").args(args), PROBE_TIMEOUT)
-            .is_ok_and(|o| o.status.success())
+/// The status of the daemon serving the state dir in use. Cheap: one file
+/// read and one `kill -0`.
+#[must_use]
+pub fn status() -> DaemonStatus {
+    heartbeat_path().map_or(DaemonStatus::Stopped { last: None }, |path| {
+        status_at(&path, Utc::now()).1
     })
 }
 
-/// The daemon's status now. Cheap: one file read and one `kill -0`.
-#[must_use]
-pub fn status() -> DaemonStatus {
-    let beat = heartbeat_path()
-        .ok()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|t| parse(&t));
-    let alive = match beat {
-        Some(b) => pid_alive(b.pid),
-        None => any_agentd(),
-    };
-    classify(beat, alive, Utc::now())
-}
-
 /// The daemon's status from the heartbeat file at `path`, with the beat
-/// itself. Unlike [`status`] there is no process-table fallback: with no
-/// heartbeat the daemon counts as stopped. For readers that are handed a
-/// state dir rather than resolving one (`beagle serve`).
+/// itself. With no heartbeat the daemon counts as stopped. For readers
+/// that are handed a state dir rather than resolving one (`beagle serve`).
 #[must_use]
 pub fn status_at(path: &Path, now: DateTime<Utc>) -> (Option<Beat>, DaemonStatus) {
     let beat = std::fs::read_to_string(path).ok().and_then(|t| parse(&t));
@@ -196,14 +179,6 @@ pub fn status_at(path: &Path, now: DateTime<Utc>) -> (Option<Beat>, DaemonStatus
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn process_lookup_finds_standalone_and_hosted_daemons() {
-        assert!(PGREP_QUERIES.contains(&["-x", "agentd"]));
-        // Must match what `beagle agent daemon install` writes into the
-        // launchd unit, or a heartbeat-less hosted daemon reads as stopped.
-        assert!(PGREP_QUERIES.contains(&["-f", "beagle agent daemon run"]));
-    }
 
     #[test]
     fn a_heartbeat_parses() {
@@ -268,6 +243,22 @@ mod tests {
         let (beat, status) = status_at(&path, now);
         assert_eq!(beat.unwrap().tick_seconds, 5);
         assert_eq!(status, DaemonStatus::Running);
+        // Alive but silent for minutes: stalled, not running.
+        std::fs::write(
+            &path,
+            format!("{} 5 {}\n", std::process::id(), now.timestamp() - 600),
+        )
+        .unwrap();
+        assert!(matches!(
+            status_at(&path, now).1,
+            DaemonStatus::Stalled { .. }
+        ));
+        // A beat whose daemon is gone: stopped, with when it was last seen.
+        std::fs::write(&path, format!("{} 5 {}\n", u32::MAX - 1, now.timestamp())).unwrap();
+        assert!(matches!(
+            status_at(&path, now).1,
+            DaemonStatus::Stopped { last: Some(_) }
+        ));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

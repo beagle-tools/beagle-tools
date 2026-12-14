@@ -9,7 +9,8 @@ runner: claude
 workdir: ~
 # Folders the agent may read besides ~ (everything under ~ is readable
 # already). Point it at docs and code that live elsewhere, and tell it what
-# they are in the prompt's "Your context" section.
+# they are in the prompt's "Your context" section. `examples install` lists
+# a recap store outside ~ here, so the writer can search it.
 # add_dirs:
 #   - /path/to/your/docs
 #   - /path/to/your/code

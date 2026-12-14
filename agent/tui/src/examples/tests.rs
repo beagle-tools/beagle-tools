@@ -213,7 +213,7 @@ fn rules_and_paths_match_the_gates_forms() {
 
 #[test]
 fn next_steps_name_the_command_and_the_jobs() {
-    let recap = next_steps("recap", "~/m/recap", "beagle agent");
+    let recap = next_steps("recap", "~/m/recap", "beagle agent", true);
     for want in [
         "beagle agent apply",
         "beagle agent -j recap",
@@ -225,7 +225,7 @@ fn next_steps_name_the_command_and_the_jobs() {
     ] {
         assert!(recap.contains(want), "missing {want:?} in:\n{recap}");
     }
-    let review = next_steps("pr-review", "~/m/pr-review", "beagle agent");
+    let review = next_steps("pr-review", "~/m/pr-review", "beagle agent", true);
     for want in [
         "beagle agent -j pr-review -p pr=<url>",
         "LGTM",
@@ -233,10 +233,83 @@ fn next_steps_name_the_command_and_the_jobs() {
     ] {
         assert!(review.contains(want), "missing {want:?} in:\n{review}");
     }
-    let demo = next_steps("demo", "~/m/demo", "agentctl");
+    let demo = next_steps("demo", "~/m/demo", "agentctl", true);
     assert!(demo.contains("agentctl -j <job>"), "{demo}");
     assert!(
         demo.contains("fanout, review-queue, writeup, writeup-stage"),
         "{demo}"
+    );
+}
+
+#[test]
+fn next_steps_say_how_to_start_a_stopped_daemon() {
+    let down = next_steps("recap", "~/m/recap", "beagle agent", false);
+    for want in [
+        "beagle agent daemon install",
+        "not running, so runs wait as pending",
+        "`beagle agent daemon run`",
+    ] {
+        assert!(down.contains(want), "missing {want:?} in:\n{down}");
+    }
+    // Starting the daemon comes before anything that queues a run.
+    let first = down.lines().find(|l| l.starts_with("  ")).unwrap();
+    assert!(first.contains("daemon install"), "{down}");
+    assert!(!down.contains("The daemon is running"), "{down}");
+
+    let up = next_steps("recap", "~/m/recap", "beagle agent", true);
+    assert!(up.contains("The daemon is running"), "{up}");
+    assert!(!up.contains("daemon install"), "{up}");
+    assert!(!up.contains("daemon run"), "{up}");
+}
+
+/// Installs recap with the store `store(home)`; the writer's text and the
+/// loaded manifests.
+fn installed_writer(
+    store: impl Fn(&Path) -> PathBuf,
+) -> (String, agent_core::manifest::LoadOutcome) {
+    let rig = Rig::new();
+    let store = store(&rig.home);
+    let target = Target {
+        recap_store: Some(&store),
+        ..rig.target()
+    };
+    let dest = install_into("recap", false, &target).unwrap();
+    let text = std::fs::read_to_string(dest.join("recap-write.yaml")).unwrap();
+    let outcome = agent_core::manifest::load_root(&rig.manifests).unwrap();
+    (text, outcome)
+}
+
+fn writer_add_dirs(outcome: &agent_core::manifest::LoadOutcome) -> Vec<PathBuf> {
+    assert!(outcome.issues.is_empty(), "{:?}", outcome.issues);
+    outcome
+        .agents
+        .iter()
+        .find(|a| a.qualified_name() == "recap/recap-write")
+        .unwrap()
+        .add_dirs
+        .clone()
+}
+
+#[test]
+fn a_store_outside_home_is_added_to_the_writers_add_dirs() {
+    let store = Path::new("/data/team notes/recaps");
+    let (text, outcome) = installed_writer(|_| store.to_path_buf());
+    assert_eq!(writer_add_dirs(&outcome), vec![store.to_path_buf()]);
+    // The commented examples stay, under the now-live key.
+    assert!(
+        text.contains("add_dirs:\n  - /data/team notes/recaps # the recap store"),
+        "{text}"
+    );
+    assert!(text.contains("#   - /path/to/your/docs\n#   - /path/to/your/code"));
+    assert!(!text.contains("# add_dirs:"), "{text}");
+}
+
+#[test]
+fn a_store_under_home_leaves_add_dirs_commented() {
+    let (text, outcome) = installed_writer(|home| home.join("notes/recaps"));
+    assert_eq!(writer_add_dirs(&outcome), Vec::<PathBuf>::new());
+    assert!(
+        text.contains("# add_dirs:\n#   - /path/to/your/docs"),
+        "{text}"
     );
 }

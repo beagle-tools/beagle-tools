@@ -142,6 +142,11 @@ example's files in it and leaves your own files alone. It writes to
 `$AGENTD_MANIFESTS_DIR` when that is set, and points the manifests' script
 paths there. The demo project is the quickest start.
 
+Runs only start while the daemon is up for this state dir, so install's
+`next:` list leads with `beagle agent daemon install` (or `beagle agent
+daemon run` in a terminal) when it isn't, and says so when it is.
+Without it a run sits `pending`.
+
 The daemon also reloads manifests on every tick, so `apply` is mostly for
 seeing problems straight away.
 

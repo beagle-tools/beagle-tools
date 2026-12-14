@@ -69,7 +69,8 @@ by hand in the foreground (stop the launchd one first), pass any of:
   directory — which is why `beagle agent resume` works for a week.
 - **Heartbeat.** The daemon writes `agentd.heartbeat` every tick.
   `beagle agent status`, the dashboard and Agentdesk show a red banner
-  when the daemon is stopped or stalled.
+  when the daemon is stopped or stalled. They read only the state dir in
+  use: a daemon serving another state dir does not count as running.
 - **Keep-awake.** Runs keep the Mac from idle-sleeping (`caffeinate -i`)
   while they run. Closing the lid still sleeps it.
 
