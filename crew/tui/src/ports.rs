@@ -4,6 +4,7 @@
 //! The real versions live in `system/`; the fakes in `fakes/`
 //! (tests, and other crates' tests through the `fakes` feature).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -240,6 +241,8 @@ pub struct ScoutRow {
     pub waiting: Vec<String>,
     /// Task ids in `blocked`.
     pub blocked: Vec<String>,
+    /// When each open task last changed (RFC 3339), by task id.
+    pub changed: BTreeMap<String, String>,
     /// The project's folder in the store (`log.md`, `tasks/`).
     pub dir: PathBuf,
 }
@@ -248,6 +251,24 @@ impl ScoutRow {
     /// `done` or `dropped`.
     pub fn is_closed(&self) -> bool {
         matches!(self.status.as_str(), "done" | "dropped")
+    }
+
+    /// The task its lead is on ([`crate::names::current_task`]).
+    pub fn current_task(&self) -> Option<&str> {
+        let open = [
+            ("working", &self.working),
+            ("blocked", &self.blocked),
+            ("waiting", &self.waiting),
+        ];
+        crate::names::current_task(open.into_iter().flat_map(|(status, ids)| {
+            ids.iter().map(move |id| {
+                (
+                    id.as_str(),
+                    status,
+                    self.changed.get(id).map(String::as_str),
+                )
+            })
+        }))
     }
 }
 

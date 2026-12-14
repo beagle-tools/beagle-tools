@@ -45,6 +45,23 @@ fn every_file_in_skills_crew_is_embedded() {
 }
 
 #[test]
+fn the_skill_states_the_working_copy_rules() {
+    let text = FILES[0].1;
+    for phrase in [
+        "**Start a new project from a repo.**",
+        "`repo = \"<owner>/<name>\"`",
+        "clones it into crew's work root",
+        "**Never create folders in the user's repo directories**",
+        "**Report stray copies, never touch them.**",
+    ] {
+        assert!(
+            text.contains(phrase),
+            "skills/crew/SKILL.md: missing {phrase:?}"
+        );
+    }
+}
+
+#[test]
 fn install_then_current_then_stale() {
     let home = tempfile::tempdir().unwrap();
     assert_eq!(skill::status(home.path()), Status::Missing);

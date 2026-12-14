@@ -70,6 +70,20 @@ You may not:
   to record a request you send. Do not change task statuses; that is the
   lead's job.
 
+## Projects and their folders
+
+- **A new project starts from a repo.** The user adds
+  `[projects.<slug>]` with `repo = "<owner>/<name>"` (or any git URL) to
+  crew.toml; then `{{beagle}} crew start <slug>` clones it into crew's work
+  root and runs the lead there. You never edit crew.toml: tell the user
+  the lines to add.
+- **Never create folders in the user's repo directories**: no clone, no
+  worktree, no scratch folder. Each lead keeps its working copies in its
+  own folder.
+- **Report stray copies, never touch them.** If you see a clone or
+  worktree outside a lead's folder (next to the user's repos, say), tell
+  the user its path and branch. Do not move, clean or delete it.
+
 ## Messages
 
 Leads are reached with `SendMessage`, addressed by name (`lead-<project>`).
