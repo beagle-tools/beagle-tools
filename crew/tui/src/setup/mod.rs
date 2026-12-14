@@ -6,7 +6,8 @@
 //! ```text
 //! crew.toml (offer a starter) ▶ claude ▶ beagle ▶ /crew skill ▶ gitleaks (offer brew)
 //!   ▶ Rex ▶ watcher (offer install) ▶ trust: manager folder, then each project
-//!     (Claude Code's own prompt in a crew window; the user clicks, crew never does)
+//!     (Claude Code's own prompt in this terminal, else in a crew window brought
+//!      to the front; the user clicks, crew never does)
 //!   ▶ summary + the next command
 //! ```
 

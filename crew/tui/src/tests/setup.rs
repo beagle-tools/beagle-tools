@@ -130,7 +130,11 @@ fn check_reports_a_fresh_machine_and_changes_nothing() {
     let said = env.said.borrow().join("\n");
     assert!(said.contains("· trust: skipped"), "{said}");
     assert!(said.contains("3 thing(s) left"), "{said}");
-    assert!(world.borrow().windows.is_empty());
+    assert!(
+        world.borrow().windows.is_empty(),
+        "{:?}",
+        world.borrow().windows
+    );
 }
 
 #[test]
@@ -141,7 +145,7 @@ fn a_fresh_machine_is_walked_to_ready_with_one_click() {
     assert_eq!(sum.todo, Vec::<(String, String)>::new());
     assert_eq!(sum.fixed, 5, "config, skill, gitleaks, watcher, trust");
     let config = crate::config::load(&fx.path("crew.toml")).expect("the starter is valid");
-    assert!(config.projects.is_empty());
+    assert!(config.projects.is_empty(), "{:?}", config.projects);
     let w = world.borrow();
     assert_eq!(w.notices.len(), 1, "{:?}", w.notices);
     assert!(w.typed.is_empty(), "crew typed nothing: {:?}", w.typed);
@@ -153,6 +157,35 @@ fn a_fresh_machine_is_walked_to_ready_with_one_click() {
         said.contains("Next: `beagle crew manager --config"),
         "{said}"
     );
+}
+
+#[test]
+fn in_a_terminal_setup_shows_the_prompt_there_and_opens_no_window() {
+    let (fx, world, env) = fresh();
+    {
+        let mut w = world.borrow_mut();
+        w.tty = true;
+        w.user_acts = Some((2, UserAct::Trust));
+    }
+    let sum = run(&fx, &world, &env, false);
+    assert_eq!(sum.todo, Vec::<(String, String)>::new());
+    assert!(
+        env.asked
+            .borrow()
+            .iter()
+            .any(|q| q.contains("Show its prompt here")),
+        "{:?}",
+        env.asked.borrow()
+    );
+    let w = world.borrow();
+    assert!(w.windows.is_empty(), "no Rex window");
+    assert!(w.sessions.is_empty(), "no Rex session");
+    assert_eq!(w.foreground_runs.len(), 1);
+    assert_eq!(w.terminated.len(), 1, "SIGTERM after the trust");
+    assert_eq!(w.terminal_restored, 1);
+    assert!(w.typed.is_empty(), "{:?}", w.typed);
+    let said = env.said.borrow().join("\n");
+    assert!(said.contains("✓ trust manager: trusted"), "{said}");
 }
 
 #[test]

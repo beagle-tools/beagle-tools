@@ -5,9 +5,13 @@ mod host;
 mod rex;
 mod sandbox;
 mod scout;
+mod terminal;
 
-pub use host::{ancestors_in, last_prompt_in, trusted_in, valid_sandbox_id, RealHost};
-pub use rex::RexCli;
+pub use host::{
+    ancestors_in, folder_trusted_in, last_prompt_in, main_worktree, trusted_in, valid_sandbox_id,
+    RealHost,
+};
+pub use rex::{app_clients, RexCli};
 pub use sandbox::{run_from_state_json, started_from_output};
 pub use scout::{project_from_list, rows_from_list, ScoutCli};
 

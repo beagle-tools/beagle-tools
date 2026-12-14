@@ -63,6 +63,10 @@ pub trait Rex {
     fn capture(&self, session: &str, block: &str) -> Result<String, String>;
     /// Makes `window` the session's active window.
     fn focus_window(&self, session: &str, window: &str) -> Result<(), String>;
+    /// Switches the Rex app's view to `window` in `session` (the app
+    /// client's `session.select` action). Fails when no Rex app is
+    /// connected or its Remote Control setting is off.
+    fn show_window(&self, session: &str, window: &str) -> Result<(), String>;
     /// Relabels `window`.
     fn rename_window(&self, session: &str, window: &str, label: &str) -> Result<(), String>;
     /// Closes `window` and everything in it. A window already gone is `Ok`.
@@ -132,6 +136,20 @@ pub trait Host {
     fn catch_interrupts(&self, on: bool);
     /// Whether one of those signals arrived since catching started.
     fn interrupted(&self) -> bool;
+    /// Whether this command runs in someone's terminal: stdin and stdout
+    /// are both a TTY (not Claude Code's Bash tool, a pipe or launchd).
+    fn on_terminal(&self) -> bool;
+    /// Starts `argv` in `cwd` as a foreground child on this terminal (it
+    /// shares the TTY; crew never writes to its input), after saving the
+    /// terminal's modes. One at a time.
+    fn spawn_foreground(&self, argv: &[String], cwd: &Path) -> Result<(), String>;
+    /// Whether the foreground child is still running (reaping it when
+    /// not).
+    fn foreground_running(&self) -> bool;
+    /// Ends the foreground child: SIGTERM while it runs, up to `grace` for
+    /// it to exit, then SIGKILL; reaps it and restores the terminal's
+    /// saved modes. Safe to call when it already exited.
+    fn end_foreground(&self, grace: Duration);
     /// The version `claude --version` prints.
     fn claude_version(&self, claude: &Path) -> Option<String>;
     /// The `beagle` binary this crew runs as (absolute), which crew pins

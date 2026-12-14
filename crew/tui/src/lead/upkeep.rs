@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use super::launch::auto_restarts_today;
+use super::limits::auto_restarts_today;
 use super::retire::Retire;
 use super::seat::Seat;
 use super::{Crew, Report};

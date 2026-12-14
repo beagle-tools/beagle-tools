@@ -43,6 +43,22 @@ fn string_at(v: &Value, pointer: &str) -> Result<String, String> {
         .ok_or_else(|| format!("rex JSON has no {pointer}"))
 }
 
+/// The ids of the connected Rex app clients in `rex client ls --json`.
+pub fn app_clients(v: &Value) -> Vec<String> {
+    v.get("clients")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|c| c.pointer("/info/kind").and_then(Value::as_str) == Some("app"))
+        .filter(|c| {
+            c.get("connection_state")
+                .and_then(Value::as_str)
+                .is_none_or(|s| s == "connected")
+        })
+        .filter_map(|c| c.get("client_id")?.as_str().map(str::to_owned))
+        .collect()
+}
+
 impl RexCli {
     fn rex(&self, args: &[&str]) -> Result<String, String> {
         run(Command::new(&self.bin).args(args), CALL)
@@ -158,6 +174,23 @@ impl Rex for RexCli {
     fn focus_window(&self, session: &str, window: &str) -> Result<(), String> {
         self.rex(&["window", "focus", "-s", session, window])
             .map(drop)
+    }
+
+    fn show_window(&self, session: &str, window: &str) -> Result<(), String> {
+        let apps = app_clients(&json(&self.rex(&["client", "ls", "--json"])?)?);
+        if apps.is_empty() {
+            return Err("no Rex app is connected".to_owned());
+        }
+        let mut last = String::new();
+        for app in apps {
+            let sid = format!("session_id={session}");
+            let wid = format!("window_id={window}");
+            match self.rex(&["do", "-C", &app, "session.select", &sid, &wid]) {
+                Ok(_) => return Ok(()),
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
     }
 
     fn rename_window(&self, session: &str, window: &str, label: &str) -> Result<(), String> {

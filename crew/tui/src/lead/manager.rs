@@ -137,7 +137,9 @@ impl Crew<'_> {
             rec.pid = Some(pid);
             Seat::Manager.save(&self.state, rec)?;
         }
-        if let Err(e) = self
+        if self.from_terminal() {
+            self.bring_to_front(&rec.rex.session_id, &rec.rex.window_id, &rec.window_label);
+        } else if let Err(e) = self
             .rex
             .focus_window(&rec.rex.session_id, &rec.rex.window_id)
         {

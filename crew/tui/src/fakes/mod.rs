@@ -12,9 +12,10 @@ use std::path::PathBuf;
 
 use crate::ports::{Presence, SandboxRun, ScoutProject, ScoutRow, WindowSpec};
 
+mod host;
 mod ports;
 
-pub use ports::{FakeHost, FakeRex, FakeScout};
+pub use ports::{FakeHost, FakeRex, FakeScout, REMOTE_CONTROL_OFF};
 
 /// A fake process.
 #[derive(Debug, Clone)]
@@ -131,6 +132,18 @@ pub struct World {
     pub rex_loses_exit: bool,
     /// Sessions closed before their first message: no transcript.
     pub no_transcript: Vec<String>,
+    /// The crew command runs in a terminal (`Host::on_terminal`).
+    pub tty: bool,
+    /// The foreground child on that terminal (`Host::spawn_foreground`).
+    pub foreground: Option<u32>,
+    /// Every foreground child started: (argv, folder).
+    pub foreground_runs: Vec<(Vec<String>, PathBuf)>,
+    /// Times crew put the terminal's modes back (`Host::end_foreground`).
+    pub terminal_restored: u32,
+    /// The Rex app refuses actions (its Remote Control setting is off).
+    pub remote_control_off: bool,
+    /// Windows the Rex app was switched to (`Rex::show_window`).
+    pub shown: Vec<String>,
     /// The crew command's parent chain (`Host::ancestors`); empty is a
     /// terminal outside any crew session.
     pub ancestors: Vec<u32>,
@@ -268,6 +281,9 @@ impl World {
             UserAct::Decline => {
                 for p in std::mem::take(&mut self.pending_presences) {
                     self.end(p.pid, 0);
+                }
+                if let Some(pid) = self.foreground {
+                    self.end(pid, 0);
                 }
             }
             UserAct::Interrupt => self.interrupted = self.catching,

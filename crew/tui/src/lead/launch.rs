@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::limits::auto_restarts_today;
 use super::seat::Seat;
 use super::trust::again_command;
 use super::window::{trust_message, WaitError, Waiting};
@@ -118,10 +119,14 @@ impl Crew<'_> {
     ) -> Result<(LeadRecord, u32), String> {
         let real =
             std::fs::canonicalize(dir).map_err(|e| format!("folder {}: {e}", dir.display()))?;
-        // Untrusted: the user (or their manager chat) gets Claude Code's own
-        // prompt in the window; nobody else can answer it.
-        if !self.waits_for_trust() && !self.host.folder_trusted(&real) {
-            return Err(trust_message(&real, &again_command(project)));
+        // Untrusted: the user gets Claude Code's own prompt in their
+        // terminal, else (the manager's chat) in the window; nobody else
+        // can answer it.
+        if !self.host.folder_trusted(&real) {
+            if !self.waits_for_trust() {
+                return Err(trust_message(&real, &again_command(project)));
+            }
+            self.trust_first(&real, project)?;
         }
         self.name_free(&name, None)?;
         let mut rec = LeadRecord {
@@ -247,6 +252,14 @@ impl Crew<'_> {
             self.save(rec)?;
             return Err(trust_message(&rec.dir, &again_command(&rec.project)));
         }
+        if !self.host.folder_trusted(&rec.dir) {
+            if let Err(e) = self.trust_first(&rec.dir, &rec.project) {
+                rec.state = LeadState::Stopped;
+                rec.pid = None;
+                self.save(rec)?;
+                return Err(e);
+            }
+        }
         self.name_free(&rec.name, Some(&rec.session_id))?;
         let (model, effort) = self.model_effort(Seat::of(rec))?;
         rec.model = model;
@@ -318,6 +331,10 @@ impl Crew<'_> {
             argv,
         };
         let (session, created) = self.open_window(&mut spec)?;
+        // From the user's terminal, show them the window as it starts.
+        if self.from_terminal() {
+            self.bring_to_front(&session, &created.window_id, &rec.window_label);
+        }
         rec.rex = RexIds {
             session_id: session.clone(),
             window_id: created.window_id.clone(),
@@ -366,15 +383,6 @@ impl Crew<'_> {
             Err(e) => Some(format!("warning: scout task attach {task}: {e}")),
         }
     }
-}
-
-/// Restarts in the 24 hours before `now` that nobody asked for by hand:
-/// what `[leads] max_restarts_per_day` counts.
-pub(super) fn auto_restarts_today(rec: &LeadRecord, now: i64) -> usize {
-    rec.restarts
-        .iter()
-        .filter(|r| r.by != "user" && r.at_unix > now - 86_400)
-        .count()
 }
 
 fn name_model_effort(rec: &LeadRecord) -> Vec<String> {

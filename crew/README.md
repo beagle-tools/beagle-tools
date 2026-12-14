@@ -70,11 +70,19 @@ left, for scripts.
 
 The trust step is the one only you can do. Claude Code asks "Is this a
 project you created or one you trust?" the first time it runs in a
-folder, and crew never answers it for you. Setup opens Claude in that
-folder in a Rex window, focuses it and prints one line; you click
-**"Yes, I trust this folder"** and setup carries on by itself (Ctrl-C
-cancels). `beagle crew start`, `lead` and `manager` do the same when they
-meet an untrusted folder: one click in the window, no other command.
+folder, and crew never answers it for you. Run in a terminal, setup
+shows Claude's own prompt **right there, in the same terminal**: you pick
+**"Yes, I trust this folder"**, crew sees the trust recorded, ends that
+Claude (SIGTERM, never a keystroke), puts the terminal back, prints
+`trusted <folder>` and carries on by itself. "No, exit" or Ctrl-C cancels
+with one line. `beagle crew start`, `lead` and `manager` do the same in
+your terminal when they meet an untrusted folder: one click, no other
+command.
+
+Every window crew opens from your terminal (a lead, the manager) is
+brought to the front in the Rex app, so you see it start. That needs the
+app's **Remote Control** setting (Rex → Settings → General); while it's
+off, crew prints one line naming the session and window to switch to.
 
 The sections below are the same steps by hand, and what each one means.
 
@@ -193,19 +201,25 @@ refuses to act on an invalid file.
 
 Claude Code asks "Is this a project you created or one you trust?" the
 first time it runs in a folder. Crew never answers that for you. When
-you (or the manager) start a lead or the manager in an untrusted folder,
-crew opens its window anyway so Claude's own prompt shows there, focuses
-it, prints one line, and waits up to 5 minutes for your click on **"Yes,
-I trust this folder"**; then it carries on (brief, scout attach) by
-itself. "No, exit", Ctrl-C or the timeout close the window and leave the
-lead `stopped`, with the command that asks again. Trust is checked in
-**the folder itself** (trust given to a folder above a git repo doesn't
-count inside it).
+you start a lead or the manager in an untrusted folder from a terminal,
+crew runs `claude` in that folder in the same terminal so its prompt
+shows where you're looking, and waits up to 5 minutes for **"Yes, I
+trust this folder"** (it reads `~/.claude.json`, never writes it or
+types into Claude); then it ends that Claude, restores the terminal and
+opens the lead's window as usual. When the manager starts one (no
+terminal of yours), crew opens the window anyway so Claude's prompt
+shows there, brings it to the front (`session.select` on the Rex app, or
+one line naming the session and window when Remote Control is off),
+prints one line, and waits for your click. "No, exit", Ctrl-C or the
+timeout cancel and leave the lead `stopped`, with the command that asks
+again. Trust is checked in **the folder itself** (trust given to a
+folder above a git repo doesn't count inside it); a `git worktree` counts
+as trusted when its main checkout is, as Claude Code treats it.
 
 The watcher never waits for a click: a crashed lead in an untrusted
 folder is marked `stopped` and reported, and `beagle crew start
 <project>` brings up the prompt. `beagle crew setup` trusts every
-configured folder up front, one window at a time.
+configured folder up front, one at a time.
 
 ### 4. Install the watcher
 
@@ -487,7 +501,9 @@ What the rules can't catch and what backs them up: [`docs/design.md`,
 | Symptom | Fix |
 |---|---|
 | "Claude Code hasn't been trusted in … yet" (from the watcher) | Run the command it names (`beagle crew start <project>` or `beagle crew manager`) and click "Yes, I trust this folder" in the window it opens. The lead stays `stopped` until you do. |
-| "cancelled", "nobody answered Claude Code's trust prompt" or "exited at its trust prompt" | The window was closed without trust. Run the command it names again and click "Yes, I trust this folder". |
+| Crew says to click "Yes, I trust this folder" but nothing popped up | You're on an older crew, or the manager started it: the prompt is in a Rex window in session `crew`. Switch to the window it names (turn on Rex → Settings → General → Remote Control so crew can switch for you), or run the command again from your terminal, where the prompt shows in place. |
+| "Switch Rex to session `crew`, window `…`" | The Rex app's Remote Control is off, so crew couldn't bring the window to the front. Switch to it by hand, or turn Remote Control on. |
+| "cancelled", "nobody answered Claude Code's trust prompt", "exited without trusting" or "exited at its trust prompt" | Claude was ended without trust. Run the command it names again and pick "Yes, I trust this folder". |
 | "the kill switch is on (…/STOP)" | `stop --all` was run. `beagle crew unstop`, then start what you want. |
 | `stop` or a retire takes the whole timeout; brain notes never come | The lead isn't running crew's `beagle`. Crew pins sessions to its own binary (`$BEAGLE_BIN`, the path in the prompt and rules; see Tool rules), but a lead started by an older crew, or from a path with spaces, uses the `beagle` your login `PATH` finds: `beagle crew lead <project> --fresh` with the current crew. |
 | A worker stops `failed` at once: "the image beagle-sandbox:<v> isn't built" | A `beagle` upgrade needs a new image: `beagle sandbox image build`. The lead blocks the task; resume it or let the lead start a new worker. |
@@ -669,7 +685,7 @@ writes (a lead, a brain in its project's list). Audited `brain.read`
 | `tui/src/audit.rs` | `audit.jsonl`: the writer (`Crew::audit`), reader and `beagle crew audit` output |
 | `tui/src/ports.rs` | The `Rex`, `Host` and `Scout` traits crew drives |
 | `tui/src/system/` | Their real versions: the `rex` CLI, this machine, `beagle scout`, `beagle sandbox` |
-| `tui/src/lead/` | `Crew`: `launch.rs`, `window.rs` (the Rex window, environment, waiting for Claude and for the user's trust click), `trust.rs` (setup's trust window), `seat.rs` (manager or lead), `manager.rs`, `stop.rs`, `pane.rs`, `identity.rs`, `fresh.rs`, `limits.rs`, `retire.rs`, `upkeep.rs` (labels, crash recovery), `sweep.rs`, `killswitch.rs` |
+| `tui/src/lead/` | `Crew`: `launch.rs`, `window.rs` (the Rex window, environment, waiting for Claude and for the user's trust click), `trust.rs` (the trust prompt in your terminal or a window, bringing windows to the front), `seat.rs` (manager or lead), `manager.rs`, `stop.rs`, `pane.rs`, `identity.rs`, `fresh.rs`, `limits.rs`, `retire.rs`, `upkeep.rs` (labels, crash recovery), `sweep.rs`, `killswitch.rs` |
 | `tui/src/watch/` | The watcher (`mod.rs`: `Watcher::tick`, `Hooks`), the loop and `sweep` command (`run.rs`), the launchd agent (`service.rs`) |
 | `tui/src/worker/` | `worker run|resume` and the stop table (`stops.rs::decide`) |
 | `tui/src/brain/` | `brain write`: clone, lock, apply, scan, push, outbox; `brain ls|show` (`read.rs`, `view.rs`) |
