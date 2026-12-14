@@ -77,7 +77,7 @@ pub fn restart() -> Result<()> {
 /// unit is loaded. `Ok(false)` when there is nothing to restart.
 ///
 /// # Errors
-/// As [`restart`], when the restarted daemon does not come up.
+/// As `daemon restart`, when the restarted daemon does not come up.
 pub fn restart_if_loaded() -> Result<bool> {
     if !cfg!(target_os = "macos") || !plist_path()?.is_file() {
         return Ok(false);
