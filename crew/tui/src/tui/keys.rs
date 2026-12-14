@@ -67,7 +67,10 @@ pub(crate) const HELP: &[(&str, &str)] = &[
         "j/k ↑/↓",
         "move · g/G top/bottom · ctrl-d/ctrl-u half a page",
     ),
-    ("enter", "open a lead: overview, log, session, workers"),
+    (
+        "enter",
+        "open a lead: overview, log, session, workers; on Audit, the record",
+    ),
     ("esc / b", "back to the list"),
     ("tab ] [ 1-4", "the lead's tabs"),
     ("o", "the project in scout (beagle scout show, in a pager)"),

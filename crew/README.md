@@ -347,16 +347,68 @@ to skip the docs task". The leads appear as windows next to it.
 ### Where everything stands: `beagle crew`
 
 ```sh
-beagle crew [status] [--json] [--config PATH]
+beagle crew                                   # on a terminal: the live TUI
+beagle crew status [--json] [--config PATH]   # the table; --json for the manager
 ```
 
-One line per open scout project: its lead (`alive`, `dead`, `stopped`,
-`retired` or `none`), tasks closed of total, the current task and its
-status, and the project log's last line with its age. Then **Waiting on
+`beagle crew` with no arguments opens a live screen when it runs on a
+terminal. Piped, in a script or from the manager it prints the table, as
+`beagle crew status` always does.
+
+**The table**: one line per open scout project: its lead (`alive`, `dead`,
+`stopped`, `retired` or `none`), tasks closed of total, the current task and
+its status, and the project log's last line with its age. Then **Waiting on
 you**: every `blocked` task across all projects, with its question and the
 window to answer it in (`crew · <label>`). `--json` is the same report for
 the manager. It reads files only (no model calls, no network) and works
 even when crew.toml is broken (it says so).
+
+**The TUI** (screens: [`docs/tui.md`](docs/tui.md)) refreshes every 2 s on
+its own thread, so the screen never waits on Rex or scout:
+
+- **Main screen**: the manager, the watcher's heartbeat and the STOP latch
+  (a red bar while it is set); then one list: what is waiting on you
+  (oldest first), every open project's lead and current task, and the
+  manager; and the selected row's question, newest log lines and lead.
+- **A lead's detail** (`enter`): **Overview** (its record, every task, the
+  chosen task's next steps), **Log** (follows new lines), **Session** (the
+  lead's pane as it is now, captured with `rex capture` while the tab is
+  open) and **Workers** (its sandbox runs: status, PRs, checkpoint).
+- **Audit** (`tab` on the list): every crew action, newest first, and who
+  asked.
+
+| Key | Does |
+|---|---|
+| `j`/`k` `↑`/`↓`, `g`/`G`, `ctrl-d`/`ctrl-u` | move |
+| `enter` | open a lead's detail; on Audit, the whole record |
+| `esc`, `b` | back |
+| `tab` `]` `[` | a lead's tabs (`1`–`4`); on the list, Crew and Audit (`1`, `2`) |
+| `t` | jump to the lead's (or manager's) window in Rex |
+| `R` | start the lead, or resume a dead or stopped one: `beagle crew start` (`manager` on the manager row) |
+| `s` | stop it with a handoff: `beagle crew stop` (`manager --stop`); on Workers, stop the selected run: `beagle sandbox stop` |
+| `F` | stop it and start a new session: `beagle crew lead --fresh` (`manager --fresh`) |
+| `!` | stop everything and latch STOP: `beagle crew stop --all` |
+| `u` | clear STOP: `beagle crew unstop` |
+| `o` | the project in scout (`beagle scout show`, in a pager) |
+| `v` | on Workers, the run's runner log (`beagle sandbox logs`, in a pager) |
+| `/`, `f`, `p` | on Audit: filter on any text; the window (1h, 24h, 7d, all); one project only |
+| `y`, `Y`, `i` | copy the line, the URL (a run's PR), the id |
+| `r`, `?`, `q` | refresh now, help, quit |
+
+Every action but `t` asks first (`y` runs it, `n` or `esc` doesn't), and
+says why in the footer when it doesn't apply. Each runs the same crew call
+as the command beside it, as you: the same locks, limits and audit lines,
+one at a time, with its result in the footer. Starting a lead from the TUI
+shows Claude Code's folder-trust prompt in the lead's window, never in the
+TUI. Stopping one run marks it as asked for, so the watcher records the stop
+instead of resuming the run. `t` focuses the window; it can switch the Rex
+app to it only with Rex → Settings → General → Remote Control on, else the
+footer says where to look.
+
+Not shown yet: a lead's light workers (subagents: nothing records them),
+Claude permission prompts waiting in a lead's pane (only scout blocks count
+as waiting; the Session tab shows them), sandbox runs crew didn't start,
+and closed projects.
 
 ### The manager
 
@@ -613,7 +665,7 @@ and `<state>/logs/watch.err.log`.
 | Doc | What's in it |
 |---|---|
 | [`docs/design.md`](docs/design.md) | The design and threat model: roles, names, state, lifecycle, message protocol, workers, brains, hardening, failure modes |
-| [`docs/tui.md`](docs/tui.md) | The crew TUI (`beagle crew` on a terminal): its screens and keys, proposed |
+| [`docs/tui.md`](docs/tui.md) | The crew TUI (`beagle crew` on a terminal): its screens and keys |
 | [`docs/research/dry-run.md`](docs/research/dry-run.md) | The live dry run: manager, two leads, light and sandboxed workers, a block, a retire, `stop --all` |
 | [`docs/research/work-dirs.md`](docs/research/work-dirs.md) | Working copies: where they came from, and the live check of the work root, auto-clone, worktrees and cleanup |
 | [`docs/research/drills.md`](docs/research/drills.md) | Failure drills: a killed lead, duplicate start, a restart, a bad config, two leads writing a brain |
@@ -803,7 +855,8 @@ writes (a lead, a brain in its project's list). Audited `brain.read`
 | `tui/src/brain/` | `brain write`: clone, lock, apply, scan, push, outbox; `brain ls|show` (`read.rs`, `view.rs`) |
 | `tui/src/setup/` | `beagle crew setup [--check]`: the steps (`steps.rs`), the real terminal, Homebrew, skill and launchd (`env.rs`) |
 | `tui/src/sandbox_plan.rs` | `[roles.sandbox_worker]` into a plan |
-| `tui/src/status/` | `beagle crew`: the report (`mod.rs`), `log.md` parsing (`log.rs`), table and JSON (`render.rs`) |
+| `tui/src/status/` | `beagle crew status`: the report (`mod.rs`), `log.md` parsing (`log.rs`), table and JSON (`render.rs`) |
+| `tui/src/tui/` | The TUI: what it shows and its refresh thread (`data.rs`, `refresh.rs`); state and keys, pure (`app.rs`, `keys.rs`, `open.rs`, `confirm.rs`, `audit_tab.rs`); drawing (`view.rs`, `detail.rs`, `audit_view.rs`, `parts.rs`); actions on a job thread (`act.rs`, `host.rs`); the loop, pagers and the capture and audit threads (`mod.rs`) |
 | `tui/prompts/`, `tui/src/prompts/` | The role prompt templates, and rendering them |
 | `tui/src/fakes/` | Fake Rex, host and scout over one `World`, for crew's tests and (feature `fakes`) other crates' |
 | `tui/src/tests/` | Unit tests (`snapshots/`: the rendered prompts) |

@@ -246,6 +246,12 @@ and writes to GitHub in another:
   a run's overview and traffic tabs, `o` shows its scout project, `R`
   resumes and `s` stops behind a confirm, and `d` / `a` block / allow the
   traffic row's host (`b` stays back). It has no search, edit or side pane.
+- **`beagle crew`** (no arguments, on a terminal) follows the table too:
+  `Tab` cycles a lead's tabs, or Crew and Audit on the list; `o` shows the
+  project in scout and `v` a worker's runner log; `/` filters the Audit
+  tab. Its actions are `t` jump, `R` start or resume, `s` stop, `F` fresh,
+  `!` stop everything and `u` clear STOP, each but `t` behind a confirm.
+  It has no edit and no side pane.
 - **Enforced in CI.** The table is data in `beagle_tui::keymap::STANDARD`,
   mirrored in `standards/tui-standards.json`. Each TUI's
   `*_follows_the_standard_keymap` test walks that data with an exhaustive
