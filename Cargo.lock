@@ -243,6 +243,7 @@ dependencies = [
  "serde_json",
  "tandem-cli",
  "tempfile",
+ "time",
 ]
 
 [[package]]

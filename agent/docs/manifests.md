@@ -14,7 +14,7 @@ gets the file rejected.
 ```
 ~/.config/agentd/manifests/        the root ($AGENTD_MANIFESTS_DIR moves it)
   demo/                            a project — the directory name is its name
-    project.yaml                   optional: kind: Project, description: …
+    project.yaml                   optional: kind: Project, description: …, feature: …
     fanout.yaml                    one agent per *.yaml / *.yml file
     report-claude.yaml
     prompts/report.md              anything else the agents point at
@@ -50,6 +50,7 @@ Only `kind`, `name`, `runner` and `workdir` are required.
 | `max_concurrent` | integer | unlimited | At most this many running runs of this agent; extras wait as `pending`. |
 | `concurrency` | `forbid` \| `allow` | `forbid` | What a cron tick does while a previous run is still active: skip it, or start another. |
 | `enabled` | bool | `true` | `false` keeps the agent loaded but never schedules it. |
+| `feature` | a beagle tool id (`recap`, `tandem`, `standup`, `rca`, …) | the `project.yaml`'s `feature:`, else none | The tool this job belongs to. While `beagle features off <tool>` has it off, the daemon doesn't schedule it, leaves its queued runs waiting, and `-j` refuses it; `beagle features off <tool>` also waits for its live runs (or `--force`). A `runner: sandbox` agent belongs to `sandbox` as well. A name no beagle knows is never off. |
 | `isolation` | `none` \| `worktree` | `none` | `worktree` runs in a fresh detached `git worktree` of `workdir`, cleaned up afterwards. |
 | `env` | map | — | Extra environment variables for the run. |
 | `env_file` | path | — | Dotenv-style file sourced before `env` — keeps secrets out of the manifest. |

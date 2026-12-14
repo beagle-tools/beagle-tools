@@ -218,8 +218,12 @@ fn run_tick(
     notify_cfg: &notify::NotifyConfig,
 ) -> Result<()> {
     let specs = reconciler::reconcile(store, manifests)?;
-    scheduler::tick(store, &specs, Utc::now())?;
-    spawner::spawn_pending(store, notify_cfg)?;
+    // `beagle features off <tool>`: read each tick (a stat and a tiny
+    // read), so a switch takes effect without a restart.
+    let switches = beagle_utils::features::Switches::load_default();
+    let is_on = |tool: &str| switches.is_on(tool);
+    scheduler::tick(store, &scheduler::switched_on(&specs, &is_on), Utc::now())?;
+    spawner::spawn_pending(store, notify_cfg, &is_on)?;
     monitor.tick(store)?;
     retention::tick(
         store,

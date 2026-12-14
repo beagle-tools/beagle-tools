@@ -53,6 +53,7 @@ fn spec(name: &str) -> AgentSpec {
         triggers: Vec::new(),
         allow_github_writes: false,
         plan: None,
+        feature: None,
     }
 }
 

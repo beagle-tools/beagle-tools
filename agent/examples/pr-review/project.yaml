@@ -1,2 +1,3 @@
 kind: Project
 description: PR review — an agent reviews the PR you name and ends on LGTM, mergeable with comments, or unmergeable, in Tandem's review queue
+feature: tandem

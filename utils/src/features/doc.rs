@@ -71,7 +71,8 @@ pub struct ErrorBody {
 /// The code and message of an [`ErrorBody`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorDetail {
-    /// Stable: `not_found`, `feature_core`, `feature_needed`, `internal`.
+    /// Stable: `not_found`, `feature_core`, `feature_needed`, `feature_busy`,
+    /// `internal`.
     pub code: String,
     /// For a person, shown as is.
     pub message: String,

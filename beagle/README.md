@@ -19,7 +19,10 @@ tools:
 phone-notification event, e.g. from a Rex hook:
 [`../docs/serve-push.md`](../docs/serve-push.md#rex)) and `features`
 (`beagle features off rca` turns a whole tool off: it refuses to run and
-leaves `beagle help`; `beagle features` lists them). Everything else is a
+leaves `beagle help`, its launchd unit is removed, its skills are moved
+aside and its agentd jobs are skipped; `beagle features on rca` brings back
+what off stopped, `beagle features sync` applies a hand edit, and `beagle
+features` lists them). Everything else is a
 tool.
 
 ## Quick start

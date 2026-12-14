@@ -75,17 +75,8 @@ struct RawAgentManifest {
     allow_github_writes: Option<bool>,
     #[serde(default)]
     plan: Option<crate::sandbox_plan::SandboxPlan>,
-}
-
-/// Raw YAML shape of an optional `project.yaml`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawProjectManifest {
-    kind: String,
     #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    description: Option<String>,
+    feature: Option<String>,
 }
 
 /// A problem found while loading one manifest file. Loading keeps going so a
@@ -162,11 +153,16 @@ fn load_project_dir(dir: &Path, out: &mut LoadOutcome) {
         }
     };
     files.sort();
+    let first_agent = out.agents.len();
+    let mut project_feature = None;
 
     for file in files {
         if file.file_stem().is_some_and(|s| s == "project") {
             match load_project_meta(&file, &project_name) {
-                Ok(description) => project.description = description,
+                Ok((description, feature)) => {
+                    project.description = description;
+                    project_feature = feature;
+                }
                 Err(e) => out.issues.push(ManifestIssue {
                     path: file,
                     message: e.to_string(),
@@ -182,27 +178,12 @@ fn load_project_dir(dir: &Path, out: &mut LoadOutcome) {
             }),
         }
     }
+    // `project.yaml`'s `feature:` covers every agent that names none.
+    for agent in &mut out.agents[first_agent..] {
+        agent.feature = agent.feature.take().or_else(|| project_feature.clone());
+    }
     crate::purpose::enforce(dir, &project_name, out);
     out.projects.push(project);
-}
-
-fn load_project_meta(path: &Path, project: &str) -> Result<Option<String>, CoreError> {
-    let text = std::fs::read_to_string(path).map_err(|e| CoreError::io(path, e))?;
-    let raw: RawProjectManifest =
-        serde_yaml::from_str(&text).map_err(|e| CoreError::manifest(path, e.to_string()))?;
-    if raw.kind != "Project" {
-        return Err(CoreError::manifest(
-            path,
-            format!("kind must be Project, got {}", raw.kind),
-        ));
-    }
-    if raw.name.as_ref().is_some_and(|n| n != project) {
-        return Err(CoreError::manifest(
-            path,
-            format!("project name must match its directory name {project:?}"),
-        ));
-    }
-    Ok(raw.description)
 }
 
 fn load_agent_file(path: &Path, project: &str) -> Result<AgentSpec, CoreError> {
@@ -217,6 +198,7 @@ fn load_agent_file(path: &Path, project: &str) -> Result<AgentSpec, CoreError> {
         ));
     }
     validate_slug(&raw.name).map_err(|m| CoreError::manifest(path, m))?;
+    validate_feature(raw.feature.as_deref()).map_err(|m| CoreError::manifest(path, m))?;
     if let Some(expr) = &raw.schedule {
         parse_schedule(expr)?;
     }
@@ -302,27 +284,8 @@ fn load_agent_file(path: &Path, project: &str) -> Result<AgentSpec, CoreError> {
         triggers: raw.triggers.unwrap_or_default(),
         allow_github_writes: raw.allow_github_writes.unwrap_or(false),
         plan: raw.plan,
+        feature: raw.feature,
     })
-}
-
-/// Resolve a manifest-relative path and require that it exists as a file.
-/// `label` names the field in the error, e.g. `env_file not found: ...`.
-fn resolve_existing_file(
-    base: &Path,
-    raw: Option<&PathBuf>,
-    path: &Path,
-    label: &str,
-) -> Result<Option<PathBuf>, CoreError> {
-    let resolved = resolve_opt(base, raw)?;
-    if let Some(file) = &resolved {
-        if !file.is_file() {
-            return Err(CoreError::manifest(
-                path,
-                format!("{label} not found: {}", file.display()),
-            ));
-        }
-    }
-    Ok(resolved)
 }
 
 /// Check the runner has the right "brain" input: LLM runners take `prompt`
@@ -390,7 +353,8 @@ fn validate_brain(
 
 pub use crate::manifest_util::parse_schedule;
 use crate::manifest_util::{
-    dir_has_md, is_hidden, is_yaml, resolve_opt, resolve_relative, validate_slug,
+    dir_has_md, is_hidden, is_yaml, load_project_meta, resolve_existing_file, resolve_opt,
+    resolve_relative, validate_feature, validate_slug,
 };
 
 #[cfg(test)]

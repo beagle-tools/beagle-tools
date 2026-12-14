@@ -16,6 +16,7 @@ use std::process::ExitCode;
 
 use beagle_rca::skill as rca_skill;
 use beagle_scout::skill as scout_skill;
+use beagle_utils::features::Switches;
 
 const HELP: &str = "\
 Usage: beagle setup [--yes] [--skip <id>]… [--only <id>[,<id>…]]
@@ -231,16 +232,25 @@ pub enum Outcome {
 
 /// Runs the picked steps for `home`. `run` executes one tool command and
 /// says whether it succeeded; `ask` asks a yes/no question (never called
-/// with `--yes`).
+/// with `--yes`). A step of a tool `switches` has off is skipped, so
+/// neither `setup` nor `update` puts back what `beagle features off`
+/// removed.
 pub fn run_steps(
     opts: &Options,
     home: &Path,
+    switches: &Switches,
     mut run: impl FnMut(&str, Vec<String>) -> bool,
     mut ask: impl FnMut(&str) -> bool,
 ) -> Vec<(&'static str, Outcome)> {
     let mut outcomes = Vec::new();
     for step in STEPS {
         let outcome = if !opts.wants(step) {
+            Outcome::Skipped
+        } else if !switches.is_on(step.tool) {
+            println!(
+                "✓ {} — {} is off, skipped (`beagle features on {}`)",
+                step.id, step.tool, step.tool
+            );
             Outcome::Skipped
         } else if step.is_done(home) {
             println!("✓ {} — already in place", step.id);
@@ -290,7 +300,8 @@ pub fn run(args: &[OsString]) -> ExitCode {
         eprintln!("beagle setup: not a terminal to ask on — pass --yes to run every step");
         return ExitCode::from(2);
     }
-    let outcomes = run_steps(&opts, &home, run_tool, ask_yes_no);
+    let switches = Switches::load_default();
+    let outcomes = run_steps(&opts, &home, &switches, run_tool, ask_yes_no);
     if outcomes.iter().any(|(_, o)| *o == Outcome::Failed) {
         return ExitCode::FAILURE;
     }

@@ -22,7 +22,7 @@ fn an_empty_machine_warns_about_everything_with_the_fix() {
     let home = tempfile::tempdir().unwrap();
     let empty = home.path().join("empty-bin");
     fs::create_dir_all(&empty).unwrap();
-    let checks = checks(home.path(), empty.as_os_str());
+    let checks = checks(home.path(), empty.as_os_str(), &Switches::default());
     assert_eq!(checks.len(), 5);
     for check in &checks {
         // No agent services installed is fine; everything else is missing.
@@ -71,10 +71,12 @@ fn hooks_and_skills_pass_once_installed() {
             agent.install(skill, home.path()).unwrap();
         }
     }
-    assert!(matches!(skills(home.path()), Check::Warn(w) if w.starts_with("crew agent skills")));
+    assert!(
+        matches!(skills(home.path(), &|_| true), Check::Warn(w) if w.starts_with("crew agent skills"))
+    );
     crew::skill::install(home.path()).unwrap();
     assert_eq!(
-        skills(home.path()),
+        skills(home.path(), &|_| true),
         Check::Ok("agent skills are current".to_owned())
     );
     let path = beagle_scout::hooks::settings_path(home.path());
@@ -144,4 +146,45 @@ fn a_daemon_on_another_version_is_reported_with_the_fix() {
         "{w}"
     );
     assert!(w.contains("`beagle agent daemon restart`"), "{w}");
+}
+
+#[test]
+fn off_tools_are_not_checked() {
+    let home = tempfile::tempdir().unwrap();
+    let empty = home.path().join("empty-bin");
+    fs::create_dir_all(&empty).unwrap();
+    let off =
+        Switches::parse("[features]\nagent = false\nscout = false\nrca = false\ncrew = false\n");
+    let checks = checks(home.path(), empty.as_os_str(), &off);
+    let text: Vec<String> = checks.iter().map(Check::line).collect();
+    let text = text.join("\n");
+    assert!(!text.contains("tmux"), "{text}");
+    assert!(!text.contains("agent services"), "{text}");
+    assert!(!text.contains("hooks"), "{text}");
+    assert!(text.contains("agent skills are current"), "{text}");
+}
+
+#[test]
+fn an_off_tool_with_its_parts_back_is_drift() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = crate::features::parts::Paths {
+        home: home.path().to_owned(),
+        config: home.path().join(".config"),
+        state: home.path().join("state"),
+    };
+    let off = Switches::parse("[features]\nrca = false\n");
+    assert_eq!(drift(&off, &paths), Vec::new());
+    let plist = home
+        .path()
+        .join("Library/LaunchAgents/com.beagle.agentd.plist");
+    fs::create_dir_all(plist.parent().unwrap()).unwrap();
+    fs::write(&plist, "<plist/>").unwrap();
+    let found = drift(&off, &paths);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].line().contains("rca is off"), "{found:?}");
+    assert!(
+        found[0].line().contains("beagle features sync"),
+        "{found:?}"
+    );
+    assert_eq!(drift(&Switches::default(), &paths), Vec::new());
 }

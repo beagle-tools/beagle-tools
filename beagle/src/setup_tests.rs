@@ -54,6 +54,7 @@ fn yes_runs_every_step_a_fresh_home_needs() {
     let outcomes = run_steps(
         &opts,
         home.path(),
+        &Switches::default(),
         |tool, args| {
             ran.push(format!("{tool} {}", args.join(" ")));
             true
@@ -90,6 +91,7 @@ fn skip_only_and_a_declined_prompt_leave_steps_out() {
     let outcomes = run_steps(
         &opts,
         home.path(),
+        &Switches::default(),
         |tool, _| {
             ran.push(tool.to_owned());
             true
@@ -112,7 +114,13 @@ fn a_failing_step_is_reported_and_the_rest_still_run() {
         only: Some(vec!["rca-skills".to_owned(), "scout-hooks".to_owned()]),
         ..Options::default()
     };
-    let outcomes = run_steps(&opts, home.path(), |tool, _| tool != "rca", |_| true);
+    let outcomes = run_steps(
+        &opts,
+        home.path(),
+        &Switches::default(),
+        |tool, _| tool != "rca",
+        |_| true,
+    );
     assert_eq!(outcomes[0], ("rca-skills", Outcome::Failed));
     assert_eq!(outcomes[3], ("scout-hooks", Outcome::Ran));
 }
@@ -158,6 +166,7 @@ fn crew_skills_runs_crew_skill_install_and_replaces_a_symlink() {
     let outcomes = run_steps(
         &opts,
         home.path(),
+        &Switches::default(),
         |tool, args| {
             assert_eq!(format!("{tool} {}", args.join(" ")), "crew skill install");
             crew::skill::install(home.path()).is_ok()
@@ -180,8 +189,39 @@ fn crew_skills_runs_crew_skill_install_and_replaces_a_symlink() {
     let outcomes = run_steps(
         &opts,
         home.path(),
+        &Switches::default(),
         |_, _| panic!("already current"),
         |_| panic!("--yes never asks"),
     );
     assert!(outcomes.contains(&("crew-skills", Outcome::AlreadyDone)));
+}
+
+#[test]
+fn an_off_tools_steps_are_skipped_so_update_never_puts_them_back() {
+    let home = tempfile::tempdir().expect("tempdir");
+    let opts = Options {
+        yes: true,
+        only: Some(vec![
+            "rca-skills".to_owned(),
+            "scout-skills".to_owned(),
+            "crew-skills".to_owned(),
+        ]),
+        ..Options::default()
+    };
+    let switches = Switches::parse("[features]\nrca = false\ncrew = false\n");
+    let mut ran = Vec::new();
+    let outcomes = run_steps(
+        &opts,
+        home.path(),
+        &switches,
+        |tool, _| {
+            ran.push(tool.to_owned());
+            true
+        },
+        |_| panic!("--yes never asks"),
+    );
+    assert_eq!(ran, ["scout"]);
+    assert_eq!(outcomes[0], ("rca-skills", Outcome::Skipped));
+    assert_eq!(outcomes[1], ("scout-skills", Outcome::Ran));
+    assert_eq!(outcomes[2], ("crew-skills", Outcome::Skipped));
 }
