@@ -166,7 +166,25 @@ Content-Type: application/json
   events show up without an app change to the list.
 - `PUT …/notifications` replaces the whole `settings` object. An unknown
   tool or kind, or a non-boolean, is `400`. A tool missing from the object
-  keeps its defaults.
+  keeps its defaults — except a tool that is turned off (below), which
+  keeps what was saved.
+
+**Tools that are turned off** (`beagle features off <tool>`, or the app's
+Settings → Features; `serve-api.md`, "Features"). `beagle serve` re-reads
+`features.toml` when it changes, on each request and each push round:
+
+- The follower still reads an off tool's spool, so its cursor moves on,
+  but each of its events is dropped with one log line (`push: rca
+  fix_pr_opened skipped (rca is off)`). Turning the tool on sends only
+  what happens after; nothing written while it was off arrives later.
+- `catalog` leaves off tools out, so the app's Settings → Notifications
+  hides them. `settings` still lists them as saved.
+- A phone's stored settings for an off tool are kept: a `PUT
+  …/notifications` that leaves the tool out (because the app doesn't show
+  it) keeps the saved value instead of resetting it to the defaults, so
+  turning the tool on brings back the phone's choices.
+- Server mode is core and always pushes. `beagle events emit --tool
+  <off tool>` writes nothing in the first place (exit 0).
 
 **Storage.** `~/.local/state/beagle/serve/devices.json`, mode `0600`,
 written atomically:

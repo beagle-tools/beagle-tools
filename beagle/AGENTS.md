@@ -131,7 +131,11 @@ tool may be named after one:
   `setup` (and so `update`) skips an off tool's steps; `doctor` skips its
   checks and warns when an off tool's parts are back (`health::drift`).
   agentd reads the file each tick and skips jobs whose `feature:` is off
-  (`agent/docs/manifests.md`).
+  (`agent/docs/manifests.md`). `beagle serve` (`serve/src/features.rs`)
+  re-reads it when it changes: an off tool's routes answer `404
+  feature_off`, its pushes are dropped and the notification catalog hides
+  it; `GET /v1/features` is the document and `PUT /v1/features/{tool}`
+  runs `<beagle> features on|off <tool> --json` as a child.
 
 **Tools never update themselves under `beagle`.** One tool's download
 would replace every other tool in the binary, so under `beagle` a tool has

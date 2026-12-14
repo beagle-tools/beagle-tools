@@ -36,6 +36,7 @@ use time::OffsetDateTime;
 
 use crate::config::{self, Config};
 use crate::error::{Error, Result};
+use crate::features::Features;
 use devices::{Device, DeviceStore, Devices, Environment};
 use follow::Follower;
 
@@ -204,13 +205,26 @@ fn deliver(sender: &SharedSender, p: &Pending) -> Outcome {
     outcome
 }
 
-/// One round: new events, matched against the phones, handed to `sender`.
-/// Returns how many notifications went to the sender.
+/// One round with every tool on: see [`tick_on`].
 pub fn tick(follower: &mut Follower, store: &DeviceStore, sender: &SharedSender) -> usize {
+    tick_on(follower, store, sender, &Features::all_on())
+}
+
+/// One round: new events, matched against the phones, handed to `sender`.
+/// Events of a tool that `features` has off are dropped (the cursor still
+/// moves past them, so turning the tool on never floods the phone).
+/// Returns how many notifications went to the sender.
+pub fn tick_on(
+    follower: &mut Follower,
+    store: &DeviceStore,
+    sender: &SharedSender,
+    features: &Features,
+) -> usize {
     let (records, problems) = follower.poll(OffsetDateTime::now_utc());
     for problem in problems {
         eprintln!("beagle serve: push: {problem}");
     }
+    let records = crate::features::drop_off(records, features);
     if records.is_empty() {
         return 0;
     }
@@ -294,7 +308,7 @@ pub(crate) fn random_uuid() -> String {
 
 /// Starts the background loop: writes server mode's "ends in 15 min" when
 /// `alert` says so, follows every tool's spool and hands matches to
-/// `sender`.
+/// `sender`, dropping events of tools `features` has off.
 ///
 /// # Errors
 /// [`Error::NoConfigDir`] without a home directory, or the thread's error.
@@ -302,6 +316,7 @@ pub fn spawn(
     store: Arc<DeviceStore>,
     sender: SharedSender,
     mut alert: Option<server_mode::Alert>,
+    features: Arc<Features>,
 ) -> Result<()> {
     let events = beagle_utils::events::dir().ok_or(Error::NoConfigDir)?;
     let cursor = state_dir()?.join("push-cursor.json");
@@ -316,7 +331,7 @@ pub fn spawn(
             if let Some(alert) = &mut alert {
                 alert.poll(OffsetDateTime::now_utc());
             }
-            tick(&mut follower, &store, &sender);
+            tick_on(&mut follower, &store, &sender, &features);
             std::thread::sleep(POLL_EVERY);
         })
         .map(|_| ())
