@@ -31,7 +31,7 @@ stop() {
 
 if [ -n "$PR" ]; then
     printf '%s' "$PR" | grep -Eq '^(https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/[0-9]+/?|[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+)$' \
-        || stop "pr must be a PR URL or owner/repo#n, got '$PR'"
+        && stop "pr must be a PR URL or owner/repo#n, got '$PR'"
 fi
 command -v "$BEAGLE" >/dev/null 2>&1 || stop "beagle is not on PATH (install it, then re-run)"
 command -v gh >/dev/null 2>&1 || stop "gh is not installed: a recap needs the PR's diff (https://cli.github.com)"
