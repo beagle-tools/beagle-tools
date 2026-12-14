@@ -213,7 +213,7 @@ fn rules_and_paths_match_the_gates_forms() {
 
 #[test]
 fn next_steps_name_the_command_and_the_jobs() {
-    let recap = next_steps("recap", "~/m/recap", "beagle agent");
+    let recap = next_steps("recap", "~/m/recap", "beagle agent", true);
     for want in [
         "beagle agent apply",
         "beagle agent -j recap",
@@ -225,7 +225,7 @@ fn next_steps_name_the_command_and_the_jobs() {
     ] {
         assert!(recap.contains(want), "missing {want:?} in:\n{recap}");
     }
-    let review = next_steps("pr-review", "~/m/pr-review", "beagle agent");
+    let review = next_steps("pr-review", "~/m/pr-review", "beagle agent", true);
     for want in [
         "beagle agent -j pr-review -p pr=<url>",
         "LGTM",
@@ -233,10 +233,31 @@ fn next_steps_name_the_command_and_the_jobs() {
     ] {
         assert!(review.contains(want), "missing {want:?} in:\n{review}");
     }
-    let demo = next_steps("demo", "~/m/demo", "agentctl");
+    let demo = next_steps("demo", "~/m/demo", "agentctl", true);
     assert!(demo.contains("agentctl -j <job>"), "{demo}");
     assert!(
         demo.contains("fanout, review-queue, writeup, writeup-stage"),
         "{demo}"
     );
+}
+
+#[test]
+fn next_steps_say_how_to_start_a_stopped_daemon() {
+    let down = next_steps("recap", "~/m/recap", "beagle agent", false);
+    for want in [
+        "beagle agent daemon install",
+        "not running, so runs wait as pending",
+        "`beagle agent daemon run`",
+    ] {
+        assert!(down.contains(want), "missing {want:?} in:\n{down}");
+    }
+    // Starting the daemon comes before anything that queues a run.
+    let first = down.lines().find(|l| l.starts_with("  ")).unwrap();
+    assert!(first.contains("daemon install"), "{down}");
+    assert!(!down.contains("The daemon is running"), "{down}");
+
+    let up = next_steps("recap", "~/m/recap", "beagle agent", true);
+    assert!(up.contains("The daemon is running"), "{up}");
+    assert!(!up.contains("daemon install"), "{up}");
+    assert!(!up.contains("daemon run"), "{up}");
 }

@@ -50,8 +50,10 @@ beagle agent -j recap                 # your open PRs, and those merged in the l
 beagle agent -j recap -p pr=https://github.com/<owner>/<repo>/pull/<n>   # one PR
 ```
 
-The job runs under the agentd daemon (`beagle agent daemon install` once, if
-it isn't running); watch it with `beagle agent`. A free script step runs
+The job runs under the agentd daemon: start it once with `beagle agent
+daemon install` (or `beagle agent daemon run` in a terminal), or the run
+sits `pending`. `examples install` checks and tells you which it is
+(`beagle agent status` too); watch it with `beagle agent`. A free script step runs
 first and stops early, with a notification saying why, when `gh` is logged
 out, the store isn't writable by the job, or you have no PRs to recap, so
 the model only runs when there is work. To run it on a timer, add a

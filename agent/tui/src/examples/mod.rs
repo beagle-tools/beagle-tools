@@ -104,9 +104,16 @@ pub fn install(name: &str, force: bool) -> Result<()> {
         recap_store: store.as_deref(),
     };
     let dest = install_into(name, force, &target)?;
+    // Only a daemon serving this state dir starts these runs.
+    let daemon_up = agent_core::daemon::status().is_running();
     print!(
         "{}",
-        next_steps(name, &shell_path(&dest, &home), agent_core::ctl::name())
+        next_steps(
+            name,
+            &shell_path(&dest, &home),
+            agent_core::ctl::name(),
+            daemon_up
+        )
     );
     Ok(())
 }
@@ -216,12 +223,21 @@ pub(crate) fn edit_rule(dir: &Path, home: &Path) -> String {
 }
 
 /// What to do after installing `name` to `dest` (as the user would type
-/// it), naming the command as `ctl`.
-pub(crate) fn next_steps(name: &str, dest: &str, ctl: &str) -> String {
-    let mut steps = vec![(
+/// it), naming the command as `ctl`. `daemon_up`: a daemon serves this
+/// state dir; without one every run waits as pending, so starting it comes
+/// first.
+pub(crate) fn next_steps(name: &str, dest: &str, ctl: &str, daemon_up: bool) -> String {
+    let mut steps = Vec::new();
+    if !daemon_up {
+        steps.push((
+            format!("{ctl} daemon install"),
+            "start the daemon (macOS): it is not running, so runs wait as pending".to_owned(),
+        ));
+    }
+    steps.push((
         format!("{ctl} apply"),
         "load it now (the daemon also picks it up on its next tick)".to_owned(),
-    )];
+    ));
     let footer = if name == "recap" {
         steps.push((
             format!("{ctl} -j recap"),
@@ -266,6 +282,14 @@ pub(crate) fn next_steps(name: &str, dest: &str, ctl: &str) -> String {
         let _ = writeln!(out, "  {cmd:<width$}  {why}");
     }
     out.push('\n');
+    if daemon_up {
+        out.push_str("The daemon is running: runs start on its next tick.\n\n");
+    } else {
+        let _ = writeln!(
+            out,
+            "No launchd, or just trying it? `{ctl} daemon run` runs the daemon in this terminal.\n"
+        );
+    }
     out.push_str(&footer);
     out
 }
