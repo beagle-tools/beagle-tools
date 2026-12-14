@@ -4,11 +4,15 @@
 //! tool's name to that tool's own `run`, so each tool keeps its own
 //! commands, flags and TUI exactly as it would standalone. The few
 //! commands about the binary itself — `update`, `version`, `doctor`,
-//! `help`, `setup`, `events` — are answered here, before any tool.
+//! `help`, `setup`, `events`, `features` — are answered here, before any
+//! tool. A tool turned off (`beagle features off <tool>`) is refused here
+//! (`features::gate`) and left out of `beagle help`.
 
 mod doctor;
 mod events;
+mod features;
 mod health;
+mod help;
 mod selfupdate;
 mod setup;
 mod shared;
@@ -17,22 +21,26 @@ mod tools;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
+use beagle_utils::features::Switches;
+use features::gate::{self, Verdict};
+
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let Some(first) = args.next() else {
-        print_help();
+        print!("{}", help::text(&Switches::load_default()));
         return ExitCode::SUCCESS;
     };
     let rest: Vec<OsString> = args.collect();
     match first.to_str() {
         Some("help" | "-h" | "--help") => {
+            let switches = Switches::load_default();
             if let Some(name) = rest.first().and_then(|a| a.to_str()) {
                 return match tools::find(name) {
-                    Some(tool) => (tool.run)(vec![OsString::from("--help")]),
+                    Some(tool) => gated(tool, vec![OsString::from("--help")], &switches),
                     None => unknown(name),
                 };
             }
-            print_help();
+            print!("{}", help::text(&switches));
             ExitCode::SUCCESS
         }
         Some("-V" | "--version") => {
@@ -48,45 +56,37 @@ fn main() -> ExitCode {
         }
         Some("setup") => setup::run(&rest),
         Some("events") => events::run(&rest),
+        Some("features") => features::run(&rest),
         Some(name) => match tools::find(name) {
-            // `help` and `version` mean the same in every tool.
-            Some(tool) => match shared::shared(&rest) {
-                Some(shared::Shared::Help) => (tool.run)(vec![OsString::from("--help")]),
-                Some(shared::Shared::Version) => {
-                    println!("{}", shared::version_line(tool.name));
-                    ExitCode::SUCCESS
-                }
-                None => (tool.run)(rest),
-            },
+            Some(tool) => gated(tool, rest, &Switches::load_default()),
             None => unknown(name),
         },
         None => unknown(&first.to_string_lossy()),
     }
 }
 
+/// Runs `tool` with `args` unless it is turned off. `help` and `version`
+/// mean the same in every tool, and an off tool refuses them too.
+fn gated(tool: &tools::Tool, args: Vec<OsString>, switches: &Switches) -> ExitCode {
+    match gate::check(tool.name, &args, switches) {
+        Verdict::Run => {}
+        Verdict::Quiet => return ExitCode::SUCCESS,
+        Verdict::Refuse(message) => {
+            eprintln!("{message}");
+            return ExitCode::FAILURE;
+        }
+    }
+    match shared::shared(&args) {
+        Some(shared::Shared::Help) => (tool.run)(vec![OsString::from("--help")]),
+        Some(shared::Shared::Version) => {
+            println!("{}", shared::version_line(tool.name));
+            ExitCode::SUCCESS
+        }
+        None => (tool.run)(args),
+    }
+}
+
 fn unknown(name: &str) -> ExitCode {
     eprintln!("beagle: unknown command `{name}` — run `beagle help` for the list");
     ExitCode::from(2)
-}
-
-fn print_help() {
-    println!(
-        "beagle {} — developer tools for the terminal\n",
-        env!("CARGO_PKG_VERSION")
-    );
-    println!("Usage: beagle <tool> [args…]\n");
-    println!("Tools:");
-    let width = tools::TOOLS.iter().map(|t| t.name.len()).max().unwrap_or(0);
-    for t in tools::TOOLS {
-        println!("  {:width$}  {}", t.name, t.about);
-    }
-    println!("\nThis binary:");
-    println!("  help [tool]          this list, or a tool's own help");
-    println!("  version [list]       print the version, or browse releases to install one");
-    println!("  update [--check]     update to the latest release (--version X.Y.Z for any)");
-    println!(
-        "  setup [--yes]        run every tool's one-time install steps (skills, hooks, store)"
-    );
-    println!("  doctor               check the setup, and find old binaries this one replaces");
-    println!("  events emit …        write a phone-notification event (e.g. from a Rex hook)");
 }

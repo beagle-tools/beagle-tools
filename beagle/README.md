@@ -14,10 +14,12 @@ tools:
 | `beagle standup` | Standup reports: an overview, then a short write-up per ticket ([`../standup/`](../standup/README.md)) |
 | `beagle tandem` | Review PRs in a terminal queue (no arguments opens the TUI; `add`, `list`, `claim`, `ingest`, `fail`), read Tandem's local review data as JSON, and queue reviews ([`../tandem/docs/CLI.md`](../tandem/docs/CLI.md)) |
 
-`beagle` itself answers six commands of its own: `help`, `version`,
-`update`, `setup`, `doctor` and `events` (`beagle events emit …` writes a
+`beagle` itself answers seven commands of its own: `help`, `version`,
+`update`, `setup`, `doctor`, `events` (`beagle events emit …` writes a
 phone-notification event, e.g. from a Rex hook:
-[`../docs/serve-push.md`](../docs/serve-push.md#rex)). Everything else is a
+[`../docs/serve-push.md`](../docs/serve-push.md#rex)) and `features`
+(`beagle features off rca` turns a whole tool off: it refuses to run and
+leaves `beagle help`; `beagle features` lists them). Everything else is a
 tool.
 
 ## Quick start

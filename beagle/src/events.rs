@@ -36,7 +36,8 @@ Options:
   --rex-block-id <id>      rex: the output block (`block:…`)
   --rex-host <label>       rex: which machine sent it
 
-BEAGLE_EVENTS=0 checks the arguments but writes nothing.
+BEAGLE_EVENTS=0 checks the arguments but writes nothing. A tool turned off
+with `beagle features off <tool>` gets nothing written either (exit 0).
 
 Example:
   printf 'Allow edit to src/lib.rs?' | beagle events emit --tool rex \\
@@ -69,6 +70,11 @@ fn emit_cmd(args: &[String]) -> ExitCode {
         Ok(e) => e,
         Err(message) => return usage(&message),
     };
+    // Hooks call this; an off tool's events are dropped without a word, so
+    // the hook never fails or prints (`beagle features off <tool>`).
+    if !beagle_utils::features::Switches::load_default().is_on(&e.tool) {
+        return ExitCode::SUCCESS;
+    }
     let record = match emit::record_now(e) {
         Ok(record) => record,
         Err(message) => return usage(&message),
