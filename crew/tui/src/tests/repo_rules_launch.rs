@@ -243,7 +243,7 @@ fn rules_parses_and_only_the_user_picks_a_config() {
     assert!(p(&["rules", "a", "b"]).is_err());
     assert!(p(&["rules", "--nope"]).is_err());
     let with = p(&["rules", "--config", "x.toml"]).unwrap();
-    assert!(crate::authority::authorize(&with, crate::lead::Actor::User).is_ok());
+    assert!(crate::authority::authorize(&with, crate::lead::Actor::User, None).is_ok());
 }
 
 #[test]
