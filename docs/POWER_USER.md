@@ -84,7 +84,7 @@ map.
 | `beagle doctor` | Read-only checks: old binaries on `PATH`, `gh`, `tmux`, skills, hooks, serve, push, a leftover lid setting |
 | `beagle events emit …` | Write a push event to the spool (today only `--tool rex`; [§12](#12-beagle-events-emit)) |
 | `beagle agent` | agentd: `top` (the default), `apply`, `get`, `run`, `logs`, `resume`, `kill`, `attach`, `status`, `errors`, `daemon`, `examples list`/`examples install <name>` (ready-made projects: demo, baseline, recap); `-j <job> -p k=v` runs a job |
-| `beagle crew` | Status with no arguments (`--json` too), plus `manager`, `start`/`lead`/`stop`, `stop --all`/`unstop`, `audit`, `watch` (`install`/`uninstall`/`status`), `sweep`, `config check`; leads run `ready`, `brain write`, `worker run`/`resume` ([§14](#run-one-chat-over-every-project-crew)) |
+| `beagle crew` | The live TUI with no arguments on a terminal (else the status table; `status [--json]`), plus `manager`, `start`/`lead`/`stop`, `stop --all`/`unstop`, `audit`, `watch` (`install`/`uninstall`/`status`), `sweep`, `config check`; leads run `ready`, `brain write`, `worker run`/`resume` ([§14](#run-one-chat-over-every-project-crew)) |
 | `beagle rca` | The TUI, plus `new`, `list`, `status`, `log`, `pr`, `ticket`, `handoff`, `archive`, `export`, `skill`, `agent`, `agentd` and more |
 | `beagle recap` | The TUI, plus `new`, `refresh`, `list`, `sync`, `show`, `comments`, `path`, `archive`, `merge-check`, `guide` |
 | `beagle scout` | The TUI, plus `list`, `show`, `root`, `init`, `new`, `task …`, `log`, `watch`, `hook`, `notify`, `skill` |
@@ -715,7 +715,7 @@ come from `~/.config/beagle/crew.toml`. One-time setup, then daily use:
 ```sh
 beagle crew setup                        # once: crew.toml (starter), skill, gitleaks, watcher, folder trust (you click)
 beagle crew manager                      # the chat; ask it "what's going on?" or "start a lead for alpha"
-beagle crew                              # the same status in a terminal: leads, tasks, Waiting on you
+beagle crew                              # live: leads, tasks, Waiting on you, the audit; keys to jump, start, stop
 beagle crew stop --all                   # the kill switch; beagle crew unstop to allow starts again
 beagle crew audit --since 1d             # everything crew did, and who asked
 ```

@@ -10,6 +10,11 @@ waits on Rex or scout. Every action that changes something asks first,
 runs on a background thread, shows `⟳` in the footer while it runs, and is
 written to crew's audit log like the same command typed in a shell.
 
+Built from this design in scout project `crew-tui` (tasks 04–07); how to use
+it is in [`../README.md`](../README.md#where-everything-stands-beagle-crew).
+Where the build differs from the mockups below, "As built" at the end says
+how.
+
 ## Main screen
 
 One list, in three parts: what is waiting on you, every open project's
@@ -170,7 +175,7 @@ TUI:
 | `?` | help |
 | `q`, `Q`, `ctrl-c` | quit |
 | `r` | refresh now |
-| `/` | filter (leads list, audit) |
+| `/` | filter the Audit tab (from either tab) |
 | `o` | show the project in scout (`beagle scout show` in a pager), as `beagle sandbox` does |
 | `y`, `Y`, `i` | copy the line, the URL (a PR), the id (project, session or run) |
 | `E` | not used: tasks are edited in scout, not here |
@@ -204,14 +209,29 @@ No key writes to GitHub, so none of the reserved capitals (`A` `M` `P` `D`
 - **Stop now.** `s` always stops gracefully; `beagle crew stop <p> --now`
   stays on the command line.
 
-## Open questions
+## As built
 
-1. **Session tab:** a live `rex capture` of the lead's pane (above), or the
-   transcript as scout renders it (`<scout project>/sessions/<id>.<task>.log`,
-   fresh only while scout's hooks run)? Proposed: the capture.
-2. **`t` across Rex sessions:** if the TUI runs outside Rex session `crew`,
-   does `rex window focus -s crew <id>` bring it to the front? Checked in
-   the live test (task 09); if not, `t` says which session to switch to.
-3. **Opening a sandbox run:** `beagle sandbox` can't open one run by id, so
-   the worker view is crew's own (status, PRs, checkpoint) plus `v` for its
-   log. Enough?
+- **Header**: the counts read `N projects · A alive · W waiting`, and drop
+  out on a terminal too narrow for them; a late watcher reads `● 8m ago,
+  late` in red, a missing one `✗ not running`.
+- **`Tab` on the list** switches Crew and Audit (`1`, `2`); in a lead's
+  detail it cycles that detail's tabs (`1`–`4`). `esc` on Audit goes back
+  to Crew. The manager row has no detail.
+- **`/`** filters the Audit tab only; filtering the leads list wasn't
+  built, and closed projects still don't show (they aren't in the status
+  report).
+- **Audit times** show to the minute (`12-14 20:41`); `enter` shows the
+  record with its seconds. The tab reads the log on its own thread every
+  5 s while open, rotated files too.
+- **On the Audit tab** the action keys are refused (they'd act on a lead
+  you can't see).
+
+The open questions, answered:
+
+1. **Session tab**: a live `rex capture` of the lead's pane, as proposed.
+2. **`t` across Rex sessions**: crew focuses the window, then asks the Rex
+   app to show it, which works only with Rex → Settings → General → Remote
+   Control on; otherwise the footer says which session and window to
+   switch to.
+3. **Opening a sandbox run**: crew's own worker view plus `v` for the
+   runner log, as proposed.
