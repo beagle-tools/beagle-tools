@@ -238,6 +238,7 @@ dependencies = [
  "beagle-standup",
  "beagle-tui",
  "beagle-utils",
+ "serde",
  "serde_json",
  "tandem-cli",
  "tempfile",
@@ -410,6 +411,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "toml",
  "tracing",
  "tracing-subscriber",
 ]

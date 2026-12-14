@@ -103,7 +103,16 @@ tool may be named after one:
   `events/<tool>.jsonl` for `beagle serve` to push, for a tool with no
   crate here (Rex, from a Claude Code hook). The record shape and append
   are `beagle_utils::events`; the tool/kind check and default text are
-  `beagle_serve::push::emit` (`../docs/serve-push.md`, "Rex").
+  `beagle_serve::push::emit` (`../docs/serve-push.md`, "Rex"). An event
+  for a tool that is turned off is dropped (exit 0).
+- `features [list|on|off] [--dry-run] [--force] [--json]`
+  (`features/`): the only writer of `features.toml`, under
+  `$XDG_STATE_HOME/beagle/features/features.lock`. The registry, the
+  file, the on/off rules and the JSON are `beagle_utils::features`. The
+  dispatcher's gate (`features/gate.rs`) refuses an off tool (exit 1,
+  naming `beagle features on <tool>`), except `beagle scout hook`
+  (quiet exit 0) and the launchd daemons (still run; to idle later), and
+  `help.rs` leaves off tools out of `beagle help` with one `Off: …` line.
 
 **Tools never update themselves under `beagle`.** One tool's download
 would replace every other tool in the binary, so under `beagle` a tool has

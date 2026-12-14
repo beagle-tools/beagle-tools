@@ -131,7 +131,9 @@ mod tests {
     use super::*;
 
     /// Names `beagle` itself answers before looking up a tool (`main.rs`).
-    const BUILTINS: &[&str] = &["help", "version", "update", "doctor", "setup"];
+    const BUILTINS: &[&str] = &[
+        "help", "version", "update", "setup", "doctor", "events", "features",
+    ];
 
     #[test]
     fn tools_are_unique_sorted_and_never_shadow_a_builtin() {
@@ -143,6 +145,18 @@ mod tests {
         for name in names {
             assert!(!BUILTINS.contains(&name), "`{name}` is a builtin");
         }
+    }
+
+    #[test]
+    fn every_tool_is_a_feature_and_the_builtins_are_always_on() {
+        for tool in TOOLS {
+            assert!(
+                beagle_utils::features::find(tool.name).is_some(),
+                "{} needs an entry in beagle_utils::features::FEATURES",
+                tool.name
+            );
+        }
+        assert_eq!(BUILTINS, beagle_utils::features::ALWAYS_ON);
     }
 
     #[test]
