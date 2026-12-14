@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! Claude's token stored? ── no ─▶ blocked_auth (exit 10)
+//! the plan names `as <login>`? ── not stored ─▶ blocked_auth, one line with the fix
 //! GitHub needed? (the plan has `## PRs`, or the last attempt stopped
 //!                 blocked_auth on `github:`)
 //!   ─▶ stored logins: the plan's `as <login>` (must be on the list) or
@@ -58,6 +59,9 @@ pub(crate) fn github(
     mint_app: &dyn Fn(Credentials) -> Result<(), String>,
 ) -> Result<(), String> {
     let fail = |e: String| format!("github: {e}\n  {HINT}");
+    if let Some(n) = named {
+        stored(store, n)?;
+    }
     match logins::for_plan(store, named).map_err(fail)? {
         Some(login) => user::grant(gh, &login).map(|_| ()).map_err(fail),
         None => match github::load(store) {
@@ -67,6 +71,19 @@ pub(crate) fn github(
             )),
             Err(e) => Err(fail(e)),
         },
+    }
+}
+
+/// `login`, which the plan names (`as <login>`), is a stored login. `Err`
+/// is one line, `github: …`, with the command that stores it.
+pub(crate) fn stored(store: &dyn SecretStore, login: &str) -> Result<(), String> {
+    let list = logins::load(store).map_err(|e| format!("github: {e}"))?;
+    match list.for_plan(Some(login)) {
+        Ok(_) => Ok(()),
+        Err(_) => Err(format!(
+            "github: `{login}` has no stored credentials in the sandbox ({}): run `beagle sandbox auth set-github-user {login}`",
+            list.summary()
+        )),
     }
 }
 
@@ -105,10 +122,11 @@ pub(crate) fn check(plan_text: &str, repo: &str, parent: Option<&State>) -> Resu
         &SsoCli::default(),
         OffsetDateTime::now_utc(),
     )?;
-    if !needs_github(plan_text, parent) {
-        return Ok(());
-    }
     let named = super::plan_info::Repo::from_plan(plan_text)?.login;
+    if !needs_github(plan_text, parent) {
+        // A login the plan names must be stored, PRs or not.
+        return named.map_or(Ok(()), |n| stored(&github::keychain(), &n));
+    }
     let repo = github::Repo::parse(repo)?;
     let mint = |app: Credentials| {
         let http = github::token::Reqwest::new()?;

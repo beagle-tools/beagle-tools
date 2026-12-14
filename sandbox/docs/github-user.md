@@ -66,8 +66,11 @@ Without `as <login>` the run uses the default. `plan check` refuses an
 `as` with no login after it, something that isn't a login, or more than
 one `as`, so a typo never falls back to the default. At start (and on
 resume) the run refuses, as `blocked_auth`, a login that isn't on the
-stored list, and a plan that names none when there is no default. Nothing
-is guessed.
+stored list (whether or not the plan opens PRs, in one line: "`<login>`
+has no stored credentials in the sandbox (…): run `beagle sandbox auth
+set-github-user <login>`"), and a plan that names none when there is no
+default. Nothing is guessed. `beagle crew worker run` writes the lead's
+repo login here for you (`crew/README.md`, repo rules).
 
 ## 4. Protect the default branch anyway
 

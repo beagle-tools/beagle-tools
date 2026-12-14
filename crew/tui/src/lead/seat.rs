@@ -78,3 +78,17 @@ impl<'a> Seat<'a> {
         }
     }
 }
+
+/// `--name`, `--model` and (when set) `--effort` for `rec`'s window.
+pub(super) fn name_model_effort(rec: &LeadRecord) -> Vec<String> {
+    let mut v = vec![
+        "--name".to_owned(),
+        rec.name.clone(),
+        "--model".to_owned(),
+        rec.model.clone(),
+    ];
+    if let Some(e) = &rec.effort {
+        v.extend(["--effort".to_owned(), e.clone()]);
+    }
+    v
+}

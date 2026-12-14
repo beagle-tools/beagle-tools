@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 
 use super::limits::auto_restarts_today;
+use super::seat::name_model_effort;
 use super::seat::Seat;
 use super::trust::again_command;
 use super::window::{trust_message, WaitError, Waiting};
@@ -292,13 +293,14 @@ impl Crew<'_> {
         launch: &Launch<'_>,
         policy: &crate::repo_rules::Policy,
     ) -> Result<u32, String> {
-        let hooks = self.install_guard(policy)?;
         let project = rec.project.clone();
         let seat = if Seat::of(rec) == Seat::Manager {
             Seat::Manager
         } else {
             Seat::Lead(&project)
         };
+        let token = self.apply_identity(seat, &rec.session_id, policy, &rec.dir)?;
+        let hooks = self.install_guard(policy)?;
         if let Seat::Lead(p) = seat {
             self.audit_rules(p, &rec.session_id, policy);
         }
@@ -323,6 +325,7 @@ impl Crew<'_> {
             Some(self.state.root()),
         );
         argv.extend(crate::rules::pin(rules, &self.beagle()).args());
+        let argv = super::gh_user::with_token(argv, token);
         let mut spec = WindowSpec {
             session: String::new(),
             label: rec.window_label.clone(),
@@ -383,17 +386,4 @@ impl Crew<'_> {
             Err(e) => Some(format!("warning: scout task attach {task}: {e}")),
         }
     }
-}
-
-fn name_model_effort(rec: &LeadRecord) -> Vec<String> {
-    let mut v = vec![
-        "--name".to_owned(),
-        rec.name.clone(),
-        "--model".to_owned(),
-        rec.model.clone(),
-    ];
-    if let Some(e) = &rec.effort {
-        v.extend(["--effort".to_owned(), e.clone()]);
-    }
-    v
 }

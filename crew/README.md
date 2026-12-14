@@ -269,9 +269,39 @@ count. Examples: `acme/*` with `never` for a work org, `you/dotfiles` with
 `push-main` for a repo only you use.
 
 ```sh
-beagle crew rules              # every [projects.*]: repo, matching file, mode
+beagle crew rules              # every [projects.*]: repo, matching file, mode, login
 beagle crew rules alpha        # one project (or one started with --dir)
 ```
+
+**Which GitHub login a repo uses.** Three optional header fields make a
+lead (and its sandboxed workers) act as one of the accounts signed in to
+`gh`, without `gh auth switch`:
+
+```markdown
++++
+match = "acme/*"
+merge = "never"
+gh_user = "your-login"                         # a login in `gh auth status`
+git_name = "Your Name"                         # optional; default: the login
+git_email = "you@example.com"                  # optional; default: <id>+your-login@users.noreply.github.com
++++
+```
+
+When it opens the lead's window crew checks the login is in `gh auth
+status` (else it refuses with "`your-login` isn't signed in to gh: run `gh
+auth login` and pick it"), sets the clone's repo-local `user.name` and
+`user.email`, and starts Claude through a small shell that puts `gh auth
+token --user your-login` into the session's `GH_TOKEN`, so `gh` and git's
+HTTPS pushes (through gh's credential helper) act as that login. The token
+is never in crew's files, the prompt, Rex's saved window or the audit log
+(`identity.applied` records the login). The noreply address's user id is
+asked once (`gh api users/<login>`, as that login) and kept in
+`<state>/gh-users.json`. `beagle crew worker run|resume` writes `as
+your-login` on the plan's `## Repo` line (replacing any login the lead
+wrote) and the same author as the plan's `author`; the sandbox refuses a
+login you haven't stored with `beagle sandbox auth set-github-user
+your-login`. Without `gh_user` nothing changes. `git_name`/`git_email`
+alone (both) set only the clone's git author.
 
 Crew reads the rules each time it starts or resumes a lead. A resumed lead
 keeps the prompt it started with (crew warns; `beagle crew lead <project>

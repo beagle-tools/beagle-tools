@@ -26,6 +26,7 @@ fn rule(pattern: &str, merge: Merge, admin: bool) -> RuleFile {
         pattern: pattern.to_owned(),
         merge,
         admin,
+        identity: None,
         body: "- Squash merge.".to_owned(),
     }
 }

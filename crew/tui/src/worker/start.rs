@@ -32,7 +32,7 @@ impl Crew<'_> {
                 ))
             }
         };
-        let text = self.worker_plan(plan)?;
+        let text = self.worker_plan(&project, plan)?;
         let _lock = self.lock(&project)?;
         let mut rec = self
             .state
@@ -120,7 +120,7 @@ impl Crew<'_> {
         if !valid_sandbox_id(id) {
             return Err(format!("not a sandbox id: {id:?}"));
         }
-        let text = plan.map(|p| self.worker_plan(p)).transpose()?;
+        let text = plan.map(|p| self.worker_plan(&project, p)).transpose()?;
         let _lock = self.lock(&project)?;
         let mut rec = self
             .state
@@ -259,8 +259,9 @@ impl Crew<'_> {
         Ok((caller.project, caller.task))
     }
 
-    /// The plan's text with `[roles.sandbox_worker]`'s model and effort.
-    fn worker_plan(&self, plan: &Path) -> Result<String, String> {
+    /// The plan's text with `[roles.sandbox_worker]`'s model and effort,
+    /// run as the lead's repo identity ([`Self::worker_identity`]).
+    fn worker_plan(&self, project: &str, plan: &Path) -> Result<String, String> {
         let meta = std::fs::metadata(plan).map_err(|e| format!("{}: {e}", plan.display()))?;
         if !meta.is_file() || meta.len() > MAX_PLAN {
             return Err(format!(
@@ -269,7 +270,34 @@ impl Crew<'_> {
             ));
         }
         let text = std::fs::read_to_string(plan).map_err(|e| format!("{}: {e}", plan.display()))?;
-        crate::sandbox_plan::with_sandbox_worker_model(&text, self.config)
+        let text = crate::sandbox_plan::with_sandbox_worker_model(&text, self.config)?;
+        self.worker_identity(project, &text)
+    }
+
+    /// `text` as the identity of the rule file matching the lead's repo:
+    /// `as <gh_user>` on `## Repo` (whatever login the lead wrote) and
+    /// `author = "<git_name> <git_email>"`, the same author the lead's
+    /// commits carry. Unchanged when no rule (or no identity) matches.
+    fn worker_identity(&self, project: &str, text: &str) -> Result<String, String> {
+        let Some(dir) = self.state.read_lead(project)?.map(|r| r.dir) else {
+            return Ok(text.to_owned());
+        };
+        let policy = crate::repo_rules::resolve(self.config, self.config_path, project, &dir)
+            .map_err(|p| format!("repo rules: {}", p.join("; ")))?;
+        let Some(id) = policy.identity() else {
+            return Ok(text.to_owned());
+        };
+        let (name, email) = self.git_author(id)?;
+        let author = format!("{name} <{email}>");
+        let out = crate::sandbox_plan::with_identity(text, id.gh_user.as_deref(), Some(&author))?;
+        self.audit(
+            "identity.applied",
+            project,
+            None,
+            "ok",
+            json!({ "login": id.gh_user, "repo": policy.repo, "for": "worker" }),
+        );
+        Ok(out)
     }
 
     /// A copy of the plan in crew's state (`workers/plans/<uuid>/<name>`),

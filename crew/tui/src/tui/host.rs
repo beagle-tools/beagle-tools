@@ -102,4 +102,13 @@ impl Host for TuiHost {
     fn sandbox_state(&self, run_dir: &Path) -> Option<SandboxRun> {
         RealHost.sandbox_state(run_dir)
     }
+    fn gh_logins(&self) -> Result<Vec<String>, String> {
+        RealHost.gh_logins()
+    }
+    fn gh_user_id(&self, login: &str) -> Result<u64, String> {
+        RealHost.gh_user_id(login)
+    }
+    fn gh_path(&self) -> Option<PathBuf> {
+        RealHost.gh_path()
+    }
 }

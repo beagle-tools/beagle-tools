@@ -1,12 +1,14 @@
 //! The real [`ports`](crate::ports): the `rex` CLI, this machine, and
 //! `beagle scout`. Thin: each call is one bounded process or file read.
 
+mod gh;
 mod host;
 mod rex;
 mod sandbox;
 mod scout;
 mod terminal;
 
+pub use gh::logins_in;
 pub use host::{
     ancestors_in, folder_trusted_in, last_prompt_in, main_worktree, trusted_in, valid_sandbox_id,
     RealHost,

@@ -156,6 +156,12 @@ pub struct World {
     /// default) is a crew not running as `beagle`: sessions use plain
     /// `beagle`.
     pub beagle_bin: Option<PathBuf>,
+    /// The logins `gh auth status` lists.
+    pub gh_logins: Vec<String>,
+    /// GitHub user ids `gh api users/<login>` answers, by login.
+    pub gh_ids: BTreeMap<String, u64>,
+    /// Logins crew looked up with `gh api users/<login>`, in order.
+    pub gh_id_lookups: Vec<String>,
 }
 
 impl World {

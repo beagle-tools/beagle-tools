@@ -18,7 +18,7 @@ fakes = []
 
 [dependencies]
 # Tool rules shared with agentd (claude_tools), paths, bounded processes.
-beagle-utils = { workspace = true, features = ["events"] }
+beagle-utils = { workspace = true, features = ["events", "gh"] }
 # The TUI (`beagle crew` on a terminal): shared chrome, help and keymap.
 beagle-tui.workspace = true
 crossterm.workspace = true

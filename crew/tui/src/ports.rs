@@ -175,6 +175,14 @@ pub trait Host {
     fn sandbox_resume(&self, id: &str, plan: Option<&Path>) -> Result<(), String>;
     /// The run's `state.json` in `run_dir`, or `None` when it can't be read.
     fn sandbox_state(&self, run_dir: &Path) -> Option<SandboxRun>;
+    /// The logins gh is signed in with on github.com (`gh auth status`,
+    /// ignoring any `GH_TOKEN`/`GITHUB_TOKEN` in crew's own environment).
+    fn gh_logins(&self) -> Result<Vec<String>, String>;
+    /// `login`'s GitHub user id: `gh api users/<login>` with the token
+    /// `gh auth token --user <login>` gives (held in memory only).
+    fn gh_user_id(&self, login: &str) -> Result<u64, String>;
+    /// The `gh` (absolute) a lead's window gets its token from.
+    fn gh_path(&self) -> Option<PathBuf>;
 }
 
 /// A sandbox run `beagle sandbox run` started.

@@ -207,4 +207,21 @@ impl Host for FakeHost<'_> {
     fn sandbox_state(&self, run_dir: &Path) -> Option<SandboxRun> {
         self.0.borrow().sandbox_states.get(run_dir).cloned()
     }
+
+    fn gh_logins(&self) -> Result<Vec<String>, String> {
+        Ok(self.0.borrow().gh_logins.clone())
+    }
+
+    fn gh_user_id(&self, login: &str) -> Result<u64, String> {
+        let mut w = self.0.borrow_mut();
+        w.gh_id_lookups.push(login.to_owned());
+        w.gh_ids
+            .get(login)
+            .copied()
+            .ok_or_else(|| format!("gh api users/{login}: HTTP 404"))
+    }
+
+    fn gh_path(&self) -> Option<PathBuf> {
+        Some(PathBuf::from("/opt/fake/bin/gh"))
+    }
 }

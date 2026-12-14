@@ -230,14 +230,28 @@ fn a_plan_naming_no_login_runs_as_the_default() {
 fn a_login_not_on_the_list_is_refused_before_gh_is_asked() {
     let gh = FakeGh::new(Some("stranger"));
     let e = github(&two_logins(), &gh, Some("stranger"), &no_mint).unwrap_err();
-    assert!(
-        e.contains("`as stranger`, which is not a stored login"),
-        "{e}"
+    assert_eq!(
+        e,
+        "github: `stranger` has no stored credentials in the sandbox (octo-user (default), \
+         other-user): run `beagle sandbox auth set-github-user stranger`"
     );
-    assert!(e.contains("octo-user (default), other-user"), "{e}");
+    assert!(!e.contains('\n'), "one line");
     assert!(gh.calls.borrow().is_empty());
     let e = github(&Store::default(), &gh, Some("stranger"), &no_mint).unwrap_err();
-    assert!(e.contains("not a stored login (none stored)"), "{e}");
+    assert!(e.contains("(none stored): run `beagle sandbox"), "{e}");
+}
+
+#[test]
+fn a_named_login_must_be_stored_even_without_prs() {
+    use super::stored;
+    assert_eq!(stored(&two_logins(), OTHER), Ok(()));
+    assert_eq!(stored(&two_logins(), "OTHER-user"), Ok(()));
+    let e = stored(&Store::default(), "your-login").unwrap_err();
+    assert_eq!(
+        e,
+        "github: `your-login` has no stored credentials in the sandbox (none stored): run \
+         `beagle sandbox auth set-github-user your-login`"
+    );
 }
 
 #[test]

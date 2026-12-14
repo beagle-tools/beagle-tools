@@ -13,7 +13,7 @@ use crate::fakes::flag;
 use crate::repo_rules::cli::Args;
 
 /// Makes `dir` a git repo whose origin is `url`.
-fn origin(dir: &Path, url: &str) {
+pub(super) fn origin(dir: &Path, url: &str) {
     for args in [vec!["init", "-q"], vec!["remote", "add", "origin", url]] {
         let ok = Command::new("git")
             .args(&args)
@@ -27,13 +27,13 @@ fn origin(dir: &Path, url: &str) {
     }
 }
 
-fn rules_dir(h: &H) -> PathBuf {
+pub(super) fn rules_dir(h: &H) -> PathBuf {
     let dir = h.fx.path("crew").join("repos");
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-fn audit_lines(h: &H) -> Vec<serde_json::Value> {
+pub(super) fn audit_lines(h: &H) -> Vec<serde_json::Value> {
     std::fs::read_to_string(h.fx.path("state").join("audit.jsonl"))
         .unwrap_or_default()
         .lines()
@@ -184,7 +184,7 @@ fn resume_reapplies_the_current_rules() {
     assert!(!deny.contains("--admin"), "{deny}");
 }
 
-fn check(path: &Path) -> (ExitCode, String, String) {
+pub(super) fn check(path: &Path) -> (ExitCode, String, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = crate::config_check(path, &mut out, &mut err);
     (
