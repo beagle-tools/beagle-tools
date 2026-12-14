@@ -5,6 +5,7 @@
 use beagle_tui::chrome::Tone;
 
 use super::keys::Action;
+use super::open::{scout_show, Open};
 use super::CrewView;
 
 /// A row of the main list: waiting on you, then the leads, then the
@@ -28,12 +29,16 @@ enum Key {
 }
 
 /// What the shell does after a key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Effect {
     None,
     Quit,
     /// Ask the refresh thread for a build now.
     Reload,
+    /// Run `beagle <args>` in a pager, the TUI suspended.
+    Pager(Vec<String>),
+    /// Put this on the clipboard.
+    Copy(String),
 }
 
 /// Everything the screen shows and where the cursor is.
@@ -48,6 +53,10 @@ pub(crate) struct App {
     pub(crate) status: Option<(String, Tone)>,
     /// ctrl-d / ctrl-u step, set from the terminal's height.
     pub(crate) half_page: usize,
+    /// The lead detail, when one is open.
+    pub(crate) open: Option<Open>,
+    /// The Session tab's newest capture of the lead's pane.
+    pub(crate) session: Option<Result<String, String>>,
 }
 
 impl App {
@@ -123,6 +132,12 @@ impl App {
         if action != Action::None {
             self.status = None;
         }
+        match action {
+            Action::ForceQuit | Action::Quit => return Effect::Quit,
+            Action::Reload | Action::ToggleHelp => {}
+            _ if self.open.is_some() => return self.apply_open(action),
+            _ => {}
+        }
         let last = self.items().len().saturating_sub(1);
         let page = self.half_page.max(1);
         match action {
@@ -138,8 +153,64 @@ impl App {
                 return Effect::Reload;
             }
             Action::ToggleHelp => self.show_help = !self.show_help,
-            Action::None => {}
+            Action::Open => self.open_selected(),
+            Action::Scout => {
+                if let Some(p) = self.selected().and_then(|i| self.project_of(i)) {
+                    return Effect::Pager(scout_show(p));
+                }
+            }
+            Action::Copy | Action::CopyId => return self.copy_row(action == Action::CopyId),
+            Action::CopyUrl => return self.note("Y copies a PR: open a lead's Workers tab"),
+            _ => {}
         }
         Effect::None
+    }
+
+    /// Enter on the list: the lead's detail, on the waiting row's task.
+    fn open_selected(&mut self) {
+        let Some(view) = &self.view else {
+            return;
+        };
+        let (project, task) = match self.selected() {
+            Some(Item::Waiting(i)) => {
+                let w = &view.status.waiting_on_you[i];
+                (w.project.clone(), Some(w.task.id.clone()))
+            }
+            Some(Item::Lead(i)) => {
+                let p = &view.status.projects[i];
+                (p.project.clone(), p.task.as_ref().map(|t| t.id.clone()))
+            }
+            Some(Item::Manager) => {
+                self.note("the manager has no detail view");
+                return;
+            }
+            None => return,
+        };
+        self.open_project(&project, task.as_deref());
+    }
+
+    /// y / i on the list: the row's project and task, or its id.
+    fn copy_row(&mut self, id_only: bool) -> Effect {
+        let Some(view) = &self.view else {
+            return Effect::None;
+        };
+        let s = &view.status;
+        let (id, task) = match self.selected() {
+            Some(Item::Waiting(i)) => (
+                s.waiting_on_you[i].project.clone(),
+                Some(&s.waiting_on_you[i].task),
+            ),
+            Some(Item::Lead(i)) => (s.projects[i].project.clone(), s.projects[i].task.as_ref()),
+            Some(Item::Manager) => (s.manager.session_id.clone().unwrap_or_default(), None),
+            None => return Effect::None,
+        };
+        let line = match task {
+            Some(t) if !id_only => format!("{id} {}", t.id),
+            _ => id,
+        };
+        if line.is_empty() {
+            return self.note("nothing to copy here");
+        }
+        Effect::Copy(line)
     }
 }

@@ -99,6 +99,8 @@ pub struct TaskLine {
     pub status: String,
     /// The block reason, when blocked and the log gives one.
     pub question: Option<String>,
+    /// The task's `## Next steps` (its handoff), once filled in.
+    pub next_steps: Option<String>,
 }
 
 /// A sandboxed worker: crew's record of it and the run's own state.
@@ -217,6 +219,7 @@ fn tasks(dir: &Path, lines: &[log::LogLine]) -> Vec<TaskLine> {
                 .then(|| log::block_reason(lines, &id).map(|l| log::reason(l).to_owned()))
                 .flatten();
             Some(TaskLine {
+                next_steps: next_steps(path),
                 title: field("title").map(|t| names::clean(t, 200)),
                 id: names::clean(&id, 80),
                 status: names::clean(&status, 20),
@@ -224,4 +227,21 @@ fn tasks(dir: &Path, lines: &[log::LogLine]) -> Vec<TaskLine> {
             })
         })
         .collect()
+}
+
+/// The most of a task's next steps kept.
+const NEXT_STEPS_MAX: usize = 4000;
+
+/// The `## Next steps` section of a task file, without terminal codes;
+/// `None` while it still holds scout's `<Filled in …>` placeholder.
+fn next_steps(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let start = text.find("\n## Next steps\n")? + "\n## Next steps\n".len();
+    let body = &text[start..];
+    let body = body.find("\n## ").map_or(body, |end| &body[..end]).trim();
+    if body.is_empty() || body.starts_with("<Filled in") {
+        return None;
+    }
+    let clean = beagle_utils::events::strip_terminal(body);
+    Some(clean.chars().take(NEXT_STEPS_MAX).collect())
 }
