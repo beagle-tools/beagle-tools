@@ -354,7 +354,9 @@ stale lock. Lock order is always `leads.lock` then `<project>.lock`.
 > **Status: in progress (scout project `crew-work-dirs`).** Built:
 > `work_root`, `[projects.X] repo`, clone on start and setup, the
 > `.git/info/exclude` line, the prompt rule, cleanup on retire and sweep.
-> Left: tests on a live lead and moving today's `dir` leads. The findings behind it are in [`research/work-dirs.md`](research/work-dirs.md).
+> Checked end to end on a live lead (see the live check in
+> [`research/work-dirs.md`](research/work-dirs.md), which also has the
+> findings behind it). Left: moving today's `dir` leads.
 
 A folder where the user keeps real repos (`~/code/<owner>/`) only ever holds
 real repos. Every working copy a lead needs (its clone, a task's worktree)
