@@ -11,6 +11,7 @@ use crate::cli::{self, Command, PairOptions, PushCommand, SecretsCommand, ServeO
 use crate::config;
 use crate::conn::{Connections, Limits};
 use crate::error::{Error, Result};
+use crate::features::{Features, Switcher};
 use crate::push::devices::{self, DeviceStore};
 use crate::router::Ctx;
 use crate::service::Restart;
@@ -238,17 +239,26 @@ fn serve(opts: &ServeOptions, server_mode: Option<Hooks>) -> Result<()> {
     // with a log line saying what to do; it never stops serving.
     let sender: push::SharedSender = Arc::new(std::sync::Mutex::new(Box::new(push::HeldSender)));
     let alert = server_mode.map(|hooks| push::server_mode::Alert::system(hooks.read));
+    // features.toml, read per request and per push tick (re-parsed only
+    // when it changes), so a switch on the Mac needs no restart.
+    let features = Arc::new(Features::system());
     push::spawn(
         Arc::clone(&devices),
         Arc::clone(&sender),
         alert.transpose()?,
+        Arc::clone(&features),
     )?;
     let limits = Limits::default();
     let conns = Connections::new(limits.max);
     let mut ctx = Ctx::new(token, stores)
         .with_devices(Arc::clone(&devices))
         .with_push(Arc::clone(&sender))
-        .with_connections(conns.clone());
+        .with_connections(conns.clone())
+        .with_features(features);
+    match Switcher::system() {
+        Ok(switcher) => ctx = ctx.with_switcher(switcher),
+        Err(e) => eprintln!("beagle serve:   features: can't switch from the phone ({e})"),
+    }
     if let Some(hooks) = server_mode {
         ctx = ctx
             .with_server_mode(hooks.read)

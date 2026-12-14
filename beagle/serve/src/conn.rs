@@ -140,6 +140,14 @@ impl<S: Timeouts> Deadline<S> {
         }
     }
 
+    /// Gives the connection at least one more I/O timeout from now: called
+    /// once a request has been read and answered, so a slow answer (a
+    /// feature switch) can still be written. The client can't stretch it:
+    /// reading the request already ran against the deadline.
+    pub fn rearm(&mut self) {
+        self.until = self.until.max(Instant::now() + self.io_timeout);
+    }
+
     /// The time the next read or write may wait, or an error once the
     /// deadline has passed.
     fn budget(&mut self) -> io::Result<Duration> {

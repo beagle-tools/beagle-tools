@@ -3,6 +3,7 @@
 
 pub mod agent;
 pub mod devices;
+pub mod features;
 pub mod rca;
 pub mod recap;
 pub mod rex;

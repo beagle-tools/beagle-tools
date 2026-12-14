@@ -33,6 +33,7 @@ mod cli;
 pub mod config;
 pub mod conn;
 pub mod error;
+pub mod features;
 pub mod http;
 pub mod launchd;
 pub mod pair;
