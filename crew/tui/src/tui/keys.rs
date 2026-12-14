@@ -3,7 +3,7 @@
 //! The standard keymap (`beagle_tui::keymap`, `docs/CODING_STANDARDS.md`
 //! "Terminal UIs") comes first: `o` shows the project in scout, as
 //! `beagle sandbox` does, and `v` a worker's runner log. Crew's actions
-//! (`t R s F ! u`) arrive with task 06.
+//! are `t R s F ! u`: no GitHub-write capital (`A M P D X`) is bound.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -37,6 +37,18 @@ pub(crate) enum Action {
     CopyUrl,
     /// i: the id (project, session or run).
     CopyId,
+    /// t: jump to the seat's Rex window.
+    Jump,
+    /// R: start or resume (asks first).
+    Start,
+    /// s: stop the seat, or the selected run (asks first).
+    Stop,
+    /// F: stop and start a new session (asks first).
+    Fresh,
+    /// !: stop everything (asks first).
+    StopAll,
+    /// u: clear STOP (asks first).
+    Unstop,
     /// r: build the view now.
     Reload,
     ToggleHelp,
@@ -55,6 +67,15 @@ pub(crate) const HELP: &[(&str, &str)] = &[
     ("o", "the project in scout (beagle scout show, in a pager)"),
     ("v", "workers: the run's runner log (beagle sandbox logs)"),
     ("y / Y / i", "copy the line / the URL (a PR) / the id"),
+    ("t", "jump to the lead's (or manager's) window in Rex"),
+    ("R", "start the lead, or resume it (asks first)"),
+    (
+        "s",
+        "stop the lead with a handoff; on Workers, stop the run (asks first)",
+    ),
+    ("F", "fresh: stop it and start a new session (asks first)"),
+    ("!", "stop everything and latch STOP (asks first)"),
+    ("u", "clear STOP (asks first)"),
     ("r", "refresh now (the screen also refreshes every 2 s)"),
     ("?", "this help (any key closes)"),
     ("q / Q", "quit (ctrl-c too)"),
@@ -86,6 +107,12 @@ pub(crate) fn map_key(key: KeyEvent) -> Action {
         KeyCode::Char('k') | KeyCode::Up => Action::Up,
         KeyCode::Char('g') | KeyCode::Home => Action::Top,
         KeyCode::Char('G') | KeyCode::End => Action::Bottom,
+        KeyCode::Char('t') => Action::Jump,
+        KeyCode::Char('R') => Action::Start,
+        KeyCode::Char('s') => Action::Stop,
+        KeyCode::Char('F') => Action::Fresh,
+        KeyCode::Char('!') => Action::StopAll,
+        KeyCode::Char('u') => Action::Unstop,
         KeyCode::Char('r') => Action::Reload,
         KeyCode::Char('?') => Action::ToggleHelp,
         _ => Action::None,
