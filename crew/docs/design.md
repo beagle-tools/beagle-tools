@@ -372,9 +372,11 @@ stale lock. Lock order is always `leads.lock` then `<project>.lock`.
    window and stop. Dead → go to **Resume**. Never start a second one.
 3. Count live leads; refuse at `max_leads` (audit `limit.refused`).
 4. Resolve the folder and its real path. **Folder trust:** read
-   `~/.claude.json` → `projects["<real path>"].hasTrustDialogAccepted`. If it
-   is not `true`, refuse and tell the user to open `claude` once in that
-   folder. Crew never answers the trust dialog for the user.
+   `~/.claude.json` → `projects["<real path>"].hasTrustDialogAccepted` (or a
+   folder above it, up to its git repo's root: Claude Code ignores trust
+   given above the repo). If it is not `true`, refuse and tell the user to
+   open `claude` once in that folder. Crew never answers the trust dialog
+   for the user; a dialog that shows anyway leaves the lead `stopped`.
 5. Refuse if `lead-<project>` is a live session name (Names).
 6. Render the role prompt to `prompts/lead-<sha>.md`.
 7. Find or create the Rex session `crew`

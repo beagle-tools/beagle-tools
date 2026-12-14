@@ -34,7 +34,8 @@ fn a_lead_gets_the_built_in_denies_and_its_config() {
     assert!(r.deny.contains(&"Edit(//cfg/crew.toml)".to_owned()));
     // Crew's state (STOP, records, audit, the push guard) is not the lead's.
     assert!(r.deny.contains(&"Edit(//st/crew/**)".to_owned()));
-    assert!(r.deny.contains(&"Write(//st/crew/**)".to_owned()));
+    // `Write(<path>)` never matches in Claude Code; `Edit(<path>)` covers it.
+    assert!(!r.deny.iter().any(|d| d.starts_with("Write(")));
     assert!(r.allow.contains(&"Bash(beagle scout:*)".to_owned()));
     assert!(r.allow.contains(&"Bash(beagle crew ready:*)".to_owned()));
     assert!(!r.deny.contains(&"Edit".to_owned()));

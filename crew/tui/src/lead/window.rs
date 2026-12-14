@@ -156,8 +156,8 @@ fn shows_trust_dialog(screen: &str) -> bool {
 pub(super) fn trust_message(dir: &Path) -> String {
     format!(
         "Claude Code has not been trusted in {} yet. Run `claude` there once and accept \
-         \"trust this folder\", then start the lead again (crew never answers that dialog \
-         for you)",
+         \"trust this folder\", then run the crew command again (crew never answers \
+         that dialog for you)",
         dir.display()
     )
 }

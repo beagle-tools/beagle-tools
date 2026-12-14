@@ -272,3 +272,18 @@ fn brain_write_parses_its_brain_and_changes() {
         assert!(parse(args(bad)).is_err(), "{bad:?}");
     }
 }
+
+#[test]
+fn brain_write_help_shows_the_changes_format() {
+    // A lead in another repo can't read crew's docs (seen in the dry run).
+    for flag in ["--help", "-h"] {
+        assert_eq!(
+            parse(args(&["brain", "write", flag])),
+            Ok(Command::BrainWriteHelp)
+        );
+    }
+    let help = crate::brain::cli::HELP;
+    for word in ["\"kind\": \"add\"", "\"hubs\"", "\"patch\"", "base_sha256"] {
+        assert!(help.contains(word), "{word}");
+    }
+}

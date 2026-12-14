@@ -83,12 +83,11 @@ pub const BASE_DENY: &[&str] = &[
     // `gh pr review <n> --approve` puts the number first, past the shared
     // `gh pr review --approve` rule: approving is the user's.
     "Bash(gh pr review:*)",
+    // A path rule for file writes is spelled `Edit(…)`: it covers Write
+    // too, and Claude Code (2.1.306) warns that `Write(<path>)` never matches.
     "Edit(~/.claude/settings*)",
-    "Write(~/.claude/settings*)",
     "Edit(**/.claude/settings*)",
-    "Write(**/.claude/settings*)",
     "Edit(~/.config/beagle/crew.toml)",
-    "Write(~/.config/beagle/crew.toml)",
 ];
 
 /// Denied to leads only: starting, resuming and replacing sessions is the
@@ -144,11 +143,11 @@ pub fn tool_rules(
     if abs.is_absolute() {
         // `//` starts an absolute path in a Claude Code rule.
         let p = format!("/{}", abs.display());
-        push_all(&mut deny, [format!("Edit({p})"), format!("Write({p})")]);
+        push_all(&mut deny, [format!("Edit({p})")]);
     }
     if let Some(state) = state.map(crate::config::expand).filter(|s| s.is_absolute()) {
         let p = format!("/{}/**", state.display());
-        push_all(&mut deny, [format!("Edit({p})"), format!("Write({p})")]);
+        push_all(&mut deny, [format!("Edit({p})")]);
     }
     if let Some(role) = role {
         push_all(&mut allow, role.allow.iter().cloned());

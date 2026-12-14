@@ -315,7 +315,12 @@ fn folder_trust_is_never_answered() {
         !h.typed().iter().any(|t| t == "<enter>"),
         "nothing typed into the dialog"
     );
-    assert_eq!(h.record("alpha").state, LeadState::Dead);
+    // Stopped, not dead: the watcher must not retry a folder only the
+    // user can trust (the dry run saw it retry every 10 s).
+    assert_eq!(h.record("alpha").state, LeadState::Stopped);
+    let r = h.run(Actor::Watcher, |c| c.recover("alpha")).unwrap();
+    assert!(matches!(r, crate::lead::Recovery::Skipped), "{r:?}");
+    assert_eq!(h.windows(), 0);
 }
 
 #[test]

@@ -325,7 +325,13 @@ impl Crew<'_> {
             }
             Err(e) => {
                 let _ = self.rex.close_window(&session, &created.window_id);
-                rec.state = LeadState::Dead;
+                // The trust dialog needs the user: `stopped`, so the watcher
+                // doesn't retry it; anything else is a crash it may resume.
+                rec.state = if e == trust_message(&rec.dir) {
+                    LeadState::Stopped
+                } else {
+                    LeadState::Dead
+                };
                 rec.pid = None;
                 let _ = seat.save(&self.state, rec);
                 Err(e)

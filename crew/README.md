@@ -90,10 +90,12 @@ the window is labelled `<project> · <NN> <task>` (or `· idle`). A resume is
   project, a slug outside `^[a-z0-9][a-z0-9-]{0,39}$`, `[limits]
   max_leads`, and a folder Claude Code hasn't been trusted in.
 - **Folder trust:** crew reads `~/.claude.json`
-  (`projects["<folder or one above>"].hasTrustDialogAccepted`) and refuses
-  an untrusted folder, telling you to run `claude` there once. It never
+  (`projects["<folder or one above>"].hasTrustDialogAccepted`, but not above
+  the folder's git repo: Claude Code still asks there) and refuses an
+  untrusted folder, telling you to run `claude` there once. It never
   answers the dialog for you; if the dialog shows anyway, crew closes the
-  window and says so.
+  window, says so, and marks the lead `stopped` so the watcher doesn't
+  retry it.
 - **Restarts:** the user may always resume; the manager and the watcher
   only `[leads] max_restarts_per_day` times in 24 hours.
 - **Stop** types `[crew] Stopping: …` and waits up to `[leads]
