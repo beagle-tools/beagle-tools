@@ -170,7 +170,8 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     };
     let mut out = io::stdout().lock();
     let mut err = io::stderr().lock();
-    if let Err(e) = authority::authorize(&command, authority::caller()) {
+    let state = state::StateDir::default_root().map(state::StateDir::new);
+    if let Err(e) = authority::authorize(&command, authority::caller(), state.as_ref()) {
         eprintln!("{PROGRAM}: {e}");
         return ExitCode::FAILURE;
     }

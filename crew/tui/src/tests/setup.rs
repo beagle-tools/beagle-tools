@@ -252,13 +252,15 @@ fn setup_parses_and_only_the_user_fixes() {
         check: true,
         config: None,
     });
+    let tmp = tempfile::tempdir().unwrap();
+    let state = StateDir::new(tmp.path());
     for actor in [Actor::Lead, Actor::Manager, Actor::Watcher] {
         assert!(
-            crate::authority::authorize(&fix, actor).is_err(),
+            crate::authority::authorize(&fix, actor, Some(&state)).is_err(),
             "{actor:?}"
         );
         assert!(
-            crate::authority::authorize(&check, actor).is_ok(),
+            crate::authority::authorize(&check, actor, Some(&state)).is_ok(),
             "{actor:?}"
         );
     }
