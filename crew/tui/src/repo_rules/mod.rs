@@ -13,10 +13,13 @@
 
 pub mod cli;
 mod file;
+mod identity;
 
 use std::path::{Path, PathBuf};
 
 use crate::config::Config;
+
+pub use identity::{noreply, valid_email, valid_login, Identity};
 
 pub use file::{
     find, load_dir, origin, parse, repo_of_url, sanitise, Merge, RuleFile, MAX_BODY, MAX_FILE,
@@ -126,6 +129,9 @@ impl Policy {
                  it to when-ready.)\n",
             );
         }
+        if let Some(id) = &file.identity {
+            out.push_str(&identity_prompt(id));
+        }
         if !file.body.is_empty() {
             out.push('\n');
             out.push_str(&file.body);
@@ -154,7 +160,33 @@ impl Policy {
             ),
             Merge::PushMain => "push-main (push the default branch, no PRs)".to_owned(),
         };
-        format!("{repo}: {source} → {mode}")
+        let identity = self
+            .file
+            .as_ref()
+            .and_then(|f| f.identity.as_ref())
+            .map(|i| format!("; {}", i.describe()))
+            .unwrap_or_default();
+        format!("{repo}: {source} → {mode}{identity}")
+    }
+
+    /// The identity the matched rule file sets, if any.
+    pub fn identity(&self) -> Option<&Identity> {
+        self.file.as_ref()?.identity.as_ref()
+    }
+}
+
+/// The prompt's lines on the rule file's identity.
+fn identity_prompt(id: &Identity) -> String {
+    match &id.gh_user {
+        Some(login) => format!(
+            "\nIdentity: crew runs your `gh` and `git` as the GitHub login `{login}` \
+             (`GH_TOKEN` in your session) and set this clone's git author. Never run `gh auth \
+             switch`, `gh auth login` or `gh auth token`, never change git's `user.*` \
+             config, and never print the token.\n"
+        ),
+        None => "\nIdentity: crew set this clone's git author. Never change git's `user.*` \
+                 config.\n"
+            .to_owned(),
     }
 }
 

@@ -372,4 +372,16 @@ impl Host for RealHost {
     fn sandbox_state(&self, run_dir: &Path) -> Option<SandboxRun> {
         super::sandbox::state(run_dir)
     }
+
+    fn gh_logins(&self) -> Result<Vec<String>, String> {
+        super::gh::logins()
+    }
+
+    fn gh_user_id(&self, login: &str) -> Result<u64, String> {
+        super::gh::user_id(login)
+    }
+
+    fn gh_path(&self) -> Option<PathBuf> {
+        super::gh::path()
+    }
 }

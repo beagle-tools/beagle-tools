@@ -23,6 +23,80 @@ pub fn with_sandbox_worker_model(plan: &str, config: &Config) -> Result<String, 
     set_frontmatter(plan, &[("model", model), ("effort", effort)])
 }
 
+/// `plan` run as the lead's repo identity: `login` written as `as <login>`
+/// on its `## Repo` line (replacing any login the plan named) and
+/// `author` (`Name <email>`) as its frontmatter's `author`. `Err` as
+/// [`with_sandbox_worker_model`], or when there is no `## Repo` to name
+/// the login on.
+pub fn with_identity(
+    plan: &str,
+    login: Option<&str>,
+    author: Option<&str>,
+) -> Result<String, String> {
+    let plan = set_frontmatter(plan, &[("author", author)])?;
+    match login {
+        Some(login) => repo_as(&plan, login),
+        None => Ok(plan),
+    }
+}
+
+/// `plan` with every `as <word>` taken out of its `## Repo` section and
+/// `, as <login>` put at the end of the section's first line.
+fn repo_as(plan: &str, login: &str) -> Result<String, String> {
+    let mut lines: Vec<String> = plan.split_inclusive('\n').map(str::to_owned).collect();
+    let heading = lines
+        .iter()
+        .position(|l| l.trim_end() == "## Repo")
+        .ok_or("the plan has no `## Repo` to name the login on")?;
+    let end = lines[heading + 1..]
+        .iter()
+        .position(|l| l.starts_with("## "))
+        .map_or(lines.len(), |i| heading + 1 + i);
+    let mut first = None;
+    for (i, line) in lines.iter_mut().enumerate().take(end).skip(heading + 1) {
+        let newline = &line[line.trim_end_matches(['\r', '\n']).len()..];
+        let newline = newline.to_owned();
+        let text = without_as(line.trim_end_matches(['\r', '\n']));
+        *line = format!("{text}{newline}");
+        if first.is_none() && !text.trim().is_empty() {
+            first = Some(i);
+        }
+    }
+    let i = first.ok_or("the plan's `## Repo` is empty")?;
+    let newline = lines[i][lines[i].trim_end_matches(['\r', '\n']).len()..].to_owned();
+    let text = lines[i]
+        .trim_end_matches(['\r', '\n'])
+        .trim_end()
+        .to_owned();
+    lines[i] = format!("{text}, as {login}{newline}");
+    Ok(lines.concat())
+}
+
+/// `line` without any `as <word>` (any case), and without the `,` or
+/// space left dangling before it.
+fn without_as(line: &str) -> String {
+    let words: Vec<&str> = line.split(' ').collect();
+    let mut kept: Vec<&str> = Vec::new();
+    let mut skip = false;
+    for (i, w) in words.iter().enumerate() {
+        if skip {
+            skip = false;
+            continue;
+        }
+        let bare = w.trim_matches(|c: char| matches!(c, ',' | '`' | '.' | ';' | '(' | ')'));
+        if bare.eq_ignore_ascii_case("as") && i + 1 < words.len() {
+            skip = true;
+            continue;
+        }
+        kept.push(w);
+    }
+    kept.join(" ")
+        .trim_end()
+        .trim_end_matches(',')
+        .trim_end()
+        .to_owned()
+}
+
 /// `plan` with each `(key, Some(value))` set as a top-level string in its
 /// frontmatter: an existing top-level `key = …` line is replaced, else the
 /// line goes first. `None` leaves the key as it is.

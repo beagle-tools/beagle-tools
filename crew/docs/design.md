@@ -574,6 +574,58 @@ folder).
   `master` only for a remote URL ending in `<owner>/<repo>(.git)`; every
   other lead shares `<state>/githooks/`.
 
+**Repo identity.** Three optional header fields say which GitHub account
+a repo's work runs as:
+
+- `gh_user`: a login gh holds a token for (letters, digits and single
+  `-`, at most 39). Validated when the file is read; whether gh holds it is
+  checked at launch.
+- `git_name`: the commit author's name (no `<`, `>` or control
+  characters, at most 100). Default: the login.
+- `git_email`: the author's address (`user@host.tld`). Default: the
+  login's GitHub noreply address `<id>+<login>@users.noreply.github.com`;
+  the id comes from `gh api users/<login>`, asked once with that login's
+  token (held in crew's memory, handed to `gh` in its environment) and
+  cached in `<state>/gh-users.json`.
+- Without `gh_user`, `git_name` and `git_email` go together (or not at
+  all): they set only the clone's git author.
+
+At every lead start, resume and `--fresh` with a `gh_user`, before the
+window opens, crew:
+
+1. reads `gh auth status` (with `GH_TOKEN`, `GITHUB_TOKEN` and `GH_HOST`
+   cleared) and refuses the lead, in one line, when the login isn't there:
+   "`<login>` isn't signed in to gh: run `gh auth login` and pick it";
+2. sets the clone's repo-local `user.name` and `user.email`;
+3. starts the window as `/bin/sh -c '<token script>' beagle-crew-gh <gh>
+   <login> <claude …>`: the window's own shell runs `gh auth token
+   --hostname github.com --user <login>` (inherited tokens cleared), exports
+   it as `GH_TOKEN`, unsets `GITHUB_TOKEN`, and `exec`s Claude, which keeps
+   the pid crew waits on. The token never passes through crew, so it is in
+   no argument Rex saves (Rex's `--env` is stored with the terminal and is
+   not for secrets), file, prompt, log or audit line. A login that lost its
+   token in between ends the window with the same one line;
+4. audits `identity.applied` (`login`, `repo`; never a token).
+
+The lead's prompt says it runs as that login and never to run `gh auth
+switch`/`login`/`token`, change git's `user.*` or print the token. `gh` and
+git's HTTPS pushes (through gh's credential helper) use `GH_TOKEN`; an SSH
+`origin` still pushes with your SSH key. `gh auth switch` is never used, so
+other terminals keep gh's active account. Reports (`config check`, `beagle
+crew rules`) end each line with `; as <login>, git author <name> <email>`.
+
+Sandboxed workers: `beagle crew worker run|resume` (with `--plan`) resolve
+the lead's rule from its recorded folder and rewrite crew's copy of the
+plan: every `as <word>` in `## Repo` is dropped and `, as <gh_user>` goes
+at the end of its first line; the frontmatter's `author` becomes `"<name>
+<email>"` (as above), which the sandbox sets as `GIT_AUTHOR_*` and
+`GIT_COMMITTER_*` for every commit, `sbx-pr`'s stacked branches included.
+`identity.applied` is audited with `for = "worker"`. The sandbox runs `gh`
+with its stored login's token, so draft PRs come from that login; `beagle
+sandbox run`/`resume` refuse (`blocked_auth`, before anything starts) a
+plan whose `as <login>` isn't stored, PRs or not, in one line with
+`beagle sandbox auth set-github-user <login>`.
+
 **The `--admin` residual.** Claude Code's rules match how a command
 starts, so `Bash(gh pr merge --admin:*)` only catches `--admin` written
 first. Crew adds it plus `Bash(gh pr merge *--admin*)` (Claude Code's

@@ -1,7 +1,6 @@
-//! A lead's lifecycle (`crew/docs/design.md`, "Lead lifecycle"): `start`,
-//! `lead` (focus, resume, `--fresh`), `stop` and `ready`. Everything runs
-//! through [`Crew`], which holds the config and the [`ports`](crate::ports)
-//! so tests drive it with fakes.
+//! A lead's lifecycle (`crew/docs/design.md`, "Lead lifecycle"): `start`, `lead` (focus,
+//! resume, `--fresh`), `stop` and `ready`. Everything runs through [`Crew`], which holds
+//! the config and the [`ports`](crate::ports) so tests drive it with fakes.
 //!
 //! ```text
 //! start ──▶ STOP? slug? project open? ──▶ leads.lock ▶ <p>.lock
@@ -25,6 +24,7 @@
 mod cleanup;
 mod clone;
 mod fresh;
+pub(crate) mod gh_user;
 pub mod identity;
 mod killswitch;
 mod launch;

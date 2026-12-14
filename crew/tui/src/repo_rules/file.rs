@@ -53,6 +53,8 @@ pub struct RuleFile {
     pub merge: Merge,
     /// `admin`.
     pub admin: bool,
+    /// `gh_user`, `git_name`, `git_email` ([`super::Identity`]).
+    pub identity: Option<super::Identity>,
     /// The rules, sanitised: no control characters bar newline and tab.
     pub body: String,
 }
@@ -65,6 +67,9 @@ struct Header {
     merge: Merge,
     #[serde(default)]
     admin: bool,
+    gh_user: Option<String>,
+    git_name: Option<String>,
+    git_email: Option<String>,
 }
 
 /// Parses one rule file named `name`. `Err` says what is wrong.
@@ -89,6 +94,7 @@ pub fn parse(name: &str, text: &str) -> Result<RuleFile, String> {
             h.merge
         ));
     }
+    let identity = super::Identity::new(h.gh_user, h.git_name, h.git_email)?;
     let body = sanitise(body);
     if body.len() > MAX_BODY {
         return Err(format!(
@@ -101,6 +107,7 @@ pub fn parse(name: &str, text: &str) -> Result<RuleFile, String> {
         pattern,
         merge: h.merge,
         admin: h.admin,
+        identity,
         body,
     })
 }
