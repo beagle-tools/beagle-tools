@@ -1,15 +1,18 @@
 import BeaglePairing
 import BeaglePush
+import BeagleUI
 import UIKit
 import UserNotifications
 
-/// What lives as long as the app: the pairing, push notifications, and links waiting to open.
+/// What lives as long as the app: the pairing, push notifications, which tools are on (the
+/// features store), and links waiting to open.
 ///
 /// It is the app delegate because APNs hands the device token to one, and the notification
 /// center's delegate (taps, foreground banners) must be set before launch finishes.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
   let pairing: Pairing
   let push: Push
+  let features: FeatureStore
   let links = OpenedLinks()
 
   override init() {
@@ -19,6 +22,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
       pairing: setup.pairing, secrets: setup.secrets, authorizer: setup.authorizer,
       environment: Self.apnsEnvironment, topic: Bundle.main.bundleIdentifier ?? "",
       name: UIDevice.current.name)
+    features = FeatureStore(pairing: setup.pairing, defaults: setup.defaults)
     super.init()
     #if DEBUG
       (setup.authorizer as? DemoPushAuthorizer)?.push = push
@@ -40,31 +44,41 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   /// Keep it unchanged, so an existing pairing survives updates.
   static let keychainService = "dev.beagletools.beagle"
 
-  /// The pairing, where secrets live, and who asks iOS for push.
+  /// The pairing, where secrets live, who asks iOS for push, and the defaults the features store
+  /// caches in.
   ///
   /// UI tests launch with `-ui-testing` (a throwaway Keychain service and defaults suite, so they
   /// never see or change a real pairing) or `-demo-server` (Debug only: paired with the in-app
-  /// DemoServer, with a fake push permission and token).
+  /// DemoServer, with a fake push permission and token, and the throwaway defaults suite).
   private static func setup() -> (
-    pairing: Pairing, secrets: any SecretStore, authorizer: any PushAuthorizer
+    pairing: Pairing, secrets: any SecretStore, authorizer: any PushAuthorizer,
+    defaults: UserDefaults
   ) {
+    let suite = "dev.beagletools.beagle.uitests"
     #if DEBUG
       if CommandLine.arguments.contains("-demo-server") {
         let pairing = Pairing(tool: "scout", preview: DemoServer.link, session: DemoServer.session)
-        return (pairing, MemorySecretStore(), DemoPushAuthorizer())
+        return (pairing, MemorySecretStore(), DemoPushAuthorizer(), throwaway(suite))
       }
     #endif
     guard CommandLine.arguments.contains("-ui-testing") else {
       let keychain = Keychain(service: keychainService)
-      return (Pairing(tool: "scout", secrets: keychain), keychain, SystemPushAuthorizer())
+      return (
+        Pairing(tool: "scout", secrets: keychain), keychain, SystemPushAuthorizer(), .standard
+      )
     }
-    let suite = "dev.beagletools.beagle.uitests"
-    let defaults = UserDefaults(suiteName: suite) ?? .standard
-    defaults.removePersistentDomain(forName: suite)
+    let defaults = throwaway(suite)
     let keychain = Keychain(service: suite)
     try? keychain.delete(Pairing.tokenAccount)
     let pairing = Pairing(tool: "scout", secrets: keychain, defaults: defaults)
-    return (pairing, keychain, SystemPushAuthorizer())
+    return (pairing, keychain, SystemPushAuthorizer(), defaults)
+  }
+
+  /// The defaults suite `name`, emptied.
+  private static func throwaway(_ name: String) -> UserDefaults {
+    let defaults = UserDefaults(suiteName: name) ?? .standard
+    defaults.removePersistentDomain(forName: name)
+    return defaults
   }
 
   func application(

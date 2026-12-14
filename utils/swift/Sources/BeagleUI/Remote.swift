@@ -13,6 +13,8 @@ public struct Remote<Value> {
   public private(set) var value: Value?
   /// The last error, cleared by the next success.
   public private(set) var error: String?
+  /// The Mac's message when the last fetch found the tool turned off (`404 feature_off`).
+  public private(set) var off: String?
 
   /// Nothing loaded yet.
   public init() {}
@@ -38,8 +40,10 @@ public struct Remote<Value> {
     case .success(let new):
       value = new
       error = nil
+      off = nil
     case .failure(let failure):
       error = failure.localizedDescription
+      off = (failure as? APIError)?.featureOff
     case nil:
       break
     }
@@ -48,6 +52,8 @@ public struct Remote<Value> {
 
 /// Shows a Remote: a spinner until the first answer, the error with a retry
 /// when there's nothing to show, else the content (with any newer error on top).
+///
+/// A tool turned off on the Mac (`404 feature_off`) shows ``FeatureOffView`` instead.
 public struct RemoteContent<Value, Content: View>: View {
   let remote: Remote<Value>
   let retry: () async -> Void
@@ -65,7 +71,9 @@ public struct RemoteContent<Value, Content: View>: View {
 
   /// The view's content.
   public var body: some View {
-    if let value = remote.value {
+    if let off = remote.off {
+      FeatureOffView(message: off, turnedOn: retry)
+    } else if let value = remote.value {
       VStack(spacing: 0) {
         if let error = remote.error {
           Label(error, systemImage: "exclamationmark.triangle")

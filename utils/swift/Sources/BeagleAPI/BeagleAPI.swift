@@ -62,21 +62,25 @@ public struct BeagleAPI: Sendable {
 
   /// Sends a request with a JSON body and decodes the JSON answer.
   ///
-  /// `body` is `nil` for no body; `decoder` defaults to ``decoder``. Failures are ``APIError``s.
-  /// Only the push endpoints (docs/serve-push.md) and server-mode extend write.
+  /// `body` is `nil` for no body; `decoder` defaults to ``decoder``; `timeout` (seconds) is how
+  /// long the server may stay silent. Failures are ``APIError``s. Only the push endpoints
+  /// (docs/serve-push.md), server-mode extend and feature switches write.
   public func send<T: Decodable>(
     _ method: String, _ segments: [String], body: Data? = nil,
-    decoder: JSONDecoder = BeagleAPI.decoder
+    decoder: JSONDecoder = BeagleAPI.decoder, timeout: TimeInterval = 15
   ) async throws -> T {
-    try decode(try await send(method, segments, body: body), with: decoder)
+    try decode(try await send(method, segments, body: body, timeout: timeout), with: decoder)
   }
 
   /// Sends a request with a JSON body and returns the raw answer.
   ///
   /// For answers with no body, such as `204`.
   @discardableResult
-  public func send(_ method: String, _ segments: [String], body: Data? = nil) async throws -> Data {
+  public func send(
+    _ method: String, _ segments: [String], body: Data? = nil, timeout: TimeInterval = 15
+  ) async throws -> Data {
     var request = makeRequest(method, url(segments), authorized: true)
+    request.timeoutInterval = timeout
     if let body {
       request.httpBody = body
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")

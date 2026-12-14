@@ -1,13 +1,17 @@
 import BeagleUI
 import SwiftUI
 
-/// The Settings screen: the paired Mac (BeagleUI's ServerSection), Notifications, and the app
-/// version.
+/// The Settings screen: the paired Mac (BeagleUI's ServerSection), Features (which tools are on),
+/// Notifications, and the app version.
 struct SettingsView: View {
   var body: some View {
     Form {
       ServerSection()
       Section {
+        NavigationLink(value: HomeRoute.features) {
+          Label("Features", systemImage: "switch.2")
+        }
+        .accessibilityIdentifier("settings.features")
         NavigationLink(value: HomeRoute.notifications) {
           Label("Notifications", systemImage: "bell.badge")
         }
