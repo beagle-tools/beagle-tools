@@ -33,10 +33,15 @@ Beagle/             the app target
                     Tools.path, which asks the tool's `routes`; beagle://server-mode/extend
                     opens home with server mode's extend sheet; other beagle:// links
                     (pairing) open PairView
-  SettingsView.swift  BeagleUI's ServerSection, Notifications (BeagleUI's
+  SettingsView.swift  BeagleUI's ServerSection, Features, Notifications (BeagleUI's
                     NotificationSettingsSection) and the app version
+  Features/         Settings → Features: FeaturesView (a switch per tool the Mac lists, from
+                    BeagleUI's FeatureStore; crew is "Mac only", core tools a footnote; off runs a
+                    dry run first, `409 feature_busy` offers Turn off anyway) and
+                    FeatureConfirmSheet (the dry run's steps, then Turn off)
   Home/             Tool (one tool on the home screen) and HomeView (BeagleUI's ServerModeSection,
-                    whose timer opens the extend sheet, the list + Settings)
+                    whose timer opens the extend sheet, the tools that are on + Settings; a
+                    banner when a link opened an off tool)
   Tools/Tools.swift every tool the home screen lists, in order
   Tools/Scout/      scout: ScoutTool (its home-screen entry and ScoutRoot, which declares
                     its routes), API/ (models + endpoints, `extension BeagleAPI`), the
@@ -77,6 +82,8 @@ Beagle/             the app target
                     (header, tickets and PRs, sections, diagrams) → RcaSectionView (Markdown),
                     RcaStyle (the TUI's severity badges and status words)
   Demo/DemoServer.swift   Debug only: an in-app fake beagle serve (`-demo-server`)
+  Demo/DemoFeatures.swift its /v1/features routes (all on at launch; agent busy until forced)
+                          and `404 feature_off` for an off tool's routes
   Demo/DemoPush.swift     its /v1/devices routes, and a fake push permission + APNs token;
                           `-demo-notification <link>` posts a real banner for UI tests to tap
   Demo/DemoRex.swift      its /v1/rex/sessions routes
@@ -116,6 +123,16 @@ BeagleUITests/      XCUITest: launch/pairing smoke tests, home + scout screens a
 Anything every tool's screens need (the client, pairing, Keychain, pair
 screen, server settings, load state, spinner, Markdown) lives in BeagleKit
 (`utils/swift`, see `utils/README.md`), not here.
+
+## Feature switches
+
+Which tools are on is the Mac's (`GET /v1/features`, docs/serve-api.md "Features").
+BeagleUI's `FeatureStore` (made by AppDelegate, in the environment) refreshes at launch, on
+foreground, on pull-to-refresh on home and after every switch, and caches the last list per
+paired Mac. Home lists only tools that are on; a link for an off tool opens home with a banner;
+`RemoteContent` shows `FeatureOffView` (the Mac's message, Turn on) for any `404 feature_off`,
+using the `featureID` RootView sets on each tool's screens. An older Mac (`404 not_found`) has
+every tool on.
 
 Settings always replaces the whole navigation stack (it is never under a
 tool's screens), so a new pairing only has to drop screens deeper than a

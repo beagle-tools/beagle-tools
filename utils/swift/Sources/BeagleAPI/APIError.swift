@@ -24,11 +24,19 @@ public enum APIError: Error, Equatable, Sendable, LocalizedError {
     return .server(status: status, code: nil, message: message)
   }
 
+  /// The Mac's message when the tool asked for is turned off (`404 feature_off`), else nil.
+  public var featureOff: String? {
+    if case .server(404, "feature_off", let message) = self { return message }
+    return nil
+  }
+
   /// A message for the person holding the phone.
   public var errorDescription: String? {
     switch self {
     case .unauthorized:
       return "Your Mac rejected this phone's token. Pair again: run `beagle serve pair` on the Mac."
+    case .server(_, "feature_off", let message):
+      return message
     case .server(let status, _, let message):
       return "The server answered \(status): \(message)"
     case .transport(let error):

@@ -13,6 +13,7 @@ struct BeagleApp: App {
       RootView()
         .environment(app.pairing)
         .environment(app.push)
+        .environment(app.features)
         .environment(app.links)
     }
   }

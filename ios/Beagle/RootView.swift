@@ -8,11 +8,15 @@ struct RootView: View {
   @Environment(Pairing.self) private var pairing
   @Environment(Push.self) private var push
   @Environment(OpenedLinks.self) private var links
+  @Environment(FeatureStore.self) private var features
+  @Environment(\.scenePhase) private var phase
   @State private var path = NavigationPath()
   /// A `beagle://pair?…` link that opened the app, waiting for confirmation.
   @State private var openedLink: OpenedLink?
   /// The home screen's server mode, whose extend sheet a `beagle://server-mode/extend` link opens.
   @State private var serverMode = ServerModeStatus()
+  /// A tool whose link opened while it is off on the Mac: home says so.
+  @State private var offNotice: String?
 
   struct OpenedLink: Identifiable {
     let id = UUID()
@@ -21,13 +25,15 @@ struct RootView: View {
 
   var body: some View {
     NavigationStack(path: $path) {
-      HomeView(path: $path, serverMode: serverMode)
+      HomeView(path: $path, serverMode: serverMode, offNotice: $offNotice)
         .navigationDestination(for: HomeRoute.self) { route in
           switch route {
           case .settings:
             SettingsView()
           case .notifications:
             NotificationsView()
+          case .features:
+            FeaturesView()
           case .tool(let id):
             toolScreen(id)
           }
@@ -51,6 +57,10 @@ struct RootView: View {
     }
     // Registers this phone for push with the paired Mac, again after every new pairing.
     .task(id: pairing.current?.server) { await push.sync() }
+    // Which tools are on: at launch, on a new pairing, and whenever the app comes to the front.
+    .task(id: RefreshKey(server: pairing.current?.server, active: phase == .active)) {
+      if phase == .active { await features.refresh() }
+    }
     .sheet(item: $openedLink) { opened in
       PairView(initialLink: opened.text)
     }
@@ -58,7 +68,26 @@ struct RootView: View {
 
   private func open(_ url: URL) {
     guard url.scheme?.lowercased() == "beagle" else { return }
-    if HomeView.opensExtendSheet(url) {
+    // A tool's link before the Mac has said which tools are on (a notification tapped at
+    // launch): ask first, so an off tool's link goes home instead of to a dead screen.
+    if features.list == nil, pairing.current != nil, Tools.offTool(url, isOn: { _ in false }) != nil
+    {
+      Task {
+        await features.refresh()
+        route(url)
+      }
+    } else {
+      route(url)
+    }
+  }
+
+  private func route(_ url: URL) {
+    if let id = Tools.offTool(url, isOn: features.isOn) {
+      // A link (an old notification) for a tool turned off on the Mac: home says it is off.
+      openedLink = nil
+      path = NavigationPath()
+      offNotice = id
+    } else if HomeView.opensExtendSheet(url) {
       // Server mode lives on the home screen, so go home and open its sheet (once paired).
       openedLink = nil
       path = NavigationPath()
@@ -77,8 +106,12 @@ struct RootView: View {
 
   @ViewBuilder private func toolScreen(_ id: String) -> some View {
     if let tool = Tools.named(id) {
-      if let api = pairing.api {
-        tool.screen(api).id(pairing.current?.server)
+      if pairing.api != nil, !features.isOn(id) {
+        FeatureOffView(message: "\(tool.name) is turned off on your Mac.")
+          .environment(\.featureID, id)
+          .navigationTitle(tool.name)
+      } else if let api = pairing.api {
+        tool.screen(api).id(pairing.current?.server).environment(\.featureID, id)
       } else {
         ContentUnavailableView {
           Label("Not paired", systemImage: tool.systemImage)
@@ -92,6 +125,12 @@ struct RootView: View {
       }
     }
   }
+}
+
+/// What restarts the features refresh: a new pairing, or the app coming to the foreground.
+private struct RefreshKey: Equatable {
+  let server: URL?
+  let active: Bool
 }
 
 /// Facts about the running build, read from its Info.plist.
@@ -110,6 +149,7 @@ enum AppInfo {
     RootView()
       .environment(pairing)
       .environment(DemoPushAuthorizer.push(for: pairing))
+      .environment(FeatureStore(pairing: pairing))
       .environment(OpenedLinks())
   }
 #endif

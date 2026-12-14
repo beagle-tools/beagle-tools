@@ -102,7 +102,7 @@ struct ServerModeTests {
 }
 
 /// A request's body: URLProtocol sees it as a stream, never `httpBody`.
-private func requestBody(_ request: URLRequest) -> Data {
+func requestBody(_ request: URLRequest) -> Data {
   if let data = request.httpBody { return data }
   guard let stream = request.httpBodyStream else { return Data() }
   stream.open()

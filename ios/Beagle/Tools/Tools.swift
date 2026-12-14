@@ -19,6 +19,17 @@ enum Tools {
   /// The tool with this id, if the app knows it.
   static func named(_ id: String) -> Tool? { all.first { $0.id == id } }
 
+  /// The tools home lists: those `isOn` (the Mac's feature switches) says are on.
+  static func visible(isOn: (String) -> Bool) -> [Tool] { all.filter { isOn($0.id) } }
+
+  /// The tool a `beagle://<tool>/…` link is for, when the app has its screens and it is off.
+  static func offTool(_ url: URL, isOn: (String) -> Bool) -> String? {
+    guard url.scheme?.lowercased() == "beagle", let id = url.host()?.lowercased(),
+      named(id) != nil, !isOn(id)
+    else { return nil }
+    return id
+  }
+
   /// The navigation stack a `beagle://<tool>/…` link opens: home → the tool → its screens.
   ///
   /// The tool routes its own link shapes. Nil for `beagle://pair` and links no tool knows.
