@@ -156,3 +156,54 @@ few task worktrees, but it is a reason to remove them when a task closes.
 6. **The rule in prompts and skills:** the lead's own folder is the only
    place for its working copies; the scout skills need the same line, since
    they are where leads read their workflow.
+
+## Live check
+
+Scout task `crew-work-dirs` / 06. Run on 2026-12-14 against `main` at
+`9d76556`, Claude Code 2.1.306, every role on `claude-haiku-5-5`.
+
+**Setup.** All of it was throwaway and kept apart from the user's own crew:
+
+- A temp `crew.toml` (`BEAGLE_CREW_CONFIG`) with `work_root` in a temp
+  folder (not under `<repos>` and not under `<state>`) and one project,
+  `dryrun-wd`, with only `repo = "<owner>/crew-dry-run"` (a small private
+  test repo).
+- A temp state folder (`BEAGLE_CREW_STATE`), a throwaway scout store
+  (`BEAGLE_SCOUT_ROOT`), a temp `XDG_STATE_HOME`, and Rex session
+  `crew-test-06` (`BEAGLE_CREW_REX_SESSION`).
+- `[runners.claude] path` pointed at a wrapper script that exported those
+  variables and `exec`ed the real `claude`.
+- The scout project had one task: in a worktree, add `NOTE.md`, push the
+  branch and open a draft PR, without merging it.
+
+| # | Step | Expected | Actual | Result |
+|---|---|---|---|---|
+| 1 | `beagle crew config check` | Shows the resolved folder | `work_root` resolved, plus `# dryrun-wd: <work_root>/dryrun-wd (clone of <owner>/crew-dry-run; beagle crew start dryrun-wd clones it)` | Pass |
+| 2 | `beagle crew start dryrun-wd` from a terminal (a Rex pane) | Clone, then the trust prompt in place | Cloned to `<work_root>/dryrun-wd` (`project.clone ok`), `.claude/worktrees/` added to `.git/info/exclude`, then Claude Code's trust prompt in that terminal. Ctrl-C cancelled it cleanly (`cancelled; … stays untrusted. beagle crew start dryrun-wd asks again`, `lead.start error` audited) | Pass |
+| 3 | The user trusts the clone once (`cd <clone> && claude`, Yes, `/exit`); `start` again | Lead starts in the clone, no prompt | Started at once in `<work_root>/dryrun-wd` | Pass |
+| 4 | The lead does the task | Worktree at `<clone>/.claude/worktrees/01-add-note`, branch `dryrun-wd/01-add-note`, nowhere else | Exactly that (`git worktree list` and a search of the temp folder showed no other copy); pushed, draft PR opened 20 s after start. The clone's `git status` stayed clean | Pass |
+| 5 | A dirty worktree (made by hand: `.claude/worktrees/00-dirty` on `dryrun-wd/00-dirty`, one untracked file) | Kept and reported | See 7 and 8 | Pass |
+| 6 | PR closed unmerged (branch left on origin); project `done`; `beagle crew sweep` | Lead retires; pushed worktree removed; dirty one kept; clone kept | Retired in 7 s. Report: `kept worktree …/00-dirty (dryrun-wd/00-dirty): it has uncommitted or untracked changes (1 file)`, `removed worktree …/01-add-note (dryrun-wd/01-add-note): clean, nothing unpushed`, `kept its clone …: it still has 1 worktree(s)` | Pass |
+| 7 | `sweep` again | Dirty worktree reported again | `kept` with the same lines | Pass |
+| 8 | Remove the untracked file; `sweep` | Worktree and clone removed | `removed worktree …/00-dirty`, `removed its clone … (project done, nothing uncommitted or unpushed, no worktrees left)`; the work root was empty | Pass |
+| 9 | `beagle crew audit` | Every step | `project.clone`, `lead.start` (error, then ok), `lead.retire`, `worktree.kept` ×2, `worktree.removed` ×2, `clone.kept` ×2, `clone.removed` | Pass |
+
+**Notes.**
+
+- The trust prompt's cursor starts on "No, exit"; the user has to move to
+  "Yes, I trust this folder". The start line already says to pick it.
+- A pushed branch counts as pushed even after its PR is closed unmerged,
+  so its worktree goes. Because the fetch has no `--prune`, a remote
+  branch deleted after crew last fetched it still counts too. The commits
+  stay reachable on GitHub through the PR (`refs/pull/<n>/head`).
+- A second crew on the same machine (another state folder and Rex session)
+  lists the first crew's live sessions as `unknown_session … left alone`
+  in its sweep and audits them each round. That's harmless (read-only),
+  but it adds noise to a test crew's audit log.
+- The existing unit tests (`crew/tui/src/tests/workdir.rs`,
+  `tests/worktrees.rs`, `tests/prompts.rs`) already cover each case the live
+  run went through, so no test was added.
+
+**Cleanup.** The PR was closed and its branch deleted. The Rex session,
+temp folders, state and store were removed. Claude Code's trust entry for
+the temp clone in `~/.claude.json` was left alone.
