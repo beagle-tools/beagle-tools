@@ -487,7 +487,7 @@ own key. There's no relay and no third party.
 | rex | `blocked` (with sound), `done`; `notification` (noisy) | on, on; off | 0.18.0 |
 | agent | `run_failed`: a run failed or timed out | on | 0.18.0 |
 | rca | `fix_pr_opened`, `gave_up` (with sound) | on | 0.18.0 |
-| server-mode | `ending_soon`: 15 minutes left (with sound); tap opens the extend sheet | on | 0.18.0 |
+| server-mode | `ending_soon`: 15 minutes left (with sound); tapping it opens the extend sheet from 0.20.0 | on | 0.18.0 |
 | server-mode | `stopped`, `not_ready` | on | 0.19.0 |
 | tandem | `review_ready`, `review_failed` | on | 0.19.0 |
 | tandem | `review_lgtm`: an LGTM review, filed straight to done | on | 0.33.0 |
