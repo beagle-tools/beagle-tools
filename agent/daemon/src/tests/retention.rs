@@ -168,6 +168,7 @@ fn noop_runs_die_young_but_the_newest_survives() {
         triggers: Vec::new(),
         allow_github_writes: false,
         plan: None,
+        feature: None,
     };
 
     let mut ids = Vec::new();

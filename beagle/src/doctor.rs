@@ -65,8 +65,9 @@ pub fn run() -> ExitCode {
     let findings = scan(&path_var, this.as_deref());
     let serve_ok = report_serve();
     // Setup checks only warn: each matters to some tools, not all.
+    let switches = beagle_utils::features::Switches::load_default();
     if let Some(home) = beagle_utils::paths::home_dir() {
-        for check in crate::health::checks(&home, &path_var) {
+        for check in crate::health::checks(&home, &path_var, &switches) {
             println!("{}", check.line());
         }
     }
@@ -74,6 +75,17 @@ pub fn run() -> ExitCode {
     if let Some(check) = crate::health::agentd_version(agentd.as_deref(), env!("CARGO_PKG_VERSION"))
     {
         println!("{}", check.line());
+    }
+    let paths =
+        beagle_utils::features::state_dir().and_then(crate::features::parts::Paths::from_env);
+    for check in paths
+        .map(|p| crate::health::drift(&switches, &p))
+        .unwrap_or_default()
+    {
+        println!("{}", check.line());
+    }
+    for problem in switches.problems() {
+        println!("⚠ features.toml: {problem}");
     }
     for line in exposure_lines(&beagle_utils::exposure::gather(serve_token_created())) {
         println!("{line}");

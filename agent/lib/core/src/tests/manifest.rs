@@ -150,3 +150,41 @@ fn github_writes_are_off_unless_the_manifest_allows_them() {
     assert!(!by_name("reader"));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn feature_comes_from_the_agent_else_its_project() {
+    let root = temp_root("feature");
+    write(
+        &root.join("recap/project.yaml"),
+        "kind: Project\nfeature: recap\n",
+    );
+    write(
+        &root.join("recap/gate.yaml"),
+        "kind: Agent\nname: gate\nrunner: script\nworkdir: /tmp\ncommand: x\n",
+    );
+    write(
+        &root.join("recap/review.yaml"),
+        "kind: Agent\nname: review\nrunner: script\nworkdir: /tmp\ncommand: x\nfeature: tandem\n",
+    );
+    write(
+        &root.join("plain/job.yaml"),
+        "kind: Agent\nname: job\nrunner: script\nworkdir: /tmp\ncommand: x\n",
+    );
+    write(
+        &root.join("plain/bad.yaml"),
+        "kind: Agent\nname: bad\nrunner: script\nworkdir: /tmp\ncommand: x\nfeature: Not A Tool\n",
+    );
+
+    let out = load_root(&root).unwrap();
+    let feature = |name: &str| {
+        let spec = out.agents.iter().find(|a| a.name == name).unwrap();
+        spec.feature.clone()
+    };
+    assert_eq!(feature("gate").as_deref(), Some("recap"));
+    assert_eq!(feature("review").as_deref(), Some("tandem"));
+    assert_eq!(feature("job"), None);
+    assert_eq!(out.issues.len(), 1, "{:?}", out.issues);
+    assert!(out.issues[0].message.contains("feature"));
+
+    let _ = std::fs::remove_dir_all(&root);
+}

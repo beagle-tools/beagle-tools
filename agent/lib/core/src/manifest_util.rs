@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use cron::Schedule;
+use serde::Deserialize;
 
 use crate::paths::expand_tilde;
 use crate::CoreError;
@@ -24,12 +25,77 @@ pub fn parse_schedule(expr: &str) -> Result<Schedule, CoreError> {
     })
 }
 
+/// Raw YAML shape of an optional `project.yaml`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawProjectManifest {
+    kind: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    feature: Option<String>,
+}
+
+/// `project.yaml`'s description and `feature:`.
+pub(crate) fn load_project_meta(
+    path: &Path,
+    project: &str,
+) -> Result<(Option<String>, Option<String>), CoreError> {
+    let text = std::fs::read_to_string(path).map_err(|e| CoreError::io(path, e))?;
+    let raw: RawProjectManifest =
+        serde_yaml::from_str(&text).map_err(|e| CoreError::manifest(path, e.to_string()))?;
+    if raw.kind != "Project" {
+        return Err(CoreError::manifest(
+            path,
+            format!("kind must be Project, got {}", raw.kind),
+        ));
+    }
+    if raw.name.as_ref().is_some_and(|n| n != project) {
+        return Err(CoreError::manifest(
+            path,
+            format!("project name must match its directory name {project:?}"),
+        ));
+    }
+    validate_feature(raw.feature.as_deref()).map_err(|m| CoreError::manifest(path, m))?;
+    Ok((raw.description, raw.feature))
+}
+
+/// `feature:` names a beagle tool (`recap`, `tandem`, …): a slug. A name
+/// no beagle knows is never off, so the job always runs.
+pub(crate) fn validate_feature(feature: Option<&str>) -> Result<(), String> {
+    feature.map_or(Ok(()), |f| {
+        validate_slug(f).map_err(|m| format!("feature: {m}"))
+    })
+}
+
 /// Tilde-expand and manifest-dir-resolve an optional path field.
 pub(crate) fn resolve_opt(base: &Path, p: Option<&PathBuf>) -> Result<Option<PathBuf>, CoreError> {
     match p {
         None => Ok(None),
         Some(p) => Ok(Some(resolve_relative(base, &expand_tilde(p)?))),
     }
+}
+
+/// Resolve a manifest-relative path and require that it exists as a file.
+/// `label` names the field in the error, e.g. `env_file not found: ...`.
+pub(crate) fn resolve_existing_file(
+    base: &Path,
+    raw: Option<&PathBuf>,
+    path: &Path,
+    label: &str,
+) -> Result<Option<PathBuf>, CoreError> {
+    let resolved = resolve_opt(base, raw)?;
+    if let Some(file) = &resolved {
+        if !file.is_file() {
+            return Err(CoreError::manifest(
+                path,
+                format!("{label} not found: {}", file.display()),
+            ));
+        }
+    }
+    Ok(resolved)
 }
 
 pub(crate) fn resolve_relative(base: &Path, path: &Path) -> PathBuf {

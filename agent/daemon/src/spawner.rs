@@ -8,7 +8,7 @@ use agent_core::state::Store;
 use agent_core::types::{AgentSpec, Isolation, Run, RunState, Runner};
 use agent_core::{ids, paths};
 use anyhow::{bail, Context, Result};
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::caps::{Kind, Slots};
 use crate::runenv::JobPurpose;
@@ -18,15 +18,24 @@ use crate::tmux;
 /// Spawn every pending run whose agent spec still exists, oldest first,
 /// within the fleet-wide caps (`caps`): a run over its kind's cap stays
 /// `Pending` for a later pass. Per-run failures finalize that run as
-/// `Failed` (with an explanatory event) and never abort the pass.
-pub fn spawn_pending(store: &Store, notify_cfg: &crate::notify::NotifyConfig) -> Result<()> {
+/// `Failed` (with an explanatory event) and never abort the pass. A run
+/// whose job belongs to a tool that is switched off (`is_on` says no,
+/// `AgentSpec::switched_off_by`) stays `Pending` until it is on again.
+pub fn spawn_pending(
+    store: &Store,
+    notify_cfg: &crate::notify::NotifyConfig,
+    is_on: &dyn Fn(&str) -> bool,
+) -> Result<()> {
     let mut slots = live_slots(store)?;
     for run in store.pending_runs()? {
+        let spec = store.get_agent(&run.project, &run.agent)?;
+        if let Some(off) = spec.as_ref().and_then(|s| s.switched_off_by(is_on)) {
+            debug!(run = %run.id, feature = off, "left queued: its tool is switched off");
+            continue;
+        }
         // No spec: spawn_one fails the run without starting anything, so
         // it needs no slot.
-        let kind = store
-            .get_agent(&run.project, &run.agent)?
-            .map(|spec| Kind::of(spec.runner));
+        let kind = spec.map(|spec| Kind::of(spec.runner));
         if let Some(kind) = kind {
             if !slots.has_room(kind) {
                 continue;
@@ -224,4 +233,40 @@ fn fail_run(
     crate::push::run_finished(None, run, RunState::Failed, None);
     // Finalized, not started: it took no slot.
     Ok(false)
+}
+
+#[cfg(test)]
+// Tests should fail loudly on a broken fixture; unwrapping is the clearest way.
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use agent_core::types::{NotifyPolicy, Trigger};
+
+    #[test]
+    fn a_run_of_a_switched_off_tool_stays_queued() {
+        let dir = std::env::temp_dir().join(format!("agentd-switch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut store = Store::open(&dir.join("state.db")).unwrap();
+        let spec: AgentSpec = serde_json::from_value(serde_json::json!({
+            "project": "p", "name": "recap", "runner": "script",
+            "command": "true", "workdir": "/tmp", "feature": "recap",
+        }))
+        .unwrap();
+        store.reconcile_agents(&[spec]).unwrap();
+        let run = store
+            .create_pending_run("p", "recap", Trigger::Manual, None, None, None)
+            .unwrap();
+        let cfg = crate::notify::NotifyConfig {
+            policy: NotifyPolicy::Off,
+            icon: None,
+            icon_failure: None,
+            sound: String::new(),
+            sound_failure: String::new(),
+        };
+        spawn_pending(&store, &cfg, &|tool| tool != "recap").unwrap();
+        let after = store.get_run(&run.id).unwrap().unwrap();
+        assert_eq!(after.state, RunState::Pending);
+        assert!(after.tmux_session.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

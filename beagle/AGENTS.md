@@ -105,14 +105,29 @@ tool may be named after one:
   are `beagle_utils::events`; the tool/kind check and default text are
   `beagle_serve::push::emit` (`../docs/serve-push.md`, "Rex"). An event
   for a tool that is turned off is dropped (exit 0).
-- `features [list|on|off] [--dry-run] [--force] [--json]`
+- `features [list|on|off|sync] [--dry-run] [--force] [--json]`
   (`features/`): the only writer of `features.toml`, under
   `$XDG_STATE_HOME/beagle/features/features.lock`. The registry, the
-  file, the on/off rules and the JSON are `beagle_utils::features`. The
-  dispatcher's gate (`features/gate.rs`) refuses an off tool (exit 1,
-  naming `beagle features on <tool>`), except `beagle scout hook`
-  (quiet exit 0) and the launchd daemons (still run; to idle later), and
-  `help.rs` leaves off tools out of `beagle help` with one `Off: …` line.
+  file, the on/off rules and the JSON are `beagle_utils::features`. A
+  switch also moves the tool's background parts (`parts.rs` says what they
+  are, `steps.rs` does it): `off` runs the tool's own uninstall for each
+  installed launchd unit, `beagle scout hook uninstall`, and moves its
+  skills (`Skill::ALL` paths) to `<state>/parked/<tool>/`, recording that
+  in `<state>/<tool>.json`; `on` undoes exactly what the record says. Each
+  step is a child `beagle` with `BEAGLE_FEATURES_STEP=1` (the gate lets it
+  through; `host.rs`), run before `save` on off and after it on on. Off
+  refuses live work (`busy.rs`: agentd runs of the tool's jobs, live
+  sandbox runs, live crew sessions; code `feature_busy`) unless `--force`,
+  which never kills anything. `sync` reapplies the file to every tool.
+  Nothing is deleted. The dispatcher's gate (`features/gate.rs`) refuses
+  an off tool (exit 1, naming `beagle features on <tool>`), except `beagle
+  scout hook` (quiet exit 0) and the launchd daemons, which wait until the
+  tool is on (`idle.rs`, every 30 s) so KeepAlive doesn't respawn them;
+  `help.rs` leaves off tools out of `beagle help` with one `Off: …` line;
+  `setup` (and so `update`) skips an off tool's steps; `doctor` skips its
+  checks and warns when an off tool's parts are back (`health::drift`).
+  agentd reads the file each tick and skips jobs whose `feature:` is off
+  (`agent/docs/manifests.md`).
 
 **Tools never update themselves under `beagle`.** One tool's download
 would replace every other tool in the binary, so under `beagle` a tool has
