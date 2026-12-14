@@ -15,6 +15,7 @@ installs them.
 | [`beagle-review-pr`](beagle-review-pr/SKILL.md)                         | Hand one PR (URL or `owner/repo#n`) to `beagle agent`'s `pr-review` job, print the run id and where to follow it; never reviews it itself. |
 | [`beagle-create-issue`](beagle-create-issue/SKILL.md)     | Turn a feature description into one-PR-sized, agent-ready GitHub issues with exact code paths, tests and release labels.          |
 | [`beagle-complete-issue`](beagle-complete-issue/SKILL.md) | Take an issue to a merged PR: branch, implement, test, open the PR, wait for the `gate`, squash-merge, watch the per-app release. |
+| [`crew`](crew/SKILL.md)                                   | Make this chat the `beagle crew` manager: status from `beagle crew --json`, requests to leads in the user's own words, approvals in the lead's window, `start`/`lead`/`stop`; never approves or merges. |
 | [`sandbox-plan`](sandbox-plan/SKILL.md)                   | Interview briefly, write a `beagle sandbox` plan with `plan new`, fill every section, `plan check` until it passes; prints the `run` command, never runs it. |
 
 The issue → PR → release flow these drive is in

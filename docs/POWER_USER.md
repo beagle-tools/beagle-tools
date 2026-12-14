@@ -66,6 +66,7 @@ Examples use neutral placeholders. Swap in your own:
 | `beagle standup` | Your standup: one overview, then a write-up per ticket | [`standup/`](../standup/README.md) |
 | `beagle tandem` | Review PRs with an agent; comments stay local until you post | [`tandem/`](../tandem/README.md) |
 | `beagle agent` | agentd: scheduled agent jobs, each in its own tmux session | [`agent/`](../agent/README.md) |
+| `beagle crew` | One manager chat; a lead (Claude Code session) per open scout project, with workers, under one set of rules | [`crew/`](../crew/README.md) |
 | `beagle serve` | Every tool's data, read-only over HTTPS, plus pushes | [`beagle/serve/`](../beagle/serve/README.md) |
 | `beagle server-mode` | Get the Mac ready to serve: awake, locked, checked | [`server-mode/`](../server-mode/README.md) |
 | Beagle for iPhone | Scout, Agent, Rex and server mode in your pocket | [`ios/`](../ios/README.md) |
@@ -83,7 +84,7 @@ map.
 | `beagle doctor` | Read-only checks: old binaries on `PATH`, `gh`, `tmux`, skills, hooks, serve, push, a leftover lid setting |
 | `beagle events emit …` | Write a push event to the spool (today only `--tool rex`; [§12](#12-beagle-events-emit)) |
 | `beagle agent` | agentd: `top` (the default), `apply`, `get`, `run`, `logs`, `resume`, `kill`, `attach`, `status`, `errors`, `daemon`, `examples list`/`examples install <name>` (ready-made projects: demo, baseline, recap); `-j <job> -p k=v` runs a job |
-| `beagle crew` | In progress: `config check [--config PATH]` (validate crew.toml and print it resolved) |
+| `beagle crew` | Status with no arguments (`--json` too), plus `manager`, `start`/`lead`/`stop`, `stop --all`/`unstop`, `audit`, `watch` (`install`/`uninstall`/`status`), `sweep`, `config check`; leads run `ready`, `brain write`, `worker run`/`resume` ([§14](#run-one-chat-over-every-project-crew)) |
 | `beagle rca` | The TUI, plus `new`, `list`, `status`, `log`, `pr`, `ticket`, `handoff`, `archive`, `export`, `skill`, `agent`, `agentd` and more |
 | `beagle recap` | The TUI, plus `new`, `refresh`, `list`, `sync`, `show`, `comments`, `path`, `archive`, `merge-check`, `guide` |
 | `beagle scout` | The TUI, plus `list`, `show`, `root`, `init`, `new`, `task …`, `log`, `watch`, `hook`, `notify`, `skill` |
@@ -168,6 +169,7 @@ All of it is plain files on your Mac. `$XDG_CONFIG_HOME` and
 | `~/.local/state/beagle-agent/` | the rca agent daemon's jobs, logs and worktrees | `beagle rca agentd` | loses its run history |
 | `~/Library/Application Support/tandem/`, `…/tandem-tui/` | Tandem's caches, runs and settings | Tandem | caches yes |
 | `~/Library/LaunchAgents/com.beagle.serve.plist`, `com.beagle.agentd.plist`, `com.agentd.daemon.plist` | the background services | each tool's `install` | use the tool's `uninstall` instead |
+| `~/.config/beagle/crew.toml`, `~/.local/state/beagle/crew/` | crew's config (models, folders, brains, limits); its state: lead records, `audit.jsonl`, `STOP`, watcher logs, brain outbox | you; crew | config no; state yes once `beagle crew stop --all` has run, but you lose the audit log and leads start fresh |
 | `~/.claude/settings.json` | Claude Code hooks (scout's, and the Rex hook in [§13](#13-rex)) | `scout hook install`, you | no: remove a hook with its `uninstall` |
 | `~/.claude/skills/<name>/` | the agent skills | `beagle setup` | yes: `beagle setup` puts them back |
 | macOS Keychain, service `dev.beagletools.serve` | the APNs key, Key ID and Team ID | `serve secrets sync` | yes: `beagle serve secrets clear` |
@@ -696,6 +698,38 @@ are far better when the agent can read the code around a change. Add a
 up each finished recap reaches the phone. Details:
 [Recaps written for you](../recap/tui/README.md#recaps-written-for-you).
 
+### Run one chat over every project (crew)
+
+```text
+ you ──▶ manager (Rex window "manager") ──start/stop──▶ lead-alpha · lead-beta (one per scout project)
+            │ reads beagle crew --json                      │ light workers, beagle crew worker run
+            ▼                                               ▼
+          scout ◀──────────── every lead logs and blocks its own tasks ──── push: "■ Needs you"
+```
+
+You talk to one chat, the manager. Every open scout project gets a lead: a
+long-lived Claude Code session in the project's folder, in its own Rex
+window labelled with its current task. Models, folders, brains and limits
+come from `~/.config/beagle/crew.toml`. One-time setup, then daily use:
+
+```sh
+beagle crew config check                 # after writing ~/.config/beagle/crew.toml
+cd ~/code/alpha && claude                # once per project folder: accept "trust this folder", /exit
+beagle crew watch install                # the watcher (launchd): labels, crash resume, retire, worker stops
+beagle crew manager                      # the chat; ask it "what's going on?" or "start a lead for alpha"
+beagle crew                              # the same status in a terminal: leads, tasks, Waiting on you
+beagle crew stop --all                   # the kill switch; beagle crew unstop to allow starts again
+beagle crew audit --since 1d             # everything crew did, and who asked
+```
+
+Anything risky a lead wants, Claude Code asks in that lead's window: answer
+there (`beagle crew lead alpha` focuses it). A block reaches the phone like
+any scout block. Leads write brain notes only through crew (it needs
+`gitleaks`), and run sandboxed workers only through `beagle crew worker`.
+In a chat crew didn't start, the `/crew` skill (`scripts/skills/install.sh
+crew` from a checkout) makes it the manager. Details:
+[`crew/README.md`](../crew/README.md).
+
 ### Hand an incident to the agent and hear back
 
 ```sh
@@ -729,10 +763,12 @@ Each tool has its own table; this one covers what crosses tools.
 | No Rex pushes | The hook isn't wired, or runs outside a Rex pane | Check `~/.claude/settings.json` ([§13](#13-rex)); test with `BEAGLE_EVENTS=0` ([§12](#12-beagle-events-emit)) |
 | Tapping a Rex session says "Couldn't open Shortcuts" | No shortcut named exactly "Open Rex" | Make it ([§13](#13-rex)) |
 | Xcode: signing or provisioning errors | A free team, or no Team on the extension target | A paid team, picked on both targets ([§9](#9-the-iphone-app-from-source)) |
+| A crew lead's `stop` or retire waits out its timeout | The lead's shell finds an older `beagle` on your login `PATH` | `command -v beagle` in a new terminal; `beagle update` or remove the old copy ([`crew/README.md`](../crew/README.md#troubleshooting)) |
 | `beagle doctor` lists old binaries | Standalone tools still on `PATH` | Uninstall them ([`beagle/README.md`](../beagle/README.md#switching-from-the-standalone-tools)) |
 
 More: [`beagle/README.md`](../beagle/README.md#troubleshooting),
 [`beagle/serve/README.md`](../beagle/serve/README.md#troubleshooting),
 [`ios/README.md`](../ios/README.md#troubleshooting),
 [`agent/README.md`](../agent/README.md#troubleshooting),
-[`scout/README.md`](../scout/README.md#troubleshooting).
+[`scout/README.md`](../scout/README.md#troubleshooting),
+[`crew/README.md`](../crew/README.md#troubleshooting).

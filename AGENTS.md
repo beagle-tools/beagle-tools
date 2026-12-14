@@ -13,7 +13,7 @@ with one folder per runnable part (`tui/`, `daemon/`, `desktop/`, `web/`,
 |---|---|---|---|
 | `beagle` | `beagle/` | the command (help, update, doctor, setup); `serve/` (`beagle serve`) | `beagle/AGENTS.md` |
 | `beagle agent` | `agent/` | `tui/` agentctl, `daemon/` agentd, `desktop/` Agentdesk, `lib/core`, `lib/top` agenttop, `examples/{demo,baseline,recap,pr-review}` | `agent/AGENTS.md` |
-| `beagle crew` | `crew/` | `tui/` (in progress: `config check`, `start`/`lead`/`stop`/`ready`, `manager`, status with no arguments, `sweep`, `watch` (+ launchd install), `stop --all`/`unstop`/`audit`, `brain write`, `worker run`/`resume` with the watcher's stop handling; crew.toml, tool rules, role prompts), `docs/` (design, research) | `crew/README.md` |
+| `beagle crew` | `crew/` | `tui/` (status with no arguments, `manager`, `start`/`lead`/`stop`/`ready`, `sweep`, `watch` (+ launchd install), `stop --all`/`unstop`/`audit`, `brain write`, `worker run`/`resume`, `config check`; crew.toml, tool rules, role prompts in `tui/prompts/`), `docs/` (design, research); the `/crew` skill is `skills/crew/` | `crew/README.md` |
 | `beagle rca` | `rca/` | `tui/`, `daemon/` (`beagle rca agentd`), `desktop/` Beagle app, `web/` postmortem site, `lib/agent`, `examples/rcas` | `rca/AGENTS.md` |
 | `beagle recap` | `recap/` | `tui/` | `recap/tui/README.md` |
 | `beagle sandbox` | `sandbox/` | `tui/` (plan, image, run/ls/logs/stop/doctor, net, auth; no arguments: the live TUI), `deploy/Containerfile` (agent image), `deploy/Containerfile.browser` (its Playwright variant), `deploy/Containerfile.toolchains` (its toolchain variants: go, pnpm, python, rust, terraform), `deploy/proxy/` (squid egress proxy), `deploy/policy/` + `lib/policy` (the command-policy hook and `sbx-pr`, the stacked draft PRs), `docs/` (design, reference, GitHub and AWS setup), `examples/plan.md` | `sandbox/README.md` |
@@ -27,7 +27,7 @@ with one folder per runnable part (`tui/`, `daemon/`, `desktop/`, `web/`,
 | `ios/` | The Beagle iPhone app for every tool (home screen of tools; each tool's screens in `ios/Beagle/Tools/<Tool>/`) | `ios/AGENTS.md` |
 | `utils/` | `beagle-utils` and `beagle-tui`: Rust helpers shared by two or more tools; `swift/` BeagleKit, the Swift package the iPhone apps share | `utils/README.md` |
 | `standards/`, `scripts/`, root configs | Shared lint, format, compiler and CI configuration | `docs/CODING_STANDARDS.md` |
-| `skills/` | Agent skills: `beagle-create-issue`, `beagle-complete-issue`, `sandbox-plan`, and the bundled `beagle` / `beagle-review` / `beagle-review-pr` (embedded into `beagle`, served by `beagle rca skill install`). `.claude/skills/*` symlink here | `skills/README.md` |
+| `skills/` | Agent skills: `beagle-create-issue`, `beagle-complete-issue`, `sandbox-plan`, `crew`, and the bundled `beagle` / `beagle-review` / `beagle-review-pr` (embedded into `beagle`, served by `beagle rca skill install`). `.claude/skills/*` symlink here | `skills/README.md` |
 | `packaging/`, `scripts/release/` | Homebrew formulas and casks, plus the per-app release pipeline | `docs/RELEASING.md` |
 
 ## How work flows
