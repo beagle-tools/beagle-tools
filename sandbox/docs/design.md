@@ -261,7 +261,7 @@ and fixed `##` headings. `beagle sandbox plan new` writes the template;
 | Section | Holds |
 |---|---|
 | `## Goal` | One paragraph: what should exist when this is done |
-| `## Repo` | `owner/name` and base branch; must be a repo the GitHub App is installed on |
+| `## Repo` | `owner/name` and base branch; must be a repo the GitHub App is installed on, or that the login runs use can reach; optional `as <login>` picks a stored login other than the default |
 | `## Context` | What the agent needs to know first: files, docs, prior PRs |
 | `## Done when` | A checklist; each item a command whose exit code the runner can check (`cargo test -p foo`) or a statement the agent must verify and cite |
 | `## May` | Extra allowed actions within the categories; `- AWS: s3, ec2 in us-east-1` gives the run read-only AWS keys and those endpoints (`s3-objects` also allows reading S3 object contents) |
@@ -317,7 +317,8 @@ are authored as the app's bot user, `<slug>[bot]` with its noreply
 address. The rulesets in the threat table make merge and default-branch
 pushes impossible whatever the token can do. Setup, click by click:
 `sandbox/docs/github-setup.md` (`beagle sandbox auth set-github`). **User
-mode** instead runs `git` and `gh` as one named personal login: the runner
+mode** instead runs `git` and `gh` as a named login from a stored
+allow-list (the plan's `as <login>` in `## Repo`, else the default): the runner
 takes `gh auth token --user <login>` (never the active account), checks it
 with `gh api user`, and commits as that account's noreply address. The
 token reaches every repo the login can, so the hook also keeps pushes on

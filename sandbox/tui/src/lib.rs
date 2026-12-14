@@ -119,10 +119,10 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             github::set_github(&github::keychain(), &args, &mut out, &mut err)
         }
         Command::AuthCheckGithub(args) => check_github(&args, &mut out, &mut err),
-        Command::AuthSetGithubUser { login } => github::user::set_user(
+        Command::AuthSetGithubUser(change) => github::user::set_user(
             &github::keychain(),
             &github::user::GhCli,
-            login.as_deref(),
+            &change,
             &mut out,
             &mut err,
         ),
@@ -169,7 +169,7 @@ fn check_github(
 ) -> ExitCode {
     let mut spawn = |c: &mut std::process::Command| c.status().map(|s| s.code());
     let origin = || github::check::push_origin(Path::new("."));
-    match github::user::stored_login(&github::keychain()) {
+    match github::logins::for_plan(&github::keychain(), args.login.as_deref()) {
         Ok(Some(login)) => {
             return github::check::check_github_user(
                 &github::user::GhCli,

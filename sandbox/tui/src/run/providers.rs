@@ -4,7 +4,8 @@
 //!
 //! ```text
 //! github: Minter::current(now) ─▶ GH_TOKEN + git's env-only credential helper
-//!   or user mode: UserMinter::current() (gh auth token --user <login>, checked)
+//!   or user mode: the plan's login (or the default), still on the stored
+//!   list, then UserMinter::current() (gh auth token --user <login>, checked)
 //! aws:    Session::start / refresh_if_needed ─▶ AWS_ACCESS_KEY_ID, …, AWS_REGION, …
 //!   or SSO mode: SsoSession (export-credentials --profile <name>), same vars
 //! ```
@@ -63,9 +64,19 @@ impl Credential for Github<'_> {
     }
 }
 
-/// User mode: the user's own login, from the host's `gh`.
+/// Whether a login is still on the stored list.
+pub(crate) type Listed<'a> = dyn Fn(&str) -> Result<(), String> + 'a;
+
+/// [`Listed`] against the Keychain.
+fn listed_in_keychain(login: &str) -> Result<(), String> {
+    crate::github::logins::still_listed(&crate::github::keychain(), login)
+}
+
+/// User mode: one stored login, from the host's `gh`. Every round checks
+/// the login is still on the list before taking its token.
 pub(crate) struct GithubUser<'a> {
     minter: UserMinter<'a>,
+    listed: &'a Listed<'a>,
     vars: Vec<(String, String)>,
 }
 
@@ -78,9 +89,10 @@ impl std::fmt::Debug for GithubUser<'_> {
 }
 
 impl<'a> GithubUser<'a> {
-    pub(crate) fn new(gh: &'a dyn Gh, login: &str) -> Self {
+    pub(crate) fn new(gh: &'a dyn Gh, login: &str, listed: &'a Listed<'a>) -> Self {
         Self {
             minter: UserMinter::new(gh, login),
+            listed,
             vars: Vec::new(),
         }
     }
@@ -92,6 +104,7 @@ impl Credential for GithubUser<'_> {
     }
 
     fn refresh(&mut self, _: OffsetDateTime, _: Duration) -> Result<bool, String> {
+        (self.listed)(self.minter.login())?;
         let grant = self.minter.current()?;
         let vars: Vec<(String, String)> = github::env::user_vars(grant)
             .into_iter()
@@ -221,8 +234,8 @@ impl Credential for AwsSso<'_> {
     }
 }
 
-/// The run's credentials: Claude always; GitHub as the stored login when
-/// one is set (user mode), else the App when it is stored (without either
+/// The run's credentials: Claude always; GitHub as the plan's `as <login>`
+/// or the default stored login when logins are stored (user mode), else the App when it is stored (without either
 /// only public repos clone and nothing can be pushed); AWS when the plan
 /// has an `AWS:` line (the role, or SSO mode with `via profile`). `Err` is
 /// a `blocked_auth` reason.
@@ -236,14 +249,22 @@ pub(crate) fn for_run<'a>(
         &crate::auth::keychain(),
     )?)];
     let store = crate::github::keychain();
-    let user = crate::github::user::stored_login(&store).map_err(|e| format!("github: {e}"))?;
+    let named = checked.repo.login.as_deref();
+    let user =
+        crate::github::logins::for_plan(&store, named).map_err(|e| format!("github: {e}"))?;
     if let Some(login) = user {
+        let how = if named.is_some() {
+            "named by the plan"
+        } else {
+            "the default"
+        };
         log.line(&format!(
-            "github: as user {login} (gh's token for that login; the App is not used)"
+            "github: as user {login} ({how}; gh's token for that login; the App is not used)"
         ));
         list.push(Box::new(GithubUser::new(
             &crate::github::user::GhCli,
             &login,
+            &listed_in_keychain,
         )));
     } else {
         github_app(&mut list, checked, http, log, &store)?;

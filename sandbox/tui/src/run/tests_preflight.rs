@@ -9,6 +9,7 @@ use std::process::Command;
 
 use super::{github, needs_github, HINT};
 use crate::auth::SecretStore;
+use crate::github::logins::USER_LOGINS;
 use crate::github::user::{Gh, USER_LOGIN};
 use crate::github::{Credentials, Secret};
 use crate::run::folder::State;
@@ -114,7 +115,7 @@ fn github_is_needed_for_prs_or_after_a_github_block() {
 #[test]
 fn nothing_stored_is_refused_with_the_set_github_user_hint() {
     let gh = FakeGh::new(Some(LOGIN));
-    let e = github(&Store::default(), &gh, &no_mint).unwrap_err();
+    let e = github(&Store::default(), &gh, None, &no_mint).unwrap_err();
     assert!(
         e.starts_with("github: no GitHub login or App stored"),
         "{e}"
@@ -132,7 +133,7 @@ fn nothing_stored_is_refused_with_the_set_github_user_hint() {
 #[test]
 fn a_stored_login_is_checked_through_gh_and_the_app_is_not_used() {
     let gh = FakeGh::new(Some(LOGIN));
-    github(&Store::with(&[(USER_LOGIN, LOGIN)]), &gh, &no_mint).unwrap();
+    github(&Store::with(&[(USER_LOGIN, LOGIN)]), &gh, None, &no_mint).unwrap();
     assert_eq!(
         *gh.calls.borrow(),
         [
@@ -145,7 +146,7 @@ fn a_stored_login_is_checked_through_gh_and_the_app_is_not_used() {
 #[test]
 fn a_stored_login_gh_has_no_token_for_is_refused() {
     let gh = FakeGh::new(None);
-    let e = github(&Store::with(&[(USER_LOGIN, LOGIN)]), &gh, &no_mint).unwrap_err();
+    let e = github(&Store::with(&[(USER_LOGIN, LOGIN)]), &gh, None, &no_mint).unwrap_err();
     assert!(
         e.starts_with("github: ") && e.contains("gh auth login"),
         "{e}"
@@ -159,7 +160,7 @@ fn a_token_for_another_account_is_refused() {
         api_login: "someone-else",
         ..FakeGh::new(Some(LOGIN))
     };
-    let e = github(&Store::with(&[(USER_LOGIN, LOGIN)]), &gh, &no_mint).unwrap_err();
+    let e = github(&Store::with(&[(USER_LOGIN, LOGIN)]), &gh, None, &no_mint).unwrap_err();
     assert!(e.contains("belongs to someone-else"), "{e}");
 }
 
@@ -187,18 +188,71 @@ fn without_a_login_the_stored_app_is_minted() {
         minted.set(true);
         Ok(())
     };
-    github(&store, &gh, &ok).unwrap();
+    github(&store, &gh, None, &ok).unwrap();
     assert!(minted.get());
     let refused = |_: Credentials| Err("HTTP 401: the App's installation is gone".to_owned());
-    let e = github(&store, &gh, &refused).unwrap_err();
+    let e = github(&store, &gh, None, &refused).unwrap_err();
     assert!(e.starts_with("github: HTTP 401") && e.contains(HINT), "{e}");
+    assert!(gh.calls.borrow().is_empty());
+}
+
+/// A made-up second login, never a real account.
+const OTHER: &str = "other-user";
+
+/// The list: `octo-user` the default, `other-user` too.
+fn two_logins() -> Store {
+    Store::with(&[(USER_LOGINS, "* octo-user\nother-user\n")])
+}
+
+#[test]
+fn the_plans_login_is_used_when_it_is_on_the_list() {
+    let gh = FakeGh {
+        api_login: OTHER,
+        ..FakeGh::new(Some(OTHER))
+    };
+    github(&two_logins(), &gh, Some(OTHER), &no_mint).unwrap();
+    assert_eq!(
+        gh.calls.borrow()[0],
+        format!("auth token --hostname github.com --user {OTHER}")
+    );
+    // GitHub logins ignore case.
+    github(&two_logins(), &gh, Some("Other-User"), &no_mint).unwrap();
+}
+
+#[test]
+fn a_plan_naming_no_login_runs_as_the_default() {
+    let gh = FakeGh::new(Some(LOGIN));
+    github(&two_logins(), &gh, None, &no_mint).unwrap();
+    assert!(gh.calls.borrow()[0].ends_with(&format!("--user {LOGIN}")));
+}
+
+#[test]
+fn a_login_not_on_the_list_is_refused_before_gh_is_asked() {
+    let gh = FakeGh::new(Some("stranger"));
+    let e = github(&two_logins(), &gh, Some("stranger"), &no_mint).unwrap_err();
+    assert!(
+        e.contains("`as stranger`, which is not a stored login"),
+        "{e}"
+    );
+    assert!(e.contains("octo-user (default), other-user"), "{e}");
+    assert!(gh.calls.borrow().is_empty());
+    let e = github(&Store::default(), &gh, Some("stranger"), &no_mint).unwrap_err();
+    assert!(e.contains("not a stored login (none stored)"), "{e}");
+}
+
+#[test]
+fn no_default_and_no_named_login_is_refused() {
+    let store = Store::with(&[(USER_LOGINS, "octo-user\nother-user\n")]);
+    let gh = FakeGh::new(Some(LOGIN));
+    let e = github(&store, &gh, None, &no_mint).unwrap_err();
+    assert!(e.contains("none is the default"), "{e}");
     assert!(gh.calls.borrow().is_empty());
 }
 
 #[test]
 fn a_broken_app_is_refused_with_its_reason() {
     let store = Store::with(&[("app-id", "x"), ("installation-id", "34")]);
-    let e = github(&store, &FakeGh::new(None), &no_mint).unwrap_err();
+    let e = github(&store, &FakeGh::new(None), None, &no_mint).unwrap_err();
     assert!(e.contains("app-id is not a number"), "{e}");
 }
 

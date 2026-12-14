@@ -215,13 +215,19 @@ left. In the container, `gh` reads `GH_TOKEN` and git's credential helper
 comes from `GIT_CONFIG_*` environment variables; the token is never in a
 file. Commits are by `<app>[bot]`.
 
-User mode (`beagle sandbox auth set-github-user <login>`,
-[`github-user.md`](github-user.md)) skips the App: before the clone and
-every round the runner takes `gh auth token --hostname github.com --user
-<login>` (token variables cleared, never the active account), checks it
-with `gh api user` when it changes (a different account is
-`blocked_auth`), and commits as `<id>+<login>@users.noreply.github.com`. A
-stored login wins over the App; `--clear` goes back to it.
+User mode (`beagle sandbox auth set-github-user <login> [--default]`,
+`--remove <login>`, `--clear`; [`github-user.md`](github-user.md)) skips
+the App. The Keychain keeps an allow-list of logins, each checked with
+`gh api user` when added, one of them the default. A plan picks one with
+`as <login>` at the end of `## Repo` (`owner/name, base main, as
+<login>`), else it gets the default; a login not on the list, or no
+login and no default, is `blocked_auth`. Before the clone and every round
+the runner checks the login is still listed, takes `gh auth token
+--hostname github.com --user <login>` (token variables cleared, never the
+active account), checks it with `gh api user` when it changes (a different
+account is `blocked_auth`), and commits as
+`<id>+<login>@users.noreply.github.com`. Stored logins win over the App;
+`--clear` goes back to it.
 
 ### AWS
 
@@ -471,7 +477,8 @@ tui/            the beagle-sandbox crate (lib `sandbox`): the CLI and the TUI
                 check-github, RS256 JWT (jwt.rs), installation tokens behind
                 an Http trait (token.rs), the container's git/gh env (env.rs),
                 user mode: auth set-github-user, gh's token for one named
-                login checked with `gh api user` (user.rs)
+                login checked with `gh api user` (user.rs), the allow-list
+                of logins and the plan's pick (logins.rs)
   src/image.rs  image build: the embedded Containerfiles, podman behind a trait
   src/image/policy.rs  the policy files written into the build context
   src/net/      allowlist + squid.conf from a plan (mod.rs); podman commands,

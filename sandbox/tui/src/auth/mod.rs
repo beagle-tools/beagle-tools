@@ -263,14 +263,17 @@ pub(crate) fn doctor_lines(
         ),
         Err(e) => (false, true, format!("claude: {e}")),
     };
-    let github = match crate::github::user::stored_login(github) {
-        Ok(Some(login)) => (
+    let github = match crate::github::logins::load(github) {
+        Ok(l) if !l.list.is_empty() => (
             true,
             true,
-            format!("github: as user {login} (`auth set-github-user`; the App is not used)"),
+            format!(
+                "github: as user {} (`auth set-github-user`; the App is not used)",
+                l.summary()
+            ),
         ),
         Err(e) => (false, true, format!("github: {e}")),
-        Ok(None) => match crate::github::load(github) {
+        Ok(_) => match crate::github::load(github) {
             Ok(_) => (
                 true,
                 true,

@@ -87,7 +87,7 @@ Frontmatter (between the `+++` lines):
 | Section | Write |
 |---|---|
 | `## Goal` | One paragraph: the end state, not the steps. |
-| `## Repo` | Exactly `owner/name, base <branch>`. |
+| `## Repo` | Exactly `owner/name, base <branch>`, plus `, as <login>` when the run must use a stored GitHub login other than the default (`beagle sandbox auth status` lists them). |
 | `## Context` | Bullets: the files that matter, how to run tests, docs to update, prior PRs and why they failed, conventions. |
 | `## Done when` | `- [ ]` items. Put each runnable check as **one code span and nothing else** on the item, e.g. `` - [ ] `npm test` ``: only then does the runner run it (in the repo root, 15-minute cap) before accepting "done". Add plain statements only for what can't be a command. At least one item. |
 | `## May` | Extra permissions, or `nothing extra`. For AWS: `- AWS: s3, logs in us-east-1` (CLI service names and regions; add `s3-objects` only if it must read object contents). To use the Mac's current AWS SSO login instead of the sandbox role, end the line with `via profile <name>` (always a named, read-only profile; no `s3-objects` then). Never `iam`, `organizations`, `account`, `sso` or `identitystore`. |

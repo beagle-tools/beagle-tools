@@ -8,8 +8,9 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 use super::check::{check_github_user, CheckGithub};
+use super::logins;
 use super::tests::Fake;
-use super::user::{self, grant, set_user, stored_login, valid_login, Gh, UserMinter, USER_LOGIN};
+use super::user::{self, grant, set_user, valid_login, Gh, UserChange, UserMinter, USER_LOGIN};
 use super::{env, status, Secret, SecretStore};
 
 /// A made-up login and id; never a real account.
@@ -143,17 +144,29 @@ fn the_minter_rechecks_only_when_the_token_changes() {
     assert_eq!(api(&gh), 2);
 }
 
+/// The stored default login.
+fn stored_login(store: &dyn SecretStore) -> Result<Option<String>, String> {
+    logins::load(store).map(|l| l.default)
+}
+
+fn add(login: &str) -> UserChange {
+    UserChange::Add {
+        login: login.to_owned(),
+        default: false,
+    }
+}
+
 #[test]
 fn set_user_stores_only_a_checked_login_and_clear_removes_it() {
     let store = Fake::default();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let bad = FakeGh::with(LOGIN, "gho_fake1", "someone-else");
-    let code = set_user(&store, &bad, Some(LOGIN), &mut out, &mut err);
+    let code = set_user(&store, &bad, &add(LOGIN), &mut out, &mut err);
     assert_eq!(code, ExitCode::FAILURE);
     assert_eq!(stored_login(&store).unwrap(), None);
 
     let gh = FakeGh::with(LOGIN, "gho_fake1", LOGIN);
-    let code = set_user(&store, &gh, Some(LOGIN), &mut out, &mut err);
+    let code = set_user(&store, &gh, &add(LOGIN), &mut out, &mut err);
     assert_eq!(code, ExitCode::SUCCESS);
     assert_eq!(stored_login(&store).unwrap().as_deref(), Some(LOGIN));
     let text = String::from_utf8(out.clone()).unwrap();
@@ -168,7 +181,7 @@ fn set_user_stores_only_a_checked_login_and_clear_removes_it() {
     let s = String::from_utf8(status_out).unwrap();
     assert!(s.contains(&format!("as user {LOGIN}")), "{s}");
 
-    let code = set_user(&store, &gh, None, &mut out, &mut err);
+    let code = set_user(&store, &gh, &UserChange::Clear, &mut out, &mut err);
     assert_eq!(code, ExitCode::SUCCESS);
     assert_eq!(stored_login(&store).unwrap(), None);
 }
@@ -178,6 +191,20 @@ fn a_broken_stored_login_is_an_error() {
     let store = Fake::default();
     store.set(USER_LOGIN, "a b").unwrap();
     assert!(stored_login(&store).is_err());
+    let store = Fake::default();
+    store.set(logins::USER_LOGINS, "* a\n* b\n").unwrap();
+    assert!(stored_login(&store).is_err());
+    // --clear still works on a broken list.
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = set_user(
+        &store,
+        &FakeGh::default(),
+        &UserChange::Clear,
+        &mut out,
+        &mut err,
+    );
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(stored_login(&store).unwrap(), None);
 }
 
 /// A store whose every read wants Keychain approval.
@@ -247,6 +274,7 @@ fn check_github_user_runs_the_command_as_the_user() {
     let gh = FakeGh::with(LOGIN, "gho_fake1", LOGIN);
     let args = CheckGithub {
         repo: "acme/widgets".into(),
+        login: None,
         command: vec![OsString::from("git"), OsString::from("push")],
     };
     let mut seen = Vec::new();
@@ -279,16 +307,52 @@ fn check_github_user_runs_the_command_as_the_user() {
 fn the_cli_parses_set_github_user() {
     use crate::cli::{parse, Command};
     let p = |a: &[&str]| parse(a.iter().map(OsString::from).collect::<Vec<_>>());
+    let cmd = |c: UserChange| Command::AuthSetGithubUser(c);
     assert_eq!(
         p(&["auth", "set-github-user", LOGIN]).unwrap(),
-        Command::AuthSetGithubUser {
-            login: Some(LOGIN.to_owned())
-        }
+        cmd(add(LOGIN))
+    );
+    assert_eq!(
+        p(&["auth", "set-github-user", LOGIN, "--default"]).unwrap(),
+        cmd(UserChange::Add {
+            login: LOGIN.to_owned(),
+            default: true
+        })
+    );
+    assert_eq!(
+        p(&["auth", "set-github-user", "--remove", LOGIN]).unwrap(),
+        cmd(UserChange::Remove(LOGIN.to_owned()))
     );
     assert_eq!(
         p(&["auth", "set-github-user", "--clear"]).unwrap(),
-        Command::AuthSetGithubUser { login: None }
+        cmd(UserChange::Clear)
     );
+    assert!(p(&["auth", "set-github-user", LOGIN, "--nope"]).is_err());
+    assert!(p(&["auth", "set-github-user", "--remove"]).is_err());
+    assert!(p(&["auth", "set-github-user", "a b"]).is_err());
+    let check = |a: &[&str]| match p(a) {
+        Ok(Command::AuthCheckGithub(c)) => (c.login, c.command.len()),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(check(&["auth", "check-github", "acme/widgets"]), (None, 0));
+    assert_eq!(
+        check(&[
+            "auth",
+            "check-github",
+            "acme/widgets",
+            "--as",
+            LOGIN,
+            "--",
+            "git",
+            "push"
+        ]),
+        (Some(LOGIN.to_owned()), 2)
+    );
+    assert_eq!(
+        check(&["auth", "check-github", "acme/widgets", "--", "git"]),
+        (None, 1)
+    );
+    assert!(p(&["auth", "check-github", "acme/widgets", "--as"]).is_err());
     assert!(p(&["auth", "set-github-user"]).is_err());
     assert!(p(&["auth", "set-github-user", "--nope"]).is_err());
 }
@@ -300,13 +364,37 @@ fn the_run_provider_hands_over_the_users_env_and_fails_closed() {
     let now = time::OffsetDateTime::UNIX_EPOCH;
     let left = std::time::Duration::from_secs(3600);
     let gh = FakeGh::with(LOGIN, "gho_fake1", LOGIN);
-    let mut p = GithubUser::new(&gh, LOGIN);
+    let mut p = GithubUser::new(&gh, LOGIN, &|_| Ok(()));
     assert!(p.refresh(now, left).unwrap());
     assert!(!p.refresh(now, left).unwrap());
     let env: BTreeMap<_, _> = p.env().into_iter().collect();
     assert_eq!(env["GH_TOKEN"], "gho_fake1");
     let wrong = FakeGh::with(LOGIN, "gho_fake1", "someone-else");
-    let mut p = GithubUser::new(&wrong, LOGIN);
+    let mut p = GithubUser::new(&wrong, LOGIN, &|_| Ok(()));
     assert!(p.refresh(now, left).is_err());
     assert_eq!(p.env(), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn the_run_provider_stops_once_the_login_is_off_the_list() {
+    use crate::run::creds::Credential;
+    use crate::run::providers::GithubUser;
+    let now = time::OffsetDateTime::UNIX_EPOCH;
+    let left = std::time::Duration::from_secs(3600);
+    let gh = FakeGh::with(LOGIN, "gho_fake1", LOGIN);
+    let store = Fake::default();
+    logins::save(
+        &store,
+        &logins::Logins {
+            list: vec![LOGIN.to_owned()],
+            default: Some(LOGIN.to_owned()),
+        },
+    )
+    .unwrap();
+    let listed = |l: &str| logins::still_listed(&store, l);
+    let mut p = GithubUser::new(&gh, LOGIN, &listed);
+    assert!(p.refresh(now, left).unwrap());
+    logins::save(&store, &logins::Logins::default()).unwrap();
+    let e = p.refresh(now, left).unwrap_err();
+    assert!(e.contains("no longer a stored login"), "{e}");
 }

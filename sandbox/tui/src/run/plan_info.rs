@@ -5,12 +5,15 @@ use std::path::Path;
 
 use crate::plan;
 
-/// The plan's `## Repo`: `owner/name, base <branch>`.
+/// The plan's `## Repo`: `owner/name, base <branch>[, as <login>]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Repo {
     pub owner: String,
     pub name: String,
     pub base: String,
+    /// The stored GitHub login to run as (`as <login>`); `None` is the
+    /// default login.
+    pub login: Option<String>,
 }
 
 impl Repo {
@@ -36,7 +39,13 @@ impl Repo {
             .map(|w| w[1].to_owned())
             .filter(|b| is_branch(b))
             .ok_or("## Repo has no `base <branch>`")?;
-        Ok(Self { owner, name, base })
+        let login = plan::repo_login(&joined).map_err(|e| format!("## Repo: {e}"))?;
+        Ok(Self {
+            owner,
+            name,
+            base,
+            login,
+        })
     }
 
     /// `owner/name`.

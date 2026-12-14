@@ -6,8 +6,9 @@
 //! Claude's token stored? ── no ─▶ blocked_auth (exit 10)
 //! GitHub needed? (the plan has `## PRs`, or the last attempt stopped
 //!                 blocked_auth on `github:`)
-//!   ─▶ stored login: gh's token for it, checked with `gh api user`
-//!   ─▶ else the App: mint a token for the plan's repo
+//!   ─▶ stored logins: the plan's `as <login>` (must be on the list) or
+//!      the default; gh's token for it, checked with `gh api user`
+//!   ─▶ no logins stored: the App, minting a token for the plan's repo
 //!   ─▶ neither stored, or either fails ─▶ blocked_auth with the hint
 //! AWS needed? (the plan has an `AWS:` line; other plans never touch AWS)
 //!   ─▶ `via profile <name>`: export that login's keys, else blocked_auth
@@ -21,6 +22,7 @@ use super::folder::State;
 use crate::auth::SecretStore;
 use crate::aws::sso::{Export, SsoCli, SsoSession};
 use crate::aws::Access;
+use crate::github::logins;
 use crate::github::user::{self, Gh};
 use crate::github::{self, Credentials};
 use crate::stop::StopReason;
@@ -45,15 +47,18 @@ pub(crate) fn needs_github(plan_text: &str, parent: Option<&State>) -> bool {
 }
 
 /// Resolves the GitHub credential the run would use, as the runner does:
-/// the stored login (user mode) through `gh`, else the stored App through
-/// `mint_app`. `Err` is a `blocked_auth` reason, `github: …` with the hint.
+/// the login the plan names (`named`, its `as <login>`) or the default,
+/// from the stored list, through `gh`; with no login stored, the App
+/// through `mint_app`. `Err` is a `blocked_auth` reason, `github: …` with
+/// the hint.
 pub(crate) fn github(
     store: &dyn SecretStore,
     gh: &dyn Gh,
+    named: Option<&str>,
     mint_app: &dyn Fn(Credentials) -> Result<(), String>,
 ) -> Result<(), String> {
     let fail = |e: String| format!("github: {e}\n  {HINT}");
-    match user::stored_login(store).map_err(fail)? {
+    match logins::for_plan(store, named).map_err(fail)? {
         Some(login) => user::grant(gh, &login).map(|_| ()).map_err(fail),
         None => match github::load(store) {
             Ok(app) => mint_app(app).map_err(fail),
@@ -103,6 +108,7 @@ pub(crate) fn check(plan_text: &str, repo: &str, parent: Option<&State>) -> Resu
     if !needs_github(plan_text, parent) {
         return Ok(());
     }
+    let named = super::plan_info::Repo::from_plan(plan_text)?.login;
     let repo = github::Repo::parse(repo)?;
     let mint = |app: Credentials| {
         let http = github::token::Reqwest::new()?;
@@ -110,7 +116,7 @@ pub(crate) fn check(plan_text: &str, repo: &str, parent: Option<&State>) -> Resu
             .current(OffsetDateTime::now_utc())
             .map(|_| ())
     };
-    github(&github::keychain(), &user::GhCli, &mint)
+    github(&github::keychain(), &user::GhCli, named.as_deref(), &mint)
 }
 
 #[cfg(test)]

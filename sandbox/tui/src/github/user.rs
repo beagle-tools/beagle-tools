@@ -5,9 +5,10 @@
 //! that login can do, so the login is never guessed:
 //!
 //! ```text
-//! auth set-github-user <login>  ─▶ Keychain beagle-sandbox.github.v2 / user-login
-//!
-//! each round:
+//! auth set-github-user <login>  ─▶ Keychain beagle-sandbox.github.v2 / user-logins
+//!                                   (an allow-list; the plan's `as <login>` or the
+//!                                    default picks one, see [`super::logins`])
+//! each round:   login still on the list? (else refused)
 //!   gh auth token --hostname github.com --user <login>   (never the active account;
 //!        │                                                 GH_TOKEN etc. cleared first)
 //!        ▼
@@ -22,9 +23,11 @@ use std::process::{Command, ExitCode};
 
 use serde::Deserialize;
 
+use super::logins::{self, Logins};
 use super::{Secret, SecretStore, SERVICE};
 
-/// The Keychain account (under [`SERVICE`]) holding the login.
+/// The Keychain account (under [`SERVICE`]) that held the one login
+/// before the list ([`logins::USER_LOGINS`]); read once and migrated.
 pub const USER_LOGIN: &str = "user-login";
 
 /// Variables that would make `gh` use a token other than the login's.
@@ -192,7 +195,7 @@ impl std::fmt::Debug for UserMinter<'_> {
 }
 
 impl<'a> UserMinter<'a> {
-    /// A minter for `login` (from [`stored_login`]).
+    /// A minter for `login` (from [`logins::for_plan`]).
     #[must_use]
     pub fn new(gh: &'a dyn Gh, login: &str) -> Self {
         Self {
@@ -222,58 +225,37 @@ impl<'a> UserMinter<'a> {
     }
 }
 
-/// What reading the stored login says when the Keychain wants approval
+/// What reading the stored logins says when the Keychain wants approval
 /// for this build.
 pub const NEEDS_APPROVAL: &str = "the Keychain wants approval for this build of beagle; store the login again with `beagle sandbox auth set-github-user <login>`";
 
-/// The login set with `auth set-github-user`, if any.
-///
-/// # Errors
-/// When the store can't be read or holds something that isn't a login.
-pub fn stored_login(store: &dyn SecretStore) -> Result<Option<String>, String> {
-    let stored = store.get(USER_LOGIN).map_err(|e| {
-        if e == crate::auth::NEEDS_APPROVAL {
-            NEEDS_APPROVAL.to_owned()
-        } else {
-            e
-        }
-    })?;
-    match stored {
-        None => Ok(None),
-        Some(v) if valid_login(v.trim()) => Ok(Some(v.trim().to_owned())),
-        Some(_) => Err(
-            "the stored GitHub login is invalid; set it again with `beagle sandbox auth set-github-user <login>`"
-                .to_owned(),
-        ),
-    }
+/// What `auth set-github-user` does to the stored list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UserChange {
+    /// `<login> [--default]`: check it and add it (the first one added, or
+    /// with `--default`, becomes the default).
+    Add {
+        /// The login.
+        login: String,
+        /// `--default`.
+        default: bool,
+    },
+    /// `--remove <login>`.
+    Remove(String),
+    /// `--clear`: forget every login, so runs go back to the App.
+    Clear,
 }
 
-/// `auth set-github-user <login>`: checks gh holds that login's token and
-/// that GitHub agrees, then stores the login. `--clear` (`login = None`)
-/// removes it, so runs go back to the App.
+/// `auth set-github-user`: edits the allow-list of logins. Adding checks
+/// gh holds that login's token and that GitHub agrees before storing it.
 pub fn set_user(
     store: &dyn SecretStore,
     gh: &dyn Gh,
-    login: Option<&str>,
+    change: &UserChange,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> ExitCode {
-    let result = match login {
-        None => store.delete(USER_LOGIN).map(|_| {
-            "cleared the GitHub login: runs use the GitHub App when one is stored".to_owned()
-        }),
-        Some(login) => grant(gh, login).and_then(|g| {
-            store.delete(USER_LOGIN)?;
-            store.set(USER_LOGIN, &g.login)?;
-            Ok(format!(
-                "stored GitHub login {} ({SERVICE}): sandbox commits and PRs will be by {} <{}>",
-                g.login,
-                g.name,
-                g.email()
-            ))
-        }),
-    };
-    match result {
+    match apply(store, gh, change) {
         Ok(line) => {
             let _ = writeln!(out, "{line}");
             ExitCode::SUCCESS
@@ -283,4 +265,38 @@ pub fn set_user(
             ExitCode::FAILURE
         }
     }
+}
+
+/// [`set_user`]'s work; the line to print.
+fn apply(store: &dyn SecretStore, gh: &dyn Gh, change: &UserChange) -> Result<String, String> {
+    let mut list = logins::load(store).or_else(|e| {
+        // --clear must work even when what is stored can't be read.
+        if *change == UserChange::Clear {
+            Ok(Logins::default())
+        } else {
+            Err(e)
+        }
+    })?;
+    let line = match change {
+        UserChange::Add { login, default } => {
+            let g = grant(gh, login)?;
+            list.add(&g.login, *default)?;
+            format!(
+                "stored GitHub login {} ({SERVICE}): sandbox commits and PRs as it will be by {} <{}>",
+                g.login,
+                g.name,
+                g.email()
+            )
+        }
+        UserChange::Remove(login) => {
+            list.remove(login)?;
+            format!("removed GitHub login {login}")
+        }
+        UserChange::Clear => {
+            list = Logins::default();
+            "cleared every GitHub login: runs use the GitHub App when one is stored".to_owned()
+        }
+    };
+    logins::save(store, &list)?;
+    Ok(format!("{line}\nlogins: {}", list.summary()))
 }
