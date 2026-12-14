@@ -42,11 +42,13 @@ pub const BASE_ALLOW: &[&str] = &["Bash(beagle scout:*)"];
 pub const MANAGER_ALLOW: &[&str] = &["Bash(beagle crew:*)"];
 
 /// Also allowed for leads: saying their handoff is written when crew
-/// stops them, writing brains through crew (which checks the project's
-/// allowlist and scans every write), and running sandboxed workers through
-/// crew (which applies the caps).
+/// stops them, reading and writing brains through crew (which checks the
+/// project's allowlist and scans every write), and running sandboxed
+/// workers through crew (which applies the caps).
 pub const LEAD_ALLOW: &[&str] = &[
     "Bash(beagle crew ready:*)",
+    "Bash(beagle crew brain ls:*)",
+    "Bash(beagle crew brain show:*)",
     "Bash(beagle crew brain write:*)",
     "Bash(beagle crew worker run:*)",
     "Bash(beagle crew worker resume:*)",
@@ -154,6 +156,47 @@ pub fn tool_rules(
         push_all(&mut deny, role.deny.iter().cloned());
     }
     ToolRules { allow, deny }
+}
+
+/// Crew's own `beagle` as sessions should type it: its absolute path, when
+/// that is a plain path (letters, digits, `/._+-@`) that reads the same in
+/// a shell command and a prefix rule. `None` (no own binary, or a path
+/// with spaces or shell characters): sessions run plain `beagle`.
+pub fn pinned_beagle(bin: Option<&Path>) -> Option<String> {
+    let text = bin?.to_str()?;
+    let plain = text.starts_with('/')
+        && text.len() <= 200
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/._+-@".contains(&b));
+    plain.then(|| text.to_owned())
+}
+
+/// `rules` with every `Bash(beagle …)` rule also spelled with `beagle`,
+/// crew's own binary's absolute path ([`pinned_beagle`]), right after it:
+/// sessions are told to run that path (Claude Code's Bash tool rebuilds
+/// `PATH` from the login shell, so plain `beagle` may be another version),
+/// and prefix rules match the command as typed. Plain `beagle` rules stay.
+/// `beagle` = `"beagle"` changes nothing.
+#[must_use]
+pub fn pin(rules: ToolRules, beagle: &str) -> ToolRules {
+    if beagle == "beagle" {
+        return rules;
+    }
+    let twin = |list: Vec<String>| {
+        let mut out = Vec::with_capacity(list.len() * 2);
+        for rule in list {
+            let pinned = rule
+                .strip_prefix("Bash(beagle ")
+                .map(|rest| format!("Bash({beagle} {rest}"));
+            push_all(&mut out, std::iter::once(rule).chain(pinned));
+        }
+        out
+    };
+    ToolRules {
+        allow: twin(rules.allow),
+        deny: twin(rules.deny),
+    }
 }
 
 /// Appends what `list` doesn't hold yet, keeping order.

@@ -4,6 +4,7 @@
 use std::ffi::OsString;
 
 use crate::brain::apply::{self, Applied};
+use crate::brain::cli::Brain;
 use crate::brain::scan::Scanner as _;
 use crate::brain::{check_path, parse_request, scan, subject, Change, Kind, Patch};
 use crate::cli::{parse, Command};
@@ -238,10 +239,10 @@ fn args(words: &[&str]) -> Vec<OsString> {
 
 #[test]
 fn brain_write_parses_its_brain_and_changes() {
-    let want = Command::BrainWrite {
+    let want = Command::Brain(Brain::Write {
         brain: "notes".to_owned(),
         request: "c.json".to_owned(),
-    };
+    });
     assert_eq!(
         parse(args(&["brain", "write", "--brain", "notes", "c.json"])),
         Ok(want.clone())
@@ -258,7 +259,7 @@ fn brain_write_parses_its_brain_and_changes() {
     );
     assert!(matches!(
         parse(args(&["brain", "write", "--brain", "notes", "-"])),
-        Ok(Command::BrainWrite { request, .. }) if request == "-"
+        Ok(Command::Brain(Brain::Write { request, .. })) if request == "-"
     ));
     for bad in [
         &["brain", "write", "c.json"][..],
@@ -279,7 +280,7 @@ fn brain_write_help_shows_the_changes_format() {
     for flag in ["--help", "-h"] {
         assert_eq!(
             parse(args(&["brain", "write", flag])),
-            Ok(Command::BrainWriteHelp)
+            Ok(Command::Brain(Brain::Help(crate::brain::cli::HELP)))
         );
     }
     let help = crate::brain::cli::HELP;

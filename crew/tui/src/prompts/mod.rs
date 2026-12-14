@@ -106,6 +106,9 @@ pub struct Context {
     pub merge_on_green: bool,
     /// Model names.
     pub models: Models,
+    /// How the session runs `beagle`: crew's own binary's absolute path,
+    /// or empty for plain `beagle` ([`Context::with_beagle`]).
+    pub beagle: String,
 }
 
 impl Context {
@@ -124,6 +127,7 @@ impl Context {
                 .collect(),
             merge_on_green: config.merge_on_green(project),
             models: Models::from_config(config),
+            beagle: String::new(),
         }
     }
 
@@ -133,6 +137,15 @@ impl Context {
             models: Models::from_config(config),
             ..Self::default()
         }
+    }
+
+    /// This context with every `beagle` command the prompt tells the
+    /// session to run spelled `beagle` (crew's own binary's path, see
+    /// [`crate::rules::pinned_beagle`]).
+    #[must_use]
+    pub fn with_beagle(mut self, beagle: &str) -> Self {
+        beagle.clone_into(&mut self.beagle);
+        self
     }
 
     /// The lead's Claude name, `lead-<project>`.
@@ -147,6 +160,8 @@ impl Context {
             "scout_project" => self.scout_project.clone(),
             "project_dir" => self.project_dir.display().to_string(),
             "brains" => self.brains.join(", "),
+            "beagle" if self.beagle.is_empty() => "beagle".to_owned(),
+            "beagle" => self.beagle.clone(),
             "lead_name" => self.lead_name(),
             "manager_name" => MANAGER_NAME.to_owned(),
             "manager_model" => model(&self.models.manager),
@@ -162,6 +177,7 @@ impl Context {
         match name {
             "merge_on_green" => Some(self.merge_on_green),
             "writes_brains" => Some(!self.brains.is_empty()),
+            "pinned_beagle" => Some(!self.beagle.is_empty() && self.beagle != "beagle"),
             _ => None,
         }
     }

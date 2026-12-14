@@ -310,13 +310,14 @@ impl Crew<'_> {
                     "brain_refused: the secret scan could not run ({e}); nothing was written"
                 ))
             }
-            Step::Conflict { message, current } => {
+            Step::Conflict { message, note } => {
                 drop_queued();
                 self.brain_refused(caller, name, "conflict", Value::Null);
                 Err(format!(
-                    "brain_conflict: {message}. The current text is in {} (crew's clone, \
-                     read-only for you); rewrite your change on top of it and write again",
-                    current.display()
+                    "brain_conflict: {message}. Read the current text with `{} crew brain show \
+                     --brain {name} \"{}\"`, rewrite your change on top of it and write again",
+                    self.beagle(),
+                    crate::names::clean(&note, 240)
                 ))
             }
             Step::Invalid(e) => {

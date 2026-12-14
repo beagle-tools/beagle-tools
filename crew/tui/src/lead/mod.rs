@@ -50,6 +50,7 @@ pub use retire::{retire_text, Retire};
 pub use stop::stop_text;
 pub use sweep::{Finding, SweepOptions};
 pub use upkeep::Recovery;
+pub use window::BEAGLE_BIN_ENV;
 
 /// Who ran a crew command: `BEAGLE_CREW_ROLE` (set in every session crew
 /// starts), narrowed by [`caller_actor`] to a crew session found
@@ -371,7 +372,7 @@ impl Crew<'_> {
     /// started (a resumed session keeps its first prompt).
     fn prompt_warning(&self, rec: &LeadRecord) -> Option<String> {
         let seat = Seat::of(rec);
-        let (role, ctx) = seat.prompt(self.config, &rec.dir);
+        let (role, ctx) = seat.prompt(self.config, &rec.dir, &self.beagle());
         let sha = crate::prompts::sha256_hex(&crate::prompts::render(role, &ctx));
         let (who, fresh) = match seat {
             Seat::Manager => ("manager", "beagle crew manager --fresh".to_owned()),

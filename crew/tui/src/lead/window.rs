@@ -11,10 +11,20 @@ use crate::names;
 use crate::ports::{Created, WindowSpec};
 use crate::state::ClaudeBin;
 
+/// Crew's own `beagle` (absolute path) in every session it starts.
+pub const BEAGLE_BIN_ENV: &str = "BEAGLE_BIN";
+
 /// Words on Claude's folder-trust dialog. Crew never answers it.
 const TRUST_MARKERS: &[&str] = &["one you trust", "trust this folder", "trust the files"];
 
 impl Crew<'_> {
+    /// The `beagle` crew's sessions are told to run: this crew's own
+    /// binary by absolute path when it has a safe one, else `beagle`.
+    pub fn beagle(&self) -> String {
+        crate::rules::pinned_beagle(self.host.beagle_bin().as_deref())
+            .unwrap_or_else(|| "beagle".to_owned())
+    }
+
     /// Waits for `~/.claude/sessions/<pid>.json` with our session id.
     /// Fails (the caller closes the window) when the program exits, the
     /// folder-trust dialog shows, or the wait runs out.
@@ -91,9 +101,10 @@ impl Crew<'_> {
     }
 
     /// A session's environment: crew attribution, the push guard as git's
-    /// hooksPath, and the light-worker model (leads). The manager also gets
-    /// this crew's config and Rex session, so the `beagle crew` commands it
-    /// runs act on the same ones.
+    /// hooksPath, this crew's config (so the `beagle crew` commands it runs
+    /// load the same crew.toml), `BEAGLE_BIN` (crew's own `beagle`, which
+    /// its prompt also names) and the light-worker model (leads). The
+    /// manager also gets this crew's Rex session.
     pub(super) fn session_env(&self, seat: Seat<'_>, hooks: &Path) -> Vec<(String, String)> {
         let mut env = match seat {
             Seat::Manager => vec![("BEAGLE_CREW_ROLE".to_owned(), "manager".to_owned())],
@@ -111,14 +122,18 @@ impl Crew<'_> {
             ("GIT_CONFIG_COUNT".to_owned(), "1".to_owned()),
             ("GIT_CONFIG_KEY_0".to_owned(), "core.hooksPath".to_owned()),
             ("GIT_CONFIG_VALUE_0".to_owned(), hooks.display().to_string()),
-        ]);
-        if seat == Seat::Manager {
-            env.push((
+            (
                 crate::config::CONFIG_ENV.to_owned(),
                 crate::config::expand(self.config_path)
                     .display()
                     .to_string(),
-            ));
+            ),
+        ]);
+        let beagle = self.beagle();
+        if beagle != "beagle" {
+            env.push((BEAGLE_BIN_ENV.to_owned(), beagle));
+        }
+        if seat == Seat::Manager {
             if self.rex_label != names::REX_SESSION {
                 env.push((names::REX_SESSION_ENV.to_owned(), self.rex_label.clone()));
             }

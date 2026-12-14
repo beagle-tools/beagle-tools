@@ -145,7 +145,12 @@ impl Crew<'_> {
         for (_, rec) in held {
             if self.alive(rec).is_some() {
                 let mut lines = Vec::new();
-                self.type_line(rec, "stop", &stop_text(&rec.project), &mut lines);
+                self.type_line(
+                    rec,
+                    "stop",
+                    &stop_text(&rec.project, &self.beagle()),
+                    &mut lines,
+                );
                 out.extend(lines);
                 waiting.push(rec);
             }

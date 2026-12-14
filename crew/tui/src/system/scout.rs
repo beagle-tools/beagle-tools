@@ -23,15 +23,7 @@ pub struct ScoutCli {
 
 impl Default for ScoutCli {
     fn default() -> Self {
-        let own = std::env::current_exe().ok().filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n == "beagle")
-        });
-        let beagle = own
-            .or_else(|| beagle_utils::process::which("beagle"))
-            .unwrap_or_else(|| PathBuf::from("beagle"));
-        Self::new(beagle)
+        Self::new(super::beagle_program())
     }
 }
 

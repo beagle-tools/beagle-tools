@@ -39,6 +39,7 @@ limits, and writes down everything it does. It ships inside the one
          renames windows, retires closed projects, retries the brain outbox
                       │
  brains ◀── beagle crew brain write (leads only; lock, fetch, re-apply, scan, push)
+        ──▶ beagle crew brain ls|show (leads only; crew's clone, fetched first)
  every crew action ──▶ audit.jsonl
 ```
 
@@ -313,6 +314,18 @@ rejected push. A note that still can't land waits in the outbox and the
 watcher retries it. A scan hit or a conflict writes nothing. To get a note
 written, ask the manager or the lead; the manager passes it to the lead.
 
+Before writing, a lead searches the same brains through crew: `beagle crew
+brain ls --brain <name> [--query <words>]` lists the notes (the `Home`
+note and hubs first, marked, each with a short excerpt; a hub is a note
+Home links or one tagged `hub`/`moc`), and `brain show --brain <name>
+<note>` prints one note with its `sha256` (an update's `base_sha256`).
+Both read crew's own clone after a fetch, show relative paths only, strip
+control characters and are capped. A lead links a new note from a hub `ls`
+shows, never a new one. There is no separate read list: a lead reads
+exactly the brains its project may write (that list already says which
+brain belongs with a project, and what a lead reads can end up in its
+PRs). The manager and you read your own checkout.
+
 ### The kill switch
 
 ```sh
@@ -353,6 +366,8 @@ beagle crew sweep [--dry-run] [--json] [--config PATH]   # what the watcher does
 beagle crew watch [--config PATH]                        # the watcher in the foreground (SIGTERM stops it)
 beagle crew ready <project>                              # run by a lead: its handoff is written
 beagle crew brain write --brain <name> <changes.json | -> # run by a lead; `--help` shows the format
+beagle crew brain ls --brain <name> [--query <words>]    # run by a lead: its brain's notes and hubs
+beagle crew brain show --brain <name> <note>             # run by a lead: one note and its sha256
 beagle crew version
 ```
 
@@ -423,7 +438,7 @@ What the rules can't catch and what backs them up: [`docs/design.md`,
 |---|---|
 | "Claude Code has not been trusted in … yet" | Run `claude` once in that exact folder (the repo itself, not a folder above it), accept "trust this folder", `/exit`, then the crew command again. The lead stays `stopped` until you do. |
 | "the kill switch is on (…/STOP)" | `stop --all` was run. `beagle crew unstop`, then start what you want. |
-| `stop` or a retire takes the whole timeout; brain notes never come | The lead's `beagle` is older than crew's. A lead's shell uses the `beagle` your login `PATH` finds, not the one that started crew: `command -v beagle` in a new terminal must be the current one (`beagle update`, or remove an old copy). |
+| `stop` or a retire takes the whole timeout; brain notes never come | The lead isn't running crew's `beagle`. Crew pins sessions to its own binary (`$BEAGLE_BIN`, the path in the prompt and rules; see Tool rules), but a lead started by an older crew, or from a path with spaces, uses the `beagle` your login `PATH` finds: `beagle crew lead <project> --fresh` with the current crew. |
 | A worker stops `failed` at once: "the image beagle-sandbox:<v> isn't built" | A `beagle` upgrade needs a new image: `beagle sandbox image build`. The lead blocks the task; resume it or let the lead start a new worker. |
 | No "Needs you" push on the phone after a `beagle` upgrade | macOS asks again whether the new, unsigned `beagle` may accept incoming connections: allow it (System Settings → Network → Firewall → Options), then `beagle serve status`. |
 | "N lead(s) already running ([limits] max_leads …)" | Stop one (`beagle crew stop <project>`) or raise `max_leads`. |
@@ -462,6 +477,20 @@ deny wins over allow. `merge_on_green` lifts only `gh pr merge`, only for
 that project's lead. A lead's git runs with `core.hooksPath` set (by
 environment) to `<state>/githooks`, the dispatcher shared with agentd
 (`beagle_utils::githook`).
+
+**Crew's own `beagle`.** Claude Code's Bash tool rebuilds `PATH` from your
+login shell, so a plain `beagle` in a session can be another version (the
+Homebrew one, say) than the crew that started it. Crew pins every session
+to the binary it runs as (`crew::system::own_beagle`: its own executable,
+a Homebrew `Cellar/<v>/bin/beagle` mapped to `<prefix>/bin/beagle` so an
+upgrade doesn't break it): `BEAGLE_BIN=<that path>` in the environment
+(with `BEAGLE_CREW_CONFIG`, so a lead's crew commands load the same
+crew.toml), the path in the prompts for every `beagle` command they tell
+the session to run and in crew's typed stop and retire lines, and a twin of
+every `Bash(beagle …)` allow and deny rule with that path
+(`crew::rules::pin`). The plain rules stay. A path with spaces or shell
+characters isn't pinned. Crew's own `beagle scout` and `beagle sandbox`
+calls use the same binary.
 
 ### Role prompts
 
@@ -540,7 +569,19 @@ date), scans the staged files, commits them as `<brain>: add|update
 <Title>` with `crew-lead:` and `crew-session:` trailers, and pushes, with
 exponential backoff and jitter on a rejected push. An `add` over a
 different note or an `update` whose `base_sha256` no longer matches is a
-conflict. Audited `brain.write`, `brain.outbox`, `brain.refused`.
+conflict; the answer names the `brain show` to re-read. Audited
+`brain.write`, `brain.outbox`, `brain.refused`.
+
+`brain ls|show` (`brain/read.rs`, output in `brain/view.rs`) take the same
+lock, open or clone the same clone, fetch and reset (a failed fetch reads
+the last copy and says so in the header), then read every `.md` note under
+the brain's folder (no hidden parts, no symlinks; at most 5000 notes and
+64 MiB). `ls` prints 200 notes (50 with `--query`, which keeps notes
+holding every word in path, title or text), excerpts of 140 characters;
+`show` at most 64 KiB of a note. Control, escape and bidi characters are
+stripped; errors carry no local path or git output. Caller checks as for
+writes (a lead, a brain in its project's list). Audited `brain.read`
+(operation, note count, whether the fetch worked; never the query).
 
 ### State formats
 
@@ -570,7 +611,7 @@ conflict. Audited `brain.write`, `brain.outbox`, `brain.refused`.
 | `tui/src/cli.rs` | Argument parsing (pure) |
 | `tui/src/authority.rs` | Who is asking, and what each caller may run |
 | `tui/src/config/` | crew.toml types, defaults, `load`, and validation (`check.rs`) |
-| `tui/src/rules.rs` | A session's tool rules |
+| `tui/src/rules.rs` | A session's tool rules, and their twins for crew's own `beagle` (`pin`) |
 | `tui/src/names.rs` | Slugs, `lead-<project>`, window labels, the current task, `clean` for text from scout |
 | `tui/src/state.rs` | The state folder: lead records, locks, `STOP`, ready marks |
 | `tui/src/audit.rs` | `audit.jsonl`: the writer (`Crew::audit`), reader and `beagle crew audit` output |
@@ -579,7 +620,7 @@ conflict. Audited `brain.write`, `brain.outbox`, `brain.refused`.
 | `tui/src/lead/` | `Crew`: `launch.rs`, `window.rs` (the Rex window, environment, trust), `seat.rs` (manager or lead), `manager.rs`, `stop.rs`, `pane.rs`, `identity.rs`, `fresh.rs`, `limits.rs`, `retire.rs`, `upkeep.rs` (labels, crash recovery), `sweep.rs`, `killswitch.rs` |
 | `tui/src/watch/` | The watcher (`mod.rs`: `Watcher::tick`, `Hooks`), the loop and `sweep` command (`run.rs`), the launchd agent (`service.rs`) |
 | `tui/src/worker/` | `worker run|resume` and the stop table (`stops.rs::decide`) |
-| `tui/src/brain/` | `brain write`: clone, lock, apply, scan, push, outbox |
+| `tui/src/brain/` | `brain write`: clone, lock, apply, scan, push, outbox; `brain ls|show` (`read.rs`, `view.rs`) |
 | `tui/src/sandbox_plan.rs` | `[roles.sandbox_worker]` into a plan |
 | `tui/src/status/` | `beagle crew`: the report (`mod.rs`), `log.md` parsing (`log.rs`), table and JSON (`render.rs`) |
 | `tui/prompts/`, `tui/src/prompts/` | The role prompt templates, and rendering them |

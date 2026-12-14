@@ -25,7 +25,9 @@ pub(crate) mod cli;
 mod git;
 mod land;
 pub mod outbox;
+pub mod read;
 pub mod scan;
+mod view;
 mod write;
 
 use serde::{Deserialize, Serialize};

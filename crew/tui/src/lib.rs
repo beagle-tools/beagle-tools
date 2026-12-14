@@ -17,6 +17,7 @@
 //! (no arguments) ──▶ Crew::status ──▶ status::render::{table, json}
 //! sweep ──▶ lead::Crew::sweep        watch ──▶ watch::Watcher::tick, once a second
 //! brain write ──▶ lead::Crew::brain_write (brain/: own clone, lock, re-apply, gitleaks, push, outbox)
+//! brain ls|show ──▶ lead::Crew::brain_read (brain/read.rs: the same clone and lock, fetched first)
 //! watch install|uninstall|status ──▶ watch::service (launchd com.beagle.crew.watch)
 //! ```
 
@@ -117,6 +118,9 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       run by a lead: notes into a brain its project may write, through
       crew's own clone (gitleaks scan, push, retry); one that can't land
       waits in the outbox for the watcher. Format: `brain write --help`
+  beagle crew brain ls --brain <name> [--query Q] | show --brain <name> <note>
+      run by a lead: a brain its project may write, from crew's fetched
+      copy: notes and hubs (or the ones matching Q), or one note's text
   beagle crew worker run <plan.md> [--task NN] | resume <id> [--plan P]
       run by a lead: a sandboxed worker on its task (`beagle sandbox run
       --detach`, model from [roles.sandbox_worker]), or resume its own
@@ -183,10 +187,6 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             let _ = out.write_all(HELP.as_bytes());
             ExitCode::SUCCESS
         }
-        Command::BrainWriteHelp => {
-            let _ = out.write_all(brain::cli::HELP.as_bytes());
-            ExitCode::SUCCESS
-        }
         Command::Version => {
             let _ = writeln!(out, "{PROGRAM} {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
@@ -235,9 +235,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Command::WatchStatus => watch::service::step(&mut out, &mut err, watch::service::status),
         Command::Ready { project } => killswitch_cli::ready(&project, &mut out, &mut err),
         Command::Worker(w) => worker::cli::run(&w, &mut out, &mut err),
-        Command::BrainWrite { brain, request } => {
-            brain::cli::run(&brain, &request, &mut out, &mut err)
-        }
+        Command::Brain(b) => brain::cli::run(&b, &mut out, &mut err),
     }
 }
 
