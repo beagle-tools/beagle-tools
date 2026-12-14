@@ -7,6 +7,7 @@ use super::status::fixture;
 use super::tui_data::view;
 use crate::tui::app::{App, Effect};
 use crate::tui::keys::{map_key, Action};
+use crate::tui::open::Tab;
 
 fn press(app: &mut App, key: KeyEvent) -> Effect {
     app.apply(map_key(key))
@@ -45,18 +46,40 @@ fn crew_tui_follows_the_standard_keymap() {
                 }
             }
             Job::Reload => assert_eq!(press(&mut app, keys[0]), Effect::Reload),
-            // Not yet: Enter / Esc / b and the copy keys come with the lead
-            // detail (scout task crew-tui 05), Tab with it and the Audit tab
-            // (07), `/` with the filter, `o` (the project in scout) with the
-            // detail. `E` stays unbound (tasks are edited in scout, not
-            // here) and `w` too (no side pane): `crew/docs/tui.md`, "Keys".
-            Job::OpenBack
-            | Job::Tabs
-            | Job::Search
-            | Job::OpenInBrowser
-            | Job::Copy
-            | Job::Edit
-            | Job::Resize => {
+            Job::OpenBack => {
+                press(&mut app, keys[0]);
+                assert!(app.open.is_some(), "Enter opens the lead");
+                press(&mut app, keys[1]);
+                assert!(app.open.is_none(), "Esc goes back");
+                press(&mut app, keys[0]);
+                press(&mut app, keys[2]);
+                assert!(app.open.is_none(), "b goes back");
+            }
+            Job::Tabs => {
+                press(&mut app, keymap::key("Enter"));
+                for (k, want) in keys.iter().zip([Tab::Log, Tab::Session, Tab::Log]) {
+                    press(&mut app, *k);
+                    assert_eq!(app.open.as_ref().unwrap().tab, want, "{k:?}");
+                }
+            }
+            // Crew's "open" is the project in scout, as in `beagle sandbox`.
+            Job::OpenInBrowser => assert_eq!(
+                press(&mut app, keys[0]),
+                Effect::Pager(vec!["scout".into(), "show".into(), "alpha".into()])
+            ),
+            Job::Copy => {
+                let y = press(&mut app, keys[0]);
+                assert_eq!(y, Effect::Copy("alpha 04-pick-runtime".into()), "y");
+                // A row has no URL: Y says where one is.
+                assert_eq!(press(&mut app, keys[1]), Effect::None, "Y");
+                assert!(app.status.is_some(), "Y explains");
+                assert_eq!(press(&mut app, keys[2]), Effect::Copy("alpha".into()), "i");
+            }
+            // Not yet: `/` comes with the Audit tab's filter (scout task
+            // crew-tui 07). `E` stays unbound (tasks are edited in scout,
+            // not here) and `w` too (no side pane): `crew/docs/tui.md`,
+            // "Keys".
+            Job::Search | Job::Edit | Job::Resize => {
                 for k in &keys {
                     assert_eq!(map_key(*k), Action::None, "{:?}: {k:?}", row.job);
                 }

@@ -29,6 +29,7 @@ mod sweep;
 mod terminal;
 mod trust;
 mod tui_data;
+mod tui_detail;
 mod tui_keymap;
 mod tui_screen;
 mod watch;

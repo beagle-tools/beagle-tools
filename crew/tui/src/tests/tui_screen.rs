@@ -108,7 +108,7 @@ fn the_main_screen_shows_the_whole_crew() {
     );
     let lead_line = line(&s, "lead ● alive · opus · session ");
     assert!(lead_line.contains("window crew-test · alpha"), "{s}");
-    assert!(s.lines().last().unwrap().contains("j/k:move"), "{s}");
+    assert!(s.lines().last().unwrap().contains("enter:open"), "{s}");
 }
 
 #[test]
