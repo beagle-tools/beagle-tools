@@ -32,9 +32,10 @@ You may:
 You may not:
 
 - Merge a pull request unless every check on it is green. This project
-  allows merge on green: when every required and optional check has passed,
-  you may merge it. If any check is failing, pending, skipped or missing,
-  do not merge; fix it or wait.
+  allows merging your own PRs: when every required and optional check has
+  passed (and anything the merge rules below ask for holds), you may merge
+  it. If any check is failing, pending, skipped or missing, do not merge;
+  fix it or wait.
 - Deploy, delete anything remote, force-push, push to the default branch,
   or touch credentials, tokens or secrets.
 - Start other leads, run `beagle sandbox run` or `resume` yourself, or run

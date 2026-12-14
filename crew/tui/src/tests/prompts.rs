@@ -19,6 +19,7 @@ fn ctx(merge_on_green: bool) -> Context {
         project_dir: PathBuf::from("/work/alpha"),
         brains: vec!["notes".into()],
         merge_on_green,
+        repo: crate::repo_rules::Policy::default(),
         models: Models {
             manager: Some("model-m".into()),
             lead: Some("model-l".into()),
@@ -202,7 +203,7 @@ fn merge_on_green_changes_the_lead_prompt_only() {
     assert_ne!(off, on);
     assert!(off.contains("Merge pull requests. Merging is the user's step"));
     assert!(!off.contains("merge on green"));
-    assert!(on.contains("This project\n  allows merge on green"));
+    assert!(on.contains("This project\n  allows merging your own PRs"));
     assert!(on.contains("unless every check on it is green"));
     assert!(!on.contains("Merge pull requests. Merging is the user's step"));
     for role in [Role::Manager, Role::Worker] {

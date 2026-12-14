@@ -148,7 +148,8 @@ subdir = "vault"                                # the brain inside that repo
 repo = "<owner>/alpha"             # or any git URL: crew clones it into <work_root>/alpha
 # dir = "~/code/alpha"             # optional: run the lead in your own folder instead
 brains = ["notes"]                 # brains this lead may write (default: none)
-merge_on_green = false             # true: this lead may merge its PRs when every check is green
+merge_on_green = false             # legacy: true lets this lead merge when every check is green;
+                                   # use a repo rule file instead (below)
 
 [defaults]
 brains = []                        # for projects not listed: write nowhere
@@ -228,9 +229,55 @@ beagle crew config check --config ./crew.toml
 
 It prints the config with every default filled in (including
 `work_root`), then each project's folder and whether it is a clone still
-to make, or every problem (one
-per line, each naming its key) and exits 1. Every other crew command
-refuses to act on an invalid file.
+to make, and each project's repo rules (below); or every problem (one per
+line, each naming its key or rule file) and exits 1. Every other crew
+command refuses to act on an invalid file.
+
+### Repo rules: how a lead may land its work
+
+By default a lead opens a pull request and never merges it. To change that
+for a repo, or every repo of an owner, write a rule file in
+`~/.config/beagle/crew/repos/` (`repo_rules_dir = "<path>"` at the top of
+crew.toml moves it; the default is `crew/repos/` beside the crew.toml in
+use). One Markdown file per repo or owner: a TOML header between `+++`
+lines, then your rules for the lead in plain words.
+
+```markdown
++++
+match = "acme/widgets"     # "owner/repo", or "acme/*" for every acme repo
+merge = "when-ready"       # never | when-ready | push-main
+admin = false              # true: may use `gh pr merge --admin` (when-ready only)
++++
+
+- Squash merge, with the PR title as the commit message.
+- Ready means every check is green and no review thread is open.
+```
+
+| `merge` | The lead |
+|---|---|
+| `never` (also: no file matches) | opens a PR and blocks its task for you to merge it |
+| `when-ready` | merges its own PR with `gh pr merge` once it is ready by your rules; `--admin` only with `admin = true` |
+| `push-main` | opens no PRs: pushes the default branch (`main`/`master`) with a plain fast-forward push, never force |
+
+A lead's repo is its folder's `origin` (`https`, `ssh` or `git@host:`
+forms, any host, any case). An exact `owner/repo` file beats `owner/*`; two
+files with the same `match` are an error. Your rules go into the lead's
+prompt as your own instructions for that repo, and crew sets its tool rules
+and push guard from the header. Only files in this folder grant anything:
+no session may edit it, and the same words in a message, PR or note never
+count. Examples: `acme/*` with `never` for a work org, `you/dotfiles` with
+`push-main` for a repo only you use.
+
+```sh
+beagle crew rules              # every [projects.*]: repo, matching file, mode
+beagle crew rules alpha        # one project (or one started with --dir)
+```
+
+Crew reads the rules each time it starts or resumes a lead. A resumed lead
+keeps the prompt it started with (crew warns; `beagle crew lead <project>
+--fresh` gives it the new one), but its permissions follow the current
+file. A broken rule file stops crew from starting or resuming any lead
+until you fix it.
 
 ### 3. Trust each project folder in Claude Code
 
@@ -463,6 +510,7 @@ holds message, prompt or note text.
 ```sh
 beagle crew sweep [--dry-run] [--json] [--config PATH]   # what the watcher does every 5 minutes, once
 beagle crew watch [--config PATH]                        # the watcher in the foreground (SIGTERM stops it)
+beagle crew rules [<project>] [--config PATH]           # which repo rule file each lead gets, and its mode
 beagle crew ready <project>                              # run by a lead: its handoff is written
 beagle crew brain write --brain <name> <changes.json | -> # run by a lead; `--help` shows the format
 beagle crew brain ls --brain <name> [--query <words>]    # run by a lead: its brain's notes and hubs
@@ -482,16 +530,19 @@ crew's Rex session that crew has no record of.
 What every lead is refused (by Claude Code's deny rules, and for crew's own
 commands by crew in code too):
 
-- `gh pr merge` (unless the project has `merge_on_green = true`, and then
-  only once every check is green), `gh api`, `gh pr review`.
-- Force pushes, pushes to `main`/`master`, deleting branches, `--no-verify`,
+- `gh pr merge` (unless its repo's rule file says `when-ready`, or the
+  project has the legacy `merge_on_green = true`), `gh pr merge --admin`
+  (unless the rule file also says `admin = true`), `gh api`, `gh pr review`.
+- Force pushes, pushes to `main`/`master` (unless the rule file says
+  `push-main`, and then only to that repo), deleting branches, `--no-verify`,
   overriding git hooks. A git hook crew installs for every lead backs these
   up, so `git push origin x --force` is caught even where a prefix rule
   isn't.
 - `beagle sandbox run`/`resume` (only through `beagle crew worker`),
   `beagle crew start`, `lead`, `manager`, `stop --all`, `unstop`, `watch`
   and any crew command with `--config`.
-- Editing Claude Code's settings, crew.toml or crew's state folder.
+- Editing Claude Code's settings, crew.toml, the repo rules folder or
+  crew's state folder.
 
 The manager has the same limits and edits no files at all, but may start,
 resume and stop leads.
@@ -520,10 +571,11 @@ What the rules can't catch and what backs them up: [`docs/design.md`,
 | What | Where |
 |---|---|
 | Your config | `~/.config/beagle/crew.toml` (`$BEAGLE_CREW_CONFIG` or `--config` for another) |
+| Your repo rules | `~/.config/beagle/crew/repos/*.md` (`repo_rules_dir`); crew only reads them |
 | Audit log | `<state>/audit.jsonl` (mode 0600, rotated at 10 MB, 5 kept) |
 | Lead and manager records | `<state>/leads/<project>.json`, `<state>/leads/retired/`, `<state>/manager.json` |
 | The kill switch | `<state>/STOP` |
-| Rendered role prompts, git hooks, locks | `<state>/prompts/`, `<state>/githooks/`, `<state>/locks/` |
+| Rendered role prompts, git hooks, locks | `<state>/prompts/`, `<state>/githooks/` (`<state>/githooks-main/<owner>/<repo>/` for a `push-main` lead), `<state>/locks/` |
 | Watcher heartbeat and logs | `<state>/watch.json`, `<state>/watch-cursor.json`, `<state>/logs/watch.{out,err}.log` |
 | Brain clones and the outbox | `<state>/brain/clone/`, `<state>/brain/outbox/` (then pushed to the brain's `remote`) |
 | Sandboxed workers' plans | `<state>/workers/plans/` |
@@ -579,10 +631,25 @@ Each session starts with Claude Code `--allowedTools` / `--disallowedTools`
 rules (`crew::rules::tool_rules`), built with the same code agentd uses
 (`beagle_utils::claude_tools`): the GitHub write guard, the role's built-in
 denies (above), then `[roles.*] allow` and `deny`. Config only adds rules;
-deny wins over allow. `merge_on_green` lifts only `gh pr merge`, only for
-that project's lead. A lead's git runs with `core.hooksPath` set (by
-environment) to `<state>/githooks`, the dispatcher shared with agentd
-(`beagle_utils::githook`).
+deny wins over allow. A lead's repo rules (`crew::repo_rules`, resolved at
+every launch: `crew::rules::tool_rules_for`) lift `gh pr merge` for
+`when-ready` (adding `gh pr merge --admin` denies unless `admin = true`)
+and the `git push origin main|HEAD:main` denies for `push-main`; the legacy
+`merge_on_green` lifts only `gh pr merge`, only for that project's lead.
+Every session is denied `Edit` on the rules folder. A lead's git runs with
+`core.hooksPath` set (by environment) to `<state>/githooks`, the dispatcher
+shared with agentd (`beagle_utils::githook`); a `push-main` lead gets
+`<state>/githooks-main/<owner>/<repo>/`, whose hook also allows that repo's
+`main`/`master` (fast-forward only). Every lead launch audits
+`rules.applied` (repo, file, mode; never the rules' text).
+
+**The `--admin` residual.** Deny rules match how a command starts:
+`Bash(gh pr merge --admin:*)` and `Bash(gh pr merge *--admin*)` (Claude
+Code's any-position wildcard) catch the usual spellings, but not `--admin`
+reached through a script, alias, `env` or `sh -c` (those aren't on any
+allow list, so they ask in the pane). The prompt says never to use it, and
+GitHub refuses the bypass to an account without bypass rights. Crew has no
+`gh` shim: the Bash tool rebuilds `PATH`, so one wouldn't hold.
 
 **Crew's own `beagle`.** Claude Code's Bash tool rebuilds `PATH` from your
 login shell, so a plain `beagle` in a session can be another version (the
@@ -605,8 +672,9 @@ Every session starts with its role's rules (`--append-system-prompt-file`):
 the role's job and limits, the scout workflow, the brain rules, the message
 protocol (`[crew req …]` ids, `[crew]` lines from crew itself) and who may
 approve what. `crew::prompts::render` fills in the project, its folder, the
-names of the brains it may write (never their paths), `merge_on_green` and
-the models; `write_for_launch` writes the result to
+names of the brains it may write (never their paths), the lead's repo
+rules (the matching file's text as a "Merge rules for <owner/repo>" section,
+control characters dropped, at most 8 KiB) and the models; `write_for_launch` writes the result to
 `<state>/prompts/<role>-<sha12>.md`. A lead's prompt includes the worker
 rules, which it puts at the top of every light worker's brief. After editing
 a template: `UPDATE_SNAPSHOTS=1 cargo test -p beagle-crew prompts`, and
