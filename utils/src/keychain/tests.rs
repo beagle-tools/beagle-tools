@@ -6,11 +6,11 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use super::super::security::{Ran, Tool, TIMED_OUT};
+use super::security::{Ran, Tool, TIMED_OUT};
 use super::{ReadLegacy, Shared, NEEDS_APPROVAL};
 
-const NEW: &str = "beagle-sandbox.test.v2";
-const OLD: &str = "beagle-sandbox.test";
+const NEW: &str = "beagle.test.v2";
+const OLD: &str = "beagle.test";
 
 /// A PEM-like value: has newlines, which `security -w` would print as hex.
 const PEM: &str = "-----BEGIN KEY-----\nAAAA/bbbb+cc==\n-----END KEY-----\n";

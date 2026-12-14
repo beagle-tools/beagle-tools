@@ -75,7 +75,7 @@ pub fn run_command(command: &str, timeout: Duration) -> std::result::Result<Stri
 
 /// Stores the `BEAGLE_APNS_*` values in `output` into `store`, after
 /// checking they make a working key: each item is deleted and created
-/// again, so the binary running the sync owns it. Returns the names
+/// again, which also clears an older build's item. Returns the names
 /// stored.
 ///
 /// # Errors
@@ -108,11 +108,9 @@ pub fn sync_output(
     Ok(written)
 }
 
-/// Deletes `name`, then stores `value` as a new item. Updating in place
-/// would keep the item's access list bound to the binary that first made
-/// it; `beagle` is ad-hoc signed, so after an upgrade macOS treats the new
-/// binary as a stranger and every read fails. A fresh item belongs to the
-/// binary running the sync.
+/// Deletes `name` (the new item and an older build's), then stores
+/// `value` as a new item, which every later build reads
+/// ([`keychain`]).
 fn recreate(store: &dyn SecretStore, name: &str, value: &str) -> std::result::Result<(), String> {
     store.delete(name)?;
     store.set(name, value)
