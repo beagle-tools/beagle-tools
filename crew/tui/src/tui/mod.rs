@@ -173,20 +173,20 @@ fn confirm_answer(code: KeyCode) -> Option<bool> {
 }
 
 /// A job's outcome.
-type Done = Result<crate::lead::Report, String>;
+pub(crate) type Done = Result<crate::lead::Report, String>;
 
 /// The job thread's ends: actions go out one at a time, their notices and
 /// results come back.
-struct Jobs {
+pub(crate) struct Jobs {
     config: std::path::PathBuf,
     /// Who the actions run as: decided once, from the TUI's process.
     actor: crate::lead::Actor,
-    notes: (mpsc::Sender<String>, mpsc::Receiver<String>),
-    done: (mpsc::Sender<Done>, mpsc::Receiver<Done>),
+    pub(crate) notes: (mpsc::Sender<String>, mpsc::Receiver<String>),
+    pub(crate) done: (mpsc::Sender<Done>, mpsc::Receiver<Done>),
 }
 
 impl Jobs {
-    fn new(config: std::path::PathBuf) -> Self {
+    pub(crate) fn new(config: std::path::PathBuf) -> Self {
         Self {
             config,
             actor: crate::authority::caller(),
@@ -212,7 +212,7 @@ impl Jobs {
 
     /// Takes the job's notices and result into the footer; `true` when it
     /// ended (the view should refresh now).
-    fn poll(&self, app: &mut App) -> bool {
+    pub(crate) fn poll(&self, app: &mut App) -> bool {
         for note in self.notes.1.try_iter() {
             app.status = Some((one_line(&note), Tone::Info));
         }

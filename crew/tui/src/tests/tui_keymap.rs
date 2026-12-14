@@ -90,3 +90,124 @@ fn crew_tui_follows_the_standard_keymap() {
         }
     }
 }
+
+/// Every key that does something is on the `?` sheet, and no key `make
+/// standards` reserves for GitHub writes is bound.
+#[test]
+fn every_bound_key_is_on_the_help_sheet() {
+    use crate::tui::keys::HELP;
+    use crossterm::event::{KeyCode, KeyModifiers};
+    // A row's key cell, split into its keys (`y / Y / i`, `tab ] [ 1-4`).
+    let cells: Vec<Vec<&str>> = HELP
+        .iter()
+        .map(|(keys, _)| {
+            keys.split(' ')
+                .flat_map(|k| {
+                    if k == "/" {
+                        vec![k]
+                    } else {
+                        k.split('/').collect()
+                    }
+                })
+                .filter(|k| !k.is_empty())
+                .collect()
+        })
+        .collect();
+    let described = |text: &str| HELP.iter().any(|(_, d)| d.contains(text));
+    let on_sheet = |name: &str| cells.iter().any(|c| c.contains(&name));
+    let plain = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    let mut chars: Vec<char> = (' '..='~').collect();
+    chars.retain(|c| map_key(plain(KeyCode::Char(*c))) != Action::None);
+    for c in chars {
+        let name = c.to_string();
+        let ok = match c {
+            // Named in the move row's text, and the tab rows' ranges.
+            'g' | 'G' => described("g/G"),
+            '1' | '2' => on_sheet("1-4") && on_sheet("2"),
+            '3' | '4' => on_sheet("1-4"),
+            _ => on_sheet(&name),
+        };
+        assert!(ok, "{name:?} does something but isn't on the help sheet");
+    }
+    for (code, name) in [
+        (KeyCode::Enter, "enter"),
+        (KeyCode::Esc, "esc"),
+        (KeyCode::Tab, "tab"),
+        (KeyCode::Up, "↑"),
+        (KeyCode::Down, "↓"),
+    ] {
+        assert_ne!(map_key(plain(code)), Action::None, "{name}");
+        assert!(on_sheet(name), "{name} isn't on the help sheet");
+    }
+    let ctrl = |c| KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
+    for (c, text) in [('c', "ctrl-c"), ('d', "ctrl-d"), ('u', "ctrl-u")] {
+        assert_ne!(map_key(ctrl(c)), Action::None, "{text}");
+        assert!(described(text), "{text} isn't on the help sheet");
+    }
+    // And the other way: every one-character key on the sheet does
+    // something.
+    for key in cells.iter().flatten().filter(|k| k.len() == 1) {
+        let c = key.chars().next().unwrap_or(' ');
+        assert_ne!(
+            map_key(plain(KeyCode::Char(c))),
+            Action::None,
+            "{c:?} is on the sheet but unbound"
+        );
+    }
+    for c in ['A', 'M', 'P', 'D', 'X'] {
+        assert_eq!(
+            map_key(plain(KeyCode::Char(c))),
+            Action::None,
+            "{c} is a GitHub write"
+        );
+    }
+}
+
+/// The shell's job ends: a notice, then the result, reach the footer, and
+/// the view is asked to refresh once the job ends.
+#[test]
+fn a_jobs_notices_and_result_reach_the_footer() {
+    use beagle_tui::chrome::Tone;
+    let jobs = crate::tui::Jobs::new(std::path::PathBuf::new());
+    let mut app = App {
+        busy: Some("stopping alpha".to_owned()),
+        ..App::default()
+    };
+    assert!(!jobs.poll(&mut app), "nothing yet");
+    jobs.notes
+        .0
+        .send("click Yes in the lead's window".to_owned())
+        .unwrap();
+    assert!(!jobs.poll(&mut app));
+    assert_eq!(
+        app.status,
+        Some(("click Yes in the lead's window".to_owned(), Tone::Info))
+    );
+    jobs.done
+        .0
+        .send(Ok(vec![
+            "alpha: handoff written".into(),
+            "alpha: stopped".into(),
+        ]))
+        .unwrap();
+    assert!(jobs.poll(&mut app), "ended: refresh now");
+    assert_eq!(app.busy, None);
+    assert_eq!(
+        app.status,
+        Some((
+            "alpha: handoff written · alpha: stopped".to_owned(),
+            Tone::Ok
+        ))
+    );
+    app.busy = Some("starting beta".to_owned());
+    jobs.done
+        .0
+        .send(Err("STOP is set\nrun unstop".into()))
+        .unwrap();
+    assert!(jobs.poll(&mut app));
+    let (text, tone) = app.status.clone().unwrap();
+    assert_eq!(
+        (text.as_str(), tone),
+        ("starting beta: STOP is set run unstop", Tone::Error)
+    );
+}
