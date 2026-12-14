@@ -22,8 +22,13 @@ events = ["dep:serde", "dep:serde_json"]
 update = ["dep:serde", "dep:serde_json"]
 # Feature switches (`features`): which whole tools are on, from features.toml.
 features = ["dep:serde", "dep:serde_json", "dep:toml"]
+# The macOS Keychain through /usr/bin/security (`keychain`), so items
+# survive beagle upgrades; base64 and security-framework are already in the
+# lockfile through beagle serve and the sandbox.
+keychain = ["dep:base64", "dep:security-framework"]
 
 [dependencies]
+base64 = { version = "0.22", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 toml = { version = "0.8", optional = true }
@@ -35,4 +40,7 @@ tempfile = "3"
 
 [lints]
 workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3", optional = true }
 

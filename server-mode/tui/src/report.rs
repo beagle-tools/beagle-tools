@@ -133,8 +133,8 @@ impl Ctx {
                 Err(e) => Line::fail(format!("certificate: {e}")),
             });
             // Push not set up is a warning: serve still answers the phone
-            // without it. A Keychain that hasn't allowed this build fails:
-            // serve never asks, so push stays off until someone clicks.
+            // without it. A key only an older build can read fails: serve
+            // never asks, so push stays off until someone syncs it again.
             lines.push(match host.push() {
                 Ok(summary) => Line::ok(format!("push: {summary}")),
                 Err(why) if why.contains(beagle_serve::secrets::NEEDS_APPROVAL) => {

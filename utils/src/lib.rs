@@ -5,7 +5,8 @@
 //! module needs the `tracing` feature, `gh` (the GitHub CLI) the `gh`
 //! feature, `events` (the phone-notification spools) the `events`
 //! feature, `update` (self-update against GitHub releases) the `update`
-//! feature, and `features` (the feature switches) the `features` feature. Only code used by two or more apps
+//! feature, `features` (the feature switches) the `features` feature, and `keychain`
+//! (the macOS Keychain, readable across upgrades) the `keychain` feature. Only code used by two or more apps
 //! belongs in this crate, and app-specific error types stay in the apps.
 
 pub mod agent_env;
@@ -23,6 +24,8 @@ pub mod fs;
 pub mod gh;
 #[cfg(unix)]
 pub mod githook;
+#[cfg(feature = "keychain")]
+pub mod keychain;
 #[cfg(feature = "tracing")]
 pub mod log;
 pub mod notify;

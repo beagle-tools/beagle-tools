@@ -27,7 +27,6 @@
 //! go.
 
 pub mod keychain;
-pub mod security;
 
 use std::io::{self, BufRead, Read, Write};
 use std::process::{Command, ExitCode};
