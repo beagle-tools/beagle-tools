@@ -597,7 +597,12 @@ window opens, crew:
 1. reads `gh auth status` (with `GH_TOKEN`, `GITHUB_TOKEN` and `GH_HOST`
    cleared) and refuses the lead, in one line, when the login isn't there:
    "`<login>` isn't signed in to gh: run `gh auth login` and pick it";
-2. sets the clone's repo-local `user.name` and `user.email`;
+2. sets the clone's repo-local `user.name` and `user.email`, and its
+   `credential.https://github.com.helper` to an empty value (dropping the
+   helpers the user's global or included git config sets) then
+   `!'<gh>' auth git-credential`, so HTTPS pushes authenticate with
+   `GH_TOKEN` (the rule's login), not whichever account a global helper
+   picks;
 3. starts the window as `/bin/sh -c '<token script>' beagle-crew-gh <gh>
    <login> <claude …>`: the window's own shell runs `gh auth token
    --hostname github.com --user <login>` (inherited tokens cleared), exports
@@ -610,7 +615,7 @@ window opens, crew:
 
 The lead's prompt says it runs as that login and never to run `gh auth
 switch`/`login`/`token`, change git's `user.*` or print the token. `gh` and
-git's HTTPS pushes (through gh's credential helper) use `GH_TOKEN`; an SSH
+git's HTTPS pushes (through the clone's gh credential helper) use `GH_TOKEN`; an SSH
 `origin` still pushes with your SSH key. `gh auth switch` is never used, so
 other terminals keep gh's active account. Reports (`config check`, `beagle
 crew rules`) end each line with `; as <login>, git author <name> <email>`.
