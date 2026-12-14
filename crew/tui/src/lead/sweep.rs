@@ -1,6 +1,6 @@
 //! `beagle crew sweep`: every lead record checked against scout and the
 //! machine (design "Lead lifecycle", Sweep). It retires leads of closed
-//! projects, brings crashed leads back under the cap, removes stale
+//! projects (and cleans their clones), brings crashed leads back under the cap, removes stale
 //! presence files of crew sessions, and reports what it may not touch:
 //! records with no scout project, and live `lead-*`/`crew-*` sessions or
 //! crew windows that no record knows. It never deletes scout data and
@@ -33,7 +33,8 @@ pub struct Finding {
     pub subject: String,
     /// `alive`, `retired`, `retiring`, `resumed`, `dead`, `stopped`,
     /// `orphan`, `unknown_session`, `unknown_window`, `stale_presence`,
-    /// `busy`, `would`, `error`, `stop`.
+    /// `busy`, `would`, `error`, `stop`, `cleaned` (a closed project's
+    /// clone or worktrees removed), `kept` (worktrees or a clone kept).
     pub kind: &'static str,
     /// What was found or done.
     pub detail: String,
@@ -62,7 +63,9 @@ impl Crew<'_> {
         }
         let mut sessions = BTreeSet::new();
         let mut windows = BTreeSet::new();
-        for project in self.state.lead_projects() {
+        // Projects with a record are handled here (retire cleans them).
+        let handled = self.state.lead_projects();
+        for project in handled.clone() {
             let rec = match self.state.read_lead(&project) {
                 Ok(Some(rec)) => rec,
                 Ok(None) => continue,
@@ -78,6 +81,14 @@ impl Crew<'_> {
             if let Ok(Some(now)) = self.state.read_lead(&project) {
                 windows.insert(now.rex.window_id);
             }
+        }
+        for (project, removed, detail) in self.sweep_clones(&handled, dry) {
+            let kind = match (dry, removed) {
+                (true, _) => "would",
+                (false, true) => "cleaned",
+                (false, false) => "kept",
+            };
+            out.push(finding(&project, kind, detail));
         }
         out.extend(self.sweep_manager(&mut sessions, &mut windows, dry));
         out.extend(self.sweep_presences(&sessions, dry));

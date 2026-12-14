@@ -187,7 +187,7 @@ pub fn origin_is(dir: &Path, repo: &str) -> Result<(), String> {
 }
 
 /// `git -C <dir> <args>`'s stdout, or its last stderr line.
-fn run(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn run(dir: &Path, args: &[&str]) -> Result<String, String> {
     let mut cmd = git();
     cmd.arg("-C").arg(dir).args(args);
     let out = beagle_utils::process::output_with_timeout(&mut cmd, QUERY_TIMEOUT)

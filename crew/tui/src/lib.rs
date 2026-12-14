@@ -47,6 +47,7 @@ pub mod tui;
 pub mod watch;
 pub mod workdir;
 pub mod worker;
+pub mod worktrees;
 
 #[cfg(test)]
 mod tests;
