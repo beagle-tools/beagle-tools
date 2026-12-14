@@ -46,10 +46,13 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
   beagle sandbox image build --browser
                                      also build beagle-sandbox-browser:<version>
                                      (Playwright + headless Chromium) on it
-  beagle sandbox image build --toolchains
-                                     also build beagle-sandbox-toolchains:<version>
-                                     (Rust + Python) on it; with --browser too,
-                                     beagle-sandbox-browser-toolchains:<version>
+  beagle sandbox image build --toolchains <list>
+                                     also build the image with exactly those
+                                     toolchains (go, pnpm, python, rust,
+                                     terraform; comma-separated), tagged by the
+                                     set: --toolchains go,rust builds
+                                     beagle-sandbox-go-rust:<version>; with
+                                     --browser, beagle-sandbox-browser-go-rust
   beagle sandbox net <id> [--follow|--no-follow] [--json]
                                      a running sandbox's traffic: time, method,
                                      host, status, bytes, allowed/DENIED
@@ -87,8 +90,9 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
   beagle sandbox version
 
 A plan is Markdown: TOML frontmatter (`title`; `browser = true` to run
-in the browser image; `toolchains = [\"rust\", \"python\"]` (either or
-both) to run in the toolchains image) between `+++` lines, then
+in the browser image; `toolchains = [\"go\", \"rust\"]` (any of go,
+pnpm, python, rust, terraform) to run in the image with those) between
+`+++` lines, then
 these `##` sections, each filled in: Goal, Repo, Context, Done when, May,
 May not, Stop when, PRs, Network, Budget. The template puts a one-line
 example in each, inside <…>; `plan check` fails until every one is

@@ -9,7 +9,9 @@ use std::io;
 use std::process::ExitCode;
 
 use super::podman::{self, PODMAN_DNS};
-use super::{allowlist, plan_hosts, squid_conf, Names, DEFAULT_ALLOW, PROXY_CONTAINERFILE};
+use super::{
+    allowlist, plan_hosts, squid_conf, toolchain_hosts, Names, DEFAULT_ALLOW, PROXY_CONTAINERFILE,
+};
 use crate::image::Runtime;
 
 const EXAMPLE: &str = include_str!("../../../examples/plan.md");
@@ -111,6 +113,37 @@ fn allowlist_has_the_defaults_then_the_plan_hosts_without_overlaps() {
     assert!(!got.contains(&"sts.amazonaws.com"));
     assert_eq!(got.iter().filter(|h| **h == "github.com").count(), 1);
     assert_eq!(lines(&allowlist(&[])), DEFAULT_ALLOW);
+}
+
+#[test]
+fn toolchain_registries_are_allowed_only_for_plans_that_list_them() {
+    let go_tf = [
+        "proxy.golang.org",
+        "sum.golang.org",
+        "registry.terraform.io",
+        "releases.hashicorp.com",
+    ];
+    for host in go_tf {
+        assert!(!DEFAULT_ALLOW.contains(&host), "{host} is not a default");
+    }
+    assert_eq!(toolchain_hosts(&["go", "terraform"]), go_tf);
+    assert_eq!(toolchain_hosts(&["pnpm"]), ["registry.npmjs.org"]);
+    assert_eq!(toolchain_hosts(&["rust", "python"]), Vec::<String>::new());
+    assert_eq!(toolchain_hosts(&["go", "go"]).len(), 2);
+
+    let plan = |front: &str| EXAMPLE.replacen("toolchains = [\"rust\"]", front, 1);
+    let hosts =
+        podman::plan_allow(&plan("toolchains = [\"rust\", \"go\", \"terraform\"]")).unwrap();
+    for host in go_tf {
+        assert!(hosts.iter().any(|h| h == host), "{host} missing: {hosts:?}");
+    }
+    let hosts = podman::plan_allow(&plan("toolchains = [\"rust\"]")).unwrap();
+    for host in go_tf {
+        assert!(
+            !hosts.iter().any(|h| h == host),
+            "{host} without go/terraform: {hosts:?}"
+        );
+    }
 }
 
 #[test]

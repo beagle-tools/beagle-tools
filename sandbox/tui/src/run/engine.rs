@@ -141,13 +141,11 @@ pub(crate) fn up(
         rt.run(PODMAN, &os(&["image", "exists", agent_image])),
         Ok(Some(0))
     ) {
-        let flag = if agent_image.contains("browser") {
-            " --browser"
-        } else {
-            ""
-        };
+        let build = crate::image::Variant::from_tag(agent_image)
+            .unwrap_or_default()
+            .build_command();
         return Err(format!(
-            "the image {agent_image} isn't built: run `beagle sandbox image build{flag}`"
+            "the image {agent_image} isn't built: run `{build}`"
         ));
     }
     let proxy = proxy_tag();

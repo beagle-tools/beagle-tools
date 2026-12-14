@@ -1,52 +1,123 @@
-# The toolchains variant of the agent image: Rust and Python on top of
-# another sandbox image, for plans that set `toolchains = ["rust"]`,
-# `["python"]` or both in their frontmatter. Built by `beagle sandbox image
-# build --toolchains`, which builds the base first and passes it in as BASE
-# (tag `beagle-sandbox-toolchains:<beagle version>`). With `--browser` too,
-# the same file is built a second time on the browser image
-# (`beagle-sandbox-browser-toolchains:<beagle version>`), for plans that set
-# both. One image holds both languages, so there are four images at most,
-# not one per combination; the base stays near 1 GB.
+# The toolchains variants of the agent image: a set of language toolchains
+# on top of another sandbox image, for plans that set
+# `toolchains = ["go", "rust", ...]` in their frontmatter. Built by
+# `beagle sandbox image build --toolchains go,rust`, which builds the base
+# (and with `--browser` the browser image) first and passes it in as BASE,
+# and the set as TOOLCHAINS (space-separated). Each set is its own image and
+# its tag lists it: `beagle-sandbox-go-rust:<beagle version>`, or
+# `beagle-sandbox-browser-go-rust:<beagle version>` on the browser image.
+# A plan gets only what it lists, so the base stays near 1 GB.
 #
-# - Rust: rustup, `--profile minimal` (rustc, cargo, rust-std), plus clippy
-#   and rustfmt, stable. The toolchain goes to the root-owned /opt/rustup and
-#   the proxies to /opt/cargo/bin: the agent can run it, not swap it, and it
-#   works under a read-only root filesystem. CARGO_HOME is the agent's home
-#   (a tmpfs at run time), so the registry cache and `cargo install` land
-#   there. Rustup reaches static.rust-lang.org at build time only; the build
-#   runs outside the sandbox's network. At run time a repo's
-#   rust-toolchain.toml asking for another version fails: that host isn't
-#   on the allowlist (add it in the plan's `## Network` if you mean it).
-# - A C toolchain (gcc, make, pkg-config, libssl-dev): cargo links with
-#   `cc`, and build scripts (openssl-sys, ring, cc-rs) need it.
-# - Python: Debian's python3 with venv and pip. Debian marks the system
+# The toolchains, each installed only when TOOLCHAINS names it:
+#
+# - go: the official tarball, pinned and checked against the sha256 below
+#   (go.dev/dl lists them), in the root-owned /usr/local/go. GOPATH is the
+#   agent's home (a tmpfs at run time), so the module cache and
+#   `go install` land there. `go mod download` reaches proxy.golang.org and
+#   sum.golang.org, which the runner allows for plans that list go. A
+#   go.mod asking for a newer Go fetches that toolchain from
+#   proxy.golang.org too (GOTOOLCHAIN=auto).
+# - pnpm: pnpm's standalone native binary (the @pnpm/exe.linux-* npm
+#   package: no Node startup, no postinstall that downloads one), pinned
+#   and checked against the sha256 below, in /usr/local/bin. `pnpm
+#   install` reaches registry.npmjs.org, already on the default allowlist.
+# - python: Debian's python3 with venv and pip. Debian marks the system
 #   Python as externally managed, so `pip install` goes into a venv
 #   (`python3 -m venv .venv`), not the system.
-# - Proxy: none baked in, as in the base. The runner sets HTTPS_PROXY (and
-#   friends) at run time; cargo and pip both read them, and the allowlist
-#   has crates.io, index.crates.io, static.crates.io, pypi.org and
-#   files.pythonhosted.org.
+# - rust: rustup, `--profile minimal` (rustc, cargo, rust-std), plus clippy
+#   and rustfmt, stable. The toolchain goes to the root-owned /opt/rustup
+#   and the proxies to /opt/cargo/bin: the agent can run it, not swap it,
+#   and it works under a read-only root filesystem. CARGO_HOME is the
+#   agent's home, so the registry cache and `cargo install` land there. At
+#   run time a repo's rust-toolchain.toml asking for another version fails:
+#   static.rust-lang.org isn't on the allowlist (add it in the plan's
+#   `## Network` if you mean it).
+# - terraform: HashiCorp's release zip, pinned and checked against the
+#   sha256 below (the release's SHA256SUMS), in /usr/local/bin.
+#   CHECKPOINT_DISABLE turns off its version check-in. `terraform init`
+#   reaches registry.terraform.io and releases.hashicorp.com, allowed for
+#   plans that list terraform.
+# - A C toolchain (gcc, make, pkg-config) with go or rust: cargo links with
+#   `cc`, build scripts (openssl-sys, ring, cc-rs) need it, and so do cgo
+#   and `go test -race`. libssl-dev with rust.
+#
+# Downloads happen at build time only, outside the sandbox's network; the
+# image needs nothing at run time beyond the registries above. Proxy: none
+# baked in, as in the base. The runner sets HTTPS_PROXY (and friends) at
+# run time; go, terraform, pnpm, cargo and pip all read them.
+#
+# Bump a pin by editing its ARGs (version and both checksums).
 
 # BASE has no default: `image build --toolchains` passes the image it builds on.
 ARG BASE
 
+FROM ${BASE} AS fetch
+ARG TARGETARCH
+ARG TOOLCHAINS
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256_AMD64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ARG GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
+ARG TERRAFORM_VERSION=1.17.3
+ARG TERRAFORM_SHA256_AMD64=c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+ARG TERRAFORM_SHA256_ARM64=f776c79bfd8ab9c2ddef36a2a2c27b8b44f9cd0ab56f7e6ce1e39e5884a985db
+ARG PNPM_VERSION=12.29.0
+ARG PNPM_SHA256_AMD64=55813b04f78ed8baf7ab572cf998ab7707399a1a64cf53accb231455108d05e9
+ARG PNPM_SHA256_ARM64=a392d3421b185f5c4eb08b19a6e80db6be94152da546136fa90581878efb6943
+USER root
+WORKDIR /fetch
+RUN mkdir -p /out/usr/local/bin
+# Go (official tarball).
+RUN case " ${TOOLCHAINS} " in *" go "*) ;; *) exit 0 ;; esac \
+ && case "${TARGETARCH}" in amd64) sum="${GO_SHA256_AMD64}" ;; arm64) sum="${GO_SHA256_ARM64}" ;; *) exit 1 ;; esac \
+ && f="go${GO_VERSION}.linux-${TARGETARCH}.tar.gz" \
+ && curl -fsSLO "https://go.dev/dl/${f}" \
+ && echo "${sum}  ${f}" | sha256sum -c - \
+ && tar -xzf "${f}" -C /out/usr/local --no-same-owner \
+ && rm -rf "${f}" /out/usr/local/go/api /out/usr/local/go/doc /out/usr/local/go/test
+# Terraform (release zip; unzip just for this stage).
+RUN case " ${TOOLCHAINS} " in *" terraform "*) ;; *) exit 0 ;; esac \
+ && case "${TARGETARCH}" in amd64) sum="${TERRAFORM_SHA256_AMD64}" ;; arm64) sum="${TERRAFORM_SHA256_ARM64}" ;; *) exit 1 ;; esac \
+ && apt-get update && apt-get install -y --no-install-recommends unzip \
+ && f="terraform_${TERRAFORM_VERSION}_linux_${TARGETARCH}.zip" \
+ && curl -fsSLO "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/${f}" \
+ && echo "${sum}  ${f}" | sha256sum -c - \
+ && unzip -q "${f}" terraform -d /out/usr/local/bin \
+ && rm -f "${f}"
+# pnpm (the standalone binary from its npm package).
+RUN case " ${TOOLCHAINS} " in *" pnpm "*) ;; *) exit 0 ;; esac \
+ && case "${TARGETARCH}" in amd64) a=x64 sum="${PNPM_SHA256_AMD64}" ;; arm64) a=arm64 sum="${PNPM_SHA256_ARM64}" ;; *) exit 1 ;; esac \
+ && f="exe.linux-${a}-${PNPM_VERSION}.tgz" \
+ && curl -fsSLO "https://registry.npmjs.org/@pnpm/exe.linux-${a}/-/${f}" \
+ && echo "${sum}  ${f}" | sha256sum -c - \
+ && tar -xzf "${f}" --no-same-owner package/pnpm \
+ && install -m 0755 package/pnpm /out/usr/local/bin/pnpm \
+ && rm -rf "${f}" package
+
 FROM ${BASE}
+ARG TOOLCHAINS
 ARG RUST_VERSION=stable
 ENV RUSTUP_HOME=/opt/rustup \
     CARGO_HOME=/home/agent/.cargo \
-    PATH=/opt/cargo/bin:/home/agent/.cargo/bin:$PATH
+    GOPATH=/home/agent/go \
+    CHECKPOINT_DISABLE=1 \
+    PATH=/usr/local/go/bin:/opt/cargo/bin:/home/agent/go/bin:/home/agent/.cargo/bin:$PATH
 USER root
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-      gcc libc6-dev make pkg-config libssl-dev \
-      python3 python3-venv python3-pip \
+COPY --from=fetch /out/ /
+RUN pkgs="" \
+ && case " ${TOOLCHAINS} " in *" go "*|*" rust "*) pkgs="${pkgs} gcc libc6-dev make pkg-config" ;; esac \
+ && case " ${TOOLCHAINS} " in *" rust "*) pkgs="${pkgs} libssl-dev" ;; esac \
+ && case " ${TOOLCHAINS} " in *" python "*) pkgs="${pkgs} python3 python3-venv python3-pip" ;; esac \
+ && if [ -z "${pkgs}" ]; then exit 0; fi \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends ${pkgs} \
+ && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/*
+RUN case " ${TOOLCHAINS} " in *" rust "*) ;; *) exit 0 ;; esac \
  && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh \
  && CARGO_HOME=/opt/cargo sh /tmp/rustup-init.sh -y --no-modify-path \
       --profile minimal --default-toolchain "${RUST_VERSION}" \
       --component clippy,rustfmt \
  && rm -rf /tmp/rustup-init.sh /opt/rustup/downloads /opt/rustup/tmp \
-      /opt/rustup/toolchains/*/share/doc /var/lib/apt/lists/* \
-      /usr/share/doc/* /usr/share/man/* \
+      /opt/rustup/toolchains/*/share/doc \
  && chmod -R a+rX /opt/rustup /opt/cargo
 USER agent
 WORKDIR /work

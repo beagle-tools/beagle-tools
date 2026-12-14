@@ -3,9 +3,10 @@
 
 use super::check::{placeholders, Problem};
 
-/// The languages `toolchains` takes. One image holds them all
-/// (`sandbox/deploy/Containerfile.toolchains`).
-pub const TOOLCHAINS: &[&str] = &["rust", "python"];
+/// The toolchains `toolchains` takes, in the order an image tag lists them
+/// (`sandbox/deploy/Containerfile.toolchains` installs each one a plan
+/// names; the image's tag encodes the set, e.g. `beagle-sandbox-go-rust`).
+pub const TOOLCHAINS: &[&str] = &["go", "pnpm", "python", "rust", "terraform"];
 
 /// The levels `effort` takes: what `claude --effort` accepts.
 pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
@@ -100,7 +101,9 @@ pub(super) fn toolchains_of(table: &toml::Table) -> Result<Vec<String>, String> 
         .collect::<Vec<_>>()
         .join(", ");
     let shape = || {
-        format!("`toolchains` must be a list of {known} (any of them runs the plan in the toolchains image, which has both)")
+        format!(
+            "`toolchains` must be a list of {known} (the plan runs in an image with exactly those)"
+        )
     };
     let Some(value) = table.get("toolchains") else {
         return Ok(Vec::new());
@@ -111,7 +114,7 @@ pub(super) fn toolchains_of(table: &toml::Table) -> Result<Vec<String>, String> 
         let name = item.as_str().ok_or_else(shape)?;
         if !TOOLCHAINS.contains(&name) {
             return Err(format!(
-                "`toolchains`: unknown `{name}`; the image has {known}"
+                "`toolchains`: unknown `{name}`; use any of {known}"
             ));
         }
         out.push(name.to_owned());

@@ -336,30 +336,50 @@ podman run --rm --read-only --cap-drop=all --security-opt no-new-privileges \
   --tmpfs /tmp --tmpfs /home/agent:U -v "$PWD/shot.js:/shot.js:ro" -v "$PWD/out:/out:U" \
 ```
 
-### The toolchains image
+### The toolchains images
 
 ```sh
-beagle sandbox image build --toolchains            # the base, then beagle-sandbox-toolchains:<version>
-beagle sandbox image build --browser --toolchains  # also beagle-sandbox-browser-toolchains:<version>
+beagle sandbox image build --toolchains rust,python       # the base, then beagle-sandbox-python-rust:<version>
+beagle sandbox image build --toolchains go,pnpm,terraform # the base, then beagle-sandbox-go-pnpm-terraform:<version>
+beagle sandbox image build --browser --toolchains pnpm    # base, browser, then beagle-sandbox-browser-pnpm:<version>
 ```
 
+A plan's `toolchains = [...]` (any of `go`, `pnpm`, `python`, `rust`,
+`terraform`) picks an image with exactly that set, and its tag lists the
+set in that fixed order: `toolchains = ["rust", "go"]` runs in
+`beagle-sandbox-go-rust`, and with `browser = true` in
+`beagle-sandbox-browser-go-rust`. `plan check` prints the image and the
+`image build` command for it, and so does `run` when the image is missing.
+Each image is built from
 [`deploy/Containerfile.toolchains`](../deploy/Containerfile.toolchains)
-adds Rust (rustup, minimal profile plus clippy and rustfmt, stable), a C
-toolchain for linking and build scripts (gcc, make, pkg-config,
-libssl-dev), and Debian's Python 3 with venv and pip. One image holds both
-languages: a plan opts in with `toolchains = ["rust"]`, `["python"]` or
-both, and any of them picks it. The same file is built `FROM` the base
-(1.8 GB) and, with `--browser`, `FROM` the browser image (2.2 GB) for plans
-that set `browser = true` too; the base stays 1 GB.
+`FROM` the base (or the browser image), with the set passed as the
+`TOOLCHAINS` build argument; the file installs only what the set names, so
+the base stays 1 GB and a plan carries only what it asked for.
 
-The toolchain lives in root-owned `/opt/rustup` and `/opt/cargo`, and
-`CARGO_HOME` is the agent's home, so crates download to the tmpfs. cargo
-and pip use the run's `HTTPS_PROXY`; crates.io, index.crates.io,
-static.crates.io, pypi.org and files.pythonhosted.org are on the default
-allowlist. rustup reaches static.rust-lang.org only while the image builds
-(outside the sandbox network), so a repo pinning another Rust in
-`rust-toolchain.toml` fails at run time. Debian's Python is externally
-managed: `pip install` goes in a venv (`python3 -m venv .venv`).
+| Toolchain | What the image gets | Where | Pin | Run-time hosts |
+|---|---|---|---|---|
+| `go` | the official tarball, plus gcc/make for cgo and `-race` | `/usr/local/go`; `GOPATH=/home/agent/go` | `GO_VERSION` + sha256 per arch | proxy.golang.org, sum.golang.org (added for the plan) |
+| `pnpm` | pnpm's standalone binary (the `@pnpm/exe.linux-*` package) | `/usr/local/bin/pnpm` | `PNPM_VERSION` + sha256 per arch | registry.npmjs.org (a default) |
+| `python` | Debian's python3 with venv and pip | `/usr/bin/python3` | Debian bookworm | pypi.org, files.pythonhosted.org (defaults) |
+| `rust` | rustup, minimal profile plus clippy and rustfmt, stable; gcc, make, pkg-config, libssl-dev | `/opt/rustup`, `/opt/cargo`; `CARGO_HOME=/home/agent/.cargo` | stable at build time | crates.io, index.crates.io, static.crates.io (defaults) |
+| `terraform` | HashiCorp's release binary; `CHECKPOINT_DISABLE=1` | `/usr/local/bin/terraform` | `TERRAFORM_VERSION` + sha256 per arch | registry.terraform.io, releases.hashicorp.com (added for the plan) |
+
+Every toolchain is root-owned: the agent can run it, not swap it, and it
+works under a read-only root filesystem. Caches (Go modules, crates, the
+pnpm store) go to the agent's home, a tmpfs. Downloads happen only while
+the image builds, outside the sandbox network; the go, pnpm and terraform
+archives are checked against the sha256 sums pinned in the Containerfile
+(bump a pin by editing its version and both sums). At run time each tool
+uses the run's `HTTPS_PROXY`, and the runner adds the Go and Terraform
+registries to a run's allowlist only when the plan lists go or terraform.
+rustup reaches static.rust-lang.org only while the image builds, so a repo
+pinning another Rust in `rust-toolchain.toml` fails at run time; a go.mod
+asking for a newer Go fetches it through proxy.golang.org. Debian's Python
+is externally managed: `pip install` goes in a venv (`python3 -m venv
+.venv`).
+
+Sizes (arm64): base 1.0 GB; `python-rust` 1.8 GB; `go-pnpm-terraform`
+1.6 GB (terraform alone is a 120 MB binary).
 
 Check by hand, through a sandbox network:
 
@@ -367,6 +387,10 @@ Check by hand, through a sandbox network:
 beagle sandbox net up tc-test sandbox/examples/plan.md   # a toolchains plan
 podman exec sbx-tc-test-agent sh -c 'cd /tmp && cargo new -q x && cd x && echo "itoa = \"1\"" >> Cargo.toml && cargo build'
 podman exec sbx-tc-test-agent sh -c 'cd /tmp && python3 -m venv v && v/bin/pip install requests'
+# a plan with toolchains = ["go", "pnpm", "terraform"]:
+podman exec sbx-tc-test-agent sh -c 'cd /tmp && mkdir g && cd g && go mod init x && go get golang.org/x/text'
+podman exec sbx-tc-test-agent sh -c 'cd /tmp && mkdir p && cd p && pnpm init && pnpm add is-odd'
+podman exec sbx-tc-test-agent sh -c 'cd /tmp && mkdir t && cd t && printf "terraform {\n required_providers {\n  null = { source = \"hashicorp/null\" }\n }\n}\n" > main.tf && terraform init'
 beagle sandbox net down tc-test
 ```
 
@@ -388,8 +412,10 @@ run folder's `logs/proxy-access.log`:
 `allow.txt` is the defaults (github.com, api.github.com,
 .githubusercontent.com, api.anthropic.com, registry.npmjs.org, pypi.org,
 files.pythonhosted.org, crates.io, index.crates.io, static.crates.io,
-sts.amazonaws.com)
-plus every host in the plan's `## Network` section (`*.example.com` or
+sts.amazonaws.com), the Go registries (proxy.golang.org, sum.golang.org)
+for a plan whose `toolchains` lists go and Terraform's
+(registry.terraform.io, releases.hashicorp.com) for one that lists
+terraform, plus every host in the plan's `## Network` section (`*.example.com` or
 `.example.com` allows a domain and its subdomains). A plan with an `AWS:`
 line in `## May` also gets its regions' STS and service endpoints (see
 "AWS" below).
