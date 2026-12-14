@@ -22,6 +22,7 @@ from a crate in this workspace (`beagle-utils = { workspace = true }`, with
 | `duration` | Compact human durations (`1h2m`) and single-unit ages (`3m`)               |
 | `fs`       | Atomic writes (temp sibling + fsync + rename), optional reads              |
 | `notify`   | AppleScript string escaping                                                |
+| `firewall` | Whether the macOS application firewall lets the phone reach `beagle serve`'s binary (`--getglobalstate` / `--listapps`; `--getappblocked` lies for unlisted programs): `Problem::Blocks` or `Stale` entries of gone beagle versions; used by `beagle doctor` and `beagle server-mode` |
 | `claude_tools` | Claude Code tool rules: `ToolRules` (the `--allowedTools`/`--disallowedTools` flags, as argv or shell words) and `GH_WRITE_DENY`, the GitHub write guard; shared by agentd and `beagle crew` |
 | `agent_env` | Keeps GitHub write access away from coding agents a tool runs as child processes (`deny_github`: dummy `GH_TOKEN`, empty `gh` config, no git credentials or SSH) |
 | `gh`       | The GitHub CLI: `run`/`output` on the augmented `PATH` under a timeout, actionable errors, `PrState` + `pr_state` — only with the `gh` feature |

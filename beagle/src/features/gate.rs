@@ -8,6 +8,11 @@ use std::ffi::OsString;
 
 use beagle_utils::features::{self, Switches};
 
+/// Set on the child `beagle` that runs one of a switch's own steps
+/// (`beagle rca agent uninstall` while rca is being turned off): the gate
+/// lets it through, since the file may already say off.
+pub const STEP_ENV: &str = "BEAGLE_FEATURES_STEP";
+
 /// What the dispatcher does with `beagle <tool> <args>`.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -15,6 +20,9 @@ pub enum Verdict {
     Run,
     /// Off, and started by a hook: exit 0 without a word.
     Quiet,
+    /// Off, and a daemon launchd keeps alive: wait until the tool is on
+    /// again (`idle.rs`), then run. Exiting would only get it restarted.
+    Idle,
     /// Off: print this and exit 1.
     Refuse(String),
 }
@@ -30,10 +38,7 @@ pub fn check(tool: &str, args: &[OsString], switches: &Switches) -> Verdict {
         return Verdict::Quiet;
     }
     if is_daemon(tool, &words) {
-        // TODO(beagle-feature-switches task 04): idle while off (re-check
-        // the file every 30 s) instead of running. Refusing here would make
-        // launchd's KeepAlive respawn it every 10 s, so it runs until then.
-        return Verdict::Run;
+        return Verdict::Idle;
     }
     Verdict::Refuse(features::off_message(tool))
 }

@@ -98,6 +98,24 @@ fn nothing_waits_past_the_deadline() {
 }
 
 #[test]
+fn a_slow_answer_can_still_be_written_after_rearming() {
+    let limits = Limits {
+        max: 1,
+        deadline: Duration::from_millis(50),
+        io_timeout: Duration::from_secs(5),
+    };
+    let mut s = Deadline::new(Fake::default(), limits);
+    assert_eq!(s.read(&mut [0; 4]).unwrap(), 0);
+    // A feature switch outlasts the connection's deadline…
+    std::thread::sleep(Duration::from_millis(60));
+    s.rearm();
+    // …and the response still goes out, within one I/O timeout.
+    s.write_all(b"x").unwrap();
+    assert!(s.inner.write.get().unwrap() <= Duration::from_secs(5));
+    assert!(!s.expired());
+}
+
+#[test]
 fn drops_are_logged_with_a_reason_at_most_once_per_interval() {
     let conns = Connections::new(32);
     let _slot = conns.acquire().unwrap();

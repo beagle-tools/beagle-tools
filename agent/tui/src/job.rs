@@ -39,10 +39,21 @@ pub fn resolve(store: &Store, job: &str) -> Result<AgentSpec> {
     }
 }
 
+/// Refuses a job whose tool is switched off (`beagle features off <tool>`)
+/// with the same words as `beagle <tool>` itself: agentd would leave its
+/// run queued until the tool is on again.
+fn refuse_if_off(spec: &AgentSpec, switches: &beagle_utils::features::Switches) -> Result<()> {
+    match spec.switched_off_by(|t| switches.is_on(t)) {
+        Some(tool) => bail!("{}", beagle_utils::features::off_message(tool)),
+        None => Ok(()),
+    }
+}
+
 /// Validate `-p` entries against the job's declared params and create the
 /// pending run. `model` overrides the manifest's model for this run only.
 pub fn run(store: &Store, job: &str, entries: &[String], model: Option<&str>) -> Result<()> {
     let spec = resolve(store, job)?;
+    refuse_if_off(&spec, &beagle_utils::features::Switches::load_default())?;
     let supplied = params::parse_pairs(entries)?;
     // Report against the name the caller typed, so the suggested fix is
     // copy-pasteable as-is.
@@ -146,6 +157,7 @@ mod tests {
             triggers: Vec::new(),
             allow_github_writes: false,
             plan: None,
+            feature: None,
         }
     }
 
@@ -217,6 +229,22 @@ mod tests {
             .as_deref()
             .unwrap()
             .contains("https://x/y"));
+    }
+
+    #[test]
+    fn a_job_of_a_switched_off_tool_is_refused() {
+        let mut job = spec("recap", "recap", Vec::new());
+        let off = beagle_utils::features::Switches::parse("[features]\nrecap = false\n");
+        let on = beagle_utils::features::Switches::parse("");
+        assert!(refuse_if_off(&job, &on).is_ok());
+        assert!(
+            refuse_if_off(&job, &off).is_ok(),
+            "untagged jobs always run"
+        );
+        job.feature = Some("recap".to_owned());
+        let err = refuse_if_off(&job, &off).unwrap_err().to_string();
+        assert!(err.contains("beagle features on recap"), "{err}");
+        assert!(refuse_if_off(&job, &on).is_ok());
     }
 
     #[test]

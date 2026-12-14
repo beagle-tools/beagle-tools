@@ -87,6 +87,45 @@ fn the_window_label_follows_the_task_on_scout_events() {
 }
 
 #[test]
+fn the_window_label_follows_a_silent_status_change_within_a_round() {
+    // `waiting` writes no scout event, only a log line: the watcher sees
+    // the project's log.md change and renames without the minute's poll.
+    let h = H::new("");
+    let dir = h.fx.path("store/alpha");
+    std::fs::create_dir_all(&dir).unwrap();
+    let log = dir.join("log.md");
+    std::fs::write(&log, "# log\n").unwrap();
+    h.world.borrow_mut().rows = vec![crate::ports::ScoutRow {
+        id: "alpha".to_owned(),
+        status: "active".to_owned(),
+        dir: dir.clone(),
+        ..Default::default()
+    }];
+    h.start("alpha").unwrap();
+    let mut w = h.watcher(NoHooks);
+    h.tick(&mut w);
+    assert_eq!(h.label("alpha"), "alpha · 03 add-retry");
+    // A log line that changes nothing renames nothing.
+    std::fs::write(&log, "# log\n- a note\n").unwrap();
+    h.world.borrow_mut().clock += 1;
+    assert_eq!(h.tick(&mut w), Vec::<String>::new());
+    // 03 goes to waiting, the lead blocks 04: scout now says 04.
+    h.set_task("alpha", Some("04-ask-approval"));
+    std::fs::write(
+        &log,
+        "# log\n- a note\n- `03-add-retry` working → waiting\n",
+    )
+    .unwrap();
+    h.world.borrow_mut().clock += 1;
+    let lines = h.tick(&mut w);
+    assert_eq!(h.label("alpha"), "alpha · 04 ask-approval");
+    assert_eq!(
+        lines,
+        vec!["alpha: window renamed to \"alpha · 04 ask-approval\""]
+    );
+}
+
+#[test]
 fn a_project_done_event_retires_the_lead() {
     let h = H::new("");
     h.start("alpha").unwrap();

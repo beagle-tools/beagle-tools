@@ -167,14 +167,7 @@ impl Crew<'_> {
                     go_to: go_to(&row.id, &lead),
                 });
             }
-            let current = names::current_task(
-                row.working
-                    .iter()
-                    .chain(&row.blocked)
-                    .chain(&row.waiting)
-                    .map(String::as_str),
-            )
-            .map(|id| task_view(row, id));
+            let current = row.current_task().map(|id| task_view(row, id));
             projects.push(ProjectRow {
                 project: row.id.clone(),
                 title: names::clean(&row.title, 200),

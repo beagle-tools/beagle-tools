@@ -10,6 +10,7 @@ use time::OffsetDateTime;
 use crate::api;
 use crate::auth::Token;
 use crate::conn::Connections;
+use crate::features::{Features, Switcher};
 use crate::http::{Method, Request, Response};
 use crate::push::devices::DeviceStore;
 use crate::push::SharedSender;
@@ -26,6 +27,8 @@ pub struct Ctx {
     conns: Option<Connections>,
     server_mode: Option<api::server_mode::Reader>,
     server_mode_extend: Option<api::server_mode::Extender>,
+    features: Arc<Features>,
+    switcher: Option<Switcher>,
 }
 
 impl Ctx {
@@ -41,6 +44,8 @@ impl Ctx {
             conns: None,
             server_mode: None,
             server_mode_extend: None,
+            features: Arc::new(Features::all_on()),
+            switcher: None,
         }
     }
 
@@ -79,6 +84,22 @@ impl Ctx {
         self.server_mode_extend = Some(extender);
         self
     }
+
+    /// The same context, reading which tools are on from `features`
+    /// (without it, every tool is on).
+    #[must_use]
+    pub fn with_features(mut self, features: Arc<Features>) -> Self {
+        self.features = features;
+        self
+    }
+
+    /// The same context, answering `PUT /v1/features/{tool}` through
+    /// `switcher`.
+    #[must_use]
+    pub fn with_switcher(mut self, switcher: Switcher) -> Self {
+        self.switcher = Some(switcher);
+        self
+    }
 }
 
 /// Answers one request.
@@ -86,15 +107,18 @@ impl Ctx {
 /// Order matters: the method is checked first, then `/v1/health` is
 /// answered without a token, then everything else needs the token, so an
 /// unauthenticated caller learns nothing about which paths exist. Only
-/// `/v1/devices/…` and `POST /v1/server-mode/extend` take methods that
-/// write.
+/// `/v1/devices/…`, `POST /v1/server-mode/extend` and `PUT
+/// /v1/features/{tool}` take methods that write. A tool turned off in
+/// `features.toml` answers `404 feature_off` on every route under its
+/// prefix; core routes (health, version, server-mode, devices, features)
+/// always answer.
 #[must_use]
 pub fn handle(ctx: &Ctx, req: &Request) -> Response {
     if let Method::Other(method) = &req.method {
         return Response::error(
             405,
             "method_not_allowed",
-            format!("{method} is not supported (GET, HEAD; PUT, DELETE, POST on /v1/devices; POST on /v1/server-mode/extend)"),
+            format!("{method} is not supported (GET, HEAD; PUT, DELETE, POST on /v1/devices; POST on /v1/server-mode/extend; PUT on /v1/features/{{tool}})"),
         );
     }
     let segments: Vec<&str> = req
@@ -106,9 +130,13 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
     let devices = segments.get(1) == Some(&"devices") && segments.first() == Some(&"v1");
     let extend = segments == ["v1", "server-mode", "extend"];
     if extend && req.method != Method::Post {
-        return post_only(&req.method);
+        return only(&req.method, "/v1/server-mode/extend", "POST");
     }
-    if writes && !devices && !extend {
+    let switch = matches!(segments.as_slice(), ["v1", "features", _]);
+    if switch && req.method != Method::Put {
+        return only(&req.method, "/v1/features/{tool}", "PUT");
+    }
+    if writes && !devices && !extend && !switch {
         return Response::error(
             405,
             "method_not_allowed",
@@ -128,8 +156,13 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
             "missing or wrong bearer token: pair again with `beagle serve pair`",
         );
     }
+    if let Some(off) = switched_off(ctx, &segments) {
+        return off;
+    }
     let result = match segments.as_slice() {
         ["v1", "version"] => Ok(api::version()),
+        ["v1", "features"] => api::features::get(&ctx.features.switches()),
+        ["v1", "features", tool] => api::features::put(ctx.switcher.as_ref(), tool, req),
         ["v1", "server-mode"] => {
             api::server_mode::get(ctx.server_mode, OffsetDateTime::now_utc().unix_timestamp())
         }
@@ -142,7 +175,8 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
             let Some(store) = &ctx.devices else {
                 return api::ApiError::internal("no device store").into();
             };
-            return api::devices::route(store, ctx.push.as_ref(), rest, req)
+            let switches = ctx.features.switches();
+            return api::devices::route(store, ctx.push.as_ref(), &switches, rest, req)
                 .unwrap_or_else(Into::into);
         }
         ["v1", "scout", rest @ ..] => api::root("scout", &ctx.stores.scout)
@@ -180,18 +214,29 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
     }
 }
 
-/// `405` for `/v1/server-mode/extend` with anything but `POST`.
-fn post_only(method: &Method) -> Response {
+/// `404 feature_off` when `segments` are under a tool turned off in
+/// `features.toml` (`/v1/rca/…` while rca is off); `None` otherwise, and
+/// always for core routes.
+fn switched_off(ctx: &Ctx, segments: &[&str]) -> Option<Response> {
+    let ["v1", prefix, ..] = segments else {
+        return None;
+    };
+    let feature = beagle_utils::features::find(prefix).filter(|f| !f.core)?;
+    (!ctx.features.is_on(feature.id)).then(|| crate::features::off_error(feature.id).into())
+}
+
+/// `405` for `path`, which takes only `allow`, with anything else.
+fn only(method: &Method, path: &str, allow: &'static str) -> Response {
     let mut response = Response::error(
         405,
         "method_not_allowed",
         format!(
-            "{} is not supported here: /v1/server-mode/extend takes POST only",
+            "{} is not supported here: {path} takes {allow} only",
             method.as_str()
         ),
     );
     response.headers.retain(|(name, _)| *name != "Allow");
-    response.headers.push(("Allow", "POST".to_owned()));
+    response.headers.push(("Allow", allow.to_owned()));
     response
 }
 

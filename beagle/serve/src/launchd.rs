@@ -179,15 +179,27 @@ pub enum Restart {
 fn plist_string(text: &str, key: &str) -> Option<String> {
     let after = text.split_once(&format!("<key>{key}</key>"))?.1;
     let value = after.trim_start().strip_prefix("<string>")?;
-    let value = value.split_once("</string>")?.0;
-    Some(
-        value
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&apos;", "'")
-            .replace("&amp;", "&"),
-    )
+    Some(unescape(value.split_once("</string>")?.0))
+}
+
+/// `value` with the plist's XML escapes undone.
+fn unescape(value: &str) -> String {
+    value
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
+/// The program the agent whose plist text is `text` runs: the first of
+/// its `ProgramArguments` (often the Homebrew symlink, not the binary).
+#[must_use]
+pub fn program_of(text: &str) -> Option<PathBuf> {
+    let after = text.split_once("<key>ProgramArguments</key>")?.1;
+    let first = after.trim_start().strip_prefix("<array>")?.trim_start();
+    let value = first.strip_prefix("<string>")?.split_once("</string>")?.0;
+    Some(PathBuf::from(unescape(value)))
 }
 
 /// The `serve.toml` the agent whose plist text is `text` reads: its

@@ -257,3 +257,31 @@ fn the_server_answers_while_a_slow_startup_sync_still_runs() {
     assert!(done.load(Ordering::SeqCst));
     assert_eq!(names.lock().unwrap().len(), 3);
 }
+
+/// A Keychain that refuses every read, as one that wants a click does.
+struct Refusing;
+
+impl SecretStore for Refusing {
+    fn get(&self, _: &str) -> std::result::Result<Option<String>, String> {
+        Err(NEEDS_APPROVAL.to_owned())
+    }
+
+    fn set(&self, _: &str, _: &str) -> std::result::Result<(), String> {
+        Err(NEEDS_APPROVAL.to_owned())
+    }
+
+    fn delete(&self, _: &str) -> std::result::Result<bool, String> {
+        Err(NEEDS_APPROVAL.to_owned())
+    }
+}
+
+#[test]
+fn install_asks_the_keychain_only_for_items_it_cannot_read_quietly() {
+    let store = MemoryStore::full(&p8(), KEY_ID, TEAM_ID);
+    assert_eq!(approve(&store, &Refusing), None, "nothing to approve");
+    let done = approve(&Refusing, &store).unwrap();
+    assert!(done.contains("may now read BEAGLE_APNS_KEY"), "{done}");
+    let still = approve(&Refusing, &Refusing).unwrap();
+    assert!(still.contains("still can't read"), "{still}");
+    assert!(still.contains("beagle serve secrets sync"), "{still}");
+}

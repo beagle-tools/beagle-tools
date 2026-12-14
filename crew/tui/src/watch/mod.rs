@@ -6,6 +6,7 @@
 //! STOP set? ──▶ log once, do nothing (the spool cursor doesn't move, so
 //!               the events are handled once STOP is removed)
 //! scout spool (from the saved cursor) ──▶ projects with a lead
+//! a lead's scout log.md grew ──────────────▶ that project
 //!     └▶ follow_project: closed → retire step; else window label
 //! other spools (Hooks::tools) ──▶ Hooks::on_event          (sandbox: a worker stopped)
 //! every 10 s   leads that should be running ──▶ recover (resume under the cap)
@@ -14,14 +15,21 @@
 //! every 5 min  sweep (no waiting) ──▶ Hooks::on_sweep      (brain outbox retry)
 //! ```
 //!
+//! Scout appends a log line on every task status change, but writes a spool
+//! event only for some (`waiting`, `todo` and `skipped` are silent), so the
+//! watcher also checks each lead's `log.md` (one `stat` a round) and follows
+//! the project when it changed: the window label then tracks every status
+//! change within a second, not at the next minute's poll.
+//!
 //! Timings live in [`Every`]; tests drive `tick` with the fakes and a
 //! made-up clock.
 
 pub mod run;
 pub mod service;
 
-use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use beagle_utils::events::follow::Follower;
 use beagle_utils::events::Record;
@@ -179,6 +187,17 @@ pub struct Watcher<H: Hooks> {
     next_sweep: i64,
     last_sweep: Vec<String>,
     idle_for_stop: bool,
+    /// Each lead's scout `log.md` (learned at the poll) and how it looked
+    /// last round.
+    logs: BTreeMap<String, (PathBuf, Option<LogMark>)>,
+}
+
+/// A log file's size and modification time: it changed when either did.
+type LogMark = (u64, Option<SystemTime>);
+
+fn log_mark(path: &Path) -> Option<LogMark> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.len(), meta.modified().ok()))
 }
 
 impl<H: Hooks> Watcher<H> {
@@ -201,12 +220,32 @@ impl<H: Hooks> Watcher<H> {
             next_sweep: 0,
             last_sweep: Vec::new(),
             idle_for_stop: false,
+            logs: BTreeMap::new(),
         }
     }
 
     /// The hooks, as the watcher holds them.
     pub fn hooks(&self) -> &H {
         &self.hooks
+    }
+
+    /// Where each lead's scout log is, from `beagle scout list` (a project
+    /// whose folder moved starts over).
+    fn learn_logs(&mut self, crew: &Crew<'_>, leads: &BTreeSet<String>) {
+        let Ok(rows) = crew.scout.list() else {
+            return;
+        };
+        self.logs.retain(|project, _| leads.contains(project));
+        for row in rows
+            .into_iter()
+            .filter(|r| leads.contains(&r.id) && !r.dir.as_os_str().is_empty())
+        {
+            let path = row.dir.join("log.md");
+            if self.logs.get(&row.id).map(|(p, _)| p) != Some(&path) {
+                let mark = log_mark(&path);
+                self.logs.insert(row.id, (path, mark));
+            }
+        }
     }
 
     /// One round at `now` (Unix seconds); lines for the log.
@@ -236,9 +275,19 @@ impl<H: Hooks> Watcher<H> {
                 log.extend(self.hooks.on_event(crew, event));
             }
         }
+        for (project, (path, mark)) in &mut self.logs {
+            let seen = log_mark(path);
+            if *mark != seen {
+                *mark = seen;
+                if leads.contains(project) {
+                    touched.insert(project.clone());
+                }
+            }
+        }
         if now >= self.next_poll {
             self.next_poll = now + self.every.poll;
             touched.extend(leads.iter().cloned());
+            self.learn_logs(crew, &leads);
         }
         for project in &touched {
             log.extend(crew.follow_project(project));

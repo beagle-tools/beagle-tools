@@ -10,6 +10,7 @@ use crate::http::{Method, Request, Response};
 use crate::push::devices::{device_id, Device, DeviceStore, Registration, MAX_DEVICES};
 use crate::push::settings::{self, Settings};
 use crate::push::{send_test, SharedSender};
+use beagle_utils::features::Switches;
 
 /// Routes `rest` (the path after `/v1/`, starting at `devices`).
 ///
@@ -18,6 +19,7 @@ use crate::push::{send_test, SharedSender};
 pub fn route(
     store: &DeviceStore,
     push: Option<&SharedSender>,
+    switches: &Switches,
     rest: &[&str],
     req: &Request,
 ) -> Result<Response, ApiError> {
@@ -27,7 +29,7 @@ pub fn route(
     };
     let id = device_id(id).ok_or_else(|| ApiError::bad_request("the device id must be a UUID"))?;
     match (tail, &req.method) {
-        ([], Method::Put) => register(store, &id, req),
+        ([], Method::Put) => register(store, switches, &id, req),
         ([], Method::Delete) => {
             store
                 .update(|d| d.devices.remove(&id))
@@ -37,11 +39,12 @@ pub fn route(
         (["notifications"], Method::Get | Method::Head) => {
             let devices = store.load().map_err(|e| internal(&e))?;
             let device = devices.devices.get(&id).ok_or_else(|| unknown(&id))?;
-            Ok(Response::ok(document(&settings::complete(
-                &device.settings,
-            ))))
+            Ok(Response::ok(document(
+                &settings::complete(&device.settings),
+                switches,
+            )))
         }
-        (["notifications"], Method::Put) => update_settings(store, &id, req),
+        (["notifications"], Method::Put) => update_settings(store, switches, &id, req),
         (["test"], Method::Post) => {
             let devices = store.load().map_err(|e| internal(&e))?;
             let device = devices.devices.get(&id).ok_or_else(|| unknown(&id))?;
@@ -74,7 +77,12 @@ pub fn route(
 }
 
 /// `PUT /v1/devices/{id}`: register or refresh a phone.
-fn register(store: &DeviceStore, id: &str, req: &Request) -> Result<Response, ApiError> {
+fn register(
+    store: &DeviceStore,
+    switches: &Switches,
+    id: &str,
+    req: &Request,
+) -> Result<Response, ApiError> {
     let reg: Registration = parse_json(req)?;
     reg.validate().map_err(ApiError::bad_request)?;
     let now = now();
@@ -112,7 +120,7 @@ fn register(store: &DeviceStore, id: &str, req: &Request) -> Result<Response, Ap
         })
         .map_err(|e| internal(&e))?;
     let (created, settings) = outcome?;
-    let body = document(&settings);
+    let body = document(&settings, switches);
     Ok(if created {
         Response::created(body)
     } else {
@@ -120,24 +128,34 @@ fn register(store: &DeviceStore, id: &str, req: &Request) -> Result<Response, Ap
     })
 }
 
-/// `PUT /v1/devices/{id}/notifications`: replace a phone's settings.
-fn update_settings(store: &DeviceStore, id: &str, req: &Request) -> Result<Response, ApiError> {
+/// `PUT /v1/devices/{id}/notifications`: replace a phone's settings. A
+/// tool that is turned off (so not in the catalog the phone sees) keeps
+/// its stored settings unless the body names it.
+fn update_settings(
+    store: &DeviceStore,
+    switches: &Switches,
+    id: &str,
+    req: &Request,
+) -> Result<Response, ApiError> {
     let raw: Value = parse_json(req)?;
     let wanted = settings::parse(&raw).map_err(ApiError::bad_request)?;
     let saved = store
         .update(|d| {
             d.devices.get_mut(id).map(|device| {
-                device.settings = wanted.clone();
+                let kept = settings::keep_off(wanted, &raw, &device.settings, switches);
+                device.settings = kept.clone();
+                kept
             })
         })
         .map_err(|e| internal(&e))?;
-    saved.ok_or_else(|| unknown(id))?;
-    Ok(Response::ok(document(&wanted)))
+    let saved = saved.ok_or_else(|| unknown(id))?;
+    Ok(Response::ok(document(&saved, switches)))
 }
 
-/// The settings document: the phone's settings plus the catalog.
-fn document(settings: &Settings) -> Value {
-    json!({ "settings": settings, "catalog": settings::catalog_json() })
+/// The settings document: the phone's settings (every tool, off ones
+/// included) plus the catalog of the tools that are on.
+fn document(settings: &Settings, switches: &Switches) -> Value {
+    json!({ "settings": settings, "catalog": settings::catalog_json_on(switches) })
 }
 
 /// The body as `T`: `415` when it isn't declared JSON, `400` when it

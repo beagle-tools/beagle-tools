@@ -185,6 +185,7 @@ mod tests {
             triggers: Vec::new(),
             allow_github_writes: false,
             plan: None,
+            feature: None,
         }
     }
 

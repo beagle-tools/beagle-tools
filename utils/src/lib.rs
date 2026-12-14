@@ -9,6 +9,7 @@
 //! belongs in this crate, and app-specific error types stay in the apps.
 
 pub mod agent_env;
+pub mod binwatch;
 pub mod claude_tools;
 pub mod duration;
 #[cfg(feature = "events")]
@@ -16,6 +17,7 @@ pub mod events;
 pub mod exposure;
 #[cfg(feature = "features")]
 pub mod features;
+pub mod firewall;
 pub mod fs;
 #[cfg(feature = "gh")]
 pub mod gh;

@@ -41,6 +41,7 @@ fn spec(runner: Runner, model: Option<&str>) -> AgentSpec {
         // The bare runner shapes; the GitHub write guard has its own tests below.
         allow_github_writes: true,
         plan: None,
+        feature: None,
     }
 }
 

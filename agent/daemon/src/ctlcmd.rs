@@ -10,27 +10,40 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-static CTL: OnceLock<String> = OnceLock::new();
+static CTL: OnceLock<(String, Vec<String>)> = OnceLock::new();
 
-/// Record the control command for this daemon process (first call wins).
-pub(crate) fn set(command: String) {
-    let _ = CTL.set(command);
+/// Record the control command for this daemon process, as its words
+/// ([`argv`]); first call wins.
+pub(crate) fn set(argv: Vec<String>) {
+    let _ = CTL.set((argv.join(" "), argv));
 }
 
 /// The recorded control command, or plain `agentctl` when the daemon never
 /// recorded one (unit tests).
 pub(crate) fn get() -> &'static str {
-    CTL.get().map_or("agentctl", String::as_str)
+    CTL.get().map_or("agentctl", |(line, _)| line.as_str())
 }
 
-/// The control command for a daemon started as `program` from `exe`.
+/// The recorded control command as words (empty when never recorded).
+pub(crate) fn get_argv() -> Vec<String> {
+    CTL.get().map(|(_, argv)| argv.clone()).unwrap_or_default()
+}
+
+/// [`argv`] as one command line.
+#[cfg(test)]
+pub(crate) fn command(program: &str, exe: Option<&Path>, sibling_exists: bool) -> String {
+    argv(program, exe, sibling_exists).join(" ")
+}
+
+/// The control command for a daemon started as `program` from `exe`, as
+/// the binary and its leading words.
 ///
 /// - `agentd` (the standalone daemon) → the `agentctl` next to it when
 ///   `sibling_exists`, else `agentctl` from PATH;
 /// - `<x> … daemon run` → `exe` plus the words between the program name
 ///   and `daemon run`: `beagle agent daemon run` → `<exe> agent`,
 ///   `agentctl daemon run` → `<exe>`.
-pub(crate) fn command(program: &str, exe: Option<&Path>, sibling_exists: bool) -> String {
+pub(crate) fn argv(program: &str, exe: Option<&Path>, sibling_exists: bool) -> Vec<String> {
     let words: Vec<&str> = program.split_whitespace().collect();
     let hosted = words.len() >= 3 && words[words.len() - 2..] == ["daemon", "run"];
     match exe {
@@ -38,17 +51,16 @@ pub(crate) fn command(program: &str, exe: Option<&Path>, sibling_exists: bool) -
             let exe = beagle_utils::paths::stable_exe(exe);
             std::iter::once(exe.to_string_lossy().into_owned())
                 .chain(words[1..words.len() - 2].iter().map(|w| (*w).to_owned()))
-                .collect::<Vec<_>>()
-                .join(" ")
+                .collect()
         }
         Some(exe) if sibling_exists => match exe.parent() {
-            Some(dir) => beagle_utils::paths::stable_bin_dir(dir)
+            Some(dir) => vec![beagle_utils::paths::stable_bin_dir(dir)
                 .join("agentctl")
                 .to_string_lossy()
-                .into_owned(),
-            None => "agentctl".to_owned(),
+                .into_owned()],
+            None => vec!["agentctl".to_owned()],
         },
-        _ => "agentctl".to_owned(),
+        _ => vec!["agentctl".to_owned()],
     }
 }
 

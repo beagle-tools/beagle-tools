@@ -93,7 +93,7 @@ fn peer_of(stream: &TcpStream) -> String {
 fn connection(stream: TcpStream, peer: &str, shared: &Shared) {
     let mut stream = Deadline::new(stream, shared.limits);
     let Some(config) = shared.tls.clone() else {
-        match exchange(&mut stream, &shared.ctx, peer) {
+        match exchange_with(&mut stream, &shared.ctx, peer, Deadline::rearm) {
             Some(line) => eprintln!("{line}"),
             None => shared.dropped(peer, closed_reason(&stream, false)),
         }
@@ -107,7 +107,8 @@ fn connection(stream: TcpStream, peer: &str, shared: &Shared) {
         }
     };
     let mut tls_stream = StreamOwned::new(conn, stream);
-    match exchange(&mut tls_stream, &shared.ctx, peer) {
+    let rearm = |s: &mut StreamOwned<ServerConnection, Deadline<TcpStream>>| s.sock.rearm();
+    match exchange_with(&mut tls_stream, &shared.ctx, peer, rearm) {
         Some(line) => eprintln!("{line}"),
         None => shared.dropped(
             peer,
@@ -134,10 +135,24 @@ fn closed_reason<S>(stream: &Deadline<S>, handshaking: bool) -> &'static str {
 /// (`None` when the client sent nothing to answer, e.g. a failed TLS
 /// handshake or an idle connection).
 pub fn exchange<S: Read + Write>(stream: &mut S, ctx: &Ctx, peer: &str) -> Option<String> {
+    exchange_with(stream, ctx, peer, |_| {})
+}
+
+/// [`exchange`], calling `answered` on the stream once the request is
+/// answered and before the response is written: the server gives the
+/// write a fresh I/O window there ([`Deadline::rearm`]), since a switch
+/// (`PUT /v1/features/{tool}`) can outlast the connection's deadline.
+pub fn exchange_with<S: Read + Write>(
+    stream: &mut S,
+    ctx: &Ctx,
+    peer: &str,
+    answered: impl FnOnce(&mut S),
+) -> Option<String> {
     let started = Instant::now();
     let (request, response) = match http::read_request(stream) {
         Ok(request) => {
             let response = router::handle(ctx, &request);
+            answered(stream);
             (Some(request), response)
         }
         Err(ReadError::Closed) => return None,

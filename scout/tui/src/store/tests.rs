@@ -313,6 +313,11 @@ fn waiting_tasks_never_auto_pause_and_keep_the_project_active() {
     assert_eq!(row["waiting"], serde_json::json!(["01-a"]));
     assert_eq!(row["working"], serde_json::json!([]));
     assert_eq!(row["blocked"], serde_json::json!([]));
+    // Only open tasks have a `changed` time, as RFC 3339.
+    let changed = row["changed"].as_object().unwrap();
+    assert_eq!(changed.keys().collect::<Vec<_>>(), ["01-a"]);
+    let at = changed["01-a"].as_str().unwrap();
+    assert!(OffsetDateTime::parse(at, &time::format_description::well_known::Rfc3339).is_ok());
     let log = fs::read_to_string(p.log_file()).unwrap();
     assert!(log.contains("`01-a` todo → waiting"), "{log}");
 }

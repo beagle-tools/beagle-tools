@@ -25,6 +25,7 @@ mod scheduler;
 mod spawner;
 mod summaries;
 mod tmux;
+mod upgrade;
 mod usage;
 
 use std::ffi::OsString;
@@ -109,9 +110,12 @@ pub fn run_as(program: &str, args: Vec<OsString>) -> ExitCode {
         .as_deref()
         .and_then(ctlcmd::sibling)
         .is_some_and(|p| p.is_file());
-    ctlcmd::set(ctlcmd::command(program, exe.as_deref(), sibling));
+    ctlcmd::set(ctlcmd::argv(program, exe.as_deref(), sibling));
     match run(cli) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(Exit::Done) => ExitCode::SUCCESS,
+        Ok(Exit::Upgraded) => {
+            ExitCode::from(u8::try_from(beagle_utils::binwatch::EXIT_UPGRADED).unwrap_or(1))
+        }
         Err(e) => {
             eprintln!("error: {e:#}");
             ExitCode::FAILURE
@@ -119,7 +123,16 @@ pub fn run_as(program: &str, args: Vec<OsString>) -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> Result<()> {
+/// How the loop ended without an error.
+enum Exit {
+    /// `--once` finished.
+    Done,
+    /// The binary was upgraded and nothing restarts this process onto it
+    /// ([`upgrade`]).
+    Upgraded,
+}
+
+fn run(cli: Cli) -> Result<Exit> {
     beagle_utils::log::init("info");
 
     let manifests = match cli.manifests {
@@ -162,6 +175,11 @@ fn run(cli: Cli) -> Result<()> {
     if let Err(e) = monitor.tick(&store) {
         error!(error = %format!("{e:#}"), "startup recovery pass failed");
     }
+    let mut upgrade = upgrade::Upgrade::new(ctlcmd::get_argv());
+    let service = std::env::var("XPC_SERVICE_NAME").ok();
+    let beat = || {
+        let _ = agent_core::daemon::beat(cli.tick_seconds);
+    };
 
     loop {
         let result = run_tick(
@@ -172,7 +190,7 @@ fn run(cli: Cli) -> Result<()> {
             &notify_cfg,
         );
         if cli.once {
-            return result;
+            return result.map(|()| Exit::Done);
         }
         if let Err(e) = result {
             error!(error = %format!("{e:#}"), "tick failed");
@@ -181,6 +199,10 @@ fn run(cli: Cli) -> Result<()> {
         // from an idle one (see agent_core::daemon).
         if let Err(e) = agent_core::daemon::beat(cli.tick_seconds) {
             tracing::warn!(error = %e, "could not write the heartbeat");
+        }
+        // Between ticks, never inside one: a changed binary hands over here.
+        if upgrade.between_ticks(service.as_deref(), &beat) == upgrade::Next::Exit {
+            return Ok(Exit::Upgraded);
         }
         std::thread::sleep(std::time::Duration::from_secs(cli.tick_seconds));
     }
@@ -196,8 +218,12 @@ fn run_tick(
     notify_cfg: &notify::NotifyConfig,
 ) -> Result<()> {
     let specs = reconciler::reconcile(store, manifests)?;
-    scheduler::tick(store, &specs, Utc::now())?;
-    spawner::spawn_pending(store, notify_cfg)?;
+    // `beagle features off <tool>`: read each tick (a stat and a tiny
+    // read), so a switch takes effect without a restart.
+    let switches = beagle_utils::features::Switches::load_default();
+    let is_on = |tool: &str| switches.is_on(tool);
+    scheduler::tick(store, &scheduler::switched_on(&specs, &is_on), Utc::now())?;
+    spawner::spawn_pending(store, notify_cfg, &is_on)?;
     monitor.tick(store)?;
     retention::tick(
         store,

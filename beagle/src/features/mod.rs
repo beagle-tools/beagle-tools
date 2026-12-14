@@ -3,19 +3,34 @@
 //! The list is `features.toml` (`beagle_utils::features`); this command is
 //! its only writer, under `features.lock`, and `beagle serve` runs it for
 //! the phone (`--json`), so both share one code path. Turning a tool off
-//! here flips the switch the gates read: the dispatcher refuses it and
-//! `beagle help` hides it. Stopping its background parts is task 04's.
+//! flips the switch the gates read (the dispatcher refuses it, `beagle
+//! help` hides it, agentd skips its jobs) and stops its background parts
+//! (`steps.rs`); turning it on brings back exactly what off stopped.
+//!
+//! ```text
+//! off: lock → plan → live work? (refuse unless --force) → steps → save
+//! on:  lock → plan → save → steps (from <state>/<tool>.json)
+//! sync: lock → every tool's steps for what the file says
+//! ```
 
+pub mod busy;
 pub mod gate;
+mod host;
+pub mod idle;
 mod lock;
+pub mod parts;
+mod show;
+pub mod steps;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use beagle_utils::features::{
-    self, document, Action, ErrorBody, ErrorDetail, Plan, SwitchReport, Switches, FEATURES,
-};
+use beagle_utils::features::{self, document, Action, SwitchReport, Switches, FEATURES};
+
+use parts::Paths;
+use show::{actions, fail, print_json, report, step_line, table};
+use steps::{plan_off, plan_on, Host, Record};
 
 const HELP: &str = "\
 beagle features — turn whole beagle tools on or off
@@ -24,11 +39,16 @@ Usage:
   beagle features [list] [--json]            every tool and whether it is on
   beagle features off <tool>… [--dry-run] [--force] [--json]
   beagle features on  <tool>… [--dry-run] [--json]
+  beagle features sync [--dry-run] [--json]  make background parts match the list
 
-An off tool refuses to run and is hidden from `beagle help`; its data is
-never deleted. Core tools (serve, server-mode) are always on. A tool's hard
-needs stay on while it is on (crew needs scout), and turning it on turns
-them on too. The list is ~/.config/beagle/features.toml ($XDG_CONFIG_HOME).
+An off tool refuses to run and is hidden from `beagle help`, its launchd
+units are removed, its skills moved aside and its agentd jobs skipped; its
+data is never deleted, and `on` brings back what off stopped. Off waits
+for live work (agent runs, sandbox runs, crew sessions) unless --force.
+Core tools (serve, server-mode) are always on. A tool's hard needs stay on
+while it is on (crew needs scout), and turning it on turns them on too.
+The list is ~/.config/beagle/features.toml ($XDG_CONFIG_HOME); after a
+hand edit, `sync` applies it.
 
 Options:
   --dry-run   say what would change, change nothing
@@ -41,6 +61,7 @@ Options:
 struct Env {
     config: PathBuf,
     state: PathBuf,
+    paths: Paths,
 }
 
 /// One parsed `beagle features` command.
@@ -49,14 +70,22 @@ enum Cmd {
     Help,
     List { json: bool },
     Switch(Switch),
+    Sync { dry_run: bool, json: bool },
 }
 
 #[derive(Debug, PartialEq, Eq)]
 struct Switch {
-    on: bool,
+    verb: Verb,
     tools: Vec<String>,
     dry_run: bool,
     json: bool,
+}
+
+/// `on`, or `off` with or without `--force`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Verb {
+    On,
+    Off { force: bool },
 }
 
 /// Runs `beagle features` with the arguments after `features`.
@@ -72,14 +101,26 @@ pub fn run(args: &[OsString]) -> ExitCode {
         eprintln!("beagle features: no home directory (set HOME or XDG_CONFIG_HOME)");
         return ExitCode::FAILURE;
     };
-    let env = Env { config, state };
+    let Some(paths) = Paths::from_env(state.clone()) else {
+        eprintln!("beagle features: no home directory (set HOME)");
+        return ExitCode::FAILURE;
+    };
+    let env = Env {
+        config,
+        state,
+        paths,
+    };
     match cmd {
         Cmd::Help => {
             print!("{HELP}");
             ExitCode::SUCCESS
         }
         Cmd::List { json } => list(&env, json),
-        Cmd::Switch(s) => switch(&env, &s),
+        Cmd::Switch(s) => {
+            let sources = busy::Sources::from_env(env.paths.home.clone());
+            switch(&env, &s, &sources, &mut host::Child)
+        }
+        Cmd::Sync { dry_run, json } => sync(&env, dry_run, json, &mut host::Child),
     }
 }
 
@@ -110,16 +151,21 @@ fn parse(args: &[OsString]) -> Result<Cmd, String> {
         "list" => Err("`list` takes only --json".to_owned()),
         "on" if force => Err("--force is only for `off`".to_owned()),
         "on" | "off" if tools.is_empty() => Err(format!("`{verb}` needs at least one tool")),
-        // TODO(beagle-feature-switches task 04): refuse `off` while the
-        // tool has live work (agent/sandbox runs, crew sessions) unless
-        // --force. Nothing is stopped yet, so there is nothing to refuse.
         "on" | "off" => Ok(Cmd::Switch(Switch {
-            on: verb == "on",
+            verb: if verb == "on" {
+                Verb::On
+            } else {
+                Verb::Off { force }
+            },
             tools,
             dry_run,
             json,
         })),
-        other => Err(format!("unknown command `{other}` (try list, on, off)")),
+        "sync" if !force && tools.is_empty() => Ok(Cmd::Sync { dry_run, json }),
+        "sync" => Err("`sync` takes only --dry-run and --json".to_owned()),
+        other => Err(format!(
+            "unknown command `{other}` (try list, on, off, sync)"
+        )),
     }
 }
 
@@ -135,62 +181,25 @@ fn list(env: &Env, json: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// The `beagle features` table.
-fn table(switches: &Switches) -> String {
-    let rows: Vec<[String; 4]> = FEATURES
-        .iter()
-        .map(|f| {
-            let state = match (f.core, switches.is_on(f.id)) {
-                (true, _) => "core",
-                (false, true) => "on",
-                (false, false) => "off",
-            };
-            let needs = f.needs.iter().map(|n| (*n).to_owned());
-            let soft = f.uses.iter().map(|u| format!("·{u}"));
-            let users = features::needed_by(f.id).chain(features::used_by(f.id));
-            [
-                f.id.to_owned(),
-                state.to_owned(),
-                needs.chain(soft).collect::<Vec<_>>().join(" "),
-                users.map(|u| u.id).collect::<Vec<_>>().join(", "),
-            ]
-        })
-        .collect();
-    let head = ["TOOL", "STATE", "NEEDS", "USED BY"].map(str::to_owned);
-    let width = |i: usize| {
-        rows.iter()
-            .chain([&head])
-            .map(|r| r[i].chars().count())
-            .max()
-            .unwrap_or(0)
-    };
-    let (w0, w1, w2) = (width(0), width(1), width(2));
-    let mut out = String::new();
-    for r in std::iter::once(&head).chain(&rows) {
-        let line = format!("{:w0$}  {:w1$}  {:w2$}  {}", r[0], r[1], r[2], r[3]);
-        out.push_str(line.trim_end());
-        out.push('\n');
+/// Takes the lock unless this is a dry run (which only reads).
+fn lock(env: &Env, dry_run: bool) -> Result<Option<lock::Lock>, String> {
+    if dry_run {
+        return Ok(None);
     }
-    out.push_str("(· = soft: works without it, but some parts need it)\n");
-    out
+    lock::take(&env.state)
+        .map(Some)
+        .map_err(|e| format!("could not lock {}: {e}", env.state.display()))
 }
 
-fn switch(env: &Env, s: &Switch) -> ExitCode {
-    // A dry run only reads; the lock is for writers.
-    let _lock = if s.dry_run {
-        None
-    } else {
-        match lock::take(&env.state) {
-            Ok(lock) => Some(lock),
-            Err(e) => {
-                let message = format!("could not lock {}: {e}", env.state.display());
-                return fail(s.json, "internal", &message, ExitCode::FAILURE);
-            }
-        }
+fn switch(env: &Env, s: &Switch, sources: &busy::Sources, host: &mut dyn Host) -> ExitCode {
+    let on = s.verb == Verb::On;
+    let _lock = match lock(env, s.dry_run) {
+        Ok(lock) => lock,
+        Err(message) => return fail(s.json, "internal", &message, ExitCode::FAILURE),
     };
     let mut switches = Switches::load(&env.config);
     let names: Vec<&str> = s.tools.iter().map(String::as_str).collect();
-    let plan = match features::plan(&switches, s.on, &names) {
+    let mut plan = match features::plan(&switches, on, &names) {
         Ok(plan) => plan,
         Err(refusal) => {
             let code = match refusal {
@@ -200,94 +209,116 @@ fn switch(env: &Env, s: &Switch) -> ExitCode {
             return fail(s.json, refusal.code(), &refusal.to_string(), code);
         }
     };
-    for f in &plan.changes {
-        switches.set(f, s.on);
+    let ids: Vec<&'static str> = plan.changes.iter().map(|f| f.id).collect();
+    if let Verb::Off { force } = s.verb {
+        if let Some(busy) = busy::refusal(&ids, sources) {
+            if !force {
+                return fail(s.json, "feature_busy", &busy, ExitCode::FAILURE);
+            }
+            plan.notes.push(format!("--force: {busy}"));
+        }
     }
-    if !s.dry_run && !plan.changes.is_empty() {
-        if let Err(e) = switches.save(&env.config) {
-            return fail(s.json, "internal", &e.to_string(), ExitCode::FAILURE);
+    for f in &plan.changes {
+        switches.set(f, on);
+    }
+    let mut steps = Vec::new();
+    if s.dry_run || on {
+        // On: the tool must be on before its own install commands run.
+        if !s.dry_run && !ids.is_empty() {
+            if let Err(e) = switches.save(&env.config) {
+                return fail(s.json, "internal", &e.to_string(), ExitCode::FAILURE);
+            }
+        }
+        for id in &ids {
+            steps.extend(tool_steps(env, id, on, s.dry_run, host));
+        }
+    } else {
+        // Off: its own uninstall commands run while it is still on.
+        for id in &ids {
+            steps.extend(tool_steps(env, id, false, false, host));
+        }
+        if !ids.is_empty() {
+            if let Err(e) = switches.save(&env.config) {
+                return fail(s.json, "internal", &e.to_string(), ExitCode::FAILURE);
+            }
         }
     }
     if s.json {
         return print_json(&SwitchReport {
             document: document(&switches),
             dry_run: s.dry_run,
-            actions: actions(&plan),
+            actions: actions(&plan, &steps),
         });
     }
-    print!("{}", report(&plan, s.dry_run));
+    print!("{}", report(&plan, s.dry_run, &steps));
     ExitCode::SUCCESS
 }
 
-/// The plan as steps for `--json`: its notes, then one per switched tool.
-fn actions(plan: &Plan) -> Vec<Action> {
-    let word = if plan.on { "on" } else { "off" };
-    let notes = plan.notes.iter().map(|n| Action {
-        what: "note".to_owned(),
-        ok: true,
-        message: n.clone(),
-    });
-    let changes = plan.changes.iter().map(|f| Action {
-        what: format!("{} {word}", f.id),
-        ok: true,
-        message: format!("{} is {word}", f.id),
-    });
-    notes.chain(changes).collect()
-}
-
-/// What `on`/`off` prints for a person.
-fn report(plan: &Plan, dry_run: bool) -> String {
-    let word = if plan.on { "on" } else { "off" };
-    let mut lines: Vec<String> = plan.notes.iter().map(|n| format!("→ {n}")).collect();
-    let ids: Vec<&str> = plan.changes.iter().map(|f| f.id).collect();
-    lines.push(if ids.is_empty() {
-        "Nothing to change.".to_owned()
-    } else if dry_run {
-        format!(
-            "Would turn {word}: {} (dry run, nothing changed)",
-            ids.join(", ")
-        )
-    } else if plan.on {
-        format!("✓ {} on.", ids.join(", "))
-    } else {
-        let verb = if ids.len() == 1 { "is" } else { "are" };
-        format!(
-            "✓ {} {verb} off. Data is kept.\n  Turn back on with `beagle features on {}`.",
-            ids.join(", "),
-            ids.join(" ")
-        )
-    });
-    lines.join("\n") + "\n"
-}
-
-fn print_json(value: &impl serde::Serialize) -> ExitCode {
-    match serde_json::to_string_pretty(value) {
-        Ok(text) => {
-            println!("{text}");
-            ExitCode::SUCCESS
-        }
-        Err(e) => {
-            eprintln!("beagle features: could not write JSON: {e}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// Prints `message` (as an error body on stdout with `--json`, so the
-/// caller always gets JSON) and returns `code`.
-fn fail(json: bool, error: &str, message: &str, code: ExitCode) -> ExitCode {
+/// `sync`: every switchable tool's background parts made to match the
+/// list (after a hand edit, or when doctor finds them drifted).
+fn sync(env: &Env, dry_run: bool, json: bool, host: &mut dyn Host) -> ExitCode {
+    let _lock = match lock(env, dry_run) {
+        Ok(lock) => lock,
+        Err(message) => return fail(json, "internal", &message, ExitCode::FAILURE),
+    };
+    let switches = Switches::load(&env.config);
+    let steps: Vec<Action> = FEATURES
+        .iter()
+        .filter(|f| !f.core)
+        .flat_map(|f| tool_steps(env, f.id, switches.is_on(f.id), dry_run, host))
+        .collect();
     if json {
-        let body = ErrorBody {
-            error: ErrorDetail {
-                code: error.to_owned(),
-                message: message.to_owned(),
-            },
-        };
-        // The exit code already says it failed; a JSON error is extra.
-        let _ = print_json(&body);
+        return print_json(&SwitchReport {
+            document: document(&switches),
+            dry_run,
+            actions: steps,
+        });
     }
-    eprintln!("beagle features: {message}");
-    code
+    for a in &steps {
+        println!("{}", step_line(a));
+    }
+    println!(
+        "{}",
+        match (steps.is_empty(), dry_run) {
+            (true, _) => "Everything already matches the list.",
+            (false, true) => "(dry run, nothing changed)",
+            (false, false) => "✓ background parts match the list.",
+        }
+    );
+    ExitCode::SUCCESS
+}
+
+/// Works out and (unless `dry_run`) applies `tool`'s background steps,
+/// keeping `<state>/<tool>.json` up to date.
+fn tool_steps(env: &Env, tool: &str, on: bool, dry_run: bool, host: &mut dyn Host) -> Vec<Action> {
+    let paths = &env.paths;
+    let mut record = Record::load(paths, tool);
+    let steps = if on {
+        plan_on(tool, paths, &record)
+    } else {
+        plan_off(tool, paths)
+    };
+    if dry_run {
+        return steps.iter().map(|s| s.dry(&paths.home)).collect();
+    }
+    let mut out: Vec<Action> = steps
+        .iter()
+        .map(|s| s.apply(host, paths, &mut record))
+        .collect();
+    if on {
+        // A unit back by other means (its install, typed) needs nothing more.
+        record
+            .units
+            .retain(|l| parts::unit(l).is_none_or(|u| !u.installed(paths)));
+    }
+    if let Err(message) = record.save(paths, tool) {
+        out.push(Action {
+            what: format!("record {tool}"),
+            ok: false,
+            message,
+        });
+    }
+    out
 }
 
 #[cfg(test)]

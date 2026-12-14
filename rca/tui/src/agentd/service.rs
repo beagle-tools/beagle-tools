@@ -11,7 +11,9 @@ use beagle_utils::process::output_with_timeout;
 
 use super::state_dir;
 
+mod restart;
 mod systemd;
+pub use restart::restart_if_loaded;
 use systemd::{systemd_install, systemd_start, systemd_stop, systemd_uninstall};
 
 /// Set when rca runs inside the unified `beagle` command, which carries the
@@ -276,7 +278,10 @@ fn launchd_start() -> Result<String, String> {
     if !path.is_file() {
         return Err("agent is not installed; run `beagle rca agent install` first".to_string());
     }
-    launchctl(&["bootstrap", &gui_domain()?, &path.to_string_lossy()])?;
+    // A fresh registration, so launchd starts the binary on disk now.
+    let domain = gui_domain()?;
+    let _ = launchctl(&["bootout", &format!("{domain}/{LABEL}")]);
+    launchctl(&["bootstrap", &domain, &path.to_string_lossy()])?;
     Ok(format!("started {LABEL}"))
 }
 

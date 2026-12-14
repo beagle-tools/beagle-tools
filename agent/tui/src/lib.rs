@@ -22,6 +22,7 @@ mod logs;
 mod preflight;
 mod run_cmd;
 mod status;
+mod unit;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -31,6 +32,8 @@ use anyhow::Result;
 use clap::{CommandFactory, FromArgMatches};
 
 use crate::cli::{Cli, Command, DaemonAction, ExamplesAction, GetResource};
+
+pub use daemon::restart_if_loaded as restart_daemon_if_loaded;
 
 /// One line for `beagle help`.
 pub const ABOUT: &str =

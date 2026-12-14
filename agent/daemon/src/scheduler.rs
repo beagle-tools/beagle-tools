@@ -30,6 +30,17 @@ pub fn tick(store: &Store, specs: &[AgentSpec], now: DateTime<Utc>) -> Result<()
     Ok(())
 }
 
+/// The specs whose tool is on (`is_on`): a job of a switched-off tool
+/// (`AgentSpec::switched_off_by`) is not scheduled, and the occurrences it
+/// misses while off never fire later.
+pub fn switched_on(specs: &[AgentSpec], is_on: &dyn Fn(&str) -> bool) -> Vec<AgentSpec> {
+    specs
+        .iter()
+        .filter(|s| s.switched_off_by(is_on).is_none())
+        .cloned()
+        .collect()
+}
+
 /// True when `schedule` has at least one occurrence in the window
 /// `(last, now]` (exclusive of `last`, inclusive of `now`).
 fn is_due(schedule: &Schedule, last: DateTime<Utc>, now: DateTime<Utc>) -> bool {
@@ -112,6 +123,30 @@ mod tests {
 
     fn ts(s: &str) -> DateTime<Utc> {
         DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
+    }
+
+    #[test]
+    fn jobs_of_switched_off_tools_are_not_scheduled() {
+        let spec = |name: &str, runner: &str, feature: Option<&str>| -> AgentSpec {
+            serde_json::from_value(serde_json::json!({
+                "project": "p", "name": name, "runner": runner,
+                "workdir": "/tmp", "feature": feature,
+            }))
+            .unwrap()
+        };
+        let recap = spec("recap", "claude", Some("recap"));
+        let plain = spec("plain", "script", None);
+        let sandboxed = spec("boxed", "sandbox", None);
+        let specs = vec![recap, plain, sandboxed];
+        let names = |on: &dyn Fn(&str) -> bool| -> Vec<String> {
+            switched_on(&specs, on)
+                .into_iter()
+                .map(|s| s.name)
+                .collect()
+        };
+        assert_eq!(names(&|_| true), ["recap", "plain", "boxed"]);
+        assert_eq!(names(&|t| t != "recap"), ["plain", "boxed"]);
+        assert_eq!(names(&|t| t != "sandbox"), ["recap", "plain"]);
     }
 
     #[test]

@@ -155,12 +155,34 @@ pub struct AgentSpec {
     /// `runner: sandbox` only: the plan each run hands to `beagle sandbox`.
     #[serde(default)]
     pub plan: Option<crate::sandbox_plan::SandboxPlan>,
+    /// The beagle tool this job belongs to (`recap`, `tandem`, …): while
+    /// `beagle features off <tool>` has it off, agentd neither schedules
+    /// nor starts it. From the manifest's `feature:`, else its
+    /// `project.yaml`'s.
+    #[serde(default)]
+    pub feature: Option<String>,
 }
 
 impl AgentSpec {
     /// `project/name`, the unique key used everywhere (like a namespaced name).
     pub fn qualified_name(&self) -> String {
         format!("{}/{}", self.project, self.name)
+    }
+
+    /// Whether turning `tool` off stops this job: its `feature:` is
+    /// `tool`, or `tool` is `sandbox` and it runs in the sandbox.
+    pub fn belongs_to(&self, tool: &str) -> bool {
+        self.feature.as_deref() == Some(tool)
+            || (tool == "sandbox" && self.runner == Runner::Sandbox)
+    }
+
+    /// The switched-off tool that keeps this job from running, if any,
+    /// given which tools are on (`beagle_utils::features::Switches::is_on`).
+    pub fn switched_off_by(&self, is_on: impl Fn(&str) -> bool) -> Option<&str> {
+        if let Some(feature) = self.feature.as_deref().filter(|f| !is_on(f)) {
+            return Some(feature);
+        }
+        (self.runner == Runner::Sandbox && !is_on("sandbox")).then_some("sandbox")
     }
 }
 

@@ -169,3 +169,21 @@ fn exposure_lines_warn_one_per_problem() {
     let lines = exposure_lines(&["a — fix a".to_owned(), "b — fix b".to_owned()]);
     assert_eq!(lines, ["⚠ exposure: a — fix a", "⚠ exposure: b — fix b"]);
 }
+
+#[test]
+fn a_firewall_block_fails_and_stale_entries_only_warn() {
+    use beagle_utils::firewall::Problem;
+    let (lines, ok) = firewall_lines(&[]);
+    assert!(ok);
+    assert_eq!(
+        lines,
+        ["✓ beagle serve: the macOS firewall lets the phone connect (or is off)"]
+    );
+    let (lines, ok) = firewall_lines(&[Problem::Stale("old entries".into())]);
+    assert!(ok);
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[1], "⚠ beagle serve: old entries");
+    let (lines, ok) = firewall_lines(&[Problem::Blocks("not allowed yet".into())]);
+    assert!(!ok);
+    assert_eq!(lines, ["✗ beagle serve: not allowed yet"]);
+}

@@ -68,9 +68,13 @@ fn main() -> ExitCode {
 /// Runs `tool` with `args` unless it is turned off. `help` and `version`
 /// mean the same in every tool, and an off tool refuses them too.
 fn gated(tool: &tools::Tool, args: Vec<OsString>, switches: &Switches) -> ExitCode {
+    // A switch's own step (`beagle rca agent uninstall` under `features`).
+    let step = std::env::var_os(gate::STEP_ENV).is_some();
     match gate::check(tool.name, &args, switches) {
         Verdict::Run => {}
+        _ if step => {}
         Verdict::Quiet => return ExitCode::SUCCESS,
+        Verdict::Idle => features::idle::until_on(tool.name),
         Verdict::Refuse(message) => {
             eprintln!("{message}");
             return ExitCode::FAILURE;

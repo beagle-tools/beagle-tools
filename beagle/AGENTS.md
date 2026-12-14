@@ -79,14 +79,18 @@ tool may be named after one:
   never writing through it —, scout hooks, the scout store), each run through the tool's own command and skipped when already
   in place. `beagle update` runs the new binary's `setup --only
   rca-skills,scout-skills,crew-skills` afterwards, after restarting a loaded `beagle
-  serve` agent onto the new binary (serve also exits by itself when its
-  binary changes: `serve/src/upgrade.rs`). A tool with a new install step adds
+  serve` agent, agentd and rca agent daemon onto the new binary (each also
+  notices by itself when its binary changes: `beagle_utils::binwatch`). A tool with a new install step adds
   it to `STEPS`.
 - `doctor`: old standalone binaries (`scout`, `recap`, `standup`,
   `agentctl`, `agenttop`, `agentd`, another `beagle`) still on `PATH`, and
   (macOS) whether the `beagle serve` launchd agent is running — both fail
   it, except an agent left down by `beagle server-mode` while server mode
-  is off (`Status::ServerModeOnly`, `beagle_serve::launchd`) — and, when it is installed, whether push is set up (a warning),
+  is off (`Status::ServerModeOnly`, `beagle_serve::launchd`) — and, when it is installed, whether the macOS
+  firewall lets the phone reach it (`beagle_utils::firewall`, through
+  `beagle_serve::service::firewall`: no entry for serve's binary, or a
+  Block one, fails; entries of beagle versions that are gone only warn),
+  and whether push is set up (a warning),
   plus setup checks that only warn (`health.rs`: `gh` signed in,
   agent services still running a retired binary, `tmux`, skills, scout
   hooks), and exposure warnings (`beagle_utils::exposure`, macOS: SSH
@@ -105,14 +109,33 @@ tool may be named after one:
   are `beagle_utils::events`; the tool/kind check and default text are
   `beagle_serve::push::emit` (`../docs/serve-push.md`, "Rex"). An event
   for a tool that is turned off is dropped (exit 0).
-- `features [list|on|off] [--dry-run] [--force] [--json]`
+- `features [list|on|off|sync] [--dry-run] [--force] [--json]`
   (`features/`): the only writer of `features.toml`, under
   `$XDG_STATE_HOME/beagle/features/features.lock`. The registry, the
-  file, the on/off rules and the JSON are `beagle_utils::features`. The
-  dispatcher's gate (`features/gate.rs`) refuses an off tool (exit 1,
-  naming `beagle features on <tool>`), except `beagle scout hook`
-  (quiet exit 0) and the launchd daemons (still run; to idle later), and
-  `help.rs` leaves off tools out of `beagle help` with one `Off: …` line.
+  file, the on/off rules and the JSON are `beagle_utils::features`. A
+  switch also moves the tool's background parts (`parts.rs` says what they
+  are, `steps.rs` does it): `off` runs the tool's own uninstall for each
+  installed launchd unit, `beagle scout hook uninstall`, and moves its
+  skills (`Skill::ALL` paths) to `<state>/parked/<tool>/`, recording that
+  in `<state>/<tool>.json`; `on` undoes exactly what the record says. Each
+  step is a child `beagle` with `BEAGLE_FEATURES_STEP=1` (the gate lets it
+  through; `host.rs`), run before `save` on off and after it on on. Off
+  refuses live work (`busy.rs`: agentd runs of the tool's jobs, live
+  sandbox runs, live crew sessions; code `feature_busy`) unless `--force`,
+  which never kills anything. `sync` reapplies the file to every tool.
+  Nothing is deleted. The dispatcher's gate (`features/gate.rs`) refuses
+  an off tool (exit 1, naming `beagle features on <tool>`), except `beagle
+  scout hook` (quiet exit 0) and the launchd daemons, which wait until the
+  tool is on (`idle.rs`, every 30 s) so KeepAlive doesn't respawn them;
+  `help.rs` leaves off tools out of `beagle help` with one `Off: …` line;
+  `setup` (and so `update`) skips an off tool's steps; `doctor` skips its
+  checks and warns when an off tool's parts are back (`health::drift`).
+  agentd reads the file each tick and skips jobs whose `feature:` is off
+  (`agent/docs/manifests.md`). `beagle serve` (`serve/src/features.rs`)
+  re-reads it when it changes: an off tool's routes answer `404
+  feature_off`, its pushes are dropped and the notification catalog hides
+  it; `GET /v1/features` is the document and `PUT /v1/features/{tool}`
+  runs `<beagle> features on|off <tool> --json` as a child.
 
 **Tools never update themselves under `beagle`.** One tool's download
 would replace every other tool in the binary, so under `beagle` a tool has

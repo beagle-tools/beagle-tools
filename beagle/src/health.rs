@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use beagle_utils::features::Switches;
 use beagle_utils::process;
 
 /// How long a probe (`gh auth status`) may take.
@@ -34,15 +35,58 @@ impl Check {
 }
 
 /// Every setup check for `home`, with programs looked up on `path_var`.
+/// The checks of tools `switches` has off are left out (tmux and agent
+/// services with agent, a tool's skills, scout's hooks).
 #[must_use]
-pub fn checks(home: &Path, path_var: &OsStr) -> Vec<Check> {
-    vec![
-        gh(path_var),
-        agent_services(home),
-        tmux(path_var),
-        skills(home),
-        scout_hooks(home),
-    ]
+pub fn checks(home: &Path, path_var: &OsStr, switches: &Switches) -> Vec<Check> {
+    let on = |tool: &str| switches.is_on(tool);
+    let mut out = vec![gh(path_var)];
+    if on("agent") {
+        out.push(agent_services(home));
+        out.push(tmux(path_var));
+    }
+    out.push(skills(home, &on));
+    if on("scout") {
+        out.push(scout_hooks(home));
+    }
+    out
+}
+
+/// Off tools whose background parts are back (a hand edit of
+/// `features.toml`, a step that failed, a typed install): what `beagle
+/// features sync` would stop, one warning per tool.
+#[must_use]
+pub fn drift(switches: &Switches, paths: &crate::features::parts::Paths) -> Vec<Check> {
+    switches
+        .off()
+        .filter_map(|f| {
+            let steps = crate::features::steps::plan_off(f.id, paths);
+            (!steps.is_empty()).then(|| {
+                let what: Vec<String> = steps.iter().map(|s| s.describe(&paths.home)).collect();
+                Check::Warn(format!(
+                    "{} is off but still has background parts ({}) — run `beagle features sync`",
+                    f.id,
+                    what.join("; ")
+                ))
+            })
+        })
+        .collect()
+}
+
+/// Whether the running agentd (its heartbeat's `running` version) is this
+/// `beagle` (`cli`). After an upgrade an old daemon keeps the old code,
+/// and refuses manifests using anything newer, until it restarts. `None`
+/// when no daemon runs or its heartbeat predates versions.
+#[must_use]
+pub fn agentd_version(running: Option<&str>, cli: &str) -> Option<Check> {
+    let running = running?;
+    Some(if running == cli {
+        Check::Ok(format!("agentd runs this beagle ({cli})"))
+    } else {
+        Check::Warn(format!(
+            "agentd runs beagle {running}, not this {cli} — run `beagle agent daemon restart`"
+        ))
+    })
 }
 
 /// `gh` installed and signed in.
@@ -123,16 +167,17 @@ fn tmux(path_var: &OsStr) -> Check {
     }
 }
 
-/// rca's, scout's and crew's agent skills match this binary's copies.
-fn skills(home: &Path) -> Check {
+/// rca's, scout's and crew's agent skills (of those that are on) match
+/// this binary's copies.
+fn skills(home: &Path, on: &dyn Fn(&str) -> bool) -> Check {
     let mut stale = Vec::new();
-    if !crate::setup::rca_skills_current(home) {
+    if on("rca") && !crate::setup::rca_skills_current(home) {
         stale.push("rca");
     }
-    if !crate::setup::scout_skills_current(home) {
+    if on("scout") && !crate::setup::scout_skills_current(home) {
         stale.push("scout");
     }
-    if !crate::setup::crew_skills_current(home) {
+    if on("crew") && !crate::setup::crew_skills_current(home) {
         stale.push("crew");
     }
     if stale.is_empty() {

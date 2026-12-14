@@ -274,3 +274,40 @@ fn the_held_sender_is_not_configured_and_test_pushes_need_a_token() {
     assert!(test_pending("x", &d).is_none());
     assert!(!send_test(&held, "x", &d).delivered);
 }
+
+#[test]
+fn events_of_an_off_tool_are_dropped_and_not_sent_later() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("events");
+    let store = DeviceStore::new(tmp.path().join("devices.json"));
+    store
+        .update(|d| {
+            d.devices.insert(
+                "aaaaaaaa-0000-0000-0000-000000000001".into(),
+                phone(settings::defaults()),
+            );
+        })
+        .unwrap();
+    let file = tmp.path().join("features.toml");
+    std::fs::write(&file, "[features]\nscout = false\n").unwrap();
+    let features = Features::at(Some(file.clone()));
+    let mut f = follower(tmp.path());
+    let recorder = Recorder::default();
+    let sender: SharedSender = Arc::new(Mutex::new(Box::new(recorder.clone())));
+    assert_eq!(tick_on(&mut f, &store, &sender, &features), 0);
+
+    let now = OffsetDateTime::now_utc();
+    events::append(&dir, &blocked_record(now)).unwrap();
+    assert_eq!(
+        tick_on(&mut f, &store, &sender, &features),
+        0,
+        "scout is off"
+    );
+
+    // Turned back on: the event written while off is never sent; new ones are.
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(tick_on(&mut f, &store, &sender, &features), 0);
+    events::append(&dir, &blocked_record(now)).unwrap();
+    assert_eq!(tick_on(&mut f, &store, &sender, &features), 1);
+    assert_eq!(recorder.0.lock().unwrap().len(), 1);
+}

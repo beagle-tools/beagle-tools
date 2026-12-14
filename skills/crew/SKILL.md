@@ -139,10 +139,25 @@ beagle crew stop <project>     # handoff, /exit, close its window
     runs the command it names.
   - "the kill switch is on": only the user runs `beagle crew unstop`.
   - "max_leads": stop a lead first, or the user raises the limit.
-  - A project not in crew.toml: the user adds `[projects.<slug>] dir`, or
-    runs `beagle crew start <project> --dir <path>` themselves.
+  - A project not in crew.toml: the user adds `[projects.<slug>]` with
+    `repo = "<owner>/<name>"` (crew clones it into its work root on
+    start), or `dir`, or runs `beagle crew start <project> --dir <path>`
+    themselves.
 - Stopping a lead mid-task loses nothing (it writes a handoff), but ask
   first unless the user said to stop it.
+
+## Projects and their folders
+
+- **Start a new project from a repo.** The user adds `[projects.<slug>]`
+  with `repo = "<owner>/<name>"` (or any git URL) to crew.toml; `beagle
+  crew start <slug>` then clones it into crew's work root and runs the
+  lead there. You never edit crew.toml: give the user the lines to add.
+- **Never create folders in the user's repo directories**: no clone, no
+  worktree, no scratch folder. Each lead keeps its working copies in its
+  own folder (`.claude/worktrees/<NN-task>`, branch `<project>/<NN-task>`).
+- **Report stray copies, never touch them.** A clone or worktree outside a
+  lead's folder (next to the user's repos, say): tell the user its path
+  and branch. Do not move, clean or delete it.
 
 ## Brains
 

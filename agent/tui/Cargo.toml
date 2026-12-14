@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-beagle-utils = { workspace = true }
+beagle-utils = { workspace = true, features = ["features"] }
 agent-core = { workspace = true }
 agentd = { workspace = true }
 agenttop = { workspace = true }

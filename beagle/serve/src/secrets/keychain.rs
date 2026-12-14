@@ -15,8 +15,10 @@
 //! `beagle` is ad-hoc signed, so each upgraded binary is a new app to the
 //! Keychain, and an item stays bound to the binary that created it: reads
 //! then fail with `errSecInteractionNotAllowed` or `errSecAuthFailed`.
-//! Both mean the same fix, `beagle serve secrets sync`, which deletes and
-//! re-creates the items so the current binary owns them.
+//! Both mean the same fix: `beagle serve install` at a terminal reads them
+//! once letting the Keychain ask ([`super::approve`]), so "Always Allow"
+//! adds this binary; or `beagle serve secrets sync` deletes and re-creates
+//! the items so the current binary owns them.
 
 use super::SecretStore;
 
@@ -24,7 +26,8 @@ use super::SecretStore;
 pub const SERVICE: &str = "dev.beagletools.serve";
 
 /// What a non-interactive read says when the Keychain wants a click.
-pub const NEEDS_APPROVAL: &str = "Keychain access needs approval — run `beagle serve secrets sync`";
+pub const NEEDS_APPROVAL: &str = "the Keychain hasn't allowed this beagle version — run \
+     `beagle serve install` in a terminal and click Always Allow (or `beagle serve secrets sync`)";
 
 /// The Keychain under one service name.
 #[derive(Debug, Clone)]

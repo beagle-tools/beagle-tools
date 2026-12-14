@@ -5,6 +5,8 @@ use std::fmt;
 use std::fs;
 use std::io::Write;
 
+use beagle_utils::firewall::Problem;
+
 use crate::host::{Host, Svc};
 use crate::procs::{alive, output, Target};
 use crate::session::{io_err, now, Ctx, Res};
@@ -87,9 +89,18 @@ pub(crate) fn exposure_lines(warnings: &[String]) -> Vec<Line> {
         .collect()
 }
 
+/// Whether `lines` hold a failure only a click on this Mac fixes (the
+/// firewall's or the Keychain's prompt), which a locked screen would hide.
+pub(crate) fn needs_a_click(lines: &[Line]) -> bool {
+    lines.iter().any(|l| {
+        l.mark == Mark::Fail && (l.text.starts_with("firewall: ") || l.text.starts_with("push: "))
+    })
+}
+
 impl Ctx {
-    /// The checklist: `beagle serve` (when server mode runs it), its
-    /// certificate, agentd (started when it is loaded but down), exposure.
+    /// The checklist: `beagle serve` (when server mode runs it), the
+    /// firewall and Keychain allowing it, its certificate, agentd (started
+    /// when it is loaded but down), exposure.
     pub(crate) fn checks(&self, serve: bool) -> Vec<Line> {
         let host = &self.host;
         let mut lines = Vec::new();
@@ -103,6 +114,14 @@ impl Ctx {
                 (Ok(_), _) => Line::fail("beagle serve: stopped — `beagle server-mode on` starts it"),
                 (Err(e), _) => Line::fail(format!("beagle serve: {e}")),
             });
+            // A firewall that hasn't allowed this build drops the phone's
+            // connections while serve looks healthy from here.
+            for problem in host.firewall() {
+                lines.push(match problem {
+                    Problem::Blocks(text) => Line::fail(format!("firewall: {text}")),
+                    Problem::Stale(text) => Line::warn(format!("firewall: {text}")),
+                });
+            }
             lines.push(match host.cert_days_left() {
                 Ok(d) if d < 0 => {
                     Line::fail("certificate: expired — renew it, then `beagle serve install`")
@@ -113,10 +132,14 @@ impl Ctx {
                 Ok(d) => Line::ok(format!("certificate: {d} days left")),
                 Err(e) => Line::fail(format!("certificate: {e}")),
             });
-            // Push off (not set up, or a Keychain needing approval) is a
-            // warning: serve still answers the phone without it.
+            // Push not set up is a warning: serve still answers the phone
+            // without it. A Keychain that hasn't allowed this build fails:
+            // serve never asks, so push stays off until someone clicks.
             lines.push(match host.push() {
                 Ok(summary) => Line::ok(format!("push: {summary}")),
+                Err(why) if why.contains(beagle_serve::secrets::NEEDS_APPROVAL) => {
+                    Line::fail(format!("push: {why}"))
+                }
                 Err(why) => Line::warn(format!("push: {why}")),
             });
         }

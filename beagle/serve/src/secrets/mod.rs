@@ -131,6 +131,37 @@ fn partial(name: &str, written: &[&str], why: &str) -> String {
     )
 }
 
+/// At `beagle serve install`, run by a person at a terminal: reads each
+/// item `quiet` (the Keychain without dialogs) can't, this time through
+/// `asking`, so the Keychain's "Always Allow" prompt shows while someone is
+/// there to click it. `beagle serve` itself never asks
+/// ([`Keychain::non_interactive`]), so without this push stays off after an
+/// update until someone notices. `None` when nothing needed approval.
+#[must_use]
+pub fn approve(quiet: &dyn SecretStore, asking: &dyn SecretStore) -> Option<String> {
+    let waiting: Vec<&str> = ENV_VARS
+        .iter()
+        .copied()
+        .filter(|name| quiet.get(name).is_err())
+        .collect();
+    if waiting.is_empty() {
+        return None;
+    }
+    let refused: Vec<&str> = waiting
+        .iter()
+        .copied()
+        .filter(|name| asking.get(name).is_err())
+        .collect();
+    Some(if refused.is_empty() {
+        format!("Keychain: this beagle may now read {}", waiting.join(", "))
+    } else {
+        format!(
+            "Keychain: still can't read {} — run `beagle serve secrets sync`",
+            refused.join(", ")
+        )
+    })
+}
+
 /// Which of the names `store` holds (never their values).
 #[must_use]
 pub fn present(store: &dyn SecretStore) -> Vec<(&'static str, std::result::Result<bool, String>)> {

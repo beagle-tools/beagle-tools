@@ -269,9 +269,26 @@ and the comment together.
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | `_release-tauri.yml`   | The signing key's password. The maintainer keeps a copy in their own password store.    |
 | `HOMEBREW_TAP_DEPLOY_KEY`            | `_release-publish.yml` | SSH deploy key with write access to `beagle-tools/homebrew-tap`. Preferred.             |
 | `HOMEBREW_TAP_TOKEN`                 | `_release-publish.yml` | Fallback: a token with contents:write on the tap. Used only when there's no deploy key. |
+| `MACOS_CERT_P12`                     | `_release-cli.yml`     | Base64 `.p12` of the Developer ID Application certificate and its private key.          |
+| `MACOS_CERT_PASSWORD`                | `_release-cli.yml`     | The `.p12`'s password.                                                                  |
+| `MACOS_KEYCHAIN_PASSWORD`            | `_release-cli.yml`     | Any random string: locks the job's throwaway keychain.                                  |
+| `NOTARY_KEY_P8`                      | `_release-cli.yml`     | Base64 App Store Connect API key (`.p8`) for `notarytool`.                              |
+| `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`  | `_release-cli.yml`     | That key's ID and issuer ID.                                                            |
 
 If neither tap secret is set, the homebrew job logs a warning and skips. The
-release itself still completes. `GITHUB_TOKEN` handles everything else: tags,
+release itself still completes.
+
+**macOS CLI signing.** On `*-apple-darwin` targets, `_release-cli.yml` runs
+`scripts/release/sign-macos.sh` before packaging. It signs every binary in
+the tarball with the Developer ID certificate, using hardened runtime, a
+timestamp and the fixed identifier `dev.beagletools.<bin>`, then notarizes
+them with `notarytool`. A Developer ID signature's designated requirement
+(identifier plus team) is the same in every release. The macOS firewall and
+the Keychain trust a program by that requirement, so after an upgrade
+`beagle serve` stays reachable and keeps its push key without new prompts.
+Never change the identifier. Without the `MACOS_CERT_*` secrets the step
+warns and the binaries stay ad-hoc signed. Without the `NOTARY_*` secrets
+it signs but doesn't notarize. `GITHUB_TOKEN` handles everything else: tags,
 releases and GHCR, through `contents: write` and `packages: write`.
 
 ## Testing the pipeline locally

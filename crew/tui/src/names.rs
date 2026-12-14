@@ -95,10 +95,34 @@ pub fn retiring_label(project: &str) -> String {
     format!("{project}{SEPARATOR}retiring")
 }
 
-/// The current task of a project: the lowest-numbered in `working`,
-/// `blocked` or `waiting` (a scout id starts with its number).
-pub fn current_task<'a>(ids: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
+/// Which task a project's lead is on, of its open tasks
+/// `(id, status, changed)` (`changed`: when scout last wrote the task, RFC
+/// 3339). A `working` task wins; else the `blocked` or `waiting` task changed
+/// most recently, since that is the one the lead touched last (01 waiting on
+/// a merge while the lead blocked 02 on an approval → 02). Ties, and tasks
+/// with no time, go to working, then blocked, then the lowest number.
+pub fn current_task<'a>(
+    open: impl IntoIterator<Item = (&'a str, &'a str, Option<&'a str>)>,
+) -> Option<&'a str> {
     let number = |id: &str| id.split('-').next().and_then(|n| n.parse::<u32>().ok());
-    ids.into_iter()
-        .min_by_key(|id| (number(id).unwrap_or(u32::MAX), id.to_owned()))
+    let rank = |status: &str| match status {
+        "working" => 2,
+        "blocked" => 1,
+        _ => 0,
+    };
+    let when = |t: Option<&str>| {
+        t.and_then(|t| {
+            time::OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339).ok()
+        })
+    };
+    open.into_iter()
+        .max_by_key(|&(id, status, changed)| {
+            (
+                status == "working",
+                when(changed),
+                rank(status),
+                std::cmp::Reverse((number(id).unwrap_or(u32::MAX), id)),
+            )
+        })
+        .map(|(id, _, _)| id)
 }

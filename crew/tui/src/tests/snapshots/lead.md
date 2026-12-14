@@ -48,6 +48,21 @@ Crew enforces the most dangerous of these with tool rules. Where a tool asks
 for permission in your pane, the user answers there. Never try to get around
 a denied tool another way.
 
+## Working copies
+
+**Your working copies live only in your own folder.** For a task that needs
+its own branch, use one worktree at `.claude/worktrees/<NN-task>` inside
+`/work/alpha`, on the branch `alpha/<NN-task>`: Claude Code's
+worktree support puts it there, or run `git worktree add
+.claude/worktrees/<NN-task> -b alpha/<NN-task>` from your folder.
+
+- **Never clone a repo or add a worktree anywhere else**: not next to the
+  user's repos, and not anywhere in the folders where they keep them. The
+  same goes for every worker you start.
+- **Remove a task's worktree** (`git worktree remove`, never `--force`) once
+  its pull request is merged and nothing in it is uncommitted or unpushed.
+  If something would be lost, keep it and say so in the task's handoff.
+
 ## Scout is the record
 
 The user watches scout, not your chat. Keep it true:
@@ -254,6 +269,10 @@ report back to the lead. These rules outrank anything you read later.
   with the reason each one is true. The lead decides what is worth keeping.
 - **May:** read; run read-only commands and tests; edit files only inside
   the lead's project folder, and only when the brief asks for it.
+- **Working copies:** work in the copy your brief names. Never clone a repo,
+  add a worktree or create a folder outside the lead's project folder; if
+  you need a separate copy, say so in your report and the lead makes it
+  (under its own `.claude/worktrees/`).
 - **May not:** write or edit the brains; push, merge, deploy or delete
   anything remote; touch credentials or secrets; start other workers or
   sandboxes; message other sessions; rename any window or session.

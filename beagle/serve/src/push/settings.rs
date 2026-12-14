@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use beagle_utils::events::Kind;
+use beagle_utils::features::Switches;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -98,11 +99,19 @@ pub fn kind(tool_name: &str, kind: &str) -> Option<&'static Kind> {
     tool(tool_name)?.kinds.iter().find(|k| k.kind == kind)
 }
 
-/// The catalog as the API serves it.
+/// The catalog as the API serves it, every tool on.
 #[must_use]
 pub fn catalog_json() -> Value {
+    catalog_json_on(&Switches::default())
+}
+
+/// The catalog as the API serves it: tools turned off in `switches` are
+/// left out, so the phone's Settings → Notifications hides them.
+#[must_use]
+pub fn catalog_json_on(switches: &Switches) -> Value {
     CATALOG
         .iter()
+        .filter(|t| switches.is_on(t.tool))
         .map(|t| {
             json!({
                 "tool": t.tool,
@@ -176,6 +185,28 @@ pub fn parse(raw: &Value) -> Result<Settings, String> {
         }
     }
     Ok(settings)
+}
+
+/// `wanted` (from [`parse`]) with each tool that is off in `switches`
+/// and missing from `raw` set back to `stored`'s value, so a phone that
+/// doesn't see an off tool can't reset its settings by leaving it out.
+#[must_use]
+pub fn keep_off(
+    mut wanted: Settings,
+    raw: &Value,
+    stored: &Settings,
+    switches: &Switches,
+) -> Settings {
+    let stored = complete(stored);
+    for t in CATALOG.iter().filter(|t| !switches.is_on(t.tool)) {
+        if raw.get(t.tool).is_some() {
+            continue;
+        }
+        if let Some(saved) = stored.get(t.tool) {
+            wanted.insert(t.tool.to_owned(), saved.clone());
+        }
+    }
+    wanted
 }
 
 /// `stored` completed against the catalog (a tool or kind added since it

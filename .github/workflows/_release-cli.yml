@@ -134,6 +134,31 @@ jobs:
             for bin in $EXTRA_BINS; do cp "$src/$bin" "$dest/"; done
           fi
 
+      # Developer ID signing (hardened runtime, notarized) keeps the
+      # designated requirement the same across releases, so macOS keeps
+      # the firewall rule and Keychain access after an update. Without the
+      # MACOS_CERT_* secrets it warns and the release stays ad-hoc signed.
+      - name: sign and notarize (macOS)
+        if: contains(matrix.target, 'apple-darwin')
+        env:
+          BINS: ${{ inputs.bins }} ${{ inputs.extra-bins }}
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          SIGNING_KEYCHAIN: ${{ runner.temp }}/signing.keychain-db
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086 # BINS is a space-separated list
+          ./scripts/release/sign-macos.sh \
+            "${{ inputs.cargo-dir }}/target/${{ matrix.target }}/release" $BINS
+
+      - name: delete the signing keychain
+        if: always() && contains(matrix.target, 'apple-darwin')
+        run: security delete-keychain "${{ runner.temp }}/signing.keychain-db" 2>/dev/null || true
+
       - name: package
         env:
           BINS: ${{ inputs.bins }} ${{ inputs.extra-bins }}

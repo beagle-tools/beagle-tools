@@ -7,9 +7,11 @@ own crate, the same way `beagle <tool>` does, so the phone sees exactly what
 the terminal sees.
 
 Nothing here writes to a tool's store. Posting comments, approving PRs and
-changing statuses stay on the Mac in v1. The one exception is the
-[device API](#devices-push-notifications): phones register for push
-notifications and keep their settings on the Mac. Push is specified in
+changing statuses stay on the Mac in v1. The exceptions are the
+[device API](#devices-push-notifications) (phones register for push
+notifications and keep their settings on the Mac), extending
+[server mode](#post-v1server-modeextend), and
+[turning a tool on or off](#put-v1featurestool). Push is specified in
 [`serve-push.md`](serve-push.md).
 
 ## Transport
@@ -129,9 +131,13 @@ store each tool resolved to.
 ## Conventions
 
 - Only `GET` (and `HEAD`) exist, except under `/v1/devices/` (`PUT`,
-  `DELETE`, `POST`) and `POST /v1/server-mode/extend`. Anything else is
-  `405`, with `Allow`.
-- Request bodies (device API and `POST /v1/server-mode/extend`) are JSON (`Content-Type:
+  `DELETE`, `POST`), `POST /v1/server-mode/extend` and `PUT
+  /v1/features/{tool}`. Anything else is `405`, with `Allow`.
+- A tool turned off (`beagle features off <tool>`, or the app's Settings →
+  Features) answers [`404 feature_off`](#what-an-off-tools-routes-answer)
+  on every route under its prefix.
+- Request bodies (device API, `POST /v1/server-mode/extend` and `PUT
+  /v1/features/{tool}`) are JSON (`Content-Type:
   application/json`) with `Content-Length`, at most 16 KiB; chunked bodies
   are refused.
 - Responses are `application/json; charset=utf-8`, UTF-8, never chunked;
@@ -164,11 +170,13 @@ Every non-2xx response has this body:
 | 400 | `bad_request` | Malformed request or invalid id |
 | 401 | `unauthorized` | Missing or wrong bearer token |
 | 404 | `not_found` | Unknown path or item |
+| 404 | `feature_off` | A route of a tool that is turned off |
 | 405 | `method_not_allowed` | A method the endpoint doesn't take |
 | 409 | `too_many_devices` | Registering an 11th phone |
 | 409 | `not_extendable` | `POST /v1/server-mode/extend` with nothing to extend; `message` says why |
+| 409 | `feature_core`, `feature_needed`, `feature_busy` | `PUT /v1/features/{tool}` refused; `message` says why |
 | 413 | `too_large` | Request head or body over 16 KiB |
-| 415 | `unsupported_media_type` | A device API or extend body that isn't JSON |
+| 415 | `unsupported_media_type` | A device API, extend or features body that isn't JSON |
 | 500 | `internal` | A store failed to read; `message` says which file |
 | 502 | `push_failed` | APNs didn't take a test push; `message` says why |
 | 503 | `push_not_configured` | A test push while `[push]` isn't set up |
@@ -192,7 +200,9 @@ other client is being turned away; the server log says why.
 { "beagle": "0.3.2", "api": 1, "tools": ["scout", "rca", "recap", "standup", "tandem", "rex", "agent", "sandbox"] }
 ```
 
-`api` changes only on a breaking change to this document.
+`api` changes only on a breaking change to this document. `tools` is what
+this server can serve, whether or not each is turned on; what is on is
+[`GET /v1/features`](#get-v1features).
 
 ### `GET /v1/server-mode`
 
@@ -290,6 +300,126 @@ Content-Type: application/json
 The app shows the push "Server mode · ends in 15 min" 15 minutes before a
 timed session ends; tapping it opens `beagle://server-mode/extend`
 (`docs/serve-push.md`, "Server mode").
+## Features
+
+Which beagle tools are turned on, and turning one on or off. The list is
+`~/.config/beagle/features.toml` on the Mac (`$XDG_CONFIG_HOME/beagle/…`),
+written only by `beagle features`. The server re-reads it when it changes,
+so a switch made on the Mac shows on the next request, without a restart.
+Core tools (`serve`, `server-mode`) are always on. These routes always
+answer, whatever is off.
+
+### `GET /v1/features`
+
+The same JSON as `beagle features list --json`:
+
+```json
+{
+  "features": [
+    { "id": "agent", "name": "Agent", "on": true, "core": false, "needs": [],
+      "uses": ["sandbox"], "needed_by": [], "summary": "Scheduled agent jobs" },
+    { "id": "crew", "name": "Crew", "on": true, "core": false, "needs": ["scout"],
+      "uses": ["sandbox"], "needed_by": [], "summary": "Agent leads that work scout projects" },
+    { "id": "rca", "name": "RCA", "on": false, "core": false, "needs": [],
+      "uses": ["agent"], "needed_by": [], "summary": "Root-cause write-ups" },
+    { "id": "scout", "name": "Scout", "on": true, "core": false, "needs": [],
+      "uses": [], "needed_by": ["crew"], "summary": "Multi-step agent projects" },
+    { "id": "server-mode", "name": "Server mode", "on": true, "core": true, "needs": [],
+      "uses": [], "needed_by": [], "summary": "Keeps this Mac awake as a server" }
+  ],
+  "problems": []
+}
+```
+
+- `features`: every tool the Mac knows, switchable ones first, each group
+  alphabetical (`agent`, `crew`, `rca`, `recap`, `rex`, `sandbox`, `scout`,
+  `standup`, `tandem`, then `serve`, `server-mode`; some left out above).
+  `id` is the route prefix (`/v1/<id>`) and the push `tool`; `name` is
+  what the app shows. `crew` has no phone screens (Mac only).
+- `needs`: hard needs (it can't be on while they are off); `uses`: soft
+  (some parts need them); `needed_by`: the tools that hard-need it.
+- `problems`: what is wrong with `features.toml` (unreadable, unknown
+  names), as sentences to show. With an unreadable file every tool is on.
+- An older `beagle serve` answers `404 not_found`: treat every tool as on.
+
+### `PUT /v1/features/{tool}`
+
+Turns one tool on or off, as `beagle features on|off <tool>` does on the
+Mac (the server runs exactly that, `--json`, so the phone and the CLI share
+one code path and one lock). Bearer token required.
+
+```http
+PUT /v1/features/rca
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"on": false, "dry_run": false, "force": false}
+```
+
+- `on`: required boolean. `dry_run` (default `false`): only say what would
+  happen; nothing changes. `force` (default `false`): turn it off even
+  though work is live (`feature_busy`); the live work is left to finish,
+  never killed. `force` is ignored when turning on. Any other key is `400`.
+- A switch can take a while (each step it runs is capped at 2 minutes; the
+  whole call at 10): give the request a long timeout.
+- `200`: the `GET` document as it now stands (as it would be, with
+  `dry_run`), plus the steps:
+
+```json
+{
+  "features": [ … ],
+  "problems": [],
+  "dry_run": true,
+  "actions": [
+    { "what": "beagle rca agent uninstall (com.beagle.agentd)", "ok": true, "message": "would run (dry run)" },
+    { "what": "park ~/.claude/skills/beagle → ~/.local/state/beagle/features/parked/rca/.claude/skills/beagle",
+      "ok": true, "message": "would run (dry run)" },
+    { "what": "rca off", "ok": true, "message": "rca is off" }
+  ]
+}
+```
+
+- `actions`: notes first, then each background step in order, then one
+  `"<tool> on|off"` per tool switched. `what: "note"` is a sentence, not a
+  step (a soft dependency's warning, "also turning on scout (crew needs
+  it)", what `force` let through): show it as a note.
+  A step that failed is `ok: false` and the switch still happened (`200`):
+  the gates are what make a tool off, and `beagle features sync` or
+  `beagle doctor` retry the step.
+
+| Status | `code` | When |
+|---|---|---|
+| 200 | — | Switched (or, with `dry_run`, what would happen) |
+| 400 | `bad_request` | Not a JSON object, `on` missing or not a boolean, or another key |
+| 401 | `unauthorized` | Missing or wrong bearer token |
+| 404 | `not_found` | A tool the Mac doesn't know |
+| 405 | `method_not_allowed` | Any method but `PUT` (`Allow: PUT`) |
+| 409 | `feature_core` | A core tool (`serve`, `server-mode`) |
+| 409 | `feature_needed` | Another tool that is on needs it; `message` names it |
+| 409 | `feature_busy` | Live work and no `force`; `message` lists it and how to stop it |
+| 415 | `unsupported_media_type` | `Content-Type` isn't `application/json` |
+| 500 | `internal` | The switch couldn't run, timed out, or failed; `message` says why |
+
+`409` messages are `beagle features`' own words, shown as they are, e.g.
+`crew needs scout — turn crew off first: beagle features off crew scout`.
+After a `feature_busy`, the app can offer "Turn off anyway" (`force:
+true`). Turning on a tool whose need is off turns that on too; `actions`
+says so in a note.
+
+### What an off tool's routes answer
+
+Every route under an off tool's prefix (`/v1/rca`, `/v1/rca/…`), after the
+token check:
+
+```json
+404 { "error": { "code": "feature_off",
+      "message": "RCA is turned off on this Mac — turn it on in Settings → Features, or `beagle features on rca`" } }
+```
+
+`404`, so an app that doesn't know `feature_off` treats it as "nothing
+there". `/v1/health`, `/v1/version`, `/v1/server-mode…`, `/v1/devices/…`
+and `/v1/features…` always answer. Pushes from an off tool are dropped and
+its notification settings are hidden but kept (`serve-push.md`).
 
 ## Scout
 
@@ -315,6 +445,8 @@ then most recently active), plus `goal` and `last_activity`.
       "tasks_total": 4,
       "working": ["02-add-allowlist"],
       "waiting": [],
+      "blocked": [],
+      "changed": { "02-add-allowlist": "2026-11-12T10:30:00Z" },
       "links": ["ABC-123"],
       "created": "2026-11-12T09:00:00Z",
       "updated": "2026-11-12T10:30:00Z",
@@ -328,6 +460,8 @@ then most recently active), plus `goal` and `last_activity`.
 `status`: `planning` | `active` | `paused` | `done` | `dropped`.
 `working` and `waiting`: ids of the tasks in that status (`waiting` means
 the agent waits on CI, a review or a merge; nothing is needed from you).
+`blocked`: ids of the tasks waiting on you. `changed`: for every working,
+waiting or blocked task, when its file last changed (RFC 3339), by id.
 `warnings`: files that failed to load (never fatal).
 
 ### `GET /v1/scout/projects/{id}`
@@ -1137,9 +1271,13 @@ The settings document:
 }
 ```
 
-(`catalog` lists every kind; one shown.) `PUT …/notifications` takes the
-`settings` object alone. A missing tool or kind gets its default; an unknown
-one, or a non-boolean, is `400`. A new phone starts with each tool's own
+(`catalog` lists every kind; one shown.) `catalog` leaves out tools that are
+[turned off](#features), so the app doesn't offer them; `settings` keeps
+every tool, off ones included. `PUT …/notifications` takes the
+`settings` object alone. A missing tool or kind gets its default, except a
+tool that is off: it keeps what was saved, so turning it back on brings
+back the phone's choices. An unknown tool or kind, or a non-boolean, is
+`400`. A new phone starts with each tool's own
 defaults (scout's: `blocked`, `project_started`, `project_done` and
 `task_paused` on).
 

@@ -20,7 +20,7 @@ beagle-sandbox.workspace = true
 beagle-scout.workspace = true
 beagle-standup.workspace = true
 beagle-tui.workspace = true
-beagle-utils = { workspace = true, features = ["events"] }
+beagle-utils = { workspace = true, features = ["events", "features"] }
 # agent-core's timestamps are chrono's.
 chrono.workspace = true
 # The APNs provider-token JWT and the .p8 key are base64 (PEM and base64url).

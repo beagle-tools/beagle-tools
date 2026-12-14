@@ -5,8 +5,9 @@
 > `beagle crew config check` and the role tool rules (task 05), the role
 > prompts (06), and `beagle crew start`/`lead`/`stop`/`ready` (07). The findings
 > behind it are in [`research/messaging.md`](research/messaging.md),
-> [`research/lead-launch.md`](research/lead-launch.md) and
-> [`research/brains.md`](research/brains.md).
+> [`research/lead-launch.md`](research/lead-launch.md),
+> [`research/brains.md`](research/brains.md) and
+> [`research/work-dirs.md`](research/work-dirs.md).
 
 ## What crew is
 
@@ -135,16 +136,23 @@ scout, so the same project always gets the same names.
 - The window label is at most 48 characters. When it would be longer, the
   task slug is cut first and ends in `…`; the project part is never cut.
   The separator is ` · ` (space, U+00B7, space), as in the hardening rule.
-- **The window label follows the task.** The current task is the
-  lowest-numbered task in `working`, `blocked` or `waiting`; with none, the
-  label says `idle`. `beagle crew watch` tails scout's event spool
+- **The window label follows the task.** The current task is the one the
+  lead touched last: a `working` task if there is one, else the `blocked`
+  or `waiting` task whose file changed most recently (`changed` in `beagle
+  scout list --json`), so a lead that parks 01 on a merge and then blocks
+  02 on an approval shows 02. Ties, and tasks with no time, go to working,
+  then blocked, then the lowest number. With none open, the label says
+  `idle`. `beagle crew`'s TASK column uses the same rule.
+  `beagle crew watch` tails scout's event spool
   (`~/.local/state/beagle/events/scout.jsonl`: `task_started`, `task_done`,
-  `blocked`, `project_done`, …). On any event for a project with a lead, it
-  re-reads that project from the store, works out the label, and if it
-  changed runs `rex window rename -s <crew-session> <window_id> "<label>"`.
-  It also re-checks every lead once a minute, because not every status
-  change writes an event. Every crew command that touches a lead refreshes
-  its label too.
+  `blocked`, `project_done`, …). Not every status change writes an event
+  (`waiting`, `todo` and `skipped` are silent), but every one appends a
+  line to the project's `log.md`, so the watcher also checks each lead's
+  log once a round. On either signal it re-reads that project from the
+  store, works out the label, and if it changed runs `rex window rename -s
+  <crew-session> <window_id> "<label>"`. It still re-checks every lead once
+  a minute. Every crew command that touches a lead refreshes its label
+  too.
 - **Collisions.** All of the user's Claude sessions share one name space.
   Before starting or resuming, crew scans `~/.claude/sessions/*.json` and
   refuses if a live session (pid alive) already has the name with a
@@ -167,6 +175,9 @@ invalid file. This is the only place private data lives: brain paths,
 project folders and which brain each project may write.
 
 ```toml
+# Top-level keys come before any table.
+work_root = "~/.local/share/beagle/crew-work"  # optional (proposed, see Working copies)
+
 # Absolute path: Rex panes do not use your interactive shell's PATH.
 [runners.claude]
 path = "/Users/<you>/.local/bin/claude"
@@ -199,7 +210,7 @@ remote = "git@github.com:<you>/<brain-repo>.git" # crew's own clone pushes here
 subdir = "<brain-root>/personal"                 # the brain inside that repo
 
 [projects.alpha]
-dir = "~/code/alpha"
+dir = "~/code/alpha"               # or repo = "<owner>/alpha" (proposed, see Working copies)
 brains = ["personal"]              # brains this project's lead may write
 
 [defaults]
@@ -335,6 +346,112 @@ stale lock. Lock order is always `leads.lock` then `<project>.lock`.
 5. Worker counters (auto-resumes, extra spend) are rebuilt from
    `audit.jsonl`; if that is gone too, they are rebuilt from the sandbox run
    folders and counted as already used up to the cap (fail safe).
+
+## Working copies
+
+> **Status: proposed (scout project `crew-work-dirs`), not built.** The
+> findings behind it are in [`research/work-dirs.md`](research/work-dirs.md).
+
+A folder where the user keeps real repos (`~/code/<owner>/`) only ever holds
+real repos. Every working copy a lead needs (its clone, a task's worktree)
+lives under crew's **work root**, in a layout anyone can read, and goes away
+when it can no longer lose anything.
+
+**Config.**
+
+```toml
+work_root = "~/.local/share/beagle/crew-work"   # optional; this is the default
+
+[projects.alpha]
+repo = "<owner>/alpha"             # or any git URL; crew clones it on start
+# dir = "~/code/alpha"             # optional override: run the lead here instead
+```
+
+- `work_root` must be outside crew's state folder. Every session is denied
+  `Edit(<state>/**)` and a deny beats any allow, so a lead working there
+  could not write its own files. `config check` refuses a work root inside
+  `<state>` (or equal to it), and one that is not a folder crew can create.
+- `[projects.<slug>]` takes `repo`, `dir` or both. `repo` alone puts the
+  lead in `<work_root>/<slug>/`. `dir` alone keeps today's behaviour (the
+  folder must exist). Both: the lead runs in `dir`, and `repo` is only
+  checked against its `origin`. Neither is an error. `config check` checks
+  `repo` is `<owner>/<name>` or a URL git accepts, and no longer requires a
+  `repo`-only project's folder to exist.
+
+**Layout.**
+
+```text
+<work_root>/
+  <project>/                       the lead's clone (one trust click)
+    .claude/worktrees/<NN-task>/   one worktree per task that needs a branch
+~/code/<owner>/<repo>/             the user's real repos: crew never writes here
+```
+
+Worktrees use Claude Code's own folder, where `EnterWorktree`,
+`claude --worktree` and `isolation: "worktree"` subagents put them anyway.
+Crew adds `.claude/worktrees/` to the clone's `.git/info/exclude` when the
+repo does not ignore it already, so the clone never sees them as untracked
+files and nothing is committed to the user's repo. Task branches are named
+`<project>/<NN-task>` so two worktrees never want the same branch.
+
+**Clone on start.** `beagle crew start <project>` with a `repo` and no
+folder yet runs `git clone -- <url> <work_root>/<project>` (`<owner>/<name>`
+becomes `https://github.com/<owner>/<name>.git`), then continues at the
+trust step. A folder that exists but is not a clone of `repo` is refused,
+never overwritten. A failed clone leaves nothing behind.
+
+**Git identity.** A clone uses the user's global git config (`user.name`,
+`user.email`, signing, credential helpers), like any repo they clone by
+hand. Crew never writes an identity into a clone and never hard-codes one;
+if the repo needs a particular address (beagle-tools wants a GitHub noreply
+one), that is the user's git config or the project's instructions, not
+crew's. Worktrees share their clone's config.
+
+**Trust.** A fresh clone needs the user's one "trust this folder" click:
+start stops at the trust step as today and tells them to open `claude` there
+once. Crew never clicks it. Worktrees need nothing: a linked worktree is
+trusted when its main checkout is (`folder_trusted_in` follows the `.git`
+file to the clone).
+
+**The rule in prompts.** The lead prompt, the `/crew` skill and the scout
+skills say, in one line each: *your working copies live only in your own
+folder. For a task branch, use Claude Code's worktree support or `git
+worktree add .claude/worktrees/<NN-task> -b <project>/<NN-task>`. Never
+clone or add a worktree anywhere else, and never next to the user's repos.*
+Workers inherit it: light workers run in the lead's folder, sandboxed ones
+clone inside their container.
+
+**Cleanup.** Retire (after the lead's handoff) and sweep (for retired
+leads, and for worktrees of closed tasks) check each worktree under the
+lead's `.claude/worktrees/`:
+
+| Worktree | Action |
+|---|---|
+| Clean (`git status --porcelain` empty) and its branch merged, or every commit on `origin` | `git worktree remove` (never `--force`), then `git worktree prune`; audit `workdir.remove` |
+| Uncommitted or untracked changes, or commits not on `origin` | Keep it; report the path and what would be lost in `beagle crew` status and to the manager; audit `workdir.kept` |
+
+The clone itself is never deleted automatically, except when the project is
+`done` (not `dropped`), the clone has no worktrees left, no uncommitted
+changes and no branch with commits missing from `origin`. Crew then removes
+it and says so in the retire report (`workdir.remove` with the path). In
+every other case the retire report names the clone and why it was kept.
+A dropped project's clone always stays until the user removes it.
+
+**Copies crew didn't make.** Sweep runs `git worktree list` in each
+project's clone, and in each `dir` project's folder, and reports linked
+worktrees that sit outside that folder's `.claude/worktrees/` (siblings
+like `../wt-<x>` made by other sessions or agents). It only reports them,
+with path, branch and whether they are dirty: it never moves or deletes a
+copy crew didn't make.
+
+**Migrating `dir` projects.** Nothing moves by itself. A `dir` project keeps
+working as today. To move one, the user (or the manager, asked to) stops the
+lead, adds `repo` and removes `dir` from crew.toml, and runs `beagle crew
+lead <project>`: crew clones into the work root, the user clicks trust once,
+and the lead resumes with its scout state intact (scout, not the folder,
+holds the plan). Unpushed work in the old folder is pushed or moved by hand
+first; crew reports the old folder's dirty or unpushed branches before the
+switch and never deletes it.
 
 ## Lead lifecycle
 
