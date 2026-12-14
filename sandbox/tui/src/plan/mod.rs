@@ -12,9 +12,11 @@ mod check;
 mod decisions;
 mod frontmatter;
 mod parse;
+mod repo_login;
 
 pub use check::{check, Problem};
 pub use frontmatter::{EFFORTS, TOOLCHAINS};
+pub use repo_login::repo_login;
 
 /// One fixed `##` section: its heading and the example line the template
 /// puts under it.
@@ -34,7 +36,7 @@ pub const SECTIONS: &[Section] = &[
     },
     Section {
         heading: "Repo",
-        example: "<owner/name and base branch, a repo the sandbox GitHub App is installed on. Example: your-user/your-repo, base main>",
+        example: "<owner/name and base branch, a repo the sandbox GitHub App is installed on. Example: your-user/your-repo, base main, optionally then: as your-login (a stored GitHub login other than the default)>",
     },
     Section {
         heading: "Context",

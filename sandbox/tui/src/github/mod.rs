@@ -17,18 +17,23 @@
 //! env::apply ──▶ podman exec --env GH_TOKEN --env GIT_CONFIG_* --env GIT_AUTHOR_* …
 //! ```
 //!
-//! Or user mode ([`user`]): `auth set-github-user <login>` stores a login,
-//! and runs take that login's token from the host's `gh` instead, so
-//! commits and PRs are the user's own. A stored login wins over the App.
+//! Or user mode ([`user`], [`logins`]): `auth set-github-user <login>`
+//! adds a login to an allow-list, a plan picks one (`as <login>` in
+//! `## Repo`, else the default), and runs take that login's token from the
+//! host's `gh` instead, so commits and PRs are that user's own. Stored
+//! logins win over the App.
 
 pub mod check;
 pub mod env;
 pub mod jwt;
+pub mod logins;
 pub mod token;
 pub mod user;
 
 #[cfg(test)]
 mod check_tests;
+#[cfg(test)]
+mod logins_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -289,18 +294,19 @@ fn shell_quote(path: &Path) -> String {
     }
 }
 
-/// `auth status`'s GitHub line. Never shows the key. A stored login
-/// (user mode) wins over the App.
+/// `auth status`'s GitHub line. Never shows the key. Stored logins (user
+/// mode) win over the App.
 pub fn status(store: &dyn SecretStore, out: &mut dyn Write) -> ExitCode {
-    match user::stored_login(store) {
-        Ok(Some(login)) => {
+    match logins::load(store) {
+        Ok(l) if !l.list.is_empty() => {
             let _ = writeln!(
                 out,
-                "github: as user {login} (token from `gh auth token --user {login}` each run; the App is not used)"
+                "github: as user {} (a plan picks one with `as <login>` in ## Repo, else the default; each token from `gh auth token --user <login>` each run; the App is not used)",
+                l.summary()
             );
             return ExitCode::SUCCESS;
         }
-        Ok(None) => {}
+        Ok(_) => {}
         Err(e) => {
             let _ = writeln!(out, "github: {e}");
             return ExitCode::FAILURE;

@@ -79,6 +79,15 @@ fn reads_the_repo_and_done_when_items() {
     );
     let bad = PLAN.replace("acme/widgets, base main", "acme/widgets, base `x;rm`");
     assert!(Repo::from_plan(&bad).is_err());
+    assert_eq!(Repo::from_plan(PLAN).unwrap().login, None);
+    let named = PLAN.replace(
+        "acme/widgets, base main",
+        "acme/widgets, base main, as octo-user",
+    );
+    assert_eq!(
+        Repo::from_plan(&named).unwrap().login.as_deref(),
+        Some("octo-user")
+    );
 
     let items = done_items(PLAN);
     assert_eq!(items.len(), 4);

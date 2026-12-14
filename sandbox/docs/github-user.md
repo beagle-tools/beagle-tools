@@ -8,10 +8,11 @@ App, at a cost: the token is your login's token, so it can reach every repo
 that login can. Only the policy hook (below) and the repo's rulesets stand
 between the agent and that reach.
 
-Pick one login for this and keep it personal. If `gh` on your Mac holds
-several accounts, the sandbox never uses the *active* one: it uses only
-the login you name here, and refuses a token that GitHub says belongs to
-anyone else.
+You can store several logins (say a personal one and one for another
+org's repos), and each plan names the one it runs as. If `gh` on your Mac
+holds several accounts, the sandbox never uses the *active* one: it uses
+only a login you stored here and the plan picked, and refuses a token that
+GitHub says belongs to anyone else.
 
 ## 1. Sign that login in to gh
 
@@ -22,28 +23,53 @@ gh auth status                      # <your-login> should be listed (active or n
 
 Don't `gh auth switch`: the sandbox doesn't care which account is active.
 
-## 2. Tell the sandbox which login to use
+## 2. Store the logins runs may use
 
 ```sh
 beagle sandbox auth set-github-user <your-login>
 #  stored GitHub login <your-login> (beagle-sandbox.github.v2): sandbox commits
-#  and PRs will be by <Your Name> <<id>+<your-login>@users.noreply.github.com>
+#  and PRs as it will be by <Your Name> <<id>+<your-login>@users.noreply.github.com>
+#  logins: <your-login> (default)
+
+beagle sandbox auth set-github-user <other-login>          # add another
+beagle sandbox auth set-github-user <other-login> --default # make it the default
+beagle sandbox auth set-github-user --remove <other-login> # drop one
+beagle sandbox auth set-github-user --clear                # drop all: back to the App
 ```
 
-It checks before storing: `gh auth token --user <your-login>` must give a
-token, and `gh api user` with that token must answer `<your-login>`. Only
-the login is stored (Keychain, service `beagle-sandbox.github.v2`, account
-`user-login`), never the token. A stored login wins over the App; to go
-back to the App:
+Each add checks before storing: `gh auth token --user <login>` must give a
+token, and `gh api user` with that token must answer `<login>`. Only the
+logins are stored (Keychain, service `beagle-sandbox.github.v2`, account
+`user-logins`, one per line, the default marked `* `), never a token. The
+first login you add is the default; `--default` moves it. Removing the
+default leaves the one remaining login as the default, or no default when
+more remain.
 
-```sh
-beagle sandbox auth set-github-user --clear
+A login stored before the list existed (account `user-login`) still works:
+it reads as a list of one, the default, and the next `set-github-user`
+change writes the list and deletes the old item.
+
+Stored logins win over the App. `beagle sandbox auth status` and
+`beagle sandbox doctor` list them and mark the default.
+
+## 3. Pick the login in the plan
+
+A plan names its login at the end of `## Repo`:
+
+```markdown
+## Repo
+
+<owner>/<repo>, base main, as <other-login>
 ```
 
-`beagle sandbox auth status` and `beagle sandbox doctor` say which
-identity runs will use.
+Without `as <login>` the run uses the default. `plan check` refuses an
+`as` with no login after it, something that isn't a login, or more than
+one `as`, so a typo never falls back to the default. At start (and on
+resume) the run refuses, as `blocked_auth`, a login that isn't on the
+stored list, and a plan that names none when there is no default. Nothing
+is guessed.
 
-## 3. Protect the default branch anyway
+## 4. Protect the default branch anyway
 
 Keep the `protect-main` ruleset from
 [`github-setup.md` step 5](github-setup.md#5-protect-main-on-every-target-repo)
@@ -51,7 +77,7 @@ on every repo a plan names, with an **empty bypass list**: rulesets bind
 repo admins too, so even your own token can't push to `main` or merge
 without a review. That is the hard limit; the hook is the fast one.
 
-## 4. Check it
+## 5. Check it
 
 ```sh
 beagle sandbox auth check-github <your-login>/<repo>
@@ -61,6 +87,9 @@ beagle sandbox auth check-github <your-login>/<repo>
 # Must FAIL (the ruleset), from an HTTPS clone of the repo:
 cd <repo>
 beagle sandbox auth check-github <your-login>/<repo> -- git push origin HEAD:main
+
+# Another stored login instead of the default:
+beagle sandbox auth check-github <owner>/<repo> --as <other-login>
 ```
 
 With a command, `check-github` first checks that the current folder's
@@ -71,8 +100,11 @@ same command would push there.
 
 ## What a run does with it
 
+The run picks its login once, from the plan and the stored list, as above.
 Before the clone and before every round, the runner (on your Mac, as you)
-runs `gh auth token --hostname github.com --user <your-login>` with
+checks that login is still on the list (so `--remove` stops the runs using
+it at their next round), then runs
+`gh auth token --hostname github.com --user <login>` with
 `GH_TOKEN`, `GITHUB_TOKEN` and `GH_HOST` cleared, so no other token can
 leak in, and checks the answer with `gh api user` whenever the token
 changes. A missing token or a token for a different account stops the run
@@ -81,7 +113,7 @@ as `blocked_auth` before anything is pushed.
 The container gets the same variables as with the App: `GH_TOKEN`, git's
 env-only credential helper (`GIT_CONFIG_*`), and `GIT_AUTHOR_*` /
 `GIT_COMMITTER_*` set to your profile name and your GitHub noreply address
-`<id>+<your-login>@users.noreply.github.com`, looked up at run time. The
+`<id>+<login>@users.noreply.github.com`, looked up at run time. The
 token is in no file.
 
 ## What the hook blocks

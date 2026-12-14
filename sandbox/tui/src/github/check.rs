@@ -24,6 +24,8 @@ use super::{env, load, token, Http, Minter, Repo, SecretStore};
 pub struct CheckGithub {
     /// `owner/name`, as typed.
     pub repo: String,
+    /// `--as <login>`: the stored login to check as, instead of the default.
+    pub login: Option<String>,
     /// The command after `--`, if any.
     pub command: Vec<OsString>,
 }

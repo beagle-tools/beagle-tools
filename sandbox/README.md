@@ -100,7 +100,8 @@ AWS.
    Or skip the App and run as your own personal GitHub login (commits and
    draft PRs show as you; the policy hook and the rulesets are the limits):
    `beagle sandbox auth set-github-user <your-login>`, see
-   [`docs/github-user.md`](docs/github-user.md).
+   [`docs/github-user.md`](docs/github-user.md). Store more than one
+   login and a plan picks one with `as <login>` in `## Repo`.
 
 5. **The AWS role** (optional), in your personal account only: a
    CloudFormation stack and one key:

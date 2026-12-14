@@ -39,6 +39,7 @@ impl Gh for Untouched {
 fn push_to_main() -> CheckGithub {
     CheckGithub {
         repo: "me/x".into(),
+        login: None,
         command: ["git", "push", "origin", "HEAD:main"]
             .map(OsString::from)
             .to_vec(),
@@ -159,6 +160,7 @@ fn a_checkout_of_another_repo_refuses_without_running_git() {
 fn without_a_command_the_origin_is_not_asked() {
     let args = CheckGithub {
         repo: "me/x".into(),
+        login: None,
         command: Vec::new(),
     };
     let origin = || -> Result<String, String> { panic!("origin asked") };

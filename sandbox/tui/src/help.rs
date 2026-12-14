@@ -71,22 +71,28 @@ beagle sandbox — run a Claude agent on one plan inside a locked container.
                                      store the sandbox's GitHub App in the
                                      Keychain (sandbox/docs/github-setup.md);
                                      then delete the .pem
-  beagle sandbox auth set-github-user <login> | --clear
-                                     run git/gh as your own GitHub login (its
-                                     token from `gh auth token --user <login>`,
-                                     checked with `gh api user`) instead of the
-                                     App; --clear goes back to the App
+  beagle sandbox auth set-github-user <login> [--default]
+                                     add a GitHub login runs may use instead of
+                                     the App (its token from `gh auth token
+                                     --user <login>`, checked with `gh api
+                                     user`); a plan picks one with `as <login>`
+                                     in ## Repo, else the default (the first
+                                     added, or --default)
+  beagle sandbox auth set-github-user --remove <login> | --clear
+                                     drop one login, or all (back to the App)
   beagle sandbox auth set-aws        store the AWS assumer key, piped from `aws iam
                                      create-access-key` (sandbox/docs/aws-setup.md)
   beagle sandbox auth aws [--region <r>] [--profile <name>] <aws args…>
                                      run one aws command as the read-only role,
                                      or with --profile as that SSO profile's
                                      current login (as a `via profile` plan)
-  beagle sandbox auth check-github <owner/repo> [-- <command> …]
+  beagle sandbox auth check-github <owner/repo> [--as <login>] [-- <command> …]
                                      mint a token for that repo only and show
                                      what it can do; with a command, run it
                                      with the sandbox's git/gh credentials
-                                     (only from an HTTPS clone of that repo)
+                                     (only from an HTTPS clone of that repo);
+                                     --as checks a stored login other than the
+                                     default
   beagle sandbox version
 
 A plan is Markdown: TOML frontmatter (`title`; `browser = true` to run

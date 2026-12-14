@@ -248,6 +248,7 @@ fn check_github_reports_and_runs_the_command_with_the_token() {
     let mut seen = Vec::new();
     let args = CheckGithub {
         repo: "acme/widgets".into(),
+        login: None,
         command: vec![OsString::from("git"), OsString::from("push")],
     };
     let (code, out, err) = run_check(&github, &args, &mut seen);
@@ -265,6 +266,7 @@ fn check_github_reports_and_runs_the_command_with_the_token() {
     let mut seen = Vec::new();
     let args = CheckGithub {
         repo: "acme/widgets".into(),
+        login: None,
         command: Vec::new(),
     };
     assert_eq!(run_check(&github, &args, &mut seen).0, ExitCode::SUCCESS);
@@ -274,6 +276,7 @@ fn check_github_reports_and_runs_the_command_with_the_token() {
         &github,
         &CheckGithub {
             repo: "nope".into(),
+            login: None,
             command: Vec::new(),
         },
         &mut Vec::new(),

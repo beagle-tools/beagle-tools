@@ -224,6 +224,34 @@ fn repo_needs_owner_name_and_base() {
 }
 
 #[test]
+fn repo_may_name_one_login_with_as() {
+    for ok in [
+        "acme/widgets, base main, as octo-user",
+        "acme/widgets, base main (as `octo-user`)",
+    ] {
+        assert_eq!(
+            messages(&with_body("Repo", ok)),
+            Vec::<String>::new(),
+            "{ok}"
+        );
+    }
+    for (bad, says) in [
+        (
+            "acme/widgets, base main, as",
+            "needs a GitHub login after it",
+        ),
+        (
+            "acme/widgets, base main, as octo_user",
+            "is not a GitHub login",
+        ),
+        ("acme/widgets, base main, as a, as b", "not several"),
+    ] {
+        let got = messages(&with_body("Repo", bad));
+        assert!(got.len() == 1 && got[0].contains(says), "{bad}: {got:?}");
+    }
+}
+
+#[test]
 fn done_when_needs_a_checklist() {
     let got = messages(&with_body("Done when", "The tests pass."));
     assert!(

@@ -280,6 +280,9 @@ fn shape_problems(raw: &RawSection<'_>, content: &[Content]) -> Vec<Problem> {
                 .collect::<Vec<_>>()
                 .windows(2)
                 .any(|w| w[0].trim_end_matches(':').eq_ignore_ascii_case("base"));
+            if let Err(e) = super::repo_login(&text) {
+                return problem(&e);
+            }
             match (has_repo, has_base) {
                 (true, true) => Vec::new(),
                 (false, _) => problem("name the repo as owner/name"),

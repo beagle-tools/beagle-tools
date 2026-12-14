@@ -188,6 +188,7 @@ fn each_kind_goes_once_per_attempt() {
         owner: "acme".to_owned(),
         name: "widgets".to_owned(),
         base: "main".to_owned(),
+        login: None,
     };
     let dir = first.home.path().join("events");
     let again = Announce {
@@ -234,6 +235,7 @@ fn no_spool_sends_nothing() {
         owner: "acme".to_owned(),
         name: "widgets".to_owned(),
         base: "main".to_owned(),
+        login: None,
     };
     fs::remove_dir_all(r.home.path().join("events")).unwrap();
     let off = Announce {

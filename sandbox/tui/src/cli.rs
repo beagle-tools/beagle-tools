@@ -4,6 +4,7 @@ use std::ffi::OsString;
 
 use crate::aws::plan::{is_profile, is_region};
 use crate::github::check::CheckGithub;
+use crate::github::user::{valid_login, UserChange};
 use crate::github::SetGithub;
 use crate::net::rules::Action;
 
@@ -48,12 +49,10 @@ pub(crate) enum Command {
     AuthStatus,
     /// `auth check-github <owner/repo> [-- <command> …]`.
     AuthCheckGithub(crate::github::check::CheckGithub),
-    /// `auth set-github-user <login>` (or `--clear`): run as that GitHub
-    /// login instead of the App.
-    AuthSetGithubUser {
-        /// The login; `None` clears it.
-        login: Option<String>,
-    },
+    /// `auth set-github-user <login> [--default]`, `--remove <login>` or
+    /// `--clear`: edit the allow-list of GitHub logins runs may use
+    /// instead of the App.
+    AuthSetGithubUser(UserChange),
     /// `auth set-aws`: the AWS assumer user's key, from stdin, into the Keychain.
     AuthSetAws,
     /// `auth aws [--region <r>] [--profile <name>] <aws args…>`: one `aws`
@@ -138,27 +137,14 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["auth", "set-claude"] => Ok(Command::AuthSetClaude),
         ["auth", "status"] => Ok(Command::AuthStatus),
         ["auth", "set-github", ..] => set_github(&args[2..]).map(Command::AuthSetGithub),
-        ["auth", "check-github", repo, rest @ ..] if !repo.starts_with('-') => match rest {
-            [] => Ok(Command::AuthCheckGithub(CheckGithub {
-                repo: (*repo).to_owned(),
-                command: Vec::new(),
-            })),
-            ["--", _, ..] => Ok(Command::AuthCheckGithub(CheckGithub {
-                repo: (*repo).to_owned(),
-                command: args[4..].to_vec(),
-            })),
-            _ => Err("auth check-github: put the command after `--`".to_owned()),
-        },
-        ["auth", "set-github-user", "--clear"] => Ok(Command::AuthSetGithubUser { login: None }),
-        ["auth", "set-github-user", login] if !login.starts_with('-') => {
-            Ok(Command::AuthSetGithubUser {
-                login: Some((*login).to_owned()),
-            })
+        ["auth", "check-github", repo, rest @ ..] if !repo.starts_with('-') => {
+            check_github(repo, rest, &args)
         }
+        ["auth", "set-github-user", rest @ ..] => set_github_user(rest).map(Command::AuthSetGithubUser),
         ["auth", "set-aws"] => Ok(Command::AuthSetAws),
         ["auth", "aws", rest @ ..] => auth_aws(rest, args.into_iter().skip(2).collect()),
         ["auth", ..] => Err(format!(
-            "auth: expected `set-claude`, `set-github …`, `set-github-user <login>|--clear`, `check-github <owner/repo>`, `set-aws`, `aws [--region <r>] [--profile <name>] <aws args…>` or `status`, got `{}`",
+            "auth: expected `set-claude`, `set-github …`, `set-github-user <login> [--default] | --remove <login> | --clear`, `check-github <owner/repo> [--as <login>]`, `set-aws`, `aws [--region <r>] [--profile <name>] <aws args…>` or `status`, got `{}`",
             words[1..].join(" ")
         )),
         ["net", id, rest @ ..] if !id.starts_with('-') && !matches!(*id, "up" | "down") => {
@@ -316,4 +302,43 @@ fn auth_aws(words: &[&str], mut args: Vec<OsString>) -> Result<Command, String> 
         profile,
         args: args.split_off(i),
     })
+}
+
+/// `auth check-github <repo> [--as <login>] [-- <command> …]`; `rest` is
+/// what follows the repo.
+fn check_github(repo: &str, rest: &[&str], args: &[OsString]) -> Result<Command, String> {
+    let (login, rest, skip) = match rest {
+        ["--as", login, rest @ ..] if valid_login(login) => (Some((*login).to_owned()), rest, 6),
+        ["--as", ..] => return Err("auth check-github: `--as` needs a GitHub login".to_owned()),
+        _ => (None, rest, 4),
+    };
+    match rest {
+        [] | ["--", _, ..] => Ok(Command::AuthCheckGithub(CheckGithub {
+            repo: repo.to_owned(),
+            login,
+            command: args
+                .get(skip..)
+                .map(<[OsString]>::to_vec)
+                .unwrap_or_default(),
+        })),
+        _ => Err("auth check-github: put the command after `--`".to_owned()),
+    }
+}
+
+/// `auth set-github-user <login> [--default] | --remove <login> | --clear`.
+fn set_github_user(rest: &[&str]) -> Result<UserChange, String> {
+    match rest {
+        ["--clear"] => Ok(UserChange::Clear),
+        ["--remove", login] if valid_login(login) => Ok(UserChange::Remove((*login).to_owned())),
+        [login, flags @ ..] if valid_login(login) && matches!(flags, [] | ["--default"]) => {
+            Ok(UserChange::Add {
+                login: (*login).to_owned(),
+                default: !flags.is_empty(),
+            })
+        }
+        _ => Err(format!(
+            "auth set-github-user: expected `<login> [--default]`, `--remove <login>` or `--clear`, got `{}`",
+            rest.join(" ")
+        )),
+    }
 }
