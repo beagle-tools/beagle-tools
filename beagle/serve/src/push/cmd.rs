@@ -62,8 +62,11 @@ pub fn setup(key: &Path, key_id: &str, team_id: &str) -> Result<()> {
     println!("APNs key saved to {} (mode 0600).", dest.display());
     println!("[push] written to {}.", path.display());
     println!("You can delete {} now.", key.display());
-    match service::restart_if_loaded() {
-        Ok(true) => println!("Restarted the background service: push is on."),
+    // Only the service reading this serve.toml gets the new [push].
+    match service::restart_if_serves(&path) {
+        Ok(service::Restart::Restarted) => {
+            println!("Restarted the background service: push is on.");
+        }
         _ => println!("Restart `beagle serve` if it is running, so push turns on."),
     }
     println!("Then: `beagle serve push test`.");

@@ -11,7 +11,8 @@
 //!   login. [`stop`] unloads it and leaves it disabled, so after `off` or a
 //!   reboot nothing listens until server mode is turned on again.
 
-use std::path::Path;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 use crate::service::{parse_print, Status, LABEL};
@@ -159,6 +160,76 @@ pub fn stop(lc: &dyn Launchctl, plist: &Path) -> Result<bool> {
     }
     checked(lc, &["bootout", &target(lc)?])?;
     Ok(true)
+}
+
+/// What [`restart_if_serves`] did after a token rotation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Restart {
+    /// The agent reads the changed config and was restarted.
+    Restarted,
+    /// No agent is loaded, so nothing was running the old token.
+    NotLoaded,
+    /// The agent reads another config (the path, when the plist says), so
+    /// it was left alone.
+    OtherConfig(Option<PathBuf>),
+}
+
+/// The text of `<string>` right after `<key>{key}</key>` in a plist we
+/// wrote ([`crate::service::render_plist`]), XML-unescaped.
+fn plist_string(text: &str, key: &str) -> Option<String> {
+    let after = text.split_once(&format!("<key>{key}</key>"))?.1;
+    let value = after.trim_start().strip_prefix("<string>")?;
+    let value = value.split_once("</string>")?.0;
+    Some(
+        value
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&"),
+    )
+}
+
+/// The `serve.toml` the agent whose plist text is `text` reads: its
+/// `XDG_CONFIG_HOME`, else `.config` under its working directory (the
+/// home directory it was installed from). `None` when the plist says
+/// neither.
+#[must_use]
+pub fn config_path_of(text: &str) -> Option<PathBuf> {
+    let xdg = plist_string(text, "XDG_CONFIG_HOME");
+    let home = plist_string(text, "WorkingDirectory");
+    beagle_utils::paths::xdg_config_home_from(
+        xdg.as_deref().map(OsStr::new),
+        home.as_deref().map(OsStr::new),
+    )
+    .map(|dir| dir.join("beagle/serve.toml"))
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// Restarts the loaded agent so it rereads `changed` (a rotated
+/// `serve.toml`), but only when `changed` is the config that agent reads:
+/// rotating a second or throwaway config must never bounce the real
+/// server.
+///
+/// # Errors
+/// As [`status`]; [`Error::Service`] when `kickstart` fails.
+pub fn restart_if_serves(lc: &dyn Launchctl, plist: &Path, changed: &Path) -> Result<Restart> {
+    if !matches!(status(lc, plist)?, Status::Loaded { .. }) {
+        return Ok(Restart::NotLoaded);
+    }
+    let text = std::fs::read_to_string(plist).map_err(Error::io(plist))?;
+    match config_path_of(&text) {
+        Some(reads) if same_file(&reads, changed) => {}
+        reads => return Ok(Restart::OtherConfig(reads)),
+    }
+    checked(lc, &["kickstart", "-k", &target(lc)?])?;
+    Ok(Restart::Restarted)
 }
 
 #[cfg(test)]

@@ -231,3 +231,85 @@ fn a_running_agent_is_not_kickstarted() {
     );
     assert!(!lc.calls.borrow().contains(&"kickstart".to_owned()));
 }
+
+/// A plist the way `beagle serve install` writes it, reading the config
+/// under `home` (or `xdg`, when given).
+fn service_plist(dir: &Path, home: &Path, xdg: Option<&Path>) -> PathBuf {
+    let env = xdg
+        .map(|x| vec![("XDG_CONFIG_HOME".to_owned(), x.display().to_string())])
+        .unwrap_or_default();
+    let text = crate::service::render_plist(&crate::service::Plist {
+        program: "/usr/local/bin/beagle".into(),
+        log_dir: dir.join("logs"),
+        working_dir: home.to_path_buf(),
+        env,
+    });
+    let path = dir.join("com.beagle.serve.plist");
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+fn kickstarted(lc: &Fake) -> bool {
+    lc.calls.borrow().iter().any(|c| c == "kickstart")
+}
+
+#[test]
+fn the_service_config_comes_from_its_plist() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Path::new("/Users/me & co");
+    let text = std::fs::read_to_string(service_plist(dir.path(), home, None)).unwrap();
+    assert_eq!(
+        config_path_of(&text),
+        Some(home.join(".config/beagle/serve.toml"))
+    );
+    let xdg = Path::new("/srv/cfg");
+    let text = std::fs::read_to_string(service_plist(dir.path(), home, Some(xdg))).unwrap();
+    assert_eq!(config_path_of(&text), Some(xdg.join("beagle/serve.toml")));
+    assert_eq!(config_path_of("<plist/>"), None);
+}
+
+#[test]
+fn rotating_the_services_own_config_restarts_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let plist = service_plist(dir.path(), dir.path(), None);
+    let lc = Fake::default();
+    load(&lc, &plist).unwrap();
+    let changed = dir.path().join(".config/beagle/serve.toml");
+    assert_eq!(
+        restart_if_serves(&lc, &plist, &changed).unwrap(),
+        Restart::Restarted
+    );
+    assert!(kickstarted(&lc));
+}
+
+#[test]
+fn rotating_another_config_leaves_the_service_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let plist = service_plist(dir.path(), dir.path(), None);
+    let lc = Fake::default();
+    load(&lc, &plist).unwrap();
+    let other = dir.path().join("scratch/beagle/serve.toml");
+    assert_eq!(
+        restart_if_serves(&lc, &plist, &other).unwrap(),
+        Restart::OtherConfig(Some(dir.path().join(".config/beagle/serve.toml")))
+    );
+    assert!(!kickstarted(&lc));
+    assert!(status(&lc, &plist).unwrap().is_running());
+}
+
+#[test]
+fn an_unreadable_plist_config_or_an_unloaded_agent_is_never_restarted() {
+    let (_dir, plist) = plist();
+    let lc = Fake::default();
+    let changed = Path::new("/tmp/beagle/serve.toml");
+    assert_eq!(
+        restart_if_serves(&lc, &plist, changed).unwrap(),
+        Restart::NotLoaded
+    );
+    load(&lc, &plist).unwrap();
+    assert_eq!(
+        restart_if_serves(&lc, &plist, changed).unwrap(),
+        Restart::OtherConfig(None)
+    );
+    assert!(!kickstarted(&lc));
+}

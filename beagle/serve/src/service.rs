@@ -13,6 +13,7 @@ use std::time::Duration;
 use beagle_utils::process::output_with_timeout;
 
 use crate::error::{Error, Result};
+pub use crate::launchd::Restart;
 use crate::launchd::{self, Launchctl, Out};
 
 /// The launchd label.
@@ -329,8 +330,9 @@ pub fn status() -> Result<Status> {
     launchd::status(&System, &plist_path()?)
 }
 
-/// Restarts the loaded agent so it rereads `serve.toml` (after a token
-/// rotation). `Ok(false)` when the agent is not loaded.
+/// Restarts the loaded agent so it rereads its keys (after a Keychain
+/// change) or runs a new binary. `Ok(false)` when the agent is not loaded.
+/// A change to one `serve.toml` uses [`restart_if_serves`] instead.
 ///
 /// # Errors
 /// [`Error::Service`] when `launchctl kickstart` fails.
@@ -347,6 +349,17 @@ pub fn restart_if_loaded() -> Result<bool> {
         "`launchctl kickstart -k {target}` failed: {}",
         out.stderr.trim()
     )))
+}
+
+/// Restarts the loaded agent so it rereads `changed` (after a token
+/// rotation), only when that is the config it reads
+/// ([`launchd::restart_if_serves`]).
+///
+/// # Errors
+/// [`Error::Service`] off macOS or when `launchctl kickstart` fails.
+pub fn restart_if_serves(changed: &Path) -> Result<Restart> {
+    macos_only()?;
+    launchd::restart_if_serves(&System, &plist_path()?, changed)
 }
 
 /// Starts the server for `beagle server-mode on` and keeps it from

@@ -176,7 +176,7 @@ The service copies your shell's store variables (`BEAGLE_SCOUT_ROOT`,
 | `beagle doctor` shows `✗ beagle serve: loaded but …` | Read `~/.local/state/beagle/serve/serve.err.log`; launchd retries every 30 s. |
 | The phone shows an empty or wrong store | The service reads the store variables from when you ran `install`: re-run it from a shell where `beagle scout root` is right. |
 | `… listens on every interface` / `--no-tls … only allowed on loopback` | On purpose: pass `--any-addr` if you mean it; plain HTTP is for `127.0.0.1` testing only. |
-| A phone was lost, or the token leaked | `beagle serve pair --rotate`: new token, every phone logged out, service restarted. |
+| A phone was lost, or the token leaked | `beagle serve pair --rotate`: new token, every phone logged out, service restarted (only when it reads the `serve.toml` that changed). |
 | `push: not set up` in `doctor` | Only a warning; see "Push notifications". |
 
 ## For agents

@@ -13,6 +13,7 @@ use crate::conn::{Connections, Limits};
 use crate::error::{Error, Result};
 use crate::push::devices::{self, DeviceStore};
 use crate::router::Ctx;
+use crate::service::Restart;
 use crate::stores::Stores;
 use crate::{pair, push, server, service, tailscale, tls};
 
@@ -101,7 +102,7 @@ fn pair_command(opts: &PairOptions) -> Result<()> {
         println!("\nNew token saved to {} (mode 0600).", path.display());
         // A new token logs every phone out, so none should get pushes.
         devices::clear(&push::devices_path()?)?;
-        restart_after_rotation();
+        restart_after_rotation(&path);
     }
     let (cert, key) = config.cert_paths(&config::cert_dir()?, &host);
     if !cert.is_file() || !key.is_file() {
@@ -115,17 +116,36 @@ fn pair_command(opts: &PairOptions) -> Result<()> {
 }
 
 /// A running server read the old token at startup; restart the background
-/// service so the new one takes effect.
-fn restart_after_rotation() {
+/// service so the new one takes effect — but only when it reads the
+/// config that was just changed.
+fn restart_after_rotation(changed: &std::path::Path) {
+    let manual = "Restart `beagle serve` if it is running, so it uses the new token.";
     if !cfg!(target_os = "macos") {
-        println!("Restart `beagle serve` if it is running, so it uses the new token.");
+        println!("{manual}");
         return;
     }
-    match service::restart_if_loaded() {
-        Ok(true) => println!("Restarted the background service: it now uses the new token."),
-        Ok(false) => println!("Restart `beagle serve` if it is running, so it uses the new token."),
+    match service::restart_if_serves(changed) {
+        Ok(Restart::Restarted) => {
+            println!("Restarted the background service: it now uses the new token.");
+        }
+        Ok(Restart::NotLoaded) => println!("{manual}"),
+        Ok(Restart::OtherConfig(reads)) => {
+            println!("{}", other_config_note(changed, reads.as_deref()));
+        }
         Err(e) => eprintln!("beagle serve: warning: could not restart the service: {e}"),
     }
+}
+
+/// Why the background service was left alone after rotating `changed`,
+/// and what to restart instead.
+fn other_config_note(changed: &std::path::Path, reads: Option<&std::path::Path>) -> String {
+    let reads = reads.map_or_else(|| "another config".to_owned(), |p| p.display().to_string());
+    format!(
+        "Left the background service ({label}) alone: it reads {reads}, not {changed}.\n\
+         Restart the `beagle serve` that uses {changed} so it picks up the new token.",
+        label = service::LABEL,
+        changed = changed.display(),
+    )
 }
 
 /// `beagle serve status`.
@@ -305,5 +325,17 @@ mod tests {
         assert!(check_bind(ip("::1"), false, true).is_ok());
         assert!(check_bind(ip("100.64.0.1"), false, true).is_err());
         assert!(check_bind(ip("0.0.0.0"), true, true).is_err());
+    }
+
+    #[test]
+    fn a_skipped_restart_names_both_configs() {
+        let note = other_config_note(
+            std::path::Path::new("/tmp/other/beagle/serve.toml"),
+            Some(std::path::Path::new("/home/me/.config/beagle/serve.toml")),
+        );
+        assert!(note.contains("Left the background service (com.beagle.serve) alone"));
+        assert!(note.contains("it reads /home/me/.config/beagle/serve.toml"));
+        assert!(note.contains("Restart the `beagle serve` that uses /tmp/other/beagle/serve.toml"));
+        assert!(other_config_note(std::path::Path::new("/x"), None).contains("another config"));
     }
 }
