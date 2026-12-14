@@ -6,19 +6,27 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use super::{expand, parse_duration, Config, Role, EFFORTS, KNOWN_RUNNERS};
+use super::{expand, folders, parse_duration, Config, Role, EFFORTS, KNOWN_RUNNERS};
 
 /// How long `<claude> --version` may take.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Every problem in `config`; empty when it is valid. Checks the files it
-/// names too (runner binaries, brain and project folders), and runs each
-/// runner with `--version` when it has a `min_version`.
+/// names too (runner binaries, brain and project folders, a `dir`'s
+/// `origin` against its `repo`), and runs each runner with `--version`
+/// when it has a `min_version`. The work root is checked against crew's
+/// default state folder.
 pub fn check(config: &Config) -> Vec<String> {
+    check_with_state(config, crate::state::StateDir::default_root().as_deref())
+}
+
+/// [`check`] with crew's state folder given (`None`: unknown, not checked).
+pub fn check_with_state(config: &Config, state: Option<&Path>) -> Vec<String> {
     let mut out = Vec::new();
     runners(config, &mut out);
     roles(config, &mut out);
     brains(config, &mut out);
+    folders::work_root(config, state, &mut out);
     projects(config, &mut out);
     limits(config, &mut out);
     out
@@ -162,10 +170,7 @@ fn projects(config: &Config, out: &mut Vec<String>) {
                  (lowercase letters, digits and `-`, at most 40; it names lead-{slug})"
             ));
         }
-        let dir = expand(&project.dir);
-        if !dir.is_dir() {
-            out.push(format!("{key}.dir: {} is not a folder", dir.display()));
-        }
+        folders::project(&key, project, out);
         brain_names(config, &format!("{key}.brains"), &project.brains, out);
     }
     brain_names(config, "defaults.brains", &config.defaults.brains, out);

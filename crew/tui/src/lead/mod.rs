@@ -22,6 +22,7 @@
 //! every state change ──▶ Crew::audit ──▶ audit.jsonl                       (crate::audit)
 //! ```
 
+mod clone;
 mod fresh;
 pub mod identity;
 mod killswitch;

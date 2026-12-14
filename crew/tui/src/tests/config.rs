@@ -249,6 +249,6 @@ fn durations() {
 fn resolved_expands_tilde_and_fills_sandbox_worker() {
     let mut c = parse("[roles.worker]\nmodel = \"haiku\"\n[projects.a]\ndir = \"~/a\"\n").unwrap();
     c = c.resolved();
-    assert!(!c.projects["a"].dir.starts_with("~"));
+    assert!(!c.projects["a"].dir.as_ref().unwrap().starts_with("~"));
     assert_eq!(c.roles.sandbox_worker, c.roles.worker);
 }

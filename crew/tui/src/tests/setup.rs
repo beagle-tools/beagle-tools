@@ -263,3 +263,39 @@ fn setup_parses_and_only_the_user_fixes() {
         );
     }
 }
+
+#[test]
+fn setup_clones_a_repo_project_after_asking_and_check_only_reports_it() {
+    let (fx, world, env) = fresh();
+    world.borrow_mut().untrusted = false;
+    let url = super::workdir::bare(fx.dir.path(), "gamma");
+    let work = fx.path("work");
+    fx.write(&format!(
+        "work_root = \"{}\"\n{}\n[projects.gamma]\nrepo = \"{url}\"\n",
+        work.display(),
+        fx.toml()
+    ));
+    let dest = work.join("gamma");
+    let sum = run(&fx, &world, &env, true);
+    let todo = sum.todo.iter().find(|(s, _)| s == "clone gamma").unwrap();
+    assert!(todo.1.contains("isn't cloned yet"), "{todo:?}");
+    assert!(!dest.exists(), "--check changes nothing");
+    let sum = run(&fx, &world, &env, false);
+    assert!(
+        !sum.todo.iter().any(|(s, _)| s.contains("gamma")),
+        "{:?}",
+        sum.todo
+    );
+    assert!(dest.join("README.md").exists());
+    assert!(
+        env.asked
+            .borrow()
+            .iter()
+            .any(|q| q == &format!("Clone {url} into {}?", dest.display())),
+        "{:?}",
+        env.asked.borrow()
+    );
+    let said = env.said.borrow().join("\n");
+    assert!(said.contains("✓ clone gamma: cloned"), "{said}");
+    assert!(said.contains("✓ trust gamma: Claude Code trusts"), "{said}");
+}
