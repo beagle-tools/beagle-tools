@@ -16,7 +16,6 @@ acme/widgets, base main, as octocat
 ## Context
 
 - Started by agentd: step `acme/fix`, run `fix-1`.
-- Param `login`: `octocat`
 - Param `ticket`: `abc-1`
 
 ## Done when

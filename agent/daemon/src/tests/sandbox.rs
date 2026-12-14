@@ -143,7 +143,7 @@ fn a_plan_with_a_login_branches_and_an_author_renders_as_the_sandbox_reads_it() 
          \x20 - '01-retry: retry with backoff'\n\
          \x20 - pr: '02-docs: document it'\n\
          \x20   branch: docs/{{ticket}}\n\
-         login: '{{login}}'\n\
+         login: octocat\n\
          branch_prefix: fix/{{ticket}}\n\
          author: Pat Doe <pat@example.com>\n",
     );
@@ -153,7 +153,7 @@ fn a_plan_with_a_login_branches_and_an_author_renders_as_the_sandbox_reads_it() 
         parent_dir: None,
         now: "2026-12-14T00:00:00Z".to_owned(),
     };
-    let params = Some(r#"{"ticket":"abc-1","login":"octocat"}"#);
+    let params = Some(r#"{"ticket":"abc-1"}"#);
     let plan = render(&spec, &run(params, None), &src).unwrap();
     assert_eq!(
         plan, RENDERED,
