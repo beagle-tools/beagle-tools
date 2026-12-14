@@ -31,7 +31,8 @@ pub const INPUT_MAX_BYTES: u64 = 64 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SandboxPlan {
-    /// The plan's title (the sandbox id's slug). Defaults to the agent name.
+    /// The plan's title (the sandbox id's slug). Defaults to the agent name;
+    /// agentd writes it as a plan name (lowercase, `-`, at most 40).
     #[serde(default)]
     pub title: Option<String>,
     /// `owner/name` of the one repo the run works in.

@@ -178,3 +178,39 @@ fn killed_and_timed_out_sandboxes_keep_their_own_states() {
         RunState::TimedOut
     );
 }
+
+#[test]
+fn a_resumed_run_records_only_its_own_attempts_spend() {
+    let (_dir, store, run, data) = setup("resumed", 0);
+    let state = std::fs::read_link(data.join(LINK))
+        .unwrap()
+        .join("state.json");
+    let full = std::fs::read_to_string(&state).unwrap();
+    // The first attempt stopped at round 1 having spent $0.75.
+    std::fs::write(&state, r#"{"id":"fix-3f9a","round":1,"cost_usd":0.75}"#).unwrap();
+    Baseline::save(&data);
+    // The resumed attempt ends at the totals in STATE; saving again (the
+    // run spawned a second time) keeps the first baseline.
+    std::fs::write(&state, full).unwrap();
+    Baseline::save(&data);
+    assert_eq!(
+        finish(&store, None, &run, &data, Some(0)),
+        RunState::Succeeded
+    );
+    let got = store.get_run(&run.id).unwrap().unwrap();
+    assert_eq!(got.cost_usd, Some(1.75));
+    assert_eq!(got.num_turns, Some(3));
+    // A fresh run (no baseline) records the totals; spend never goes negative.
+    assert_eq!(
+        Baseline::default().attempt(&Report::parse(r#"{"round":2,"cost_usd":0.5}"#)),
+        (Some(0.5), Some(2))
+    );
+    let ahead = Baseline {
+        cost_usd: Some(1.0),
+        rounds: Some(5),
+    };
+    assert_eq!(
+        ahead.attempt(&Report::parse(r#"{"round":2,"cost_usd":0.5}"#)),
+        (Some(0.0), Some(0))
+    );
+}

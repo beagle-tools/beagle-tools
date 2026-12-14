@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use beagle_utils::text::slugify;
+
 use crate::plan;
 
 /// The plan's `## Repo`: `owner/name, base <branch>[, as <login>]`.
@@ -117,28 +119,47 @@ pub(crate) fn done_items(text: &str) -> Vec<DoneItem> {
 }
 
 /// The plan's slug for the sandbox id: its `title` when that is a plan
-/// name (as `plan new` writes it), else the file's stem made into one.
+/// name (as `plan new` writes it), else the title made into one (cut to
+/// 40 characters), else the file's stem made into one.
 pub(crate) fn slug(text: &str, file: &Path) -> String {
     let title = plan::title(text).unwrap_or_default();
     if plan::valid_name(&title) {
         return title;
     }
+    let from_title = slugify(&title, 40);
+    if !from_title.is_empty() {
+        return from_title;
+    }
     let stem = file
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or_default();
-    let mut slug = String::new();
-    for c in stem.chars().flat_map(char::to_lowercase) {
-        if c.is_ascii_alphanumeric() {
-            slug.push(c);
-        } else if !slug.is_empty() && !slug.ends_with('-') {
-            slug.push('-');
-        }
+    match slugify(stem, 40) {
+        s if s.is_empty() => "plan".to_owned(),
+        s => s,
     }
-    let slug = slug.trim_end_matches('-');
-    if slug.is_empty() {
-        "plan".to_owned()
-    } else {
-        slug.to_owned()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_title_that_is_not_a_plan_name_is_made_into_one() {
+        // Too long: cut on a dash, so the id reads like the title instead
+        // of the file's stem (`plan` for a plan agentd wrote).
+        let long = "+++\ntitle = \"sandbox-pilot-sandbox-pilot-20261214192117-f606e32a\"\n+++\n";
+        assert_eq!(
+            slug(long, Path::new("/d/plan.md")),
+            "sandbox-pilot-sandbox-pilot"
+        );
+        let prose = "+++\ntitle = \"Retry the uploader\"\n+++\n";
+        assert_eq!(slug(prose, Path::new("plan.md")), "retry-the-uploader");
+        // Nothing usable in the title or the stem.
+        assert_eq!(
+            slug("+++\ntitle = \"!!\"\n+++\n", Path::new("x/!.md")),
+            "plan"
+        );
     }
 }

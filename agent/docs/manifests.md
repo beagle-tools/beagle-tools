@@ -219,6 +219,14 @@ fenced. An input is a file name in the parent run's data dir, at most
 fetched reaches the box, which has no MCP servers and no tokens for them.
 A missing param or input fails the run before anything starts, with an
 `ERROR sandbox:` line saying which.
+`title` (default: the agent's name) is the sandbox id's slug, so agentd
+writes it as a plan name: lowercased, every other run of characters one
+`-`, cut to 40 characters on a `-` (`Sandbox pilot {{stamp}}` becomes
+`sandbox-pilot-<stamp>`, or `sandbox-pilot` when the stamp is too long).
+
+A resumed sandbox step (`beagle agent resume`) continues the same sandbox
+run, whose spend and rounds add up across attempts; agentd records only
+what this attempt added, so a job's cost totals count each attempt once.
 
 How the work looks on GitHub, all optional (each may use a `{{param}}`):
 

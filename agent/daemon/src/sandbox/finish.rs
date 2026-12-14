@@ -135,6 +135,57 @@ impl Report {
     }
 }
 
+/// The file in a resumed run's data dir holding the sandbox's spend and
+/// rounds when the run started.
+const BASELINE: &str = "sandbox-before.json";
+
+/// What the sandbox run had spent before this agentd run resumed it.
+/// `state.json` adds up every attempt; without this, a resumed run would
+/// record the earlier attempts' spend again.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub(crate) struct Baseline {
+    pub cost_usd: Option<f64>,
+    pub rounds: Option<i64>,
+}
+
+impl Baseline {
+    /// Records the linked sandbox run's spend so far in `data_dir`, once:
+    /// a second call (the run spawned again) keeps the first.
+    pub(crate) fn save(data_dir: &Path) {
+        let path = data_dir.join(BASELINE);
+        if path.exists() {
+            return;
+        }
+        let report = Report::read(data_dir);
+        let json = serde_json::json!({ "cost_usd": report.cost_usd, "round": report.rounds });
+        if let Err(e) = std::fs::write(&path, json.to_string()) {
+            warn!(dir = %data_dir.display(), error = %e, "record sandbox spend before resume");
+        }
+    }
+
+    /// The baseline saved in `data_dir`; none for a fresh run.
+    pub(crate) fn load(data_dir: &Path) -> Self {
+        let Ok(text) = std::fs::read_to_string(data_dir.join(BASELINE)) else {
+            return Self::default();
+        };
+        let report = Report::parse(&text);
+        Self {
+            cost_usd: report.cost_usd,
+            rounds: report.rounds,
+        }
+    }
+
+    /// This attempt's own spend and rounds: `report`'s totals less the
+    /// baseline, never below zero.
+    pub(crate) fn attempt(&self, report: &Report) -> (Option<f64>, Option<i64>) {
+        let cost = report
+            .cost_usd
+            .map(|c| (c - self.cost_usd.unwrap_or(0.0)).max(0.0));
+        let rounds = report.rounds.map(|r| (r - self.rounds.unwrap_or(0)).max(0));
+        (cost, rounds)
+    }
+}
+
 /// The `ERROR` line for a run that did not end `done`; `None` for `done`.
 pub(crate) fn error_line(out: &Outcome, report: &Report, exit_code: Option<i32>) -> Option<String> {
     if out.state == RunState::Succeeded {
@@ -208,8 +259,9 @@ pub(crate) fn finish(
 ) -> RunState {
     let out = outcome(exit_code);
     let report = Report::read(data_dir);
-    if report.cost_usd.is_some() || report.rounds.is_some() {
-        if let Err(e) = store.record_usage(&run.id, report.cost_usd, report.rounds, None) {
+    let (cost, rounds) = Baseline::load(data_dir).attempt(&report);
+    if cost.is_some() || rounds.is_some() {
+        if let Err(e) = store.record_usage(&run.id, cost, rounds, None) {
             warn!(run = %run.id, error = %e, "record sandbox spend");
         }
     }

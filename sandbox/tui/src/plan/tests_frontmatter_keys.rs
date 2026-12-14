@@ -43,6 +43,8 @@ fn a_frontmatter_login_points_at_the_repo_line() {
 #[test]
 fn a_plan_agentd_writes_passes_check_and_names_its_login() {
     assert_eq!(messages(AGENTD), Vec::<String>::new(), "{AGENTD}");
+    // Its title is a plan name, so the sandbox id is made from it.
+    assert!(valid_name(&title(AGENTD).unwrap_or_default()), "{AGENTD}");
     let repo = Repo::from_plan(AGENTD).unwrap();
     assert_eq!(repo.full(), "acme/widgets");
     assert_eq!(repo.base, "main");

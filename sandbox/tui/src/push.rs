@@ -208,8 +208,13 @@ pub fn append_once(dir: &Path, record: &Record) -> io::Result<bool> {
     Ok(true)
 }
 
-/// The plan's title, or the sandbox id when it has none.
+/// The plan's title, or the sandbox id when it has none. A title that is
+/// a plan name goes as is: the id, sent unscrubbed, is made from it, and
+/// [`scrub`] would take a long one with digits for a credential.
 fn plan(run: &Run<'_>) -> String {
+    if crate::plan::valid_name(run.plan_title) {
+        return run.plan_title.to_owned();
+    }
     match scrub(run.plan_title, MAX_SUMMARY_CHARS).as_str() {
         "" => run.id.to_owned(),
         t => t.to_owned(),
