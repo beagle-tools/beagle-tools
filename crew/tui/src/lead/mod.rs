@@ -34,7 +34,7 @@ mod retire;
 pub(crate) mod seat;
 mod stop;
 mod sweep;
-mod trust;
+pub(crate) mod trust;
 mod upkeep;
 mod window;
 

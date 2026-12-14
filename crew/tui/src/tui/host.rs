@@ -1,0 +1,105 @@
+//! The host the TUI's actions run on: the real one, except that it is
+//! never "on a terminal" (so starting a lead never runs Claude Code's trust
+//! prompt in the TUI's own terminal: the lead's window shows it), its
+//! notices go to the footer instead of stderr, and it leaves signals to the
+//! TUI.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+
+use crate::ports::{Host, Presence, SandboxRun, SandboxStarted};
+use crate::system::RealHost;
+
+/// [`RealHost`] with notices sent to the TUI.
+#[derive(Debug)]
+pub(crate) struct TuiHost {
+    pub(crate) notes: Sender<String>,
+}
+
+impl Host for TuiHost {
+    fn presences(&self) -> Vec<Presence> {
+        RealHost.presences()
+    }
+    fn last_prompt(&self, session_id: &str) -> Option<(String, i64)> {
+        RealHost.last_prompt(session_id)
+    }
+    fn transcript_exists(&self, session_id: &str) -> bool {
+        RealHost.transcript_exists(session_id)
+    }
+    fn pid_alive(&self, pid: u32) -> bool {
+        RealHost.pid_alive(pid)
+    }
+    fn pgrep(&self, needle: &str) -> Vec<u32> {
+        RealHost.pgrep(needle)
+    }
+    fn command_line(&self, pid: u32) -> Option<String> {
+        RealHost.command_line(pid)
+    }
+    fn ancestors(&self) -> Vec<u32> {
+        RealHost.ancestors()
+    }
+    fn terminate(&self, pid: u32) -> Result<(), String> {
+        RealHost.terminate(pid)
+    }
+    fn remove_file(&self, path: &Path) {
+        RealHost.remove_file(path);
+    }
+    fn folder_trusted(&self, real_dir: &Path) -> bool {
+        RealHost.folder_trusted(real_dir)
+    }
+    fn notify(&self, line: &str) {
+        let _ = self.notes.send(line.to_owned());
+    }
+    fn catch_interrupts(&self, _on: bool) {}
+    fn interrupted(&self) -> bool {
+        false
+    }
+    fn on_terminal(&self) -> bool {
+        false
+    }
+    fn spawn_foreground(&self, argv: &[String], cwd: &Path) -> Result<(), String> {
+        RealHost.spawn_foreground(argv, cwd)
+    }
+    fn foreground_running(&self) -> bool {
+        RealHost.foreground_running()
+    }
+    fn end_foreground(&self, grace: Duration) {
+        RealHost.end_foreground(grace);
+    }
+    fn claude_version(&self, claude: &Path) -> Option<String> {
+        RealHost.claude_version(claude)
+    }
+    fn beagle_bin(&self) -> Option<PathBuf> {
+        RealHost.beagle_bin()
+    }
+    fn new_uuid(&self) -> String {
+        RealHost.new_uuid()
+    }
+    fn now(&self) -> i64 {
+        RealHost.now()
+    }
+    fn sleep(&self, duration: Duration) {
+        RealHost.sleep(duration);
+    }
+    fn stop_sandbox(&self, id: &str) -> Result<(), String> {
+        RealHost.stop_sandbox(id)
+    }
+    fn sandbox_plan_check(&self, plan: &Path) -> Result<(), String> {
+        RealHost.sandbox_plan_check(plan)
+    }
+    fn sandbox_run(
+        &self,
+        plan: &Path,
+        project: &str,
+        task: &str,
+    ) -> Result<SandboxStarted, String> {
+        RealHost.sandbox_run(plan, project, task)
+    }
+    fn sandbox_resume(&self, id: &str, plan: Option<&Path>) -> Result<(), String> {
+        RealHost.sandbox_resume(id, plan)
+    }
+    fn sandbox_state(&self, run_dir: &Path) -> Option<SandboxRun> {
+        RealHost.sandbox_state(run_dir)
+    }
+}

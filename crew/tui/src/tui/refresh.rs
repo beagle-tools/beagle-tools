@@ -69,26 +69,37 @@ pub fn spawn_real(config_path: PathBuf) -> Refresher<Result<CrewView, String>> {
 }
 
 /// One view on the real ports, as `beagle crew status` builds its report.
+// A method path is not general over Crew's lifetime.
+#[allow(clippy::redundant_closure_for_method_calls)]
 fn build_real(path: &Path, actor: Actor) -> Result<CrewView, String> {
+    let (view, problem) = on_real_crew(path, actor, &system::RealHost, |crew| crew.view())?;
+    let mut view = view?;
+    view.status.warnings.extend(problem);
+    Ok(view)
+}
+
+/// Runs `f` on a [`Crew`] with the real Rex and scout, `host`, and
+/// crew.toml at `path` (its defaults when it doesn't load, with one line on
+/// why).
+pub(crate) fn on_real_crew<R>(
+    path: &Path,
+    actor: Actor,
+    host: &dyn crate::ports::Host,
+    f: impl FnOnce(&Crew<'_>) -> R,
+) -> Result<(R, Option<String>), String> {
     let root = StateDir::default_root().ok_or("no state folder ($HOME is unset)")?;
     let (config, problem) = status::load_config(path);
-    let (rex, host, scout) = (
-        system::RexCli::default(),
-        system::RealHost,
-        system::ScoutCli::default(),
-    );
+    let (rex, scout) = (system::RexCli::default(), system::ScoutCli::default());
     let crew = Crew {
         config: &config,
         config_path: path,
         state: StateDir::new(root),
         rex: &rex,
-        host: &host,
+        host,
         scout: &scout,
         rex_label: names::rex_session(),
         actor,
         timing: Timing::default(),
     };
-    let mut view = crew.view()?;
-    view.status.warnings.extend(problem);
-    Ok(view)
+    Ok((f(&crew), problem))
 }

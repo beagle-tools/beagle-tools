@@ -209,7 +209,7 @@ impl Crew<'_> {
 
 /// What to tell the user when crew couldn't switch the Rex app to a
 /// window itself (`why`: the app's answer).
-pub(super) fn switch_line(session: &str, label: &str, why: &str) -> String {
+pub(crate) fn switch_line(session: &str, label: &str, why: &str) -> String {
     if why.contains("Remote Control") {
         format!(
             "Switch Rex to session `{session}`, window `{label}` (turn on Rex → Settings → \

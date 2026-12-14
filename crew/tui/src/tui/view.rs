@@ -15,7 +15,8 @@ use super::parts::{ago, list, pane, seat, task_label};
 use super::CrewView;
 use crate::status::{ProjectRow, SeatView};
 
-const HINTS: &str = "enter:open  o:scout  y/i:copy  r:refresh  q:quit  ?:help";
+const HINTS: &str =
+    "enter:open  t:jump  R:start  s:stop  F:fresh  !:stop all  o:scout  q:quit  ?:help";
 
 /// The most waiting rows shown before that list scrolls.
 const WAITING_MAX: u16 = 8;
@@ -67,6 +68,9 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &App) {
         status.map(|(m, t)| (m.as_str(), *t)),
         false,
     );
+    if let Some(confirm) = &app.confirm {
+        super::parts::draw_confirm(frame, confirm);
+    }
     if app.show_help {
         chrome::draw_help(frame, super::keys::HELP, HelpFilter::Off);
     }
