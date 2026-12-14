@@ -1,0 +1,23 @@
+kind: Agent
+name: issue-fix
+# The host step: reads the issue you name with this Mac's `gh` and writes
+# it to context.md in its data dir, then starts issue-fix-sandbox with the
+# same params. The sandbox has no tracker tokens or MCP servers; anything
+# it needs from them is fetched here. No schedule: run it by hand. See
+# jobs/issue-fix/job-purpose.md.
+runner: script
+workdir: ~
+command: sh ~/.config/agentd/manifests/sandboxed/scripts/issue-fix.sh
+params:
+  - name: repo
+    required: false
+    # A placeholder: pass -p repo=<owner/name>, or change the default.
+    default: acme/widgets
+    description: "owner/name of the repo the issue is in and the fix goes to"
+  - name: issue
+    required: true
+    description: "the issue number, e.g. 12"
+timeout_minutes: 5
+notify: failures
+entrypoint: true
+triggers: [issue-fix-sandbox]

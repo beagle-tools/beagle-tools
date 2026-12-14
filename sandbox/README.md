@@ -184,7 +184,16 @@ max) to choose Claude Code's model and effort for every round; unset, it
 uses Claude Code's defaults), then
 these ten sections,
 every one filled in. The plan is the agent's whole brief, so be concrete. A
-filled example: [`examples/plan.md`](examples/plan.md).
+filled example: [`examples/plan.md`](examples/plan.md). The frontmatter
+takes only `title`, `created`, `browser`, `toolchains`, `model`, `effort`,
+`branch_prefix` and `author`: `plan check` refuses any other key, so a
+misspelt setting never runs silently on the default. The login is not
+one of them; it goes on the Repo line (`, as <login>`).
+
+agentd (`beagle agent`) can write and run plans itself: a manifest with
+`runner: sandbox` and a `plan:` block runs as one sandbox run per agentd
+run ([Sandbox steps](../agent/docs/manifests.md#sandbox-steps); a whole
+example job in [`agent/examples/sandboxed`](../agent/examples/sandboxed/)).
 
 | Section | What to write |
 |---|---|

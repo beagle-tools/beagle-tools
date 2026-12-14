@@ -57,4 +57,10 @@ pub(super) const FILES: &[(&str, &str)] = embed![
     "recap/recap-write.yaml",
     "recap/recap.yaml",
     "recap/scripts/recap-gate.sh",
+    "sandboxed/issue-fix-sandbox.yaml",
+    "sandboxed/issue-fix.yaml",
+    "sandboxed/jobs/issue-fix/job-purpose.md",
+    "sandboxed/project.yaml",
+    "sandboxed/prompts/issue-fix.md",
+    "sandboxed/scripts/issue-fix.sh",
 ];

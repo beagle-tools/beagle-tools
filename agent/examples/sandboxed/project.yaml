@@ -1,0 +1,2 @@
+kind: Project
+description: Sandboxed fix — a host step fetches an issue, then Claude fixes it inside `beagle sandbox` and opens draft PRs
