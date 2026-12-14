@@ -18,8 +18,12 @@ pub(crate) fn caller() -> lead::Actor {
 /// check`: its runner path and rules would be run), and running or
 /// installing the watcher (it resumes leads). Crew sessions get their
 /// crew.toml from crew (`BEAGLE_CREW_CONFIG`). Refusals are audited as
-/// `limit.refused`.
-pub(crate) fn authorize(command: &Command, actor: lead::Actor) -> Result<(), String> {
+/// `limit.refused` in `state` (none when there is no state folder).
+pub(crate) fn authorize(
+    command: &Command,
+    actor: lead::Actor,
+    state: Option<&state::StateDir>,
+) -> Result<(), String> {
     use lead::Actor;
     if actor == Actor::User {
         return Ok(());
@@ -54,7 +58,9 @@ pub(crate) fn authorize(command: &Command, actor: lead::Actor) -> Result<(), Str
     } else {
         return Ok(());
     };
-    killswitch_cli::audit_refused(actor, verb);
+    if let Some(state) = state {
+        killswitch_cli::audit_refused(state, actor, verb);
+    }
     Err(if config {
         format!(
             "only the user picks another crew.toml (--config); a {} uses the one crew gave it",

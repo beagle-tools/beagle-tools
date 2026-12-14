@@ -114,28 +114,43 @@ fn only_the_user_picks_a_crew_toml_or_runs_the_watcher() {
         dir: None,
         config: None,
     };
+    // Refusals are audited in the state folder the caller passes, never
+    // the user's real one.
+    let tmp = tempfile::tempdir().unwrap();
+    let state = crate::state::StateDir::new(tmp.path());
     for actor in [Actor::Lead, Actor::Manager, Actor::Watcher] {
-        let e = crate::authority::authorize(&start, actor).unwrap_err();
+        let e = crate::authority::authorize(&start, actor, Some(&state)).unwrap_err();
         assert!(e.contains("--config"), "{e}");
         assert!(
-            crate::authority::authorize(&install, actor).is_err(),
+            crate::authority::authorize(&install, actor, Some(&state)).is_err(),
             "{actor:?}"
         );
-        assert!(crate::authority::authorize(&Command::WatchUninstall, actor).is_err());
+        assert!(
+            crate::authority::authorize(&Command::WatchUninstall, actor, Some(&state)).is_err()
+        );
     }
     for actor in [Actor::Lead, Actor::Manager] {
         assert!(
-            crate::authority::authorize(&watch, actor).is_err(),
+            crate::authority::authorize(&watch, actor, Some(&state)).is_err(),
             "{actor:?}"
         );
     }
     // launchd's watcher, and the user, go on.
-    assert!(crate::authority::authorize(&watch, Actor::Watcher).is_ok());
+    assert!(crate::authority::authorize(&watch, Actor::Watcher, Some(&state)).is_ok());
     for c in [&start, &watch, &install, &plain] {
-        assert!(crate::authority::authorize(c, Actor::User).is_ok());
+        assert!(crate::authority::authorize(c, Actor::User, Some(&state)).is_ok());
     }
     // Without --config the manager's own commands pass this gate.
-    assert!(crate::authority::authorize(&plain, Actor::Manager).is_ok());
+    assert!(crate::authority::authorize(&plain, Actor::Manager, Some(&state)).is_ok());
+    let verbs: Vec<String> = crate::audit::read(&state)
+        .into_iter()
+        .filter(|l| l.action == "limit.refused")
+        .map(|l| l.detail["verb"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(verbs.len(), 11, "{verbs:?}");
+    assert_eq!(verbs.iter().filter(|v| *v == "--config").count(), 3);
+    // With no state folder it still refuses, and writes nowhere.
+    assert!(crate::authority::authorize(&start, Actor::Lead, None).is_err());
 }
 
 #[test]
