@@ -45,6 +45,7 @@ pub mod status;
 pub mod system;
 pub mod tui;
 pub mod watch;
+pub mod workdir;
 pub mod worker;
 
 #[cfg(test)]
@@ -365,6 +366,7 @@ fn config_check(path: &Path, out: &mut dyn Write, err: &mut dyn Write) -> ExitCo
         Ok(config) => match toml::to_string_pretty(&config.resolved()) {
             Ok(text) => {
                 let _ = writeln!(out, "# {shown}: ok (defaults filled in)\n\n{text}");
+                let _ = write!(out, "{}", config.folders_report());
                 ExitCode::SUCCESS
             }
             Err(e) => {

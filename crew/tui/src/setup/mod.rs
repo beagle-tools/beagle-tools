@@ -11,6 +11,7 @@
 //!   ▶ summary + the next command
 //! ```
 
+mod clone;
 mod env;
 mod steps;
 

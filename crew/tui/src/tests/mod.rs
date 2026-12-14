@@ -33,6 +33,7 @@ mod tui_detail;
 mod tui_keymap;
 mod tui_screen;
 mod watch;
+mod workdir;
 mod worker_stops;
 mod workers;
 
