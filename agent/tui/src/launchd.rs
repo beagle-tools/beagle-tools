@@ -38,9 +38,7 @@ pub struct Program {
     pub args: Vec<String>,
 }
 
-/// The arguments that make the unified `beagle` binary run the daemon. The
-/// process lookup in `agent_core::daemon` matches on them, so keep the two
-/// in step.
+/// The arguments that make the unified `beagle` binary run the daemon.
 pub const HOSTED_DAEMON_ARGS: [&str; 3] = ["agent", "daemon", "run"];
 
 /// Render the launchd unit running `program`, logging into `log_dir`. The
@@ -137,7 +135,6 @@ mod tests {
              <string>daemon</string>\n    <string>run</string>\n  </array>"
         ));
         assert!(out.contains("<string>/opt/homebrew/bin:/opt/homebrew/bin:"));
-        // agent_core::daemon finds a heartbeat-less daemon by this command line.
         assert_eq!(HOSTED_DAEMON_ARGS.join(" "), "agent daemon run");
     }
 
