@@ -62,10 +62,11 @@ fn yes_runs_every_step_a_fresh_home_needs() {
     );
     assert_eq!(ran[0], "rca skill install");
     assert_eq!(ran[1], "scout skill install");
-    assert_eq!(ran[2], "scout hook install");
+    assert_eq!(ran[2], "crew skill install");
+    assert_eq!(ran[3], "scout hook install");
     // The store step depends on $SCOUT_ROOT / scout's config on this
     // machine; when it runs, it inits ~/.scout under the temp HOME.
-    if let Some(store) = ran.get(3) {
+    if let Some(store) = ran.get(4) {
         assert_eq!(
             *store,
             format!("scout init {}", home.path().join(".scout").display())
@@ -113,7 +114,7 @@ fn a_failing_step_is_reported_and_the_rest_still_run() {
     };
     let outcomes = run_steps(&opts, home.path(), |tool, _| tool != "rca", |_| true);
     assert_eq!(outcomes[0], ("rca-skills", Outcome::Failed));
-    assert_eq!(outcomes[2], ("scout-hooks", Outcome::Ran));
+    assert_eq!(outcomes[3], ("scout-hooks", Outcome::Ran));
 }
 
 #[test]
@@ -121,6 +122,7 @@ fn installed_skills_count_as_done() {
     let home = tempfile::tempdir().expect("tempdir");
     assert!(!rca_skills_current(home.path()));
     assert!(!scout_skills_current(home.path()));
+    assert!(!crew_skills_current(home.path()));
     for agent in rca_skill::Agent::ALL {
         for skill in rca_skill::Skill::ALL {
             rca_skill::install(skill, agent, home.path()).unwrap();
@@ -133,5 +135,53 @@ fn installed_skills_count_as_done() {
     }
     assert!(rca_skills_current(home.path()));
     assert!(scout_skills_current(home.path()));
+    crew::skill::install(home.path()).unwrap();
+    assert!(crew_skills_current(home.path()));
     assert!(!scout_hooks_installed(home.path()));
+}
+
+#[test]
+fn crew_skills_runs_crew_skill_install_and_replaces_a_symlink() {
+    let home = tempfile::tempdir().expect("tempdir");
+    let checkout = home.path().join("checkout/skills/crew");
+    std::fs::create_dir_all(&checkout).unwrap();
+    std::fs::write(checkout.join("SKILL.md"), "the checkout's copy").unwrap();
+    let link = home.path().join(".claude/skills/crew");
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&checkout, &link).unwrap();
+    assert!(
+        !crew_skills_current(home.path()),
+        "a symlink is not current"
+    );
+
+    let opts = Options::parse(&args(&["--yes", "--only", "crew-skills"])).unwrap();
+    let outcomes = run_steps(
+        &opts,
+        home.path(),
+        |tool, args| {
+            assert_eq!(format!("{tool} {}", args.join(" ")), "crew skill install");
+            crew::skill::install(home.path()).is_ok()
+        },
+        |_| panic!("--yes never asks"),
+    );
+    assert!(outcomes.contains(&("crew-skills", Outcome::Ran)));
+    assert!(!std::fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert!(crew_skills_current(home.path()));
+    assert_eq!(
+        std::fs::read_to_string(checkout.join("SKILL.md")).unwrap(),
+        "the checkout's copy",
+        "never written through the link"
+    );
+
+    // Current now: the step is skipped without running anything.
+    let outcomes = run_steps(
+        &opts,
+        home.path(),
+        |_, _| panic!("already current"),
+        |_| panic!("--yes never asks"),
+    );
+    assert!(outcomes.contains(&("crew-skills", Outcome::AlreadyDone)));
 }

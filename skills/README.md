@@ -6,7 +6,10 @@ skill is `skills/<name>/SKILL.md` with `name` / `description` frontmatter.
 working inside this checkout; rca embeds `beagle`, `beagle-review` and
 `beagle-review-pr` from these files (`rca/tui/src/skill.rs`), so they ship inside
 the `beagle` command and `beagle rca skill install` (and `beagle setup`)
-installs them.
+installs them. `crew` is embedded the same way by `beagle crew`
+(`crew/tui/src/skill.rs`); `beagle crew skill install` (and `beagle setup`'s
+`crew-skills` step) copies it to `~/.claude/skills/crew`, replacing a
+symlink there with the copy.
 
 | Skill                                                     | What it does                                                                                                                      |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -53,6 +56,9 @@ scripts/skills/install.sh --uninstall        # remove what it installed
   writes through links, overwrite the repo's `SKILL.md`.
 - Re-running is safe. The script never replaces or removes a file or
   directory it didn't install (or that you've edited); `--force` does.
+- `beagle setup` (step `crew-skills`) and `beagle update` replace a
+  `crew` symlink with a copy of the binary's skill. Re-run this script
+  after them if you want the link back.
 - Caveat: with Claude symlinks, the standalone rca binary's `beagle update`
   sees `beagle`/`beagle-review`
   as outdated whenever your checkout differs from the binary's snapshot, and

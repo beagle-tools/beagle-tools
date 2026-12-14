@@ -187,7 +187,22 @@ nothing happens between your commands. Run `install` from a shell whose
 the ones you use: it copies them into the agent. Run it again after moving
 a store. `watch uninstall` removes it.
 
-### 5. Start
+### 5. Install the `/crew` skill
+
+```sh
+beagle setup --only crew-skills   # same as: beagle crew skill install
+beagle crew skill status          # current, stale, missing or a symlink
+```
+
+This copies the [`/crew` skill](../skills/crew/SKILL.md) to
+`~/.claude/skills/crew`, so any Claude Code chat, started in any folder,
+can act as the manager. `beagle setup` runs it with the other skill steps,
+and `beagle update` refreshes it. If `~/.claude/skills/crew` is a symlink
+(for example to a checkout, from `scripts/skills/install.sh crew`), the
+link is replaced by a folder holding the copy; what it pointed at is never
+written to. A copy that already matches is left alone.
+
+### 6. Start
 
 ```sh
 beagle crew manager            # opens the manager in the Rex session "crew"
@@ -228,8 +243,8 @@ manager must not be running: `/exit` it first), for example after a crew
 upgrade changed its prompt.
 
 Not in a manager window? The [`/crew` skill](../skills/crew/SKILL.md) turns
-any Claude Code chat into one for the conversation (install it from a
-checkout with `scripts/skills/install.sh crew`).
+any Claude Code chat into one for the conversation. `beagle setup`
+installs it user-wide (step `crew-skills`, below).
 
 ### Leads
 

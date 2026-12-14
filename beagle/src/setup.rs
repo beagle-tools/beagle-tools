@@ -75,6 +75,13 @@ pub const STEPS: &[Step] = &[
         done: scout_skills_current,
     },
     Step {
+        id: "crew-skills",
+        what: "install the /crew agent skill (replaces a symlink at ~/.claude/skills/crew)",
+        tool: "crew",
+        args: |_| vec!["skill".into(), "install".into()],
+        done: crew_skills_current,
+    },
+    Step {
         id: "scout-hooks",
         what: "record Claude Code sessions for `beagle scout watch` (adds hooks to ~/.claude/settings.json)",
         tool: "scout",
@@ -121,6 +128,13 @@ pub fn scout_skills_current(home: &Path) -> bool {
             .into_iter()
             .all(|skill| agent.status(skill, home) == scout_skill::SkillStatus::Current)
     })
+}
+
+/// Whether the `/crew` skill is a current copy (a symlink is not: the
+/// step replaces it with one).
+#[must_use]
+pub fn crew_skills_current(home: &Path) -> bool {
+    crew::skill::status(home) == crew::skill::Status::Current
 }
 
 /// Whether every scout hook is in Claude Code's settings.
