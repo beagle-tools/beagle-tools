@@ -16,7 +16,7 @@ use super::CrewView;
 use crate::status::{ProjectRow, SeatView};
 
 const HINTS: &str =
-    "enter:open  t:jump  R:start  s:stop  F:fresh  !:stop all  o:scout  q:quit  ?:help";
+    "enter:open  t:jump  R:start  s:stop  F:fresh  !:stop all  tab:audit  q:quit  ?:help";
 
 /// The most waiting rows shown before that list scrolls.
 const WAITING_MAX: u16 = 8;
@@ -31,14 +31,15 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &App) {
         Constraint::Length(1),
     ])
     .areas(frame.area());
+    draw_header(frame, app.view.as_ref(), header);
     match &app.view {
+        // The Audit tab reads the log itself: it needs no crew view.
+        _ if app.on_audit => super::audit_view::draw(frame, app, body),
         None => {
-            draw_header(frame, None, header);
             let text = Paragraph::new(" Reading the crew…").block(pane("beagle crew"));
             frame.render_widget(text, body);
         }
         Some(view) => {
-            draw_header(frame, Some(view), header);
             if app.open.is_some() {
                 super::detail::draw(frame, app, view, body);
             } else {
@@ -46,10 +47,12 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &App) {
             }
         }
     }
-    let hints = app
-        .open
-        .as_ref()
-        .map_or(HINTS, |o| super::detail::hints(o.tab));
+    let hints = match &app.open {
+        _ if app.on_audit && app.audit.typing => super::audit_view::TYPING,
+        _ if app.on_audit => super::audit_view::HINTS,
+        Some(o) => super::detail::hints(o.tab),
+        None => HINTS,
+    };
     let warning = app.view.as_ref().and_then(|v| {
         let w = &v.status.warnings;
         let more = if w.len() > 1 {

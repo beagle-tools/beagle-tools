@@ -49,6 +49,12 @@ pub(crate) enum Action {
     StopAll,
     /// u: clear STOP (asks first).
     Unstop,
+    /// /: filter the Audit tab's text.
+    Search,
+    /// f: the Audit tab's time window.
+    Since,
+    /// p: the Audit tab's lines for one project only.
+    ProjectOnly,
     /// r: build the view now.
     Reload,
     ToggleHelp,
@@ -76,6 +82,13 @@ pub(crate) const HELP: &[(&str, &str)] = &[
     ("F", "fresh: stop it and start a new session (asks first)"),
     ("!", "stop everything and latch STOP (asks first)"),
     ("u", "clear STOP (asks first)"),
+    ("tab ] [ 1 2", "on the list: the Crew and Audit tabs"),
+    (
+        "/",
+        "audit: filter on any text (enter keeps it, esc clears it)",
+    ),
+    ("f", "audit: the time window, 1h · 24h · 7d · all"),
+    ("p", "audit: only the project of the line under the cursor"),
     ("r", "refresh now (the screen also refreshes every 2 s)"),
     ("?", "this help (any key closes)"),
     ("q / Q", "quit (ctrl-c too)"),
@@ -113,6 +126,9 @@ pub(crate) fn map_key(key: KeyEvent) -> Action {
         KeyCode::Char('F') => Action::Fresh,
         KeyCode::Char('!') => Action::StopAll,
         KeyCode::Char('u') => Action::Unstop,
+        KeyCode::Char('/') => Action::Search,
+        KeyCode::Char('f') => Action::Since,
+        KeyCode::Char('p') => Action::ProjectOnly,
         KeyCode::Char('r') => Action::Reload,
         KeyCode::Char('?') => Action::ToggleHelp,
         _ => Action::None,

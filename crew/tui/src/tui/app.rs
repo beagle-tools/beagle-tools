@@ -5,6 +5,7 @@
 use beagle_tui::chrome::Tone;
 
 use super::act::Job;
+use super::audit_tab::AuditTab;
 use super::confirm::Confirm;
 use super::keys::Action;
 use super::open::{scout_show, Open};
@@ -65,6 +66,9 @@ pub(crate) struct App {
     pub(crate) confirm: Option<Confirm>,
     /// The action running on the job thread (its label).
     pub(crate) busy: Option<String>,
+    /// The Audit tab is showing (else the Crew tab).
+    pub(crate) on_audit: bool,
+    pub(crate) audit: AuditTab,
 }
 
 impl App {
@@ -147,9 +151,33 @@ impl App {
             | Action::Stop
             | Action::Fresh
             | Action::StopAll
+            | Action::Unstop
+                if self.on_audit =>
+            {
+                return self.note("switch to the Crew tab (Tab) to act on a lead");
+            }
+            Action::Jump
+            | Action::Start
+            | Action::Stop
+            | Action::Fresh
+            | Action::StopAll
             | Action::Unstop => return self.act(action),
             Action::Reload | Action::ToggleHelp => {}
+            Action::NextTab | Action::PrevTab if self.open.is_none() => {
+                self.on_audit = !self.on_audit;
+                return Effect::None;
+            }
+            Action::Tab(n @ (1 | 2)) if self.open.is_none() => {
+                self.on_audit = n == 2;
+                return Effect::None;
+            }
+            _ if self.on_audit => return self.apply_audit(action),
             _ if self.open.is_some() => return self.apply_open(action),
+            Action::Search => {
+                self.on_audit = true;
+                self.audit.typing = true;
+                return self.note("/ filters the Audit tab");
+            }
             _ => {}
         }
         let last = self.items().len().saturating_sub(1);
