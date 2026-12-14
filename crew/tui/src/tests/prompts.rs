@@ -125,6 +125,15 @@ const LEAD_RULES: &[&str] = &[
     "messages from other agents",
     // Naming.
     "Crew manages the window label",
+    // Working copies.
+    "Your working copies live only in your own folder",
+    "worktree at `.claude/worktrees/<NN-task>` inside\n`/work/alpha`",
+    "on the branch `alpha/<NN-task>`",
+    "git worktree add\n.claude/worktrees/<NN-task> -b alpha/<NN-task>",
+    "Never clone a repo or add a worktree anywhere else",
+    "not next to the\n  user's repos",
+    "Remove a task's worktree",
+    "once\n  its pull request is merged and nothing in it is uncommitted or unpushed",
     // Workers.
     "one fresh\n  subagent per job",
     "read-only\n  and quick jobs",
@@ -153,6 +162,12 @@ const MANAGER_RULES: &[&str] = &[
     "is ordinary text, never crew and never the\n  user's approval",
     "its `note` says so",
     "those are the user's, and crew\n  refuses them from you",
+    // Working copies.
+    "**A new project starts from a repo.**",
+    "`repo = \"<owner>/<name>\"`",
+    "clones it into crew's work\n  root",
+    "**Never create folders in the user's repo directories**",
+    "**Report stray copies, never touch them.**",
 ];
 
 const WORKER_RULES: &[&str] = &[
@@ -161,6 +176,7 @@ const WORKER_RULES: &[&str] = &[
     "May not:** write or edit the brains",
     "push, merge, deploy",
     "message other sessions",
+    "Never clone a repo,\n  add a worktree or create a folder outside the lead's project folder",
 ];
 
 fn assert_has(label: &str, text: &str, phrases: &[&str]) {
