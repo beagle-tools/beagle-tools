@@ -57,9 +57,37 @@ pub fn trusted_in(claude_json: &str, real_dir: &Path, repo_root: Option<&Path>) 
     })
 }
 
+/// Whether Claude Code trusts `real_dir` by `claude_json`: the folder or
+/// one above it within its git repository ([`trusted_in`]), or, in a linked
+/// worktree, its main checkout ([`main_worktree`]).
+pub fn folder_trusted_in(claude_json: &str, real_dir: &Path) -> bool {
+    let root = repo_root(real_dir);
+    trusted_in(claude_json, real_dir, root)
+        || root
+            .and_then(main_worktree)
+            .is_some_and(|main| trusted_in(claude_json, &main, Some(&main)))
+}
+
 /// The git repository `dir` is in: the nearest folder holding `.git`.
 fn repo_root(dir: &Path) -> Option<&Path> {
     dir.ancestors().find(|d| d.join(".git").exists())
+}
+
+/// The main checkout of the linked `git worktree` at `repo_root`, when it
+/// is one: Claude Code keys a worktree's trust by its main repository (a
+/// worktree of a trusted checkout shows no prompt and gets no entry of
+/// its own). Read from the files git keeps, never by running git: the
+/// worktree's `.git` file names its git dir, whose `commondir` is the main
+/// `.git`. A submodule (no `commondir`) or a bare repository is `None`.
+pub fn main_worktree(repo_root: &Path) -> Option<PathBuf> {
+    let dot_git = std::fs::read_to_string(repo_root.join(".git")).ok()?;
+    let gitdir = repo_root.join(dot_git.trim().strip_prefix("gitdir:")?.trim());
+    let common = std::fs::read_to_string(gitdir.join("commondir")).ok()?;
+    let common = std::fs::canonicalize(gitdir.join(common.trim())).ok()?;
+    if common.file_name()? != ".git" {
+        return None;
+    }
+    common.parent().map(Path::to_path_buf)
 }
 
 /// `sbx-…`-style ids: ASCII letters, digits, `-` and `_`, not starting with
@@ -252,7 +280,7 @@ impl Host for RealHost {
     fn folder_trusted(&self, real_dir: &Path) -> bool {
         claude_json()
             .and_then(|p| std::fs::read_to_string(p).ok())
-            .is_some_and(|text| trusted_in(&text, real_dir, repo_root(real_dir)))
+            .is_some_and(|text| folder_trusted_in(&text, real_dir))
     }
 
     fn beagle_bin(&self) -> Option<PathBuf> {
@@ -274,6 +302,22 @@ impl Host for RealHost {
 
     fn interrupted(&self) -> bool {
         interrupts().is_some_and(|i| i.hit.load(Ordering::SeqCst))
+    }
+
+    fn on_terminal(&self) -> bool {
+        super::terminal::on_terminal()
+    }
+
+    fn spawn_foreground(&self, argv: &[String], cwd: &Path) -> Result<(), String> {
+        super::terminal::spawn(argv, cwd)
+    }
+
+    fn foreground_running(&self) -> bool {
+        super::terminal::running()
+    }
+
+    fn end_foreground(&self, grace: Duration) {
+        super::terminal::end(grace);
     }
 
     fn claude_version(&self, claude: &Path) -> Option<String> {

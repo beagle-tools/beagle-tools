@@ -26,6 +26,7 @@ mod skill;
 mod status;
 mod stop;
 mod sweep;
+mod terminal;
 mod trust;
 mod watch;
 mod worker_stops;

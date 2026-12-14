@@ -5,7 +5,7 @@
 
 use super::{Actor, Crew};
 use crate::ports::Host;
-use crate::state::{LeadState, StateDir};
+use crate::state::{LeadRecord, LeadState, StateDir};
 
 impl Actor {
     /// How much this actor may do: a lead least, the user most.
@@ -125,4 +125,13 @@ pub fn caller_actor(state: &StateDir, host: &dyn Host, claimed: Actor) -> Actor 
                 .map(|(_, a)| *a)
         })
         .fold(claimed, Actor::narrow)
+}
+
+/// Restarts in the 24 hours before `now` that nobody asked for by hand:
+/// what `[leads] max_restarts_per_day` counts.
+pub(super) fn auto_restarts_today(rec: &LeadRecord, now: i64) -> usize {
+    rec.restarts
+        .iter()
+        .filter(|r| r.by != "user" && r.at_unix > now - 86_400)
+        .count()
 }

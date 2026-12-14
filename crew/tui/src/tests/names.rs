@@ -79,6 +79,56 @@ fn trust_above_the_git_repo_does_not_count() {
     assert!(in_repo("/code/alpha", "/code/alpha"));
 }
 
+#[test]
+fn a_worktree_is_trusted_by_its_main_checkout() {
+    // Claude Code keys a linked worktree's trust by its main repository.
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = std::fs::canonicalize(tmp.path()).expect("real");
+    let main = root.join("main");
+    let wt = root.join("wt");
+    let git = |args: &[&str]| {
+        let ok = std::process::Command::new("git")
+            .args(args)
+            .output()
+            .expect("git")
+            .status
+            .success();
+        assert!(ok, "git {args:?}");
+    };
+    let m = main.display().to_string();
+    git(&["init", "-q", &m]);
+    git(&[
+        "-C",
+        &m,
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "x",
+    ]);
+    git(&["-C", &m, "worktree", "add", "-q", &wt.display().to_string()]);
+    assert_eq!(crate::system::main_worktree(&wt), Some(main.clone()));
+    assert_eq!(
+        crate::system::main_worktree(&main),
+        None,
+        "the main checkout itself"
+    );
+    let json = format!(r#"{{"projects":{{"{m}":{{"hasTrustDialogAccepted":true}}}}}}"#);
+    assert!(crate::system::folder_trusted_in(&json, &wt));
+    assert!(crate::system::folder_trusted_in(&json, &wt.join("sub")));
+    assert!(crate::system::folder_trusted_in(&json, &main));
+    assert!(
+        !crate::system::trusted_in(&json, &wt, Some(&wt)),
+        "no entry of its own"
+    );
+    let untrusted = format!(r#"{{"projects":{{"{m}":{{"hasTrustDialogAccepted":false}}}}}}"#);
+    assert!(!crate::system::folder_trusted_in(&untrusted, &wt));
+}
+
 fn args(words: &[&str]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
 }

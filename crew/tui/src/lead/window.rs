@@ -84,7 +84,8 @@ impl Crew<'_> {
         matches!(self.actor, super::Actor::User | super::Actor::Manager)
     }
 
-    /// Claude Code's trust prompt shows in `w`'s window: focuses it, tells
+    /// Claude Code's trust prompt shows in `w`'s window: brings it to the
+    /// front ([`Crew::bring_to_front`]), tells
     /// the user once what to click, and waits until `~/.claude.json`
     /// records the trust and the prompt is gone. Crew never sends a key
     /// to the prompt. "No, exit" (Claude exits), Ctrl-C and the timeout
@@ -93,7 +94,12 @@ impl Crew<'_> {
         if !self.waits_for_trust() {
             return Err(WaitError::NeedsUser(trust_message(w.dir, w.again)));
         }
-        let _ = self.rex.focus_window(w.session, &w.created.window_id);
+        // From a terminal, opening the window already brought it forward.
+        if self.from_terminal() {
+            let _ = self.rex.focus_window(w.session, &w.created.window_id);
+        } else {
+            self.bring_to_front(w.session, &w.created.window_id, w.label);
+        }
         self.host.notify(&format!(
             "Click \"Yes, I trust this folder\" in the Rex window \"{}\" (session {}) to \
              let Claude Code work in {}; crew carries on by itself (Ctrl-C cancels)",

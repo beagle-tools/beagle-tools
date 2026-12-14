@@ -303,11 +303,19 @@ impl Setup<'_> {
                 self.ok_line(&step, &format!("Claude Code trusts {}", real.display()));
                 continue;
             }
-            let question = format!(
-                "Claude Code hasn't trusted {} yet. Open it in a Rex window so you can click \
-                 \"Yes, I trust this folder\"?",
-                real.display()
-            );
+            let question = if crew.from_terminal() {
+                format!(
+                    "Claude Code hasn't trusted {} yet. Show its prompt here so you can pick \
+                     \"Yes, I trust this folder\"?",
+                    real.display()
+                )
+            } else {
+                format!(
+                    "Claude Code hasn't trusted {} yet. Open it in a Rex window so you can \
+                     click \"Yes, I trust this folder\"?",
+                    real.display()
+                )
+            };
             if !self.offer(&question) {
                 self.todo(
                     &step,
