@@ -31,6 +31,7 @@ mod sweep;
 mod terminal;
 mod trust;
 mod tui_actions;
+mod tui_audit;
 mod tui_data;
 mod tui_detail;
 mod tui_keymap;

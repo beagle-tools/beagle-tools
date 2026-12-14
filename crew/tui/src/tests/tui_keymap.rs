@@ -75,11 +75,14 @@ fn crew_tui_follows_the_standard_keymap() {
                 assert!(app.status.is_some(), "Y explains");
                 assert_eq!(press(&mut app, keys[2]), Effect::Copy("alpha".into()), "i");
             }
-            // Not yet: `/` comes with the Audit tab's filter (scout task
-            // crew-tui 07). `E` stays unbound (tasks are edited in scout,
-            // not here) and `w` too (no side pane): `crew/docs/tui.md`,
-            // "Keys".
-            Job::Search | Job::Edit | Job::Resize => {
+            // `/` filters the Audit tab, from either tab.
+            Job::Search => {
+                press(&mut app, keys[0]);
+                assert!(app.on_audit && app.audit.typing, "/");
+            }
+            // `E` stays unbound (tasks are edited in scout, not here) and
+            // `w` too (no side pane): `crew/docs/tui.md`, "Keys".
+            Job::Edit | Job::Resize => {
                 for k in &keys {
                     assert_eq!(map_key(*k), Action::None, "{:?}: {k:?}", row.job);
                 }

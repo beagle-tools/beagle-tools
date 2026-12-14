@@ -13,6 +13,8 @@
 
 pub(crate) mod act;
 pub(crate) mod app;
+pub(crate) mod audit_tab;
+pub(crate) mod audit_view;
 pub(crate) mod confirm;
 pub mod data;
 pub(crate) mod detail;
@@ -83,6 +85,12 @@ fn run(
     let mut app = App::default();
     // The Session tab's capture thread, and the pane it captures.
     let mut capture: Option<(Pane, Refresher<Result<String, String>>)> = None;
+    let Some(root) = crate::state::StateDir::default_root() else {
+        return Err(io::Error::other("no state folder ($HOME is unset)"));
+    };
+    let state = crate::state::StateDir::new(root);
+    // The Audit tab's loader, and the window it loads.
+    let mut audit: Option<(audit_tab::Window, Refresher<AuditLoad>)> = None;
     loop {
         if let Some(built) = refresher.latest() {
             app.update(built);
@@ -98,6 +106,15 @@ fn run(
         if jobs.poll(&mut app) {
             refresher.poke();
         }
+        let window = app.on_audit.then_some(app.audit.window);
+        if audit.as_ref().map(|(w, _)| *w) != window {
+            app.audit.lines = None;
+            audit = window.map(|w| (w, load_audit(state.clone(), w, unix_now)));
+        }
+        if let Some(lines) = audit.as_ref().and_then(|(_, r)| r.latest()) {
+            app.audit.lines = Some(lines);
+            app.audit.sel = app.audit.sel.min(app.audit_lines().len().saturating_sub(1));
+        }
         app.half_page = usize::from(terminal.size()?.height / 2).max(1);
         terminal.draw(|frame| view::draw(frame, &app))?;
         if !event::poll(POLL)? {
@@ -107,6 +124,10 @@ fn run(
             continue;
         };
         if key.kind != KeyEventKind::Press {
+            continue;
+        }
+        if app.on_audit && app.audit.typing {
+            app.type_query(key);
             continue;
         }
         let effect = if app.show_help {
@@ -119,7 +140,12 @@ fn run(
         };
         match effect {
             Effect::Quit => return Ok(()),
-            Effect::Reload => refresher.poke(),
+            Effect::Reload => {
+                refresher.poke();
+                if let Some((_, r)) = &audit {
+                    r.poke();
+                }
+            }
             Effect::Pager(args) => {
                 if let Some(problem) = pager(terminal, &args)? {
                     app.status = Some((problem, Tone::Error));
@@ -207,6 +233,37 @@ impl Jobs {
         });
         true
     }
+}
+
+/// One load of the audit log, newest first.
+type AuditLoad = Result<Vec<crate::audit::Line>, String>;
+
+/// The most audit lines the tab keeps (the newest).
+const AUDIT_MAX: usize = 5000;
+
+/// A thread reading the audit log in `state` for `window` (the rotated
+/// files too) every 5 s while the Audit tab is open; `now` is the clock.
+pub(crate) fn load_audit(
+    state: crate::state::StateDir,
+    window: audit_tab::Window,
+    now: fn() -> i64,
+) -> Refresher<AuditLoad> {
+    Refresher::spawn(Duration::from_secs(5), move || {
+        let since = window.secs().map(|s| now() - s);
+        let filter = crate::audit::Filter {
+            since,
+            project: None,
+        };
+        let mut lines = crate::audit::query(&state, &filter);
+        lines.reverse();
+        lines.truncate(AUDIT_MAX);
+        Ok(lines)
+    })
+}
+
+/// Now, in Unix seconds.
+fn unix_now() -> i64 {
+    time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
 /// A thread capturing the lead's pane (`rex capture`) every 2 s.
