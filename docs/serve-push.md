@@ -816,7 +816,8 @@ start and at each stop (`sandbox/docs/design.md`, "Stop reasons").
 ```
 
 - `project` and `subtitle` are the sandbox id, `project_title` the plan's
-  title, `task` the attempt (`attempt-<n>`). `title` is `Sandbox · <kind>`.
+  title (scrubbed like the body unless it is a plan name, which the id
+  already shows), `task` the attempt (`attempt-<n>`). `title` is `Sandbox · <kind>`.
 - `body` for `blocked` and `failed` is the reason in plain words, the
   stop's own summary when there is one, and the next step. For `done` it
   is the plan's title, how many draft PRs, and the first PR's URL. For

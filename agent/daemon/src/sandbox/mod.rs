@@ -60,7 +60,8 @@ pub(crate) fn body(beagle: &str, plan: &Path, log: &Path, resume: Option<&str>) 
 /// The sandbox run a resumed run continues: the run it was resumed from
 /// (its first `resumed from <id>` note), if that run reached the sandbox.
 /// Carries that run's link into this run's data dir on the way, so the
-/// resumed run is linked before its first line and can be resumed again.
+/// resumed run is linked before its first line and can be resumed again,
+/// and the sandbox's spend so far, so this run records only its own.
 pub(crate) fn resume_target(store: &Store, run: &Run, data_root: &Path) -> Option<String> {
     let events = store.events_after(&run.id, 0, 20).ok()?;
     let from = events.iter().find_map(|e| {
@@ -71,7 +72,9 @@ pub(crate) fn resume_target(store: &Store, run: &Run, data_root: &Path) -> Optio
     })?;
     let from = data_root.join(from);
     let id = linked_id(&from)?;
-    carry_link(&from, &data_root.join(&run.id));
+    let to = data_root.join(&run.id);
+    carry_link(&from, &to);
+    finish::Baseline::save(&to);
     Some(id)
 }
 

@@ -13,11 +13,15 @@ use std::path::Path;
 
 use agent_core::sandbox_plan::{substitute, SandboxPlan, INPUT_MAX_BYTES};
 use agent_core::types::{AgentSpec, Run};
+use beagle_utils::text::slugify;
 
 use crate::runenv::declared_pairs;
 
 /// Fills `{{param}}`s in a list of plan lines.
 type FillAll<'a> = dyn Fn(&[String]) -> Result<Vec<String>, String> + 'a;
+
+/// Longest plan name `beagle sandbox` takes as a title.
+const TITLE_MAX: usize = 40;
 
 /// Most bytes of input files inlined into one plan.
 const INPUTS_MAX_TOTAL: u64 = 256 * 1024;
@@ -108,9 +112,17 @@ fn frontmatter(
     src: &Sources<'_>,
     fill: &dyn Fn(&str) -> Result<String, String>,
 ) -> Result<String, String> {
+    // The title is the sandbox id's slug, so it goes as a plan name: a
+    // filled-in title that is not one (too long, capitals, spaces) is made
+    // into one here instead of the sandbox falling back to `plan-<hex>`.
     let title = match &plan.title {
-        Some(t) => fill(t)?,
-        None => spec.name.clone(),
+        Some(t) => slugify(&fill(t)?, TITLE_MAX),
+        None => String::new(),
+    };
+    let title = if title.is_empty() {
+        slugify(&spec.name, TITLE_MAX)
+    } else {
+        title
     };
     let mut out = String::from("+++\n");
     let _ = writeln!(out, "title = {}", toml_str(&title));

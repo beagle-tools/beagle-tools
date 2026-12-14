@@ -160,6 +160,16 @@ fn an_empty_plan_title_falls_back_to_the_id() {
 }
 
 #[test]
+fn a_plan_name_title_is_not_taken_for_a_credential() {
+    let run = Run {
+        plan_title: "sandbox-pilot-sandbox-pilot-2026121419",
+        ..RUN
+    };
+    let r = record(&run, Event::Started, datetime!(2026-12-10 15:00 UTC)).unwrap();
+    assert_eq!(r.project_title, "sandbox-pilot-sandbox-pilot-2026121419");
+}
+
+#[test]
 fn bodies_never_carry_tokens() {
     // Fakes, split so no scanner mistakes the source for a leak.
     let secrets = [

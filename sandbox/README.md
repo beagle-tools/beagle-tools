@@ -231,7 +231,9 @@ beagle sandbox run fix-retry.md --max-rounds 1   # a quick try: one round only
 ```
 
 `run` checks the plan and Claude's token, gives the run an id
-(`<plan slug>-<4 hex>`, e.g. `fix-retry-3f9a`) and a run folder
+(`<plan slug>-<4 hex>`, e.g. `fix-retry-3f9a`; the slug is the `title`,
+lowercased with `-` between words and cut to 40 characters on a `-`, or
+the file name when the title has no letters or digits) and a run folder
 (`~/.local/state/beagle/sandbox/<id>/`), starts the podman machine, brings
 up the network, proxy and pod, clones the repo into the container and
 starts round 1. Each round is one `claude -p` with the rules, the plan,

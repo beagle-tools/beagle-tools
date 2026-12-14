@@ -135,7 +135,7 @@ const RENDERED: &str = include_str!("fixtures/sandbox-plan.md");
 #[test]
 fn a_plan_with_a_login_branches_and_an_author_renders_as_the_sandbox_reads_it() {
     let spec = spec(
-        "title: fix-{{ticket}}\n\
+        "title: Fix {{ticket}}\n\
          repo: acme/widgets\n\
          goal: Fix {{ticket}}.\n\
          done_when: ['`cargo test`']\n\
@@ -158,6 +158,40 @@ fn a_plan_with_a_login_branches_and_an_author_renders_as_the_sandbox_reads_it() 
     assert_eq!(
         plan, RENDERED,
         "update fixtures/sandbox-plan.md to:\n{plan}"
+    );
+}
+
+#[test]
+fn a_title_that_is_not_a_plan_name_is_written_as_one() {
+    let src = Sources {
+        model: None,
+        prompt: None,
+        parent_dir: None,
+        now: "t".to_owned(),
+    };
+    let base = "repo: a/b\ngoal: g\ndone_when: [x]\nprs: ['01-a: b']\n";
+    let title = |plan: &str, params: Option<&str>| {
+        let plan = render(&spec(plan), &run(params, None), &src).unwrap();
+        plan.lines().nth(1).unwrap().to_owned()
+    };
+    // Filled in past 40 characters: cut on a dash, not left for the
+    // sandbox to replace with `plan-<hex>`.
+    let long = format!("title: sandbox-pilot-{{{{stamp}}}}\n{base}");
+    let stamp = Some(r#"{"stamp":"sandbox-pilot-20261214192117-f606e32a"}"#);
+    assert_eq!(
+        title(&long, stamp),
+        r#"title = "sandbox-pilot-sandbox-pilot""#
+    );
+    let short = Some(r#"{"stamp":"20261214"}"#);
+    assert_eq!(title(&long, short), r#"title = "sandbox-pilot-20261214""#);
+    assert_eq!(
+        title(&format!("title: Fix the Retry!\n{base}"), None),
+        r#"title = "fix-the-retry""#
+    );
+    // Nothing usable left: the agent's name.
+    assert_eq!(
+        title(&format!("title: '!!'\n{base}"), None),
+        r#"title = "fix""#
     );
 }
 
@@ -279,6 +313,8 @@ fn a_resumed_step_continues_the_sandbox_run_its_original_reached() {
         resume_target(&store, &again, &data).as_deref(),
         Some("fix-3f9a")
     );
+    // The sandbox's spend so far is kept, so this run records only its own.
+    assert!(data.join(&again.id).join("sandbox-before.json").exists());
     // The link came along, so this run can be resumed in turn.
     assert_eq!(
         linked_id(&data.join(&again.id)).as_deref(),

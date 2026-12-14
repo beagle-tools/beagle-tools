@@ -1,4 +1,4 @@
-//! String truncation, single-line collapsing and first lines.
+//! String truncation, single-line collapsing, first lines and slugs.
 
 /// At most `max` characters (Unicode scalar values, not bytes or graphemes).
 ///
@@ -46,6 +46,30 @@ pub fn first_line(text: &str, max: usize) -> (String, usize) {
         out.push('…');
     }
     (out, lines.count())
+}
+
+/// `text` as a slug of at most `max` bytes: ASCII letters and digits
+/// lowercased, every other run of characters one `-`, no `-` at either
+/// end. A cut lands on the last `-` inside `max` when there is one, so a
+/// word is not split. Empty when `text` has no ASCII letter or digit.
+pub fn slugify(text: &str, max: usize) -> String {
+    let mut slug = String::new();
+    for c in text.chars() {
+        if c.is_ascii_alphanumeric() {
+            slug.push(c.to_ascii_lowercase());
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    if slug.len() > max {
+        let cut = &slug[..max];
+        let keep = match cut.rfind('-') {
+            Some(dash) if slug.as_bytes()[max] != b'-' && dash > 0 => dash,
+            _ => max,
+        };
+        slug.truncate(keep);
+    }
+    slug.trim_end_matches('-').to_owned()
 }
 
 #[cfg(test)]
@@ -98,5 +122,24 @@ mod tests {
         assert_eq!(first_line("short  \n", 10), ("short".to_owned(), 0));
         assert_eq!(first_line("héllo wörld\nb\nc", 5), ("héllo…".to_owned(), 2));
         assert_eq!(first_line("abc\nd", 3), ("abc".to_owned(), 1));
+    }
+
+    #[test]
+    fn slugify_lowercases_joins_and_cuts_on_a_dash() {
+        assert_eq!(
+            slugify("Fix the retry: Uploader_2!", 40),
+            "fix-the-retry-uploader-2"
+        );
+        assert_eq!(slugify("  --  ", 40), "");
+        assert_eq!(slugify("héllo wörld", 40), "h-llo-w-rld");
+        // Over the cap: cut at the last dash, not mid-word.
+        assert_eq!(
+            slugify("sandbox-pilot-20261214192117-f606e32a", 20),
+            "sandbox-pilot"
+        );
+        // A cut that lands on a word's end keeps the word.
+        assert_eq!(slugify("abc-def-ghi", 7), "abc-def");
+        // One long word is cut hard.
+        assert_eq!(slugify(&"a".repeat(50), 40), "a".repeat(40));
     }
 }
