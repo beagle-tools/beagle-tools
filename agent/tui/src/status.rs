@@ -29,6 +29,16 @@ pub fn status(store: &Store) -> Result<()> {
         None => println!("DAEMON  agentd running"),
         Some(banner) => println!("DAEMON  {banner}"),
     }
+    if let Some(running) = agent_core::daemon::running_version() {
+        let this = agent_core::daemon::version();
+        if running != this {
+            println!(
+                "DAEMON  runs version {running}, not this {this}: an old daemon refuses newer \
+                 manifests — run `{} daemon restart`",
+                agent_core::ctl::name()
+            );
+        }
+    }
     println!();
 
     println!("AGENTS ({} total)", agents.len());

@@ -304,7 +304,8 @@ confirmation.
 |---|---|
 | Runs sit `pending` forever | The daemon is down or stalled: `beagle agent status` shows a red banner. `beagle agent daemon restart`, then check `~/Library/Logs/agentd/agentd.err.log`. Otherwise you are at a cap: the agent's `max_concurrent`, or the machine-wide 5 model / 20 script runs. |
 | `agent … not found in the store` / a job vanished | Run `beagle agent apply` and read its `WARN` lines: usually a missing `job-purpose.md`, a YAML typo, or a field the running daemon is too old for. |
-| An agent "disappears" right after an upgrade | The old daemon is still running and drops manifests that use newer fields. Always `beagle agent daemon restart` after `beagle update`. |
+| An agent "disappears" right after an upgrade | The old daemon is still running and drops manifests that use newer fields (`beagle doctor` says which version it runs). `beagle agent daemon restart`; it registers the unit again and fails loudly if the daemon does not come up. |
+| `daemon restart` says launchd's last exit code is 78 (`EX_CONFIG`) | launchd refused the binary on the unit's old registration. `beagle agent daemon install` rewrites and reloads the unit. |
 | `job "x" is missing required parameter(s)` | Pass them with `-p`; `beagle agent get jobs` lists what each job takes. |
 | `job "x" needs MCP server(s) that are not ready` | The job declares `requires_mcp`. Run `claude`, then `/mcp`, and sign in to each server; check with `claude mcp get <name>`. A server it does not know at all needs `claude mcp add --scope user …` first. |
 | A run fails at once with `command not found` | `claude`, `codex` or another tool is not on the daemon's `PATH` — see [Prerequisites](#1-prerequisites). |
@@ -335,10 +336,13 @@ rails in full: **[docs/configuration.md](docs/configuration.md)**.
 
 ## Updating and removing
 
-- **The `beagle` command and the daemon:** `beagle update`, **then
-  `beagle agent daemon restart`**. A running daemon keeps the old binary,
-  and since manifests are parsed strictly, an old daemon silently drops
-  agents that use newer fields.
+- **The `beagle` command and the daemon:** `beagle update` restarts a
+  loaded daemon onto the new binary. After `brew upgrade` the daemon
+  notices its binary changed and restarts itself between ticks (within
+  about a minute); `beagle agent daemon restart` does it at once. Until
+  then an old daemon silently drops agents that use newer fields, so
+  `beagle doctor` and `beagle agent status` warn while the daemon's
+  version differs from the CLI's.
 - **Agentdesk** updates itself: an *Update to vX.Y.Z* pill appears in the
   top bar when a release is out (checked at launch, every 30 minutes and
   on focus). The version button beside it lists every release and can

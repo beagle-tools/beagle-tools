@@ -220,7 +220,7 @@ fn install(version: Option<Version>, exe: &Path) -> Result<(), String> {
         .update_to(version, exe)
         .map_err(|e| format!("update failed: {e}"))?;
     println!("✓ beagle {version} installed at {}", exe.display());
-    restart_serve();
+    restart_services();
     offer_skill_refresh(exe);
     Ok(())
 }
@@ -249,11 +249,25 @@ fn offer_skill_refresh(exe: &Path) {
     }
 }
 
-/// Restarts the `beagle serve` launchd agent, when loaded, onto the new
-/// binary: the old process would keep running from the replaced file, and
-/// the macOS firewall drops connections to it (`beagle_serve::upgrade`).
+/// Restarts agentd and the rca agent daemon when their services are
+/// loaded, and the `beagle serve` launchd agent, onto the new binary: the
+/// old process would keep running from the replaced file, and the macOS
+/// firewall drops connections to it (`beagle_serve::upgrade`).
 /// Best effort: never fails the update.
-fn restart_serve() {
+fn restart_services() {
+    // The agent daemons too: an old one keeps the old code until restarted
+    // and refuses manifests that use anything newer.
+    agent_core::ctl::set_name(agentctl::beagle::PROGRAM);
+    match agentctl::restart_daemon_if_loaded() {
+        Ok(true) => println!("  restarted agentd (`beagle agent daemon`) on the new binary"),
+        Ok(false) => {}
+        Err(e) => println!("  agentd not restarted: {e:#}"),
+    }
+    match beagle_rca::agentd::restart_if_loaded() {
+        Ok(done) if !done.is_empty() => println!("  rca agent: {done}"),
+        Ok(_) => {}
+        Err(e) => println!("  rca agent not restarted ({e}); it restarts itself within a minute"),
+    }
     if !cfg!(target_os = "macos") {
         return;
     }
@@ -277,7 +291,7 @@ fn brew_upgrade() -> Result<(), String> {
     .map_err(|e| format!("couldn't run brew: {e}"))?;
     if status.success() {
         // brew replaced the Cellar binary; the `beagle` on PATH is the new one.
-        restart_serve();
+        restart_services();
         if let Some(beagle) = beagle_utils::process::which("beagle") {
             offer_skill_refresh(&beagle);
         }

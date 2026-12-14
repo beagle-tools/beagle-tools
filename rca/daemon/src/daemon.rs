@@ -132,9 +132,19 @@ fn serve_and_loop(runtimes: &[Runtime]) -> Result<(), String> {
         runtimes.len(),
         interval.as_secs()
     );
+    let mut watch = beagle_utils::binwatch::Watch::this_process();
     loop {
         for runtime in runtimes {
             tick_agent(runtime);
+        }
+        // Between ticks: every job of this round has finished (a tick
+        // waits for its sessions), so exiting here cuts no run short.
+        if let Some(why) = watch.as_mut().and_then(beagle_utils::binwatch::Watch::poll) {
+            eprintln!(
+                "beagle-agentd: the binary changed ({why}); exiting so the service manager \
+                 starts the new one (started by hand? run it again)"
+            );
+            std::process::exit(beagle_utils::binwatch::EXIT_UPGRADED);
         }
         thread::sleep(interval);
     }

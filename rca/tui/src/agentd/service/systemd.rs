@@ -52,6 +52,15 @@ pub(super) fn systemd_start() -> Result<String, String> {
     Ok(format!("started {UNIT}"))
 }
 
+/// Restarts the unit when it is active; an empty message when it is not.
+pub(super) fn systemd_restart_if_active() -> Result<String, String> {
+    if systemctl(&["is-active", "--quiet", UNIT]).is_err() {
+        return Ok(String::new());
+    }
+    systemctl(&["restart", UNIT])?;
+    Ok(format!("restarted {UNIT}"))
+}
+
 pub(super) fn systemd_stop() -> Result<String, String> {
     systemctl(&["stop", UNIT])?;
     Ok(format!("stopped {UNIT}"))

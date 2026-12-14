@@ -45,6 +45,22 @@ pub fn checks(home: &Path, path_var: &OsStr) -> Vec<Check> {
     ]
 }
 
+/// Whether the running agentd (its heartbeat's `running` version) is this
+/// `beagle` (`cli`). After an upgrade an old daemon keeps the old code,
+/// and refuses manifests using anything newer, until it restarts. `None`
+/// when no daemon runs or its heartbeat predates versions.
+#[must_use]
+pub fn agentd_version(running: Option<&str>, cli: &str) -> Option<Check> {
+    let running = running?;
+    Some(if running == cli {
+        Check::Ok(format!("agentd runs this beagle ({cli})"))
+    } else {
+        Check::Warn(format!(
+            "agentd runs beagle {running}, not this {cli} — run `beagle agent daemon restart`"
+        ))
+    })
+}
+
 /// `gh` installed and signed in.
 fn gh(path_var: &OsStr) -> Check {
     let Some(gh) = process::which_in("gh", path_var) else {

@@ -13,9 +13,9 @@ use anyhow::{bail, Context, Result};
 use beagle_utils::process::{output_with_timeout, which};
 
 use crate::launchd::{
-    hosted_program, parse_pid, render_plist, resolve_agentd, Program, BUILD_NOTIFIER_SH, LABEL,
-    NOTIFY_ICONS,
+    hosted_program, render_plist, resolve_agentd, Program, BUILD_NOTIFIER_SH, LABEL, NOTIFY_ICONS,
 };
+use crate::unit::{self, Launchctl};
 
 /// How long to wait for launchd to report a running agentd.
 const START_TIMEOUT: Duration = Duration::from_secs(12);
@@ -50,27 +50,42 @@ pub fn install(print: bool) -> Result<()> {
     install_notifiers()?;
 
     let domain = gui_domain()?;
-    // Replacing a loaded unit needs a bootout first; "not loaded" is fine.
-    let _ = launchctl(&["bootout", &format!("{domain}/{LABEL}")]);
-    run_launchctl(&["bootstrap", &domain, &target.to_string_lossy()])?;
-    let _ = launchctl(&["kickstart", &format!("{domain}/{LABEL}")]);
+    unit::reregister(&System, &domain, &target)?;
     report_running(&domain)
 }
 
 /// Restart the daemon so a freshly upgraded binary takes over. Required
 /// after every upgrade: manifests use `deny_unknown_fields`, so an old
-/// daemon silently drops agents that use a field it predates.
+/// daemon silently drops agents that use a field it predates. Registers the
+/// unit again from its plist ([`unit`]): a plain kickstart can leave launchd
+/// at exit 78 after an upgrade.
 pub fn restart() -> Result<()> {
     require_macos()?;
-    let domain = gui_domain()?;
-    if launchctl(&["print", &format!("{domain}/{LABEL}")]).is_err() {
+    let plist = plist_path()?;
+    if !plist.is_file() {
         bail!(
-            "{LABEL} is not loaded — run `{} daemon install` first",
+            "{LABEL} is not installed — run `{} daemon install` first",
             agent_core::ctl::name()
         );
     }
-    run_launchctl(&["kickstart", "-k", &format!("{domain}/{LABEL}")])?;
+    let domain = gui_domain()?;
+    unit::reregister(&System, &domain, &plist)?;
     report_running(&domain)
+}
+
+/// After `beagle update`: restarts the daemon onto the new binary when its
+/// unit is loaded. `Ok(false)` when there is nothing to restart.
+///
+/// # Errors
+/// As [`restart`], when the restarted daemon does not come up.
+pub fn restart_if_loaded() -> Result<bool> {
+    if !cfg!(target_os = "macos") || !plist_path()?.is_file() {
+        return Ok(false);
+    }
+    if !unit::loaded(&System, &gui_domain()?) {
+        return Ok(false);
+    }
+    restart().map(|()| true)
 }
 
 /// Stop the daemon and remove its unit. Runs in flight keep going in tmux;
@@ -192,31 +207,23 @@ fn launchctl(args: &[&str]) -> Result<String> {
     }
 }
 
-fn run_launchctl(args: &[&str]) -> Result<()> {
-    launchctl(args).map(|_| ())
+/// Wait for launchd to report a pid, failing loudly with launchd's last
+/// exit code when none shows.
+fn report_running(domain: &str) -> Result<()> {
+    let pid = unit::wait_running(&System, domain, START_TIMEOUT, agent_core::ctl::name())?;
+    println!("agentd running (pid {pid})");
+    Ok(())
 }
 
-/// Wait for launchd to report a pid. kickstart can return 0 for a process
-/// that dies a moment later, so its exit code alone proves nothing.
-fn report_running(domain: &str) -> Result<()> {
-    let service = format!("{domain}/{LABEL}");
-    let deadline = std::time::Instant::now() + START_TIMEOUT;
-    loop {
-        if let Some(pid) = launchctl(&["print", &service])
-            .ok()
-            .as_deref()
-            .and_then(parse_pid)
-        {
-            println!("agentd running (pid {pid})");
-            return Ok(());
-        }
-        if std::time::Instant::now() >= deadline {
-            bail!(
-                "agentd did not come up — runs will sit Pending. \
-                 Check ~/Library/Logs/agentd/agentd.err.log, then `{} daemon restart`",
-                agent_core::ctl::name()
-            );
-        }
-        std::thread::sleep(Duration::from_millis(500));
+/// The real `launchctl`.
+struct System;
+
+impl Launchctl for System {
+    fn run(&self, args: &[&str]) -> Result<String> {
+        launchctl(args)
+    }
+
+    fn pause(&self, d: Duration) {
+        std::thread::sleep(d);
     }
 }
