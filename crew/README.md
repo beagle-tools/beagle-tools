@@ -511,6 +511,7 @@ and `<state>/logs/watch.err.log`.
 | [`docs/design.md`](docs/design.md) | The design and threat model: roles, names, state, lifecycle, message protocol, workers, brains, hardening, failure modes |
 | [`docs/research/dry-run.md`](docs/research/dry-run.md) | The live dry run: manager, two leads, light and sandboxed workers, a block, a retire, `stop --all` |
 | [`docs/research/drills.md`](docs/research/drills.md) | Failure drills: a killed lead, duplicate start, a restart, a bad config, two leads writing a brain |
+| [`docs/research/tui.md`](docs/research/tui.md) | The crew TUI: what it reuses from the sandbox and scout TUIs and `beagle-tui`, and the data it is missing |
 | [`docs/research/`](docs/research/) | The research behind the design: messaging, launching leads, brain writes |
 | [`../skills/crew/`](../skills/crew/SKILL.md) | The `/crew` skill: any chat as the manager |
 | [`../sandbox/README.md`](../sandbox/README.md) | Sandboxed workers' runs, plans and guard rails |
