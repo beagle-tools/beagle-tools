@@ -19,9 +19,11 @@ the end, from the comments you actually wrote.
 `info` < `suggestion` < `issue` < `blocker`. Pick the lowest one that is
 true:
 
-- `info`: context or praise worth keeping; nothing to change.
-- `suggestion`: the PR is fine as is; this would make it better (naming,
-  a simpler shape, a missing test for an edge case).
+- `info`: context, praise, or optional polish the author can take or
+  leave (a nit, a wording tweak, a "consider"); nothing has to change.
+- `suggestion`: the PR is fine as is, but this change is worth the author's
+  time before merging (a clearer name for something new, a simpler shape,
+  a missing test for an edge case).
 - `issue`: a real problem the author should fix or answer, but merging
   would not break anything important (a confusing error message, a gap in
   tests for new logic, a doc that is now wrong).
@@ -32,6 +34,12 @@ The verdict must agree with the highest severity: any `blocker` means
 `not-mergeable`, and `not-mergeable` needs at least one `blocker`. A
 `suggestion` or `issue` rules out a bare LGTM. `ingest` refuses a review
 that breaks these rules and loads nothing; fix your file and run it again.
+
+LGTM is the expected result for a clean PR, not a rare one. Every PR could
+be a little better; that alone is not a reason to send it back. Before you
+settle on `mergeable-with-suggestions`, ask of each `suggestion`: would a
+careful reviewer hold the merge for this? If not, make it `info`. A PR
+whose only comments are `info` is LGTM.
 
 ## Steps
 
