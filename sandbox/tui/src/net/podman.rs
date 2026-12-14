@@ -23,7 +23,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use super::{
-    allowlist, plan_hosts, squid_conf, Names, EMPTY_BLOCKLIST, LIST_ACL, PROXY_CONTAINERFILE,
+    allowlist, plan_hosts, squid_conf, toolchain_hosts, Names, EMPTY_BLOCKLIST, LIST_ACL,
+    PROXY_CONTAINERFILE,
 };
 use crate::image::{self, Runtime};
 use crate::PROGRAM;
@@ -234,11 +235,13 @@ pub(crate) fn ensure_proxy_image(runtime: &mut dyn Runtime, tag: &str) -> Result
     podman(runtime, &build)
 }
 
-/// The hosts a plan adds to the defaults: its `## Network`, and for a plan
-/// with an `AWS:` line in `## May`, its regions' STS and service endpoints
+/// The hosts a plan adds to the defaults: its toolchains' registries
+/// ([`toolchain_hosts`]), its `## Network`, and for a plan with an `AWS:`
+/// line in `## May`, its regions' STS and service endpoints
 /// (`crate::aws::plan`).
 pub(crate) fn plan_allow(text: &str) -> Result<Vec<String>, String> {
-    let mut hosts = plan_hosts(text)?;
+    let mut hosts = toolchain_hosts(&crate::plan::toolchains(text));
+    hosts.extend(plan_hosts(text)?);
     if let Some(access) = crate::aws::plan::access(text)? {
         hosts.extend(access.hosts());
     }
@@ -271,9 +274,9 @@ pub(crate) fn up(
     let proxy = proxy_tag();
     // The plan's image (`browser = true` / `toolchains = [...]` → a
     // variant); it must be built already (`image build [--browser]
-    // [--toolchains]`).
+    // [--toolchains <list>]`).
     let agent_image = plan_text
-        .map_or(image::Variant::Base, image::Variant::for_plan)
+        .map_or(image::Variant::BASE, image::Variant::for_plan)
         .tag();
     let steps = [
         network_create(&n),

@@ -220,7 +220,7 @@ fn up_refuses_a_missing_agent_image_with_the_command_to_build_it() {
         calls: Vec::new(),
         answers: vec![("image exists beagle-sandbox-browser", 1, "")],
     };
-    let tag = crate::image::Variant::Browser.tag();
+    let tag = crate::image::Variant::BROWSER.tag();
     let e = engine::up(
         &mut rt,
         &Names::new("x-1a2b"),

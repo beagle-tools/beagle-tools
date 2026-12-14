@@ -63,6 +63,38 @@ pub(crate) const DEFAULT_ALLOW: &[&str] = &[
     "sts.amazonaws.com",
 ];
 
+/// The registries a toolchain needs at run time, allowed only for a plan
+/// that lists it in `toolchains = [...]`. Rust's and Python's are in
+/// [`DEFAULT_ALLOW`] already, and so is npm's (Claude Code's own registry).
+/// Each image's build reaches its download hosts (go.dev, releases.hashicorp.com,
+/// registry.npmjs.org) outside the sandbox; these are what `go mod download`,
+/// `terraform init` and `pnpm install` reach from inside it.
+pub(crate) const TOOLCHAIN_ALLOW: &[(&str, &[&str])] = &[
+    ("go", &["proxy.golang.org", "sum.golang.org"]),
+    ("pnpm", &["registry.npmjs.org"]),
+    (
+        "terraform",
+        &["registry.terraform.io", "releases.hashicorp.com"],
+    ),
+];
+
+/// The hosts [`TOOLCHAIN_ALLOW`] adds for `toolchains`, in list order.
+pub(crate) fn toolchain_hosts<S: AsRef<str>>(toolchains: &[S]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in toolchains {
+        let hosts = TOOLCHAIN_ALLOW
+            .iter()
+            .find(|(name, _)| *name == t.as_ref())
+            .map_or(&[][..], |(_, h)| *h);
+        for h in hosts {
+            if !out.iter().any(|o| o == h) {
+                out.push((*h).to_owned());
+            }
+        }
+    }
+    out
+}
+
 /// The `block.txt` a new run starts with: squid warns on an empty ACL file,
 /// so it holds `.invalid`, a reserved name nothing resolves to.
 pub(crate) const EMPTY_BLOCKLIST: &str =

@@ -328,21 +328,11 @@ fn doctor_podman(rt: &mut dyn Runtime, r: &mut Report<'_>) -> bool {
 /// The images a run uses, and the sandboxes on the machine.
 fn doctor_images(rt: &mut dyn Runtime, r: &mut Report<'_>) {
     for (tag, required, hint) in [
-        (Variant::Base.tag(), true, "beagle sandbox image build"),
+        (Variant::BASE.tag(), true, "beagle sandbox image build"),
         (
-            Variant::Browser.tag(),
+            Variant::BROWSER.tag(),
             false,
             "beagle sandbox image build --browser; only plans with browser = true",
-        ),
-        (
-            Variant::Toolchains.tag(),
-            false,
-            "beagle sandbox image build --toolchains; only plans with toolchains = [...]",
-        ),
-        (
-            Variant::BrowserToolchains.tag(),
-            false,
-            "image build --browser --toolchains; only plans with both",
         ),
         (proxy_tag(), false, "built on the first run"),
     ] {

@@ -14,7 +14,7 @@ mod frontmatter;
 mod parse;
 
 pub use check::{check, Problem};
-pub use frontmatter::EFFORTS;
+pub use frontmatter::{EFFORTS, TOOLCHAINS};
 
 /// One fixed `##` section: its heading and the example line the template
 /// puts under it.
@@ -102,7 +102,7 @@ pub fn browser(text: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// The languages the plan asks for with `toolchains = ["rust", "python"]`
+/// The toolchains the plan asks for with `toolchains = ["go", "rust"]`
 /// in its frontmatter; empty when absent or malformed ([`check`] reports
 /// the malformed cases).
 #[must_use]

@@ -26,13 +26,11 @@ pub(crate) enum Command {
         /// The plan file.
         file: OsString,
     },
-    /// `image build [--browser] [--toolchains]`.
+    /// `image build [--browser] [--toolchains <list>]`: the image (and
+    /// the images it is built on).
     ImageBuild {
-        /// Also build the browser variant on top of the base.
-        browser: bool,
-        /// Also build the Rust + Python variant (on the browser image too,
-        /// with `browser`).
-        toolchains: bool,
+        /// The image to build.
+        image: crate::image::Variant,
     },
     /// `net up <id> [<plan>]` (hidden): the network, proxy and agent pod,
     /// to check the network by hand until `run` exists.
@@ -121,12 +119,8 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["plan", "check", file] if !file.starts_with('-') => {
             Ok(Command::PlanCheck { file: third(args) })
         }
-        ["image", "build", flags @ ..] if image_flags(flags).is_some() => {
-            let (browser, toolchains) = image_flags(flags).unwrap_or_default();
-            Ok(Command::ImageBuild {
-                browser,
-                toolchains,
-            })
+        ["image", "build", flags @ ..] => {
+            image_flags(flags).map(|image| Command::ImageBuild { image })
         }
         ["net", "up", id] if !id.starts_with('-') => Ok(Command::NetUp {
             id: (*id).to_owned(),
@@ -180,7 +174,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
             words[1..].join(" ")
         )),
         ["image", ..] => Err(format!(
-            "image: expected `build`, optionally with `--browser` and `--toolchains`, got `{}`",
+            "image: expected `build`, optionally with `--browser` and `--toolchains <list>`, got `{}`",
             words[1..].join(" ")
         )),
         ["plan", "new"] => {
@@ -260,22 +254,42 @@ fn set_github(args: &[OsString]) -> Result<SetGithub, String> {
     }
 }
 
-/// `image build`'s flags, `(browser, toolchains)`: each at most once, any
-/// order; `None` for anything else.
-fn image_flags(flags: &[&str]) -> Option<(bool, bool)> {
-    let (mut browser, mut toolchains) = (false, false);
-    for flag in flags {
-        let seen = match *flag {
-            "--browser" => &mut browser,
-            "--toolchains" => &mut toolchains,
-            _ => return None,
-        };
-        if *seen {
-            return None;
+/// `image build`'s flags: `--browser`, and `--toolchains <list>` (or
+/// `--toolchains=<list>`), a comma-separated list such as `go,rust`. Each
+/// at most once, any order.
+fn image_flags(flags: &[&str]) -> Result<crate::image::Variant, String> {
+    const USAGE: &str = "image: expected `build`, optionally with `--browser` and `--toolchains <list>` (e.g. `--toolchains go,rust`)";
+    let mut image = crate::image::Variant::BASE;
+    let mut toolchains: Option<&str> = None;
+    let mut rest = flags;
+    while let Some((flag, tail)) = rest.split_first() {
+        rest = tail;
+        match *flag {
+            "--browser" if !image.browser => image.browser = true,
+            "--toolchains" if toolchains.is_none() => match rest.split_first() {
+                Some((list, tail)) if !list.starts_with('-') => {
+                    toolchains = Some(list);
+                    rest = tail;
+                }
+                _ => return Err(format!("{USAGE}; `--toolchains` needs its list")),
+            },
+            f if f.starts_with("--toolchains=") && toolchains.is_none() => {
+                toolchains = f.strip_prefix("--toolchains=");
+            }
+            _ => return Err(format!("{USAGE}, got `build {}`", flags.join(" "))),
         }
-        *seen = true;
     }
-    Some((browser, toolchains))
+    if let Some(list) = toolchains {
+        let names: Vec<&str> = list.split(',').map(str::trim).collect();
+        if names.iter().any(|n| n.is_empty()) {
+            return Err(format!(
+                "image build: `--toolchains {list}`: an empty name in the list"
+            ));
+        }
+        image.toolchains =
+            crate::image::Toolchains::of(&names).map_err(|e| format!("image build: {e}"))?;
+    }
+    Ok(image)
 }
 
 /// `auth aws [--region <r>] [--profile <name>] <aws args…>`, the flags in

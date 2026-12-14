@@ -44,10 +44,12 @@ spend a minute on it so the plan is concrete:
 - The files and modules the work touches, how tests and lint run, the CI
   workflow's commands.
 - Open or closed PRs on the same thing, and why they stalled.
-- **The toolchain.** The sandbox image has git, gh, the AWS CLI, Node and
-  npm, jq, ripgrep and curl, and nothing else: no Rust, Python, Go or C
-  compiler, and the agent can't install system packages. Done-when
-  commands must run with those. If the repo needs another toolchain, tell
+- **The toolchain.** The base image has git, gh, the AWS CLI, Node and
+  npm, jq, ripgrep and curl, and nothing else, and the agent can't install
+  system packages. Go, pnpm, Python, Rust and Terraform come with the
+  plan's `toolchains = [...]` (below). Done-when commands must run with
+  those. If the repo needs another toolchain (Java, a pinned non-stable
+  Rust), tell
   the user plainly that the runner can't check those commands today, and
   write them as statements the agent verifies instead (or stop and let the
   user decide).
@@ -73,9 +75,11 @@ Frontmatter (between the `+++` lines):
 
 - `title = "…"`: a human title (it shows in `ls`, scout and the phone).
 - `browser = true` only if it needs a browser.
-- `toolchains = ["rust"]`, `["python"]` or both when a Done-when command
-  (or the work) needs `cargo` or `python3`/`pip`: the base image has
-  neither. Leave `created` alone.
+- `toolchains = [...]`, any of `"go"`, `"pnpm"`, `"python"`, `"rust"`,
+  `"terraform"`, when a Done-when command (or the work) needs `go`,
+  `pnpm`, `python3`/`pip`, `cargo` or `terraform`: the base image has
+  none of them. List only what the repo needs; each set is its own image.
+  Leave `created` alone.
 - `model = "…"` and `effort = "…"` (low, medium, high, xhigh, max) only
   when the user asks for a model or effort; unset, every round uses Claude
   Code's defaults. A crew lead's plan gets them from crew.toml.
@@ -134,9 +138,10 @@ Mention anything it still needs before it can succeed:
   login for that profile (`aws sso login --profile <name>`; check with
   `beagle sandbox auth aws --profile <name> sts get-caller-identity`).
 - **Browser:** `browser = true` needs `beagle sandbox image build --browser`.
-- **Toolchains:** `toolchains` needs `beagle sandbox image build
-  --toolchains` (plus `--browser` when both are set).
-- **Done-when:** any command that needs a toolchain no image has (Go, Java,
+- **Toolchains:** `toolchains` needs its image built: the command `plan
+  check` prints, e.g. `beagle sandbox image build --toolchains go,pnpm`
+  (plus `--browser` when both are set).
+- **Done-when:** any command that needs a toolchain no image has (Java,
   a pinned non-stable Rust).
 
 Then stop. Don't run it.

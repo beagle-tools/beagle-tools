@@ -7,17 +7,19 @@ use std::fs;
 use std::process::ExitCode;
 
 /// Frontmatter with a title and no image options: runs in the base.
-const BARE: &str = "+++\ntitle = \"t\"\n+++\n";
+pub(super) const BARE: &str = "+++\ntitle = \"t\"\n+++\n";
 
 /// The example plan with `front` instead of its own `toolchains` line.
-fn example_with(front: &str) -> String {
+pub(super) fn example_with(front: &str) -> String {
     include_str!("../../../examples/plan.md")
         .replacen("toolchains = [\"rust\"]\n", "", 1)
         .replacen("+++\n", &format!("+++\n{front}\n"), 1)
 }
 
 /// Runs `f` with in-memory stdout and stderr; returns the code and both.
-fn capture(f: impl FnOnce(&mut Vec<u8>, &mut Vec<u8>) -> ExitCode) -> (ExitCode, String, String) {
+pub(super) fn capture(
+    f: impl FnOnce(&mut Vec<u8>, &mut Vec<u8>) -> ExitCode,
+) -> (ExitCode, String, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = f(&mut out, &mut err);
     (
@@ -28,10 +30,10 @@ fn capture(f: impl FnOnce(&mut Vec<u8>, &mut Vec<u8>) -> ExitCode) -> (ExitCode,
 }
 
 /// Records each call; answers with `result` instead of running anything.
-struct FakeRuntime {
-    calls: Vec<(String, Vec<OsString>)>,
+pub(super) struct FakeRuntime {
+    pub(super) calls: Vec<(String, Vec<OsString>)>,
     /// Each call's Containerfile as it was in the build dir during the call.
-    seen: Vec<String>,
+    pub(super) seen: Vec<String>,
     result: fn() -> std::io::Result<Option<i32>>,
 }
 
@@ -44,7 +46,7 @@ impl super::Runtime for FakeRuntime {
     }
 }
 
-fn fake(result: fn() -> std::io::Result<Option<i32>>) -> FakeRuntime {
+pub(super) fn fake(result: fn() -> std::io::Result<Option<i32>>) -> FakeRuntime {
     FakeRuntime {
         calls: Vec::new(),
         seen: Vec::new(),
@@ -55,10 +57,10 @@ fn fake(result: fn() -> std::io::Result<Option<i32>>) -> FakeRuntime {
 #[test]
 fn image_build_runs_podman_with_the_versioned_tag() {
     let mut rt = fake(|| Ok(Some(0)));
-    let (code, out, err) = capture(|o, e| super::build(&mut rt, false, false, o, e));
+    let (code, out, err) = capture(|o, e| super::build(&mut rt, super::Variant::BASE, o, e));
     assert_eq!(code, ExitCode::SUCCESS, "{err}");
     let tag = format!("beagle-sandbox:{}", env!("CARGO_PKG_VERSION"));
-    assert_eq!(super::Variant::Base.tag(), tag);
+    assert_eq!(super::Variant::BASE.tag(), tag);
     assert!(out.contains(&format!("built {tag}")), "{out}");
     let [(program, args)] = rt.calls.as_slice() else {
         panic!("one call expected: {:?}", rt.calls)
@@ -76,7 +78,7 @@ fn image_build_runs_podman_with_the_versioned_tag() {
 #[test]
 fn image_build_reports_a_failed_build() {
     let mut rt = fake(|| Ok(Some(125)));
-    let (code, _, err) = capture(|o, e| super::build(&mut rt, false, false, o, e));
+    let (code, _, err) = capture(|o, e| super::build(&mut rt, super::Variant::BASE, o, e));
     assert_eq!(code, ExitCode::FAILURE);
     assert!(err.contains("exited 125"), "{err}");
     assert!(err.contains("podman machine start"), "{err}");
@@ -85,7 +87,7 @@ fn image_build_reports_a_failed_build() {
 #[test]
 fn image_build_explains_a_missing_podman() {
     let mut rt = fake(|| Err(std::io::ErrorKind::NotFound.into()));
-    let (code, _, err) = capture(|o, e| super::build(&mut rt, false, false, o, e));
+    let (code, _, err) = capture(|o, e| super::build(&mut rt, super::Variant::BASE, o, e));
     assert_eq!(code, ExitCode::FAILURE);
     assert!(err.contains("podman not found"), "{err}");
 }
@@ -93,12 +95,12 @@ fn image_build_explains_a_missing_podman() {
 #[test]
 fn image_build_browser_builds_the_base_then_the_browser_image_on_it() {
     let mut rt = fake(|| Ok(Some(0)));
-    let (code, out, err) = capture(|o, e| super::build(&mut rt, true, false, o, e));
+    let (code, out, err) = capture(|o, e| super::build(&mut rt, super::Variant::BROWSER, o, e));
     assert_eq!(code, ExitCode::SUCCESS, "{err}");
     let version = env!("CARGO_PKG_VERSION");
     let base = format!("beagle-sandbox:{version}");
     let browser = format!("beagle-sandbox-browser:{version}");
-    assert_eq!(super::Variant::Browser.tag(), browser);
+    assert_eq!(super::Variant::BROWSER.tag(), browser);
     let [(_, first), (program, args)] = rt.calls.as_slice() else {
         panic!("two calls expected: {:?}", rt.calls)
     };
@@ -126,7 +128,7 @@ fn image_build_browser_builds_the_base_then_the_browser_image_on_it() {
 #[test]
 fn image_build_browser_stops_when_the_base_fails() {
     let mut rt = fake(|| Ok(Some(1)));
-    let (code, _, err) = capture(|o, e| super::build(&mut rt, true, false, o, e));
+    let (code, _, err) = capture(|o, e| super::build(&mut rt, super::Variant::BROWSER, o, e));
     assert_eq!(code, ExitCode::FAILURE);
     assert_eq!(
         rt.calls.len(),
@@ -134,122 +136,6 @@ fn image_build_browser_stops_when_the_base_fails() {
         "browser build must not run on a failed base"
     );
     assert!(err.contains("build of beagle-sandbox:"), "{err}");
-}
-
-#[test]
-fn a_plan_picks_its_image() {
-    use super::Variant;
-    let plan = |front: &str| BARE.replacen("+++\n", &format!("+++\n{front}\n"), 1);
-    assert_eq!(Variant::for_plan(BARE), Variant::Base);
-    assert_eq!(Variant::for_plan(&plan("browser = true")), Variant::Browser);
-    let rust = plan("toolchains = [\"rust\"]");
-    assert_eq!(Variant::for_plan(&rust), Variant::Toolchains);
-    let both = plan("browser = true\ntoolchains = [\"python\", \"rust\"]");
-    assert_eq!(Variant::for_plan(&both), Variant::BrowserToolchains);
-    // An empty list and a malformed one run in the base (`plan check`
-    // reports the malformed one).
-    assert_eq!(Variant::for_plan(&plan("toolchains = []")), Variant::Base);
-    assert_eq!(
-        Variant::for_plan(&plan("toolchains = \"rust\"")),
-        Variant::Base
-    );
-}
-
-#[test]
-fn image_build_toolchains_builds_each_variant_on_its_parent() {
-    let mut rt = fake(|| Ok(Some(0)));
-    let (code, out, err) = capture(|o, e| super::build(&mut rt, true, true, o, e));
-    assert_eq!(code, ExitCode::SUCCESS, "{err}");
-    let v = env!("CARGO_PKG_VERSION");
-    let tags_and_bases: Vec<(String, Option<String>)> = rt
-        .calls
-        .iter()
-        .map(|(_, args)| {
-            let base = args.iter().skip_while(|a| *a != "--build-arg").nth(1);
-            (
-                args[2].to_string_lossy().into_owned(),
-                base.map(|b| b.to_string_lossy().into_owned()),
-            )
-        })
-        .collect();
-    let base_of = |parent: &str| Some(format!("BASE=localhost/{parent}:{v}"));
-    assert_eq!(
-        tags_and_bases,
-        [
-            (format!("beagle-sandbox:{v}"), None),
-            (
-                format!("beagle-sandbox-browser:{v}"),
-                base_of("beagle-sandbox")
-            ),
-            (
-                format!("beagle-sandbox-toolchains:{v}"),
-                base_of("beagle-sandbox")
-            ),
-            (
-                format!("beagle-sandbox-browser-toolchains:{v}"),
-                base_of("beagle-sandbox-browser")
-            ),
-        ]
-    );
-    assert_eq!(
-        rt.seen,
-        [
-            super::CONTAINERFILE,
-            super::CONTAINERFILE_BROWSER,
-            super::CONTAINERFILE_TOOLCHAINS,
-            super::CONTAINERFILE_TOOLCHAINS
-        ]
-    );
-    assert!(out.contains(&format!("built beagle-sandbox-browser-toolchains:{v}")));
-    let mut rt = fake(|| Ok(Some(0)));
-    let _ = capture(|o, e| super::build(&mut rt, false, true, o, e));
-    assert_eq!(rt.calls.len(), 2, "base and toolchains only");
-}
-
-#[test]
-fn toolchains_containerfile_keeps_its_promises() {
-    let c = super::CONTAINERFILE_TOOLCHAINS;
-    assert!(c.contains("FROM ${BASE}"), "built on another sandbox image");
-    assert!(c.contains("--profile minimal"), "minimal rustup profile");
-    assert!(
-        c.contains("RUSTUP_HOME=/opt/rustup"),
-        "root-owned toolchain"
-    );
-    assert!(
-        c.contains("CARGO_HOME=/home/agent/.cargo"),
-        "writable cache"
-    );
-    assert!(c.contains("python3-venv"));
-    assert!(
-        c.trim_end().lines().any(|l| l == "USER agent"),
-        "back to agent"
-    );
-    for line in c.lines().filter(|l| !l.trim_start().starts_with('#')) {
-        assert!(!line.contains("sudo"), "sudo must not be installed: {line}");
-        assert!(
-            !line.to_ascii_uppercase().contains("_PROXY"),
-            "proxy is set at run time, not baked in: {line}"
-        );
-    }
-}
-
-#[test]
-fn check_names_the_image_a_variant_plan_runs_in() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("ui.md");
-    let v = env!("CARGO_PKG_VERSION");
-    for (front, image) in [
-        ("browser = true", "beagle-sandbox-browser"),
-        ("toolchains = [\"rust\"]", "beagle-sandbox-toolchains"),
-    ] {
-        fs::write(&path, example_with(front)).unwrap();
-        let (code, out, err) = capture(|o, e| crate::plan_check(&path, o, e));
-        assert_eq!(code, ExitCode::SUCCESS, "{err}");
-        assert_eq!(
-            out,
-            format!("{}: ok (runs in {image}:{v})\n", path.display())
-        );
-    }
 }
 
 #[test]
@@ -301,7 +187,7 @@ fn image_build_puts_the_policy_in_the_context() {
         }
     }
     let mut rt = Peek(Vec::new());
-    let (code, _, err) = capture(|o, e| super::build(&mut rt, false, false, o, e));
+    let (code, _, err) = capture(|o, e| super::build(&mut rt, super::Variant::BASE, o, e));
     assert_eq!(code, ExitCode::SUCCESS, "{err}");
     assert_eq!(rt.0, [super::policy::MANAGED_SETTINGS]);
 }

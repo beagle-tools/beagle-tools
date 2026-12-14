@@ -1,10 +1,11 @@
-//! `beagle sandbox image build [--browser] [--toolchains]`: builds the
-//! agent image from the Containerfiles embedded in this binary
+//! `beagle sandbox image build [--browser] [--toolchains <list>]`: builds
+//! the agent image from the Containerfiles embedded in this binary
 //! (`sandbox/deploy/`), so an installed `beagle` needs no checkout.
 //! `--browser` also builds the browser variant on top of the base, for
-//! plans with `browser = true`; `--toolchains` the Rust + Python variant,
-//! for plans with `toolchains = [...]`. With both, the toolchains file is
-//! built a second time on the browser image, for plans that set both.
+//! plans with `browser = true`; `--toolchains go,rust` an image with
+//! exactly those toolchains, on the base (or on the browser image with
+//! `--browser`), for plans with `toolchains = ["go", "rust"]`. Each set is
+//! its own image and its tag lists it.
 //!
 //! ```text
 //! image build ──▶ temp dir ◀── CONTAINERFILE (+ .browser, + .toolchains)
@@ -13,9 +14,10 @@
 //!                   ▼
 //!   base ─────────▶ beagle-sandbox:<version>
 //!     ├─ browser ─▶ beagle-sandbox-browser:<version>
-//!     │               └─ toolchains ─▶ beagle-sandbox-browser-toolchains:<version>
-//!     └─ toolchains ▶ beagle-sandbox-toolchains:<version>
-//!   (each a `podman build --build-arg BASE=localhost/<parent>`)
+//!     │               └─ toolchains ─▶ beagle-sandbox-browser-<set>:<version>
+//!     └─ toolchains ▶ beagle-sandbox-<set>:<version>    (<set>: e.g. go-rust)
+//!   (each a `podman build --build-arg BASE=localhost/<parent>`, and
+//!    `--build-arg TOOLCHAINS="go rust"` for a toolchains image)
 //! ```
 //!
 //! The container runtime sits behind [`Runtime`] so tests use a fake and
@@ -33,6 +35,11 @@ pub(crate) mod policy;
 mod stream;
 #[cfg(test)]
 mod tests;
+mod variant;
+#[cfg(test)]
+mod variant_tests;
+
+pub(crate) use variant::{Toolchains, Variant};
 
 /// The Containerfile, embedded at compile time.
 pub(crate) const CONTAINERFILE: &str = include_str!("../../deploy/Containerfile");
@@ -148,101 +155,18 @@ impl Runtime for System {
     }
 }
 
-/// One image `image build` can make.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Variant {
-    /// `beagle-sandbox`: the agent image.
-    Base,
-    /// `beagle-sandbox-browser`: the base plus Playwright and headless
-    /// Chromium, built `FROM` the base.
-    Browser,
-    /// `beagle-sandbox-toolchains`: the base plus Rust and Python, built
-    /// `FROM` the base.
-    Toolchains,
-    /// `beagle-sandbox-browser-toolchains`: the browser image plus Rust and
-    /// Python (the toolchains file built `FROM` the browser image).
-    BrowserToolchains,
-}
-
-impl Variant {
-    /// The image a plan runs in: from its frontmatter's `browser = true`
-    /// and `toolchains = [...]` (any language listed; one image has them
-    /// all). A malformed plan gets the base; `plan check` reports why.
-    pub(crate) fn for_plan(plan_text: &str) -> Self {
-        Self::pick(
-            crate::plan::browser(plan_text),
-            !crate::plan::toolchains(plan_text).is_empty(),
-        )
-    }
-
-    /// The image for the two choices.
-    pub(crate) fn pick(browser: bool, toolchains: bool) -> Self {
-        match (browser, toolchains) {
-            (false, false) => Self::Base,
-            (true, false) => Self::Browser,
-            (false, true) => Self::Toolchains,
-            (true, true) => Self::BrowserToolchains,
-        }
-    }
-
-    /// The image name without the tag.
-    fn name(self) -> String {
-        match self {
-            Self::Base => IMAGE.to_owned(),
-            Self::Browser => format!("{IMAGE}-browser"),
-            Self::Toolchains => format!("{IMAGE}-toolchains"),
-            Self::BrowserToolchains => format!("{IMAGE}-browser-toolchains"),
-        }
-    }
-
-    /// The image reference, e.g. `beagle-sandbox-browser:0.1.0`.
-    pub(crate) fn tag(self) -> String {
-        format!("{}:{}", self.name(), env!("CARGO_PKG_VERSION"))
-    }
-
-    /// The image this one is built `FROM`; `None` for the base.
-    pub(crate) fn parent(self) -> Option<Self> {
-        match self {
-            Self::Base => None,
-            Self::Browser | Self::Toolchains => Some(Self::Base),
-            Self::BrowserToolchains => Some(Self::Browser),
-        }
-    }
-
-    /// The Containerfile's name in the build dir, and its text.
-    fn containerfile(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Base => ("Containerfile", CONTAINERFILE),
-            Self::Browser => ("Containerfile.browser", CONTAINERFILE_BROWSER),
-            Self::Toolchains | Self::BrowserToolchains => {
-                ("Containerfile.toolchains", CONTAINERFILE_TOOLCHAINS)
-            }
-        }
-    }
-
-    /// What `image build` makes for its flags, parents first.
-    pub(crate) fn to_build(browser: bool, toolchains: bool) -> Vec<Self> {
-        let mut out = vec![Self::Base];
-        if browser {
-            out.push(Self::Browser);
-        }
-        if toolchains {
-            out.push(Self::Toolchains);
-        }
-        if browser && toolchains {
-            out.push(Self::BrowserToolchains);
-        }
-        out
-    }
-}
-
 /// The `podman build` arguments for `variant`, from a context dir holding
-/// its Containerfile. A variant is told which image to build on.
+/// its Containerfile. A variant is told which image to build on, and a
+/// toolchains image which toolchains to install (`TOOLCHAINS="go rust"`).
 pub(crate) fn build_args(context: &Path, variant: Variant) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec!["build".into(), "--tag".into(), variant.tag().into()];
     if let Some(parent) = variant.parent() {
         args.push("--build-arg".into());
         args.push(format!("BASE=localhost/{}", parent.tag()).into());
+    }
+    if !variant.toolchains.is_empty() {
+        args.push("--build-arg".into());
+        args.push(format!("TOOLCHAINS={}", variant.toolchains.names().join(" ")).into());
     }
     args.push("--file".into());
     args.push(context.join(variant.containerfile().0).into_os_string());
@@ -251,13 +175,12 @@ pub(crate) fn build_args(context: &Path, variant: Variant) -> Vec<OsString> {
 }
 
 /// `image build`: writes the Containerfiles to a temp build context and
-/// runs `podman build` on it: the base, then each variant the flags ask
-/// for, parents first ([`Variant::to_build`]). The first failure stops it.
+/// runs `podman build` on it: `image` and the images it is built on,
+/// parents first ([`Variant::to_build`]). The first failure stops it.
 /// The temp dir is removed afterwards.
 pub(crate) fn build(
     runtime: &mut dyn Runtime,
-    browser: bool,
-    toolchains: bool,
+    image: Variant,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> ExitCode {
@@ -268,7 +191,7 @@ pub(crate) fn build(
             return ExitCode::FAILURE;
         }
     };
-    let variants = Variant::to_build(browser, toolchains);
+    let variants = image.to_build();
     if let Err(e) = policy::write(context.path()) {
         let _ = writeln!(err, "{PROGRAM}: write the command policy: {e}");
         return ExitCode::FAILURE;

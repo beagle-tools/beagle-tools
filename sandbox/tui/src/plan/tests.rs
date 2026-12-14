@@ -287,20 +287,30 @@ fn toolchains_must_be_a_list_of_known_languages() {
     let with = |line: &str| bare.replacen("+++\n", &format!("+++\n{line}\n"), 1);
     assert_eq!(toolchains(EXAMPLE), ["rust"]);
     assert_eq!(toolchains(&bare), Vec::<String>::new());
-    for ok in ["toolchains = []", "toolchains = [\"python\", \"rust\"]"] {
+    for ok in [
+        "toolchains = []",
+        "toolchains = [\"python\", \"rust\"]",
+        "toolchains = [\"go\", \"terraform\", \"pnpm\"]",
+    ] {
         assert_eq!(messages(&with(ok)), Vec::<String>::new(), "{ok}");
     }
-    let shape = "line 1: frontmatter: `toolchains` must be a list of \"rust\", \"python\"";
+    assert_eq!(
+        toolchains(&with("toolchains = [\"terraform\", \"go\", \"pnpm\"]")),
+        ["terraform", "go", "pnpm"]
+    );
+    let known = "\"go\", \"pnpm\", \"python\", \"rust\", \"terraform\"";
+    let shape = format!("line 1: frontmatter: `toolchains` must be a list of {known}");
+    let unknown = format!("line 1: frontmatter: `toolchains`: unknown `java`; use any of {known}");
     for (bad, says) in [
-        ("toolchains = \"rust\"", shape),
-        ("toolchains = [1]", shape),
-        (
-            "toolchains = [\"go\"]",
-            "line 1: frontmatter: `toolchains`: unknown `go`; the image has \"rust\", \"python\"",
-        ),
+        ("toolchains = \"rust\"", &shape),
+        ("toolchains = [1]", &shape),
+        ("toolchains = [\"java\"]", &unknown),
     ] {
         let got = messages(&with(bad));
-        assert!(got.len() == 1 && got[0].starts_with(says), "{bad}: {got:?}");
+        assert!(
+            got.len() == 1 && got[0].starts_with(says.as_str()),
+            "{bad}: {got:?}"
+        );
         assert_eq!(toolchains(&with(bad)), Vec::<String>::new(), "{bad}");
     }
 }

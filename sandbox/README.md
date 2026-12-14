@@ -68,14 +68,16 @@ AWS.
 
 2. **The images.** The base is about 1 GB and has no compilers.
    `--browser` adds Playwright and headless Chromium (1.4 GB, for plans
-   with `browser = true`); `--toolchains` adds Rust and Python (1.8 GB,
-   for plans with `toolchains = ["rust"]`, `["python"]` or both). With
-   both flags you also get the image for plans that set both (2.2 GB):
+   with `browser = true`); `--toolchains <list>` builds an image with
+   exactly those toolchains (any of go, pnpm, python, rust, terraform),
+   for plans with the same `toolchains = [...]`. Each set is its own
+   image, and its tag lists it; with `--browser` too it is built on the
+   browser image. `plan check` prints the command for a plan's image:
 
    ```sh
-   beagle sandbox image build               # beagle-sandbox:<version>
-   beagle sandbox image build --browser     # also beagle-sandbox-browser:<version>
-   beagle sandbox image build --toolchains  # also beagle-sandbox-toolchains:<version>
+   beagle sandbox image build                           # beagle-sandbox:<version>
+   beagle sandbox image build --browser                 # also beagle-sandbox-browser:<version>
+   beagle sandbox image build --toolchains go,terraform # also beagle-sandbox-go-terraform:<version>
    ```
 
    The proxy image is built on the first run. Rebuild after upgrading
@@ -173,8 +175,9 @@ skill asks a few questions, writes and fills the plan, runs `plan check`
 until it passes, and prints the `run` command (it never starts the run).
 
 A plan is Markdown: TOML frontmatter between `+++` lines (`title`; add
-`browser = true` to run in the browser image, `toolchains = ["rust",
-"python"]`, either or both, for a repo that needs `cargo` or `pip`, and
+`browser = true` to run in the browser image, `toolchains = ["go",
+"rust"]` (any of go, pnpm, python, rust, terraform) for a repo that needs
+`go`, `pnpm`, `python3`/`pip`, `cargo` or `terraform`, and
 `model = "sonnet"` / `effort = "high"` (one of low, medium, high, xhigh,
 max) to choose Claude Code's model and effort for every round; unset, it
 uses Claude Code's defaults), then
@@ -192,7 +195,7 @@ filled example: [`examples/plan.md`](examples/plan.md).
 | `## May not` | Extra limits on top of the built-in forbidden list (no new dependencies, don't touch `api/`). |
 | `## Stop when` | Situations where it should stop and ask you rather than push on. Each ends the run as `agent_blocked`. |
 | `## PRs` | The stack, one line per PR in order: `- 01-slug: what it holds`, numbered 01, 02, … Each becomes a draft PR based on the one before. |
-| `## Network` | Hosts to allow beyond the defaults (github, Anthropic, npm, PyPI, crates.io, STS), or "defaults only". `.example.com` covers subdomains. |
+| `## Network` | Hosts to allow beyond the defaults (github, Anthropic, npm, PyPI, crates.io, STS, plus the Go and Terraform registries for plans that list go or terraform), or "defaults only". `.example.com` covers subdomains. |
 | `## Budget` | Comma-separated clauses, any order, each optional: `2h` (or `90m`), `15 iterations`, `$10`, `4g memory`, `4 CPUs`, `3 rounds without progress`. Defaults: 4h, 30 iterations, $20, 4g, 4 CPUs, 3. |
 | `## Decisions` | Optional. Answers given between attempts, one per line: `- 2026-12-11 (lead) Q: retry on 429 too? A: yes, same backoff.` Add it to an edited plan to answer an `agent_blocked` stop, then `resume --plan`; the agent follows these and doesn't ask again. |
 
@@ -204,9 +207,10 @@ without `owner/name` and `base <branch>`, a Done when without a `- [ ]`
 item, PRs lines out of order, a Budget it can't read, a bad `AWS:` line,
 a host in `## Network` that `net allow` would refuse (an IP, a port, a
 stray character), a `browser` that isn't `true` or `false`, and a
-`toolchains` that isn't a list of `"rust"` and `"python"`. It prints
-`<file>: ok` (naming the image when it isn't the base) and exits 0 when the
-plan can run.
+`toolchains` that isn't a list of `"go"`, `"pnpm"`, `"python"`, `"rust"`
+and `"terraform"`. It prints `<file>: ok` (naming the image and the
+command that builds it when it isn't the base) and exits 0 when the plan
+can run.
 
 ## Run it
 
@@ -414,12 +418,12 @@ the App can't.
   wall-clock limits are exact.
 - **`run --max-rounds 1` can't resume** without `--max-rounds` or `--plan`:
   the cap is saved with the run.
-- **Toolchains: Node in every image, Rust and Python on request.** The
-  base carries git, gh, the AWS CLI, Node and npm, jq, ripgrep and curl,
-  and the agent can't apt-install (no root, read-only root). Rust (stable)
-  and Python 3 come with `toolchains = [...]`; Go, Java and the rest
-  aren't in any image yet, and a repo whose `rust-toolchain.toml` pins
-  another Rust can't fetch it (rustup's host isn't allowed).
+- **Toolchains: Node in every image, the rest on request.** The base
+  carries git, gh, the AWS CLI, Node and npm, jq, ripgrep and curl, and
+  the agent can't apt-install (no root, read-only root). Go, pnpm, Python
+  3, Rust (stable) and Terraform come with `toolchains = [...]`; Java and
+  the rest aren't in any image yet, and a repo whose `rust-toolchain.toml`
+  pins another Rust can't fetch it (rustup's host isn't allowed).
 - **Done-when statements aren't checked by the runner**, only items that
   are one code span. Write commands where you can.
 - **AWS read-only still reads some secrets:** `ReadOnlyAccess` returns
@@ -453,8 +457,8 @@ the App can't.
 | `run` exits 10 at once with a `set-claude` hint | No Claude token stored: `claude setup-token`, then `beagle sandbox auth set-claude`. |
 | `auth status` or `doctor` says the Keychain wants approval | An item stored by an older build (or a dev build) that this build can't read: run the `auth set-*` command it names once. From then on upgrades keep it. |
 | "the Keychain did not answer within 10 s" | The login Keychain is locked: unlock it (`security unlock-keychain`) and try again. |
-| `run` fails: image not built | `beagle sandbox image build` (`--browser` for `browser = true` plans, `--toolchains` for `toolchains` plans); rebuild after upgrading `beagle`. |
-| `cargo`/`python3` not found in a run | Add `toolchains = ["rust"]` (or `"python"`) to the plan's frontmatter and `image build --toolchains`. |
+| `run` fails: image not built | Run the command the error (or `plan check`) prints: `beagle sandbox image build`, with `--browser` for `browser = true` plans and `--toolchains <list>` for `toolchains` plans; rebuild after upgrading `beagle`. |
+| `go`/`pnpm`/`cargo`/`python3`/`terraform` not found in a run | Add it to the plan's `toolchains = [...]` and build the image `plan check` names. |
 | `doctor`: `podman machine: none` | `podman machine init`. A stopped machine is fine: `run` starts it. |
 | `run --detach`: tmux not found | `brew install tmux`. |
 | `doctor`: podman fails with "a password is required" | Host-user mode without its sudo rule: run `sudo sandbox/deploy/host-user/setup.sh` again (an MDM may have removed `/etc/sudoers.d/beagle-sandbox`), or `BEAGLE_SANDBOX_HOST_USER=off`. |

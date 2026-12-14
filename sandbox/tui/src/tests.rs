@@ -108,8 +108,14 @@ fn new_writes_the_template_then_check_fails_until_filled() {
     fs::write(&path, EXAMPLE).unwrap();
     let (code, out, err) = capture(|o, e| plan_check(&path, o, e));
     assert_eq!(code, ExitCode::SUCCESS, "{err}");
-    let image = format!("beagle-sandbox-toolchains:{}", env!("CARGO_PKG_VERSION"));
-    assert_eq!(out, format!("{}: ok (runs in {image})\n", path.display()));
+    let image = format!("beagle-sandbox-rust:{}", env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        out,
+        format!(
+            "{}: ok (runs in {image}; build it with `beagle sandbox image build --toolchains rust`)\n",
+            path.display()
+        )
+    );
 }
 
 #[test]
@@ -142,20 +148,57 @@ fn check_reports_an_unreadable_file() {
 
 #[test]
 fn parses_image_build() {
-    let build = |browser, toolchains| {
+    use crate::image::{Toolchains, Variant};
+    let build = |browser, toolchains: &[&str]| {
         Ok(Command::ImageBuild {
-            browser,
-            toolchains,
+            image: Variant {
+                browser,
+                toolchains: Toolchains::of(toolchains).unwrap(),
+            },
         })
     };
-    assert_eq!(p(&["image", "build"]), build(false, false));
-    assert_eq!(p(&["image", "build", "--browser"]), build(true, false));
-    assert_eq!(p(&["image", "build", "--toolchains"]), build(false, true));
+    assert_eq!(p(&["image", "build"]), build(false, &[]));
+    assert_eq!(p(&["image", "build", "--browser"]), build(true, &[]));
     assert_eq!(
-        p(&["image", "build", "--toolchains", "--browser"]),
-        build(true, true)
+        p(&["image", "build", "--toolchains", "go,terraform"]),
+        build(false, &["go", "terraform"])
+    );
+    assert_eq!(
+        p(&["image", "build", "--toolchains=pnpm", "--browser"]),
+        build(true, &["pnpm"])
+    );
+    assert_eq!(
+        p(&[
+            "image",
+            "build",
+            "--browser",
+            "--toolchains",
+            "rust, python"
+        ]),
+        build(true, &["python", "rust"])
     );
     assert!(p(&["image", "build", "--browser", "--browser"]).is_err());
+    assert!(p(&["image", "build", "--toolchains"])
+        .unwrap_err()
+        .contains("`--toolchains` needs its list"));
+    assert!(p(&["image", "build", "--toolchains", "--browser"])
+        .unwrap_err()
+        .contains("needs its list"));
+    assert!(p(&[
+        "image",
+        "build",
+        "--toolchains",
+        "go",
+        "--toolchains",
+        "rust"
+    ])
+    .is_err());
+    assert!(p(&["image", "build", "--toolchains", "go,java"])
+        .unwrap_err()
+        .contains("unknown toolchain `java`"));
+    assert!(p(&["image", "build", "--toolchains", "go,"])
+        .unwrap_err()
+        .contains("an empty name"));
     assert!(p(&["image"]).unwrap_err().contains("expected `build`"));
     assert!(p(&["image", "build", "--chrome"])
         .unwrap_err()
