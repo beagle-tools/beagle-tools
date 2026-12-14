@@ -82,6 +82,7 @@ map.
 | `beagle update [--check] [--version X.Y.Z]` | Update every tool at once (`brew upgrade` under Homebrew) |
 | `beagle setup [--yes] [--skip <id>] [--only <ids>]` | One-time steps: `rca-skills`, `scout-skills`, `crew-skills`, `scout-hooks`, `scout-store` |
 | `beagle doctor` | Read-only checks: old binaries on `PATH`, `gh`, `tmux`, skills, hooks, serve, push, a leftover lid setting |
+| `beagle features [list\|on\|off\|sync] [--dry-run] [--force] [--json]` | Turn whole tools on or off, everywhere; `sync` makes background parts match the list ([recipe](#turn-off-a-tool-you-dont-use)) |
 | `beagle events emit …` | Write a push event to the spool (today only `--tool rex`; [§12](#12-beagle-events-emit)) |
 | `beagle agent` | agentd: `top` (the default), `apply`, `get`, `run`, `logs`, `resume`, `kill`, `attach`, `status`, `errors`, `daemon`, `examples list`/`examples install <name>` (ready-made projects: demo, baseline, recap); `-j <job> -p k=v` runs a job |
 | `beagle crew` | The live TUI with no arguments on a terminal (else the status table; `status [--json]`), plus `manager`, `start`/`lead`/`stop`, `stop --all`/`unstop`, `audit`, `watch` (`install`/`uninstall`/`status`), `sweep`, `config check`; leads run `ready`, `brain write`, `worker run`/`resume` ([§14](#run-one-chat-over-every-project-crew)) |
@@ -159,6 +160,8 @@ All of it is plain files on your Mac. `$XDG_CONFIG_HOME` and
 | `~/.config/beagle/<tool>.toml` (`scout`, `rca`, `recap`, `standup`, `tandem`, `agents`, `server-mode`) | each tool's config | you | yes: the tool runs on defaults |
 | `~/.scout` (or the folder holding `.scout-store`) | scout projects and tasks, plus `.sessions/` recordings | `/scout`, `beagle scout …` | no: it is your data |
 | `<root>/rcas/`, `<root>/recaps/`, `<root>/standups/` | RCAs, recaps, standup reports | the agents and the CLIs | no: it is your data |
+| `~/.config/beagle/features.toml` | which tools are off (`rca = false`); a tool not listed is on | `beagle features`, the phone's Settings → Features | yes: every tool is on again (then `beagle features sync`) |
+| `~/.local/state/beagle/features/` | what each `off` stopped (`<tool>.json`), skills moved aside (`parked/<tool>/`), `features.lock` | `beagle features` | no while a tool is off: `on` uses it to restore |
 | `~/.config/beagle/serve.toml` (mode `0600`) | serve's token, host, port, `[push]`, `[secrets] command` | `serve pair`, `push setup`, `secrets sync` | yes, but every phone must pair again |
 | `~/.config/beagle/serve/<host>.crt`, `.key` | the HTTPS certificate | `tailscale cert` | yes: make a new one |
 | `~/.config/beagle/serve/AuthKey_<id>.p8` | the APNs key, if you used `push setup` | `serve push setup` | only if the key is in a secret manager too |
@@ -416,7 +419,8 @@ Recap (each recap's write-up and diagrams, diff and comment threads with
 their agent reviews, read-only), Standup (the latest report's overview,
 tickets and diagrams, older reports a tap away, read-only), RCA (each
 root-cause analysis's sections, diagrams, tickets and PRs, read-only) and the
-server-mode card.
+server-mode card. A tool turned off on the Mac isn't listed
+([recipe](#turn-off-a-tool-you-dont-use)).
 
 ## 10. Pairing and notification settings
 
@@ -436,6 +440,11 @@ The token lives in the iPhone Keychain, on this device only. **Unpair**
 tells the Mac to stop pushing to the phone, then forgets the token.
 Banners, sounds and Focus are iOS's own settings: Settings → Notifications
 → Beagle.
+
+The gear → **Features** has a switch per tool: the same list as `beagle
+features` on the Mac ([recipe](#turn-off-a-tool-you-dont-use)). A tool that
+is off isn't in Notifications either; its choices are kept for when it is
+on again.
 
 ## 11. Push notifications end to end
 
@@ -728,6 +737,51 @@ In a chat crew didn't start, the `/crew` skill (`beagle crew skill
 install`, also done by `beagle crew setup`) makes it the manager. Details:
 [`crew/README.md`](../crew/README.md).
 
+### Turn off a tool you don't use
+
+Off means gone everywhere: `beagle` refuses the tool and hides it from
+`beagle help`, its daemons, hooks and skills stop, `beagle serve` stops
+serving its data and pushes, and the phone hides it. Nothing is deleted;
+on brings back exactly what off stopped.
+
+From the Mac:
+
+```sh
+beagle features                        # what's on, and what needs what
+beagle features off standup --dry-run  # what would stop, changing nothing
+beagle features off standup
+beagle features on standup             # back again
+```
+
+From the phone: the gear → **Features**, then flip the tool's switch.
+Turning one off first shows what will stop on the Mac (from a dry run) and
+asks you to confirm; turning one on is immediate. Crew is listed as "Mac
+only" (it has no screens on the phone), and Server and Server mode are
+always on. A switch can take a few minutes while the Mac runs each step.
+
+Both ways go through the same `beagle features`, under one lock, and the
+list on the Mac is the only truth: the phone refreshes it at launch, when it
+comes to the front, and when you pull down on the home screen.
+
+Things you may hit:
+
+- **"crew needs scout — turn crew off first"**: turn both off together,
+  `beagle features off crew scout`. Turning crew on turns scout on too.
+- **"… has live work"**: an agent run, a sandbox run or a crew session is
+  still going. Let it finish or stop it with the command listed, or turn
+  the tool off anyway with `--force` (on the phone, **Turn off anyway**);
+  the work is left to finish.
+- **A scheduled job still runs** with its tool off: tag it with
+  `feature: <tool>` in its manifest
+  ([`agent/docs/manifests.md`](../agent/docs/manifests.md)), then
+  `beagle agent apply`.
+- **A link or old notification** for an off tool opens the home screen with
+  "RCA is off on your Mac" and a way to Settings → Features. A screen open
+  when the tool goes off says "Turned off on your Mac" with **Turn on**.
+
+Everything else (what off does per tool, `features.toml`, `sync`):
+[`beagle/README.md`](../beagle/README.md#feature-switches).
+
 ### Hand an incident to the agent and hear back
 
 ```sh
@@ -762,6 +816,8 @@ Each tool has its own table; this one covers what crosses tools.
 | Tapping a Rex session says "Couldn't open Shortcuts" | No shortcut named exactly "Open Rex" | Make it ([§13](#13-rex)) |
 | Xcode: signing or provisioning errors | A free team, or no Team on the extension target | A paid team, picked on both targets ([§9](#9-the-iphone-app-from-source)) |
 | A crew lead's `stop` or retire waits out its timeout | The lead's shell finds an older `beagle` on your login `PATH` | `command -v beagle` in a new terminal; `beagle update` or remove the old copy ([`crew/README.md`](../crew/README.md#troubleshooting)) |
+| `beagle <tool>: <tool> is turned off on this Mac.`, or a tool is missing from the phone's home screen | It was turned off, from the Mac or the phone | `beagle features on <tool>`, or the gear → Features ([§14](#turn-off-a-tool-you-dont-use)) |
+| `beagle doctor`: "… is off but still has background parts" | `features.toml` was edited by hand, or a step failed | `beagle features sync` |
 | `beagle doctor` lists old binaries | Standalone tools still on `PATH` | Uninstall them ([`beagle/README.md`](../beagle/README.md#switching-from-the-standalone-tools)) |
 
 More: [`beagle/README.md`](../beagle/README.md#troubleshooting),
