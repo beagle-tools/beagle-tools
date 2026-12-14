@@ -73,6 +73,7 @@ impl H {
                 ready: Duration::from_secs(3),
                 poll: Duration::from_millis(300),
                 exit: Duration::from_secs(1),
+                trust: Duration::from_secs(10),
             },
         };
         f(&crew)
@@ -297,29 +298,6 @@ fn a_live_session_holding_the_name_is_refused() {
     }
     let err = h.start("alpha").unwrap_err();
     assert!(err.contains("already named `lead-alpha`"), "{err}");
-    assert_eq!(h.windows(), 0);
-}
-
-#[test]
-fn folder_trust_is_never_answered() {
-    let h = H::new("");
-    h.world.borrow_mut().untrusted = true;
-    assert!(h.start("alpha").unwrap_err().contains("not been trusted"));
-    assert_eq!(h.windows(), 0);
-    let mut w = h.world.borrow_mut();
-    (w.untrusted, w.trust_dialog) = (false, true);
-    drop(w);
-    assert!(h.start("alpha").unwrap_err().contains("not been trusted"));
-    assert_eq!(h.windows(), 0, "the window is closed");
-    assert!(
-        !h.typed().iter().any(|t| t == "<enter>"),
-        "nothing typed into the dialog"
-    );
-    // Stopped, not dead: the watcher must not retry a folder only the
-    // user can trust (the dry run saw it retry every 10 s).
-    assert_eq!(h.record("alpha").state, LeadState::Stopped);
-    let r = h.run(Actor::Watcher, |c| c.recover("alpha")).unwrap();
-    assert!(matches!(r, crate::lead::Recovery::Skipped), "{r:?}");
     assert_eq!(h.windows(), 0);
 }
 

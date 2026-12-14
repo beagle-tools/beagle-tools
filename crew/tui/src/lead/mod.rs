@@ -8,6 +8,9 @@
 //!             recorded + alive ──▶ focus          recorded + dead ──▶ resume
 //!             none ──▶ max_leads ▶ folder trust ▶ name free ▶ prompt ▶ window
 //!                       ▶ wait for ~/.claude/sessions ▶ record ▶ scout attach ▶ brief
+//! trust ──▶ untrusted: the user or manager asked? open the window anyway, focus it, say
+//!           "click Yes" once, wait for ~/.claude.json (never a key; Ctrl-C, timeout or
+//!           "No, exit" close it ▶ stopped). The watcher, sweep, a lead: refuse ▶ stopped
 //! lead  ──▶ <p>.lock ▶ alive (block, presence, pgrep) ──▶ focus, else resume
 //! stop  ──▶ <p>.lock ▶ handoff nudge ▶ wait for `ready` ▶ /exit ▶ SIGTERM ▶ close
 //! retire ─▶ <p>.lock ▶ `· retiring` ▶ lessons + handoff nudge ▶ ready | retire_timeout
@@ -30,6 +33,7 @@ mod retire;
 pub(crate) mod seat;
 mod stop;
 mod sweep;
+mod trust;
 mod upkeep;
 mod window;
 
@@ -49,6 +53,7 @@ pub use pane::MAX_LINE;
 pub use retire::{retire_text, Retire};
 pub use stop::stop_text;
 pub use sweep::{Finding, SweepOptions};
+pub use trust::Trusted;
 pub use upkeep::Recovery;
 pub use window::BEAGLE_BIN_ENV;
 
@@ -105,6 +110,8 @@ pub struct Timing {
     pub poll: Duration,
     /// For `/exit` to end the process (15 s), and again after SIGTERM.
     pub exit: Duration,
+    /// For the user to answer Claude Code's folder-trust prompt (5 min).
+    pub trust: Duration,
 }
 
 impl Default for Timing {
@@ -113,6 +120,7 @@ impl Default for Timing {
             ready: Duration::from_secs(30),
             poll: Duration::from_millis(300),
             exit: Duration::from_secs(15),
+            trust: Duration::from_secs(300),
         }
     }
 }

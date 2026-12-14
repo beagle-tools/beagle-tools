@@ -342,7 +342,7 @@ pub fn default_path() -> Option<PathBuf> {
 pub fn load(path: &Path) -> Result<Config, Vec<String>> {
     let text = std::fs::read_to_string(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            vec!["not found; write one (see crew/docs/design.md, \"crew.toml\")".to_owned()]
+            vec!["not found; `beagle crew setup` writes a starter one".to_owned()]
         } else {
             vec![format!("read: {e}")]
         }

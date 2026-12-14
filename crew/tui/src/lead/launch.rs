@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 
 use super::seat::Seat;
-use super::window::trust_message;
+use super::trust::again_command;
+use super::window::{trust_message, WaitError, Waiting};
 use super::{Crew, Report};
 use crate::names;
 use crate::ports::{ScoutProject, WindowSpec};
@@ -117,8 +118,10 @@ impl Crew<'_> {
     ) -> Result<(LeadRecord, u32), String> {
         let real =
             std::fs::canonicalize(dir).map_err(|e| format!("folder {}: {e}", dir.display()))?;
-        if !self.host.folder_trusted(&real) {
-            return Err(trust_message(&real));
+        // Untrusted: the user (or their manager chat) gets Claude Code's own
+        // prompt in the window; nobody else can answer it.
+        if !self.waits_for_trust() && !self.host.folder_trusted(&real) {
+            return Err(trust_message(&real, &again_command(project)));
         }
         self.name_free(&name, None)?;
         let mut rec = LeadRecord {
@@ -236,6 +239,14 @@ impl Crew<'_> {
                 ));
             }
         }
+        if !self.waits_for_trust() && !self.host.folder_trusted(&rec.dir) {
+            // A resume never waits for the user: it reports, and stays
+            // stopped until they run the command.
+            rec.state = LeadState::Stopped;
+            rec.pid = None;
+            self.save(rec)?;
+            return Err(trust_message(&rec.dir, &again_command(&rec.project)));
+        }
         self.name_free(&rec.name, Some(&rec.session_id))?;
         let (model, effort) = self.model_effort(Seat::of(rec))?;
         rec.model = model;
@@ -314,7 +325,16 @@ impl Crew<'_> {
         };
         rec.state = LeadState::Starting;
         seat.save(&self.state, rec)?;
-        match self.wait_ready(&session, &created, &rec.session_id, &rec.dir) {
+        let again = again_command(&rec.project);
+        let waiting = Waiting {
+            session: &session,
+            created: &created,
+            session_id: &rec.session_id,
+            dir: &rec.dir,
+            label: &rec.window_label,
+            again: &again,
+        };
+        match self.wait_ready(&waiting) {
             Ok(pid) => {
                 rec.state = LeadState::Alive;
                 rec.pid = Some(pid);
@@ -325,38 +345,16 @@ impl Crew<'_> {
                 let _ = self.rex.close_window(&session, &created.window_id);
                 // The trust dialog needs the user: `stopped`, so the watcher
                 // doesn't retry it; anything else is a crash it may resume.
-                rec.state = if e == trust_message(&rec.dir) {
-                    LeadState::Stopped
-                } else {
-                    LeadState::Dead
+                let (state, e) = match e {
+                    WaitError::NeedsUser(e) => (LeadState::Stopped, e),
+                    WaitError::Failed(e) => (LeadState::Dead, e),
                 };
+                rec.state = state;
                 rec.pid = None;
                 let _ = seat.save(&self.state, rec);
                 Err(e)
             }
         }
-    }
-
-    /// Audits a start or resume that came up: the session, model, effort,
-    /// window and pid (never the prompt's text).
-    pub(super) fn audit_launch(
-        &self,
-        action: &str,
-        rec: &LeadRecord,
-        pid: u32,
-        exit_code: Option<i32>,
-    ) {
-        let mut detail = json!({
-            "pid": pid,
-            "model": rec.model,
-            "effort": rec.effort,
-            "window": rec.window_label,
-            "role_prompt_sha256": rec.role_prompt_sha256,
-        });
-        if action.ends_with("resume") {
-            detail["exit_code"] = json!(exit_code);
-        }
-        self.audit(action, &rec.project, Some(&rec.session_id), "ok", detail);
     }
 
     /// Attaches the session to the current task, if any; a failure is a

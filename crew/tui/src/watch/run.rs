@@ -58,10 +58,7 @@ pub fn sweep(
     let loaded = match config::load(&path) {
         Ok(c) => c,
         Err(problems) => {
-            for p in &problems {
-                let _ = writeln!(err, "{PROGRAM}: {}: {p}", path.display());
-            }
-            let _ = writeln!(err, "{PROGRAM}: crew won't act until crew.toml is fixed");
+            crate::killswitch_cli::print_config_problems(&path, &problems, err);
             return ExitCode::FAILURE;
         }
     };

@@ -34,6 +34,7 @@ pub(crate) fn authorize(command: &Command, actor: lead::Actor) -> Result<(), Str
         | Command::Stop { config, .. }
         | Command::Sweep { config, .. }
         | Command::WatchInstall { config }
+        | Command::Setup(crate::setup::Args { config, .. })
         | Command::Watch { config } => config.is_some(),
         _ => false,
     };
@@ -41,7 +42,9 @@ pub(crate) fn authorize(command: &Command, actor: lead::Actor) -> Result<(), Str
         && matches!(actor, Actor::Lead | Actor::Manager);
     let service = matches!(
         command,
-        Command::WatchInstall { .. } | Command::WatchUninstall
+        Command::WatchInstall { .. }
+            | Command::WatchUninstall
+            | Command::Setup(crate::setup::Args { check: false, .. })
     );
     let verb = if config {
         "--config"

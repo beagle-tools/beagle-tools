@@ -42,6 +42,18 @@ pub struct Window {
     pub closed: bool,
 }
 
+/// What the fake user does at Claude Code's folder-trust prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserAct {
+    /// Clicks "Yes, I trust this folder": `~/.claude.json` records it and
+    /// Claude comes up (its presence file appears).
+    Trust,
+    /// Picks "No, exit": Claude exits 0.
+    Decline,
+    /// Presses Ctrl-C in the terminal running the crew command.
+    Interrupt,
+}
+
 /// Everything the fakes share, plus knobs.
 #[allow(clippy::struct_excessive_bools)] // knobs, one per failure a test switches on
 #[derive(Debug, Default)]
@@ -76,8 +88,19 @@ pub struct World {
     pub claude_fails: bool,
     /// The folder-trust dialog shows on screen.
     pub trust_dialog: bool,
-    /// `~/.claude.json` has not trusted the folder.
+    /// `~/.claude.json` has not trusted the folder: a window opened now
+    /// shows the trust dialog and writes no presence file until trusted.
     pub untrusted: bool,
+    /// The fake user acts after this many `Host::sleep`s.
+    pub user_acts: Option<(u32, UserAct)>,
+    /// Lines crew printed for the user (`Host::notify`).
+    pub notices: Vec<String>,
+    /// Whether crew is catching Ctrl-C now.
+    pub catching: bool,
+    /// Ctrl-C arrived while catching.
+    pub interrupted: bool,
+    /// Presence files of Claudes still at the trust dialog.
+    pub pending_presences: Vec<Presence>,
     /// `/exit` does nothing.
     pub ignores_exit: bool,
     /// SIGTERM does nothing.
@@ -208,6 +231,49 @@ impl World {
 }
 
 impl World {
+    /// A new Claude's presence file; like Claude Code, none while the
+    /// trust dialog shows (it appears when the user trusts the folder).
+    pub(crate) fn add_presence(&mut self, p: Presence) {
+        if self.untrusted || self.trust_dialog {
+            self.pending_presences.push(p);
+        } else {
+            self.presences.push(p);
+        }
+    }
+
+    /// Crew starts or stops catching Ctrl-C.
+    pub(crate) fn catch(&mut self, on: bool) {
+        self.catching = on;
+        if on {
+            self.interrupted = false;
+        }
+    }
+
+    /// The fake user's act, when its time has come (called on each sleep).
+    pub(crate) fn tick_user(&mut self) {
+        let Some((n, act)) = self.user_acts else {
+            return;
+        };
+        if n > 0 {
+            self.user_acts = Some((n - 1, act));
+            return;
+        }
+        self.user_acts = None;
+        match act {
+            UserAct::Trust => {
+                (self.untrusted, self.trust_dialog) = (false, false);
+                let up = std::mem::take(&mut self.pending_presences);
+                self.presences.extend(up);
+            }
+            UserAct::Decline => {
+                for p in std::mem::take(&mut self.pending_presences) {
+                    self.end(p.pid, 0);
+                }
+            }
+            UserAct::Interrupt => self.interrupted = self.catching,
+        }
+    }
+
     /// Run `id` stops with `reason` at its current attempt (`state.json`
     /// as the sandbox leaves it after teardown).
     pub fn sandbox_stops(&mut self, id: &str, reason: &str, detail: &str) {

@@ -713,9 +713,7 @@ window labelled with its current task. Models, folders, brains and limits
 come from `~/.config/beagle/crew.toml`. One-time setup, then daily use:
 
 ```sh
-beagle crew config check                 # after writing ~/.config/beagle/crew.toml
-cd ~/code/alpha && claude                # once per project folder: accept "trust this folder", /exit
-beagle crew watch install                # the watcher (launchd): labels, crash resume, retire, worker stops
+beagle crew setup                        # once: crew.toml (starter), skill, gitleaks, watcher, folder trust (you click)
 beagle crew manager                      # the chat; ask it "what's going on?" or "start a lead for alpha"
 beagle crew                              # the same status in a terminal: leads, tasks, Waiting on you
 beagle crew stop --all                   # the kill switch; beagle crew unstop to allow starts again
@@ -726,8 +724,8 @@ Anything risky a lead wants, Claude Code asks in that lead's window: answer
 there (`beagle crew lead alpha` focuses it). A block reaches the phone like
 any scout block. Leads write brain notes only through crew (it needs
 `gitleaks`), and run sandboxed workers only through `beagle crew worker`.
-In a chat crew didn't start, the `/crew` skill (`scripts/skills/install.sh
-crew` from a checkout) makes it the manager. Details:
+In a chat crew didn't start, the `/crew` skill (`beagle crew skill
+install`, also done by `beagle crew setup`) makes it the manager. Details:
 [`crew/README.md`](../crew/README.md).
 
 ### Hand an incident to the agent and hear back

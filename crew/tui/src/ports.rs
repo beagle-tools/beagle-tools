@@ -123,6 +123,15 @@ pub trait Host {
     /// Whether Claude Code has accepted its folder-trust dialog for
     /// `real_dir` (or a folder above it) in `~/.claude.json`.
     fn folder_trusted(&self, real_dir: &Path) -> bool;
+    /// Prints one line for the person running this command while it waits
+    /// on them (stderr), e.g. to click Claude Code's trust prompt.
+    fn notify(&self, line: &str);
+    /// Starts (`true`) or ends (`false`) catching Ctrl-C, SIGTERM and
+    /// SIGHUP: while on they only set [`Host::interrupted`], so a wait can
+    /// close its window before exiting; while off they act as usual.
+    fn catch_interrupts(&self, on: bool);
+    /// Whether one of those signals arrived since catching started.
+    fn interrupted(&self) -> bool;
     /// The version `claude --version` prints.
     fn claude_version(&self, claude: &Path) -> Option<String>;
     /// The `beagle` binary this crew runs as (absolute), which crew pins

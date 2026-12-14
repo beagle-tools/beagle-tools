@@ -110,6 +110,8 @@ pub(crate) enum Command {
     WatchStatus,
     /// `worker run|resume …`: a lead's sandboxed workers.
     Worker(crate::worker::cli::Worker),
+    /// `setup [--check]`: check (and fix) everything before the first run.
+    Setup(crate::setup::Args),
     /// `brain write|ls|show …`: a lead's brain writes and reads.
     Brain(crate::brain::cli::Brain),
     /// `skill install|status`: the `/crew` skill in `~/.claude/skills`.
@@ -151,6 +153,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         }),
         ["audit", ..] => audit(&args[1..]),
         ["sweep", ..] => sweep(&args[1..]),
+        ["setup", ..] => crate::setup::parse(&args[1..]),
         ["worker", ..] => crate::worker::cli::parse(&args[1..]),
         ["brain", ..] => crate::brain::cli::parse(&args[1..]),
         ["skill", ..] => crate::skill::parse(&args[1..]),
@@ -364,7 +367,7 @@ fn sweep(rest: &[OsString]) -> Result<Command, String> {
 }
 
 /// `--config P` plus the boolean `switches`; nothing else.
-fn flags_with_config(
+pub(crate) fn flags_with_config(
     verb: &str,
     rest: &[OsString],
     switches: &mut [(&str, &mut bool)],

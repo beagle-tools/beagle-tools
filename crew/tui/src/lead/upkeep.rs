@@ -180,6 +180,9 @@ impl Crew<'_> {
                  `beagle crew lead {project}` resumes it"
             )));
         }
+        if let Some(stopped) = self.refuse_untrusted(&mut rec, exit)? {
+            return Ok(stopped);
+        }
         match self.resume(rec, &scout, exit) {
             Ok(lines) => Ok(Recovery::Resumed(lines)),
             Err(e) => {
@@ -199,6 +202,33 @@ impl Crew<'_> {
                 )))
             }
         }
+    }
+
+    /// A dead lead in a folder Claude Code doesn't trust: only the user
+    /// can trust it, so it is marked stopped (never retried) and reported.
+    fn refuse_untrusted(
+        &self,
+        rec: &mut LeadRecord,
+        exit: Option<i32>,
+    ) -> Result<Option<Recovery>, String> {
+        if self.waits_for_trust() || self.host.folder_trusted(&rec.dir) {
+            return Ok(None);
+        }
+        rec.state = LeadState::Stopped;
+        rec.pid = None;
+        self.state.write_lead(rec)?;
+        let project = rec.project.clone();
+        let why = super::window::trust_message(&rec.dir, &super::trust::again_command(&project));
+        self.audit(
+            "lead.resume",
+            &project,
+            Some(&rec.session_id),
+            "error",
+            serde_json::json!({ "error": why, "exit_code": exit }),
+        );
+        Ok(Some(Recovery::Stopped(format!(
+            "{project}: not resumed: {why}"
+        ))))
     }
 
     /// Why an automatic resume may not happen, and the limit behind it

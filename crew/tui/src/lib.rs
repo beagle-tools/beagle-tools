@@ -19,6 +19,7 @@
 //! brain write ──▶ lead::Crew::brain_write (brain/: own clone, lock, re-apply, gitleaks, push, outbox)
 //! brain ls|show ──▶ lead::Crew::brain_read (brain/read.rs: the same clone and lock, fetched first)
 //! watch install|uninstall|status ──▶ watch::service (launchd com.beagle.crew.watch)
+//! setup [--check] ──▶ setup::Setup::run (config, claude, beagle, skill, gitleaks, Rex, watcher, trust)
 //! skill install|status ──▶ skill (the embedded skills/crew → ~/.claude/skills/crew)
 //! ```
 
@@ -36,6 +37,7 @@ pub mod ports;
 pub mod prompts;
 pub mod rules;
 pub mod sandbox_plan;
+pub mod setup;
 pub mod skill;
 pub mod state;
 pub mod status;
@@ -63,6 +65,12 @@ const PROGRAM: &str = "beagle crew";
 const HELP: &str = "\
 beagle crew — one manager chat, a lead per scout project, and workers.
 
+  beagle crew setup [--check] [--config PATH]
+      start here: checks crew.toml (offers a starter), claude, beagle, the
+      /crew skill, gitleaks, Rex, the watcher and Claude Code's trust of
+      every crew folder, fixing each after asking (trust: Claude's own
+      prompt in a window, for you to click); --check only reports, exit 1
+      while anything is left
   beagle crew [status] [--json] [--config PATH]
       every open scout project: its lead (alive, dead, stopped, retired,
       none), current task, status, and last log line with its age; then
@@ -241,6 +249,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Command::Ready { project } => killswitch_cli::ready(&project, &mut out, &mut err),
         Command::Worker(w) => worker::cli::run(&w, &mut out, &mut err),
         Command::Brain(b) => brain::cli::run(&b, &mut out, &mut err),
+        Command::Setup(a) => setup::run_cli(a.check, a.config, &mut err),
         Command::Skill(s) => skill::run(s, &mut out, &mut err),
     }
 }
@@ -263,10 +272,7 @@ fn lifecycle(
     let loaded = match config::load(&path) {
         Ok(c) => c,
         Err(problems) => {
-            for p in &problems {
-                let _ = writeln!(err, "{PROGRAM}: {}: {p}", path.display());
-            }
-            let _ = writeln!(err, "{PROGRAM}: crew won't act until crew.toml is fixed");
+            killswitch_cli::print_config_problems(&path, &problems, err);
             killswitch_cli::audit_invalid_config(&path, &problems);
             return ExitCode::FAILURE;
         }
