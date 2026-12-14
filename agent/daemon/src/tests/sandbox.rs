@@ -86,9 +86,9 @@ fn the_plan_is_written_from_the_manifest_with_params_filled_in() {
     };
     let plan = render(&spec, &run, &src).unwrap();
     for want in [
-        "+++\ntitle = \"fix\"\ncreated = \"2026-12-14T00:00:00Z\"\nmodel = \"sonnet\"\neffort = \"high\"\ntoolchains = [\"rust\"]\nlogin = \"octocat\"\n+++\n",
+        "+++\ntitle = \"fix\"\ncreated = \"2026-12-14T00:00:00Z\"\nmodel = \"sonnet\"\neffort = \"high\"\ntoolchains = [\"rust\"]\n+++\n",
         "## Goal\n\nFix ABC-1 so the client retries 503s.\n",
-        "## Repo\n\nacme/widgets, base main\n",
+        "## Repo\n\nacme/widgets, base main, as octocat\n",
         "- Started by agentd: step `acme/fix`, run `fix-1`.\n",
         "- Param `ticket`: `ABC-1`\n",
         "- Tests use the fake server.\n",
@@ -119,7 +119,46 @@ fn defaults_fill_the_optional_sections() {
     assert!(plan.contains("## Network\n\ndefaults only\n"), "{plan}");
     assert!(plan.contains("## Budget\n\nthe defaults\n"), "{plan}");
     assert!(!plan.contains("model ="), "{plan}");
-    assert!(!plan.contains("login ="), "{plan}");
+    assert!(!plan.contains("login"), "{plan}");
+    assert!(
+        plan.contains("## Repo\n\nacme/widgets, base main\n"),
+        "{plan}"
+    );
+}
+
+/// The plan `beagle sandbox` is checked against: `sandbox/tui` runs
+/// `plan check` on this file and reads its login, so the two sides can't
+/// drift apart (a login agentd writes where the sandbox never reads it
+/// would silently run as the default login).
+const RENDERED: &str = include_str!("fixtures/sandbox-plan.md");
+
+#[test]
+fn a_plan_with_a_login_branches_and_an_author_renders_as_the_sandbox_reads_it() {
+    let spec = spec(
+        "title: fix-{{ticket}}\n\
+         repo: acme/widgets\n\
+         goal: Fix {{ticket}}.\n\
+         done_when: ['`cargo test`']\n\
+         prs:\n\
+         \x20 - '01-retry: retry with backoff'\n\
+         \x20 - pr: '02-docs: document it'\n\
+         \x20   branch: docs/{{ticket}}\n\
+         login: octocat\n\
+         branch_prefix: fix/{{ticket}}\n\
+         author: Pat Doe <pat@example.com>\n",
+    );
+    let src = Sources {
+        model: None,
+        prompt: None,
+        parent_dir: None,
+        now: "2026-12-14T00:00:00Z".to_owned(),
+    };
+    let params = Some(r#"{"ticket":"abc-1"}"#);
+    let plan = render(&spec, &run(params, None), &src).unwrap();
+    assert_eq!(
+        plan, RENDERED,
+        "update fixtures/sandbox-plan.md to:\n{plan}"
+    );
 }
 
 #[test]

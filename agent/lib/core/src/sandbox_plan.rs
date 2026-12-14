@@ -10,7 +10,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::params::ParamSpec;
+
+mod fields;
 use crate::types::{Isolation, Runner};
+use fields::{check_branch, check_input, is_author};
+pub use fields::{is_login, is_repo};
 
 /// The toolchains the sandbox's toolchains image offers today. A newer
 /// sandbox may add more; `beagle sandbox plan check` has the final word.
@@ -52,8 +56,9 @@ pub struct SandboxPlan {
     /// `## Stop when`: cases where it stops and asks (`agent_blocked`).
     #[serde(default)]
     pub stop_when: Vec<String>,
-    /// `## PRs`: the stack, `01-slug: what it holds`, in order.
-    pub prs: Vec<String>,
+    /// `## PRs`: the stack, `01-slug: what it holds`, in order; an entry
+    /// may name its own branch (`{pr: ..., branch: ...}`).
+    pub prs: Vec<PrEntry>,
     /// `## Network`: hosts beyond the sandbox's defaults.
     #[serde(default)]
     pub network: Vec<String>,
@@ -73,12 +78,65 @@ pub struct SandboxPlan {
     /// several. `None` = the sandbox's default login (or its GitHub App).
     #[serde(default)]
     pub login: Option<String>,
+    /// Stack branches are `<branch_prefix>/NN-slug` instead of the
+    /// sandbox's `sandbox/<id>/NN-slug`.
+    #[serde(default)]
+    pub branch_prefix: Option<String>,
+    /// Who the run's commits are by, `Name <email>`. Default: the login's
+    /// GitHub profile name and noreply email.
+    #[serde(default)]
+    pub author: Option<String>,
     /// Files the step before this one wrote to its data dir
     /// (`$AGENTD_PARENT_DATA_DIR`), inlined into `## Context`. This is how
     /// tracker or MCP data fetched on the host reaches the sandbox, which
     /// has no MCP servers and no tokens for them.
     #[serde(default)]
     pub inputs: Vec<String>,
+}
+
+/// One `plan.prs` entry: a line `01-slug: what it holds`, or that line
+/// with the branch its PR goes on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PrEntry {
+    /// `01-slug: what it holds`, on the default branch.
+    Line(String),
+    /// `{pr: "01-slug: what it holds", branch: "fix/retry"}`.
+    Named(NamedPr),
+}
+
+/// A `plan.prs` entry that names its own branch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamedPr {
+    /// `01-slug: what it holds`.
+    pub pr: String,
+    /// The branch the PR goes on, instead of the prefix or the default.
+    pub branch: String,
+}
+
+impl PrEntry {
+    /// The `01-slug: what it holds` line.
+    pub fn line(&self) -> &str {
+        match self {
+            Self::Line(l) => l,
+            Self::Named(n) => &n.pr,
+        }
+    }
+
+    /// The branch it names, if any.
+    pub fn branch(&self) -> Option<&str> {
+        match self {
+            Self::Line(_) => None,
+            Self::Named(n) => Some(&n.branch),
+        }
+    }
+}
+
+impl From<&str> for PrEntry {
+    fn from(line: &str) -> Self {
+        Self::Line(line.to_owned())
+    }
 }
 
 /// `timeout_minutes` when the manifest gives none: 30 for most runners,
@@ -122,13 +180,18 @@ impl SandboxPlan {
         all.extend(self.title.as_deref());
         all.extend(self.budget.as_deref());
         all.extend(self.login.as_deref());
+        all.extend(self.branch_prefix.as_deref());
+        all.extend(self.author.as_deref());
+        for pr in &self.prs {
+            all.push(pr.line());
+            all.extend(pr.branch());
+        }
         for list in [
             &self.context,
             &self.done_when,
             &self.may,
             &self.may_not,
             &self.stop_when,
-            &self.prs,
             &self.network,
             &self.inputs,
         ] {
@@ -182,6 +245,16 @@ impl SandboxPlan {
                 return Err(format!("plan.login is not a GitHub login: {login:?}"));
             }
         }
+        if let Some(author) = &self.author {
+            if !author.contains("{{") && !is_author(author) {
+                return Err(format!(
+                    "plan.author must be \"Name <email>\", got {author:?}"
+                ));
+            }
+        }
+        if let Some(prefix) = &self.branch_prefix {
+            check_branch("plan.branch_prefix", prefix, &self.base)?;
+        }
         for input in &self.inputs {
             check_input(input)?;
         }
@@ -192,7 +265,9 @@ impl SandboxPlan {
         if self.prs.is_empty() {
             return Err("plan.prs needs at least one `01-slug: what it holds`".to_owned());
         }
-        for (i, line) in self.prs.iter().enumerate() {
+        let mut named: Vec<&str> = Vec::new();
+        for (i, entry) in self.prs.iter().enumerate() {
+            let line = entry.line();
             let want = format!("{:02}-", i + 1);
             let ok = line.starts_with(&want)
                 && line
@@ -202,6 +277,15 @@ impl SandboxPlan {
                 return Err(format!(
                     "plan.prs[{i}] must read `{want}slug: what it holds`, got {line:?}"
                 ));
+            }
+            if let Some(branch) = entry.branch() {
+                check_branch(&format!("plan.prs[{i}].branch"), branch, &self.base)?;
+                if named.contains(&branch) {
+                    return Err(format!(
+                        "plan.prs[{i}].branch: two PRs on branch {branch:?}; give each its own"
+                    ));
+                }
+                named.push(branch);
             }
         }
         Ok(())
@@ -263,42 +347,6 @@ pub fn substitute(text: &str, lookup: &dyn Fn(&str) -> Option<String>) -> Result
     }
     out.push_str(rest);
     Ok(out)
-}
-
-/// `owner/name` with GitHub's characters.
-pub fn is_repo(text: &str) -> bool {
-    let ok = |s: &str| {
-        !s.is_empty()
-            && s.chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-    };
-    matches!(text.split_once('/'), Some((owner, name)) if ok(owner) && ok(name))
-}
-
-/// A GitHub login: letters, digits and single interior dashes.
-pub fn is_login(text: &str) -> bool {
-    !text.is_empty()
-        && text.len() <= 39
-        && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-        && !text.starts_with('-')
-        && !text.ends_with('-')
-        && !text.contains("--")
-}
-
-/// An input is a plain file name in the parent's data dir: no paths.
-fn check_input(name: &str) -> Result<(), String> {
-    let ok = !name.is_empty()
-        && !name.starts_with('.')
-        && !name.contains('/')
-        && !name.contains('\\')
-        && !name.contains("{{");
-    if ok {
-        Ok(())
-    } else {
-        Err(format!(
-            "plan.inputs: {name:?} must be a file name in the parent step's data dir (no paths)"
-        ))
-    }
 }
 
 #[cfg(test)]

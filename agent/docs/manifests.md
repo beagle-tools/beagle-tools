@@ -204,6 +204,7 @@ plan:
   budget: 2h, 15 iterations, $10   # default: the sandbox's
   toolchains: [rust]            # also browser: true, effort: high
   inputs: [context.md]          # files from the step before
+  # Optional: login, branch_prefix, author, a PR's own branch (below).
 ```
 
 At spawn, agentd writes `<data dir>/plan.md` from `plan:` (the sections of
@@ -219,9 +220,30 @@ fetched reaches the box, which has no MCP servers and no tokens for them.
 A missing param or input fails the run before anything starts, with an
 `ERROR sandbox:` line saying which.
 
-`login:` names the stored GitHub login the run uses, written as the plan's
-`login` frontmatter key. It needs a sandbox that keeps several logins;
-until then the sandbox ignores it and uses its one login (or its App).
+How the work looks on GitHub, all optional (each may use a `{{param}}`):
+
+```yaml
+plan:
+  login: your-login             # a stored login: `## Repo` ends `, as your-login`
+  branch_prefix: fix/{{ticket}} # branches fix/{{ticket}}/NN-slug, not sandbox/<id>/NN-slug
+  author: Your Name <you@example.com>   # commit author; default: the login's profile
+  prs:
+    - "01-retry: retry with backoff"                    # on the prefix's branch
+    - {pr: "02-docs: document it", branch: docs/retry}  # exactly docs/retry
+```
+
+`login:` names one of the logins stored with
+`beagle sandbox auth set-github-user`; without it the run uses the
+sandbox's default login (or its App). A branch is never the base, `main`
+or `master`, and no two PRs share one. These become the plan's `as <login>`,
+`branch_prefix` and `author` frontmatter, and `-> branch <name>` on its
+`## PRs` lines ([the sandbox's README](../../sandbox/README.md#the-draft-pr-stack)).
+agentd checks their shape when the manifest loads; `beagle sandbox plan
+check` has the final word when the run starts.
+
+[`examples/sandboxed`](../examples/sandboxed/) is a whole job built this
+way: a host script writes `context.md`, then a sandbox step reads it as an
+input (`beagle agent examples install sandboxed`).
 
 The sandbox's first line, `sandbox <id>: <run folder>`, links the run:
 `<data dir>/sandbox-run` holds the id and `<data dir>/sandbox` points at

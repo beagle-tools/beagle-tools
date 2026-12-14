@@ -1,0 +1,44 @@
+kind: Agent
+name: issue-fix-sandbox
+# The code-changing step, as one `beagle sandbox` run: Claude in a locked
+# container with its own GitHub login and a proxy allowlist, nothing of
+# yours mounted. agentd writes the sandbox plan from `plan:` below (every
+# {{param}} filled in, context.md from issue-fix inlined) and records the
+# run like any other step, with the sandbox's stop reason on failure.
+runner: sandbox
+workdir: ~
+prompt: prompts/issue-fix.md
+params:
+  - name: repo
+    required: false
+    default: acme/widgets
+    description: "owner/name of the repo"
+  - name: issue
+    required: true
+    description: "the issue number"
+plan:
+  title: issue-{{issue}}
+  repo: "{{repo}}"
+  base: main
+  goal: >-
+    Issue #{{issue}} in {{repo}} is fixed as context.md describes, with a
+    test that fails without the fix, in one draft PR.
+  context: ["context.md below is the issue as the host step read it."]
+  done_when:
+    - The new test fails without the fix and passes with it
+    - The repo's own tests and linters pass
+  may_not: ["Add new dependencies"]
+  stop_when: ["The issue is unclear or needs a decision from the maintainers"]
+  prs: ["01-fix: the fix and its test"]
+  budget: 1h, 10 iterations, $5
+  inputs: [context.md]
+  # Optional (see agent/docs/manifests.md, "Sandbox steps"):
+  # login: your-login                 # a stored login other than the default
+  # branch_prefix: fix/issue-{{issue}}
+  # author: Your Name <you@example.com>
+  # toolchains: [rust]                # what the repo builds with
+# The sandbox's default budget is 4h; this plan's is 1h, so 90 minutes
+# leaves room for its checkpoint and teardown.
+timeout_minutes: 90
+notify: all
+entrypoint: false

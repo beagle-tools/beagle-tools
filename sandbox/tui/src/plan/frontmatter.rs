@@ -12,12 +12,25 @@ pub const TOOLCHAINS: &[&str] = &["go", "pnpm", "python", "rust", "terraform"];
 /// The levels `effort` takes: what `claude --effort` accepts.
 pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
+/// Every key the frontmatter takes. Any other is refused, so a misspelt
+/// or misplaced setting never runs silently with the default instead.
+pub const KEYS: &[&str] = &[
+    "title",
+    "created",
+    "browser",
+    "toolchains",
+    "model",
+    "effort",
+    "branch_prefix",
+    "author",
+];
+
 /// The longest `model` taken.
 const MODEL_MAX: usize = 200;
 
-/// The frontmatter must parse as TOML and give the plan a `title`; an
-/// optional `browser` must be a boolean, and an optional `toolchains` a
-/// list of [`TOOLCHAINS`].
+/// The frontmatter must parse as TOML, give the plan a `title` and hold
+/// only [`KEYS`]; an optional `browser` must be a boolean, and an optional
+/// `toolchains` a list of [`TOOLCHAINS`].
 pub(super) fn problems(frontmatter: Option<&str>) -> Vec<Problem> {
     let Some(source) = frontmatter else {
         return vec![Problem::at(
@@ -35,6 +48,12 @@ pub(super) fn problems(frontmatter: Option<&str>) -> Vec<Problem> {
         }
     };
     let mut problems = title_problems(&table);
+    problems.extend(
+        table
+            .keys()
+            .filter(|k| !KEYS.contains(&k.as_str()))
+            .map(|k| Problem::at(1, unknown_key(k))),
+    );
     match table.get("browser") {
         None | Some(toml::Value::Boolean(_)) => {}
         Some(_) => problems.push(Problem::at(
@@ -62,6 +81,20 @@ pub(super) fn problems(frontmatter: Option<&str>) -> Vec<Problem> {
         ));
     }
     problems
+}
+
+/// Why `key` is refused. `login` gets where the login does go.
+fn unknown_key(key: &str) -> String {
+    if key == "login" {
+        return "frontmatter: `login` is not a frontmatter key; name the login at the end of `## Repo` (`your-user/your-repo, base main, as <login>`)".to_owned();
+    }
+    format!(
+        "frontmatter: unknown key `{key}`; it takes {}",
+        KEYS.iter()
+            .map(|k| format!("`{k}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
 }
 
 /// Who the run's commits are by, from the plan's `author`.

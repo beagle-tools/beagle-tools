@@ -64,8 +64,11 @@ fn embeds_every_file() {
 }
 
 #[test]
-fn lists_four_examples_with_descriptions() {
-    assert_eq!(names(), ["baseline", "demo", "pr-review", "recap"]);
+fn lists_five_examples_with_descriptions() {
+    assert_eq!(
+        names(),
+        ["baseline", "demo", "pr-review", "recap", "sandboxed"]
+    );
     for name in names() {
         assert!(!description(name).is_empty(), "{name} has no description");
     }
@@ -129,7 +132,8 @@ fn rejects_an_unknown_name() {
     let rig = Rig::new();
     let err = install_into("nope", false, &rig.target()).unwrap_err();
     assert!(
-        err.to_string().contains("baseline, demo, pr-review, recap"),
+        err.to_string()
+            .contains("baseline, demo, pr-review, recap, sandboxed"),
         "{err}"
     );
     assert!(!rig.manifests.join("nope").exists());
@@ -143,8 +147,8 @@ fn every_installed_example_loads_cleanly() {
     }
     let outcome = agent_core::manifest::load_root(&rig.manifests).unwrap();
     assert!(outcome.issues.is_empty(), "{:?}", outcome.issues);
-    assert_eq!(outcome.projects.len(), 4);
-    for job in ["recap/recap", "pr-review/pr-review"] {
+    assert_eq!(outcome.projects.len(), 5);
+    for job in ["recap/recap", "pr-review/pr-review", "sandboxed/issue-fix"] {
         assert!(
             outcome.agents.iter().any(|a| a.qualified_name() == job),
             "{job} did not load"

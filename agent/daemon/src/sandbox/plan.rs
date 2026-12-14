@@ -1,5 +1,6 @@
 //! Rendering a `runner: sandbox` agent's `plan:` as the Markdown plan
 //! `beagle sandbox run` reads: TOML frontmatter, then the ten sections.
+//! The login is not frontmatter: it ends the Repo line (`…, as <login>`).
 //!
 //! Pure apart from reading the prompt and input files, so every shape is
 //! tested without podman. The text the plan inlines (the step's prompt and
@@ -57,7 +58,12 @@ pub(crate) fn render(spec: &AgentSpec, run: &Run, src: &Sources<'_>) -> Result<S
 
     let mut out = frontmatter(spec, plan, src, &fill)?;
     section(&mut out, "Goal", &fill(&plan.goal)?);
-    let repo = format!("{}, base {}", fill(&plan.repo)?, fill(&plan.base)?);
+    // The login goes on the Repo line (`…, as <login>`): that is where
+    // `beagle sandbox` reads it, and its frontmatter takes no `login`.
+    let mut repo = format!("{}, base {}", fill(&plan.repo)?, fill(&plan.base)?);
+    if let Some(login) = &plan.login {
+        let _ = write!(repo, ", as {}", fill(login)?);
+    }
     section(&mut out, "Repo", &repo);
     section(
         &mut out,
@@ -72,10 +78,14 @@ pub(crate) fn render(spec: &AgentSpec, run: &Run, src: &Sources<'_>) -> Result<S
     section(&mut out, "May", &bullets(&fill_all(&plan.may)?));
     section(&mut out, "May not", &bullets(&fill_all(&plan.may_not)?));
     section(&mut out, "Stop when", &bullets(&fill_all(&plan.stop_when)?));
-    let prs: Vec<String> = fill_all(&plan.prs)?
-        .iter()
-        .map(|p| format!("- {p}"))
-        .collect();
+    let mut prs = Vec::new();
+    for entry in &plan.prs {
+        let mut line = format!("- {}", fill(entry.line())?);
+        if let Some(branch) = entry.branch() {
+            let _ = write!(line, " -> branch {}", fill(branch)?);
+        }
+        prs.push(line);
+    }
     section(&mut out, "PRs", &prs.join("\n"));
     let network = fill_all(&plan.network)?;
     let network = if network.is_empty() {
@@ -118,8 +128,11 @@ fn frontmatter(
         let list: Vec<String> = plan.toolchains.iter().map(|t| toml_str(t)).collect();
         let _ = writeln!(out, "toolchains = [{}]", list.join(", "));
     }
-    if let Some(login) = &plan.login {
-        let _ = writeln!(out, "login = {}", toml_str(&fill(login)?));
+    if let Some(prefix) = &plan.branch_prefix {
+        let _ = writeln!(out, "branch_prefix = {}", toml_str(&fill(prefix)?));
+    }
+    if let Some(author) = &plan.author {
+        let _ = writeln!(out, "author = {}", toml_str(&fill(author)?));
     }
     out.push_str("+++\n");
     Ok(out)

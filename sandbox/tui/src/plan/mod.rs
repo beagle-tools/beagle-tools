@@ -229,3 +229,5 @@ mod tests_branches;
 mod tests_claude;
 #[cfg(test)]
 mod tests_decisions;
+#[cfg(test)]
+mod tests_frontmatter_keys;

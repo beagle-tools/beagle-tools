@@ -286,6 +286,14 @@ pub(crate) fn next_steps(name: &str, dest: &str, ctl: &str, daemon_up: bool) -> 
          To review right after `beagle tandem add`, set in ~/.config/beagle/tandem.toml:\n  \
          kick = [\"beagle\", \"agent\", \"run\", \"pr-review/pr-review\"]\n"
             .to_owned()
+    } else if name == "sandboxed" {
+        steps.push((
+            format!("{ctl} -j issue-fix -p repo=<owner/name>,issue=<n>"),
+            "fix one issue in a draft PR, inside `beagle sandbox`".to_owned(),
+        ));
+        "Set up `beagle sandbox` first (sandbox/README.md); its GitHub login must be\n\
+         able to push to the repo. acme/widgets is a placeholder default.\n"
+            .to_owned()
     } else {
         steps.push((
             format!("{ctl} -j <job>"),

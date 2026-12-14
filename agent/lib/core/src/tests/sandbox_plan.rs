@@ -56,11 +56,11 @@ fn done_when_and_prs_must_be_filled_and_numbered_in_order() {
     assert!(p.validate(&[]).unwrap_err().contains("plan.prs"));
 
     let mut p = plan();
-    p.prs = vec!["01-a: one".to_owned(), "03-c: three".to_owned()];
+    p.prs = vec!["01-a: one".into(), "03-c: three".into()];
     assert!(p.validate(&[]).unwrap_err().contains("plan.prs[1]"));
 
     let mut p = plan();
-    p.prs = vec!["01-: nothing".to_owned()];
+    p.prs = vec!["01-: nothing".into()];
     assert!(p.validate(&[]).is_err());
 }
 
@@ -79,6 +79,68 @@ fn toolchains_effort_and_login_are_checked() {
     assert!(p.validate(&[]).unwrap_err().contains("login"));
     p.login = Some("octo-cat".to_owned());
     p.validate(&[]).unwrap();
+}
+
+#[test]
+fn branches_and_author_are_read_and_checked() {
+    let p: SandboxPlan = serde_yaml::from_str(
+        "repo: acme/widgets\n\
+         goal: g\n\
+         done_when: [x]\n\
+         branch_prefix: fix/retry\n\
+         author: Pat Doe <pat@example.com>\n\
+         prs:\n\
+         \x20 - '01-a: one'\n\
+         \x20 - {pr: '02-b: two', branch: 'docs/{{ticket}}'}\n",
+    )
+    .unwrap();
+    assert_eq!(p.prs[0].branch(), None);
+    assert_eq!(p.prs[1].line(), "02-b: two");
+    assert_eq!(p.prs[1].branch(), Some("docs/{{ticket}}"));
+    p.validate(&[]).unwrap();
+    let err = p.validate(&[param("other")]).unwrap_err();
+    assert!(err.contains("ticket"), "{err}");
+
+    for (prefix, says) in [
+        ("main", "main branch"),
+        ("a b", "plain branch"),
+        ("refs/x", "plain"),
+    ] {
+        let mut q = p.clone();
+        q.branch_prefix = Some(prefix.to_owned());
+        assert!(q.validate(&[]).unwrap_err().contains(says), "{prefix}");
+    }
+    let mut q = p.clone();
+    q.prs[1] = PrEntry::Named(NamedPr {
+        pr: "02-b: two".to_owned(),
+        branch: "master".to_owned(),
+    });
+    assert!(q.validate(&[]).unwrap_err().contains("plan.prs[1].branch"));
+    q.prs = vec![
+        PrEntry::Named(NamedPr {
+            pr: "01-a: one".to_owned(),
+            branch: "x/y".to_owned(),
+        }),
+        PrEntry::Named(NamedPr {
+            pr: "02-b: two".to_owned(),
+            branch: "x/y".to_owned(),
+        }),
+    ];
+    assert!(q.validate(&[]).unwrap_err().contains("two PRs"));
+
+    for bad in [
+        "Pat Doe",
+        "<pat@example.com>",
+        "Pat <pat>",
+        "Pat <a b@example.com>",
+    ] {
+        let mut q = p.clone();
+        q.author = Some(bad.to_owned());
+        assert!(
+            q.validate(&[]).unwrap_err().contains("plan.author"),
+            "{bad}"
+        );
+    }
 }
 
 #[test]
