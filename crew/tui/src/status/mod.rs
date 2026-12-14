@@ -10,7 +10,7 @@
 //!            ──▶ Status ──▶ render::table (people) | render::json (the manager)
 //! ```
 
-mod log;
+pub(crate) mod log;
 pub mod render;
 
 use std::path::Path;
@@ -126,6 +126,12 @@ const LOG_TAIL: u64 = 256 * 1024;
 impl Crew<'_> {
     /// Builds the report.
     pub fn status(&self) -> Result<Status, String> {
+        self.status_rows().map(|(status, _)| status)
+    }
+
+    /// The report, and scout's rows for the open projects in it (so a
+    /// caller needing more of each project doesn't run scout twice).
+    pub fn status_rows(&self) -> Result<(Status, Vec<ScoutRow>), String> {
         let now = self.host.now();
         let mut warnings = Vec::new();
         let manager = match self.state.read_manager() {
@@ -137,7 +143,13 @@ impl Crew<'_> {
         };
         let mut projects = Vec::new();
         let mut waiting_on_you = Vec::new();
-        for row in self.scout.list()?.into_iter().filter(|r| !r.is_closed()) {
+        let rows: Vec<ScoutRow> = self
+            .scout
+            .list()?
+            .into_iter()
+            .filter(|r| !r.is_closed())
+            .collect();
+        for row in &rows {
             let rec = self.state.read_lead(&row.id).unwrap_or_else(|e| {
                 warnings.push(e);
                 None
@@ -148,7 +160,7 @@ impl Crew<'_> {
                 let asked = log::block_reason(&lines, id);
                 waiting_on_you.push(Waiting {
                     project: row.id.clone(),
-                    task: task_view(&row, id),
+                    task: task_view(row, id),
                     question: asked.map(|l| log::reason(l).to_owned()),
                     asked: asked.map(|l| l.view(now)),
                     lead: lead.state,
@@ -162,7 +174,7 @@ impl Crew<'_> {
                     .chain(&row.waiting)
                     .map(String::as_str),
             )
-            .map(|id| task_view(&row, id));
+            .map(|id| task_view(row, id));
             projects.push(ProjectRow {
                 project: row.id.clone(),
                 title: names::clean(&row.title, 200),
@@ -174,13 +186,14 @@ impl Crew<'_> {
                 last_log: lines.last().map(|l| l.view(now)),
             });
         }
-        Ok(Status {
+        let status = Status {
             note: NOTE,
             manager,
             projects,
             waiting_on_you,
             warnings,
-        })
+        };
+        Ok((status, rows))
     }
 
     fn seat_view(&self, rec: Option<&LeadRecord>) -> SeatView {
@@ -216,6 +229,28 @@ impl Crew<'_> {
     }
 }
 
+/// The config at `path`, or the defaults and one line on what is wrong
+/// with it: for the commands that read only scout and crew state (status,
+/// the TUI), which work without a valid crew.toml.
+pub fn load_config(path: &Path) -> (crate::config::Config, Option<String>) {
+    match crate::config::load(path) {
+        Ok(c) => (c, None),
+        Err(p) => (
+            crate::config::Config::default(),
+            Some(format!(
+                "{}: {}{}; `beagle crew config check` lists every problem",
+                path.display(),
+                p.first().map_or("invalid", String::as_str),
+                if p.len() > 1 {
+                    format!(" (and {} more)", p.len() - 1)
+                } else {
+                    String::new()
+                }
+            )),
+        ),
+    }
+}
+
 /// Where the user answers a blocked task of `project`.
 fn go_to(project: &str, lead: &SeatView) -> String {
     match (lead.state, &lead.window) {
@@ -244,9 +279,16 @@ fn task_view(row: &ScoutRow, id: &str) -> TaskView {
 
 /// `title` from a task file's `+++` front matter.
 fn task_title(path: &Path) -> Option<String> {
+    front_matter(path)?
+        .get("title")?
+        .as_str()
+        .map(|t| names::clean(t, 200))
+}
+
+/// A scout file's `+++` TOML front matter.
+pub(crate) fn front_matter(path: &Path) -> Option<toml::Table> {
     let text = std::fs::read_to_string(path).ok()?;
     let body = text.strip_prefix("+++")?;
     let end = body.find("\n+++")?;
-    let meta: toml::Table = toml::from_str(&body[..end]).ok()?;
-    meta.get("title")?.as_str().map(|t| names::clean(t, 200))
+    toml::from_str(&body[..end]).ok()
 }

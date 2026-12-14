@@ -11,9 +11,9 @@ use crate::state::LeadState;
 use crate::status::{parse_line, render, Status};
 
 /// 2026-12-11 15:00 UTC.
-const T0: i64 = 1_797_001_200;
+pub(super) const T0: i64 = 1_797_001_200;
 
-fn task_file(dir: &Path, id: &str, title: &str) {
+pub(super) fn task_file(dir: &Path, id: &str, title: &str) {
     std::fs::create_dir_all(dir.join("tasks")).unwrap();
     std::fs::write(
         dir.join("tasks").join(format!("{id}.md")),
@@ -44,7 +44,7 @@ fn row(h: &H, id: &str, status: &str, lists: [&[&str]; 3], log: &str) -> ScoutRo
 /// beta: dead lead, blocked 02 with no reason logged;
 /// gamma: no lead, idle; delta: done (not listed);
 /// epsilon: stopped lead; zeta: retired lead.
-fn fixture() -> H {
+pub(super) fn fixture() -> H {
     let h = H::new("");
     let alpha_log = "# log\n\
         - **2026-12-11 14:00 UTC** `04-pick-runtime` working → blocked\n\

@@ -21,7 +21,7 @@ const PROGRAM: &str = "beagle crew";
 const CONFIG_EVERY: i64 = 60;
 
 /// How often `watch.json` is rewritten.
-const HEARTBEAT_EVERY: i64 = 60;
+pub const HEARTBEAT_EVERY: i64 = 60;
 
 /// `--config`, else the default path.
 fn config_path(config: Option<OsString>, err: &mut dyn Write) -> Option<PathBuf> {
