@@ -203,7 +203,16 @@ impl Ctx {
         for line in &lines {
             writeln!(out, "  {line}").map_err(&w)?;
         }
-        if plan.lock {
+        // Someone at the terminal can still answer macOS's prompts: locking
+        // now would leave them waiting on a locked screen.
+        if plan.lock && self.host.interactive() && crate::report::needs_a_click(&lines) {
+            writeln!(
+                out,
+                "  not locking yet: fix the ✗ firewall / push lines first (each needs a \
+                 click on this Mac), then 'beagle server-mode lock'"
+            )
+            .map_err(&w)?;
+        } else if plan.lock {
             self.lock_screen(out)?;
         }
         let ready = if lines.iter().any(|l| l.mark == Mark::Fail) {

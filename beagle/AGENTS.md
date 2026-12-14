@@ -86,7 +86,11 @@ tool may be named after one:
   `agentctl`, `agenttop`, `agentd`, another `beagle`) still on `PATH`, and
   (macOS) whether the `beagle serve` launchd agent is running — both fail
   it, except an agent left down by `beagle server-mode` while server mode
-  is off (`Status::ServerModeOnly`, `beagle_serve::launchd`) — and, when it is installed, whether push is set up (a warning),
+  is off (`Status::ServerModeOnly`, `beagle_serve::launchd`) — and, when it is installed, whether the macOS
+  firewall lets the phone reach it (`beagle_utils::firewall`, through
+  `beagle_serve::service::firewall`: no entry for serve's binary, or a
+  Block one, fails; entries of beagle versions that are gone only warn),
+  and whether push is set up (a warning),
   plus setup checks that only warn (`health.rs`: `gh` signed in,
   agent services still running a retired binary, `tmux`, skills, scout
   hooks), and exposure warnings (`beagle_utils::exposure`, macOS: SSH

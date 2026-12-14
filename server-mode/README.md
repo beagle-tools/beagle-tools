@@ -60,14 +60,20 @@ Ready — open Beagle on your phone
    hours. More than 24 (or 0 or less) is refused before anything starts.
    `-f <file>` runs the startup file in the background, in its own process
    group.
-4. **Checks**: the server answers, its TLS certificate's days left (a
-   warning under 14), push's key (a warning when it is not set up or the
-   Keychain needs approval; read without a dialog), agentd running (started if it is installed but down),
-   and `beagle doctor`'s exposure warnings.
+4. **Checks**: the server answers, the macOS firewall allows this beagle
+   version (✗ when it has no entry or blocks it: the phone's connections
+   would be dropped; ⚠ for entries of beagle versions that are gone), its
+   TLS certificate's days left (a warning under 14), push's key (a warning
+   when it is not set up, ✗ when the Keychain hasn't allowed this beagle
+   version; read without a dialog), agentd running (started if it is
+   installed but down), and `beagle doctor`'s exposure warnings.
 5. **Lock**: Ctrl-Cmd-Q through `osascript`. That needs Accessibility
    access for your terminal (System Settings → Privacy & Security →
    Accessibility); without it the display sleeps instead, which locks
-   after the screen-lock delay.
+   after the screen-lock delay. When a ✗ firewall or push line needs a
+   click on this Mac and you ran `on` at a terminal, it doesn't lock: fix
+   them (`beagle serve install`, then Allow / Always Allow), then `beagle
+   server-mode lock`.
 6. **One summary**: "Ready — open Beagle on your phone", or "Not ready"
    with the ✗ lines above it. Not ready also pushes "Server mode · not
    ready" with the first ✗ line to the phone.

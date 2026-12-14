@@ -9,7 +9,8 @@
 //! warn, and the exposure checks in `beagle_utils::exposure` (password SSH,
 //! listeners on every network, stealth mode off, Screen Sharing or Remote
 //! Management on, an old pairing token), which also only warn: the exit
-//! code is non-zero only for old binaries or a down service.
+//! code is non-zero only for old binaries, a down service, or a firewall
+//! that drops connections to it (`beagle_utils::firewall`).
 //!
 //! The PATH scan only reads directory entries; it never runs what it finds.
 
@@ -106,11 +107,39 @@ fn report_serve() -> bool {
         Err(e) => (format!("? beagle serve: could not ask launchd: {e}"), true),
     };
     println!("{line}");
-    // Push only matters once the server runs in the background.
+    let mut firewall_ok = true;
+    // The firewall and push only matter once the server runs in the background.
     if status.is_ok_and(|s| !matches!(s, beagle_serve::service::Status::NotInstalled)) {
+        let (lines, allowed) = firewall_lines(&beagle_serve::service::firewall());
+        for line in lines {
+            println!("{line}");
+        }
+        firewall_ok = allowed;
         println!("{}", push_line(&beagle_serve::push::status()));
     }
-    ok
+    ok && firewall_ok
+}
+
+/// The doctor's lines for the macOS firewall, and whether it lets the
+/// phone reach serve: a block fails (the server is unreachable), stale
+/// entries only warn.
+pub fn firewall_lines(problems: &[beagle_utils::firewall::Problem]) -> (Vec<String>, bool) {
+    use beagle_utils::firewall::Problem;
+    let blocked = problems.iter().any(|p| matches!(p, Problem::Blocks(_)));
+    let mut lines: Vec<String> = problems
+        .iter()
+        .map(|p| match p {
+            Problem::Blocks(text) => format!("✗ beagle serve: {text}"),
+            Problem::Stale(text) => format!("⚠ beagle serve: {text}"),
+        })
+        .collect();
+    if !blocked {
+        lines.insert(
+            0,
+            "✓ beagle serve: the macOS firewall lets the phone connect (or is off)".to_owned(),
+        );
+    }
+    (lines, !blocked)
 }
 
 /// When `beagle serve`'s pairing token was made, if its config records it.
