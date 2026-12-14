@@ -192,6 +192,17 @@ pub fn read(state: &StateDir) -> Vec<Line> {
         .collect()
 }
 
+/// The lines in the last `max` bytes of the current file, newest first
+/// (rotated files are not read): for a view refreshed every few seconds.
+pub fn tail(state: &StateDir, max: u64) -> Vec<Line> {
+    let mut lines: Vec<Line> = crate::status::log::tail_text(&path(state), max)
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Line>(l).ok())
+        .collect();
+    lines.reverse();
+    lines
+}
+
 /// What `beagle crew audit` shows.
 #[derive(Debug, Clone, Default)]
 pub struct Filter {

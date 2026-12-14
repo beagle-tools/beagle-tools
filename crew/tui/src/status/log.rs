@@ -26,7 +26,7 @@ pub struct LogLine {
 
 impl LogLine {
     /// With its age at `now`.
-    pub(super) fn view(&self, now: i64) -> LogView {
+    pub(crate) fn view(&self, now: i64) -> LogView {
         LogView {
             at: crate::state::rfc3339(self.at),
             age_secs: (now - self.at).max(0),
@@ -61,28 +61,39 @@ pub fn parse_line(line: &str) -> Option<LogLine> {
 }
 
 /// The entries in the last `max` bytes of `path` (none when unreadable).
-pub(super) fn tail(path: &Path, max: u64) -> Vec<LogLine> {
+pub(crate) fn tail(path: &Path, max: u64) -> Vec<LogLine> {
+    tail_text(path, max)
+        .lines()
+        .filter_map(parse_line)
+        .collect()
+}
+
+/// The whole lines in the last `max` bytes of `path` (empty when
+/// unreadable): a line cut by the start of the window is dropped.
+pub(crate) fn tail_text(path: &Path, max: u64) -> String {
     let Ok(mut file) = File::open(path) else {
-        return Vec::new();
+        return String::new();
     };
     let len = file.metadata().map_or(0, |m| m.len());
     let start = len.saturating_sub(max);
     if file.seek(SeekFrom::Start(start)).is_err() {
-        return Vec::new();
+        return String::new();
     }
     let mut bytes = Vec::new();
     if file.read_to_end(&mut bytes).is_err() {
-        return Vec::new();
+        return String::new();
     }
     let text = String::from_utf8_lossy(&bytes);
-    // A cut first line is partial: drop it.
-    let skip = usize::from(start > 0);
-    text.lines().skip(skip).filter_map(parse_line).collect()
+    if start == 0 {
+        return text.into_owned();
+    }
+    text.split_once('\n')
+        .map_or_else(String::new, |(_, rest)| rest.to_owned())
 }
 
 /// The newest `` `<task>` blocked: <reason> `` entry for `task`, with the
 /// reason as its text.
-pub(super) fn block_reason<'a>(lines: &'a [LogLine], task: &str) -> Option<&'a LogLine> {
+pub(crate) fn block_reason<'a>(lines: &'a [LogLine], task: &str) -> Option<&'a LogLine> {
     lines
         .iter()
         .rev()
@@ -90,6 +101,6 @@ pub(super) fn block_reason<'a>(lines: &'a [LogLine], task: &str) -> Option<&'a L
 }
 
 /// The reason part of a block entry.
-pub(super) fn reason(line: &LogLine) -> &str {
+pub(crate) fn reason(line: &LogLine) -> &str {
     line.text.strip_prefix("blocked: ").unwrap_or(&line.text)
 }

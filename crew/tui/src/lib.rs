@@ -42,6 +42,7 @@ pub mod skill;
 pub mod state;
 pub mod status;
 pub mod system;
+pub mod tui;
 pub mod watch;
 pub mod worker;
 
@@ -333,22 +334,7 @@ fn status(
         .map(PathBuf::from)
         .or_else(config::default_path)
         .unwrap_or_default();
-    let (loaded, problem) = match config::load(&path) {
-        Ok(c) => (c, None),
-        Err(p) => (
-            config::Config::default(),
-            Some(format!(
-                "{}: {}{}; `beagle crew config check` lists every problem",
-                path.display(),
-                p.first().map_or("invalid", String::as_str),
-                if p.len() > 1 {
-                    format!(" (and {} more)", p.len() - 1)
-                } else {
-                    String::new()
-                }
-            )),
-        ),
-    };
+    let (loaded, problem) = status::load_config(&path);
     with_crew(&loaded, &path, err, |crew, err| match crew.status() {
         Ok(mut report) => {
             report.warnings.extend(problem);

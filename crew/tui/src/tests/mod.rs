@@ -28,6 +28,7 @@ mod stop;
 mod sweep;
 mod terminal;
 mod trust;
+mod tui_data;
 mod watch;
 mod worker_stops;
 mod workers;
