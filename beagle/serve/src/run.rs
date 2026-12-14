@@ -33,7 +33,10 @@ pub(crate) fn main(args: Vec<OsString>, server_mode: Option<Hooks>) -> ExitCode 
         }
         Command::Serve(opts) => serve(&opts, server_mode),
         Command::Pair(opts) => pair_command(&opts),
-        Command::Install => service::install().map(|done| println!("{done}")),
+        Command::Install => {
+            approve_keychain();
+            service::install().map(|done| println!("{done}"))
+        }
         Command::Uninstall => service::uninstall().map(|done| println!("{done}")),
         Command::Status => status(),
         Command::Push(PushCommand::Setup {
@@ -146,6 +149,20 @@ fn other_config_note(changed: &std::path::Path, reads: Option<&std::path::Path>)
         label = service::LABEL,
         changed = changed.display(),
     )
+}
+
+/// Before `beagle serve install` restarts the server: when a person runs it
+/// at a terminal, lets the Keychain ask once for the push key, so the
+/// server (which never asks) can read it ([`crate::secrets::approve`]).
+fn approve_keychain() {
+    use std::io::IsTerminal as _;
+    if !cfg!(target_os = "macos") || !std::io::stdin().is_terminal() {
+        return;
+    }
+    let quiet = crate::secrets::Keychain::non_interactive();
+    if let Some(done) = crate::secrets::approve(&quiet, &crate::secrets::Keychain::default()) {
+        println!("{done}");
+    }
 }
 
 /// `beagle serve status`.

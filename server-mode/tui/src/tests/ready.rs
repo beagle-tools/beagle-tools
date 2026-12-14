@@ -188,21 +188,62 @@ fn a_server_that_never_answers_is_not_ready() {
 }
 
 #[test]
-fn a_keychain_needing_approval_is_a_push_warning_not_a_failure() {
+fn a_keychain_that_has_not_allowed_this_beagle_is_not_ready() {
     let rig = Rig::new();
     *rig.host.push.borrow_mut() = Err(format!(
         "APNS_KEY: {}",
         beagle_serve::secrets::NEEDS_APPROVAL
     ));
+    let out = rig.run(&["on"]).unwrap();
+    assert!(
+        out.contains(
+            "  ✗ push: APNS_KEY: the Keychain hasn't allowed this beagle version — run \
+         `beagle serve install` in a terminal and click Always Allow"
+        ),
+        "{out}"
+    );
+    assert!(out.ends_with("Not ready — fix the ✗ lines above, then 'beagle server-mode status'\n"));
+    assert!(
+        out.contains("screen locked"),
+        "no one at a terminal: lock anyway\n{out}"
+    );
+    rig.run(&["off"]).unwrap();
+}
+
+#[test]
+fn push_not_set_up_is_only_a_warning() {
+    let rig = Rig::new();
+    *rig.host.push.borrow_mut() = Err("not set up — run `beagle serve secrets sync`".into());
     let out = rig.run(&["on", "--no-lock"]).unwrap();
-    assert!(out.contains(
-        "  ⚠ push: APNS_KEY: Keychain access needs approval — run `beagle serve secrets sync`\n"
-    ));
-    assert!(!out.contains('✗'), "{out}");
+    assert!(out.contains("  ⚠ push: not set up"), "{out}");
     assert!(
         out.ends_with("Ready — open Beagle on your phone\n"),
         "{out}"
     );
+    rig.run(&["off"]).unwrap();
+}
+
+#[test]
+fn a_firewall_that_drops_the_phone_is_not_ready_and_the_screen_stays_unlocked() {
+    use beagle_utils::firewall::Problem;
+    let rig = Rig::new();
+    rig.host.tty.set(true);
+    *rig.host.firewall.borrow_mut() = vec![
+        Problem::Blocks("hasn't allowed this beagle version".into()),
+        Problem::Stale("still lists 2 beagle versions".into()),
+    ];
+    let out = rig.run(&["on"]).unwrap();
+    assert!(
+        out.contains("  ✗ firewall: hasn't allowed this beagle version\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains("  ⚠ firewall: still lists 2 beagle versions\n"),
+        "{out}"
+    );
+    assert!(out.contains("not locking yet"), "{out}");
+    assert!(!out.contains("screen locked"), "{out}");
+    assert!(out.ends_with("Not ready — fix the ✗ lines above, then 'beagle server-mode status'\n"));
     rig.run(&["off"]).unwrap();
 }
 

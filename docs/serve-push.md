@@ -898,12 +898,16 @@ as `[secrets] command` in `serve.toml`, and restarts the service. Then:
 - `beagle serve secrets clear` removes the three items.
 - `beagle serve status` and `beagle doctor` name the source. They read the
   Keychain without ever showing a dialog: when macOS wants approval (often
-  after an update), they say "Keychain access needs approval — run
-  `beagle serve secrets sync`" instead of waiting for a click.
+  after an update), they say "the Keychain hasn't allowed this beagle
+  version — run `beagle serve install` in a terminal and click Always
+  Allow (or `beagle serve secrets sync`)" instead of waiting for a click.
+- `beagle serve install`, run at a terminal, reads any item the Keychain
+  won't hand over quietly once more, letting it ask, so its "Always
+  Allow" prompt shows while you are there.
 - `beagle serve` itself reads it the same way: it answers at once with
   push held, loads the key in the background, and turns push on when it
   loads. If the Keychain needs approval, push stays off, the log says so,
-  and `beagle server-mode on` shows it as a ⚠ (serve still answers).
+  and `beagle server-mode on` shows it as a ✗ and says "Not ready".
 
 **Where the key comes from**, first match wins:
 
@@ -931,9 +935,10 @@ the next, so you never push with a key you didn't mean to use.
 - After `brew upgrade beagle`, the new binary can't read the items:
   `beagle` is ad-hoc signed, so each build is a new app to the Keychain,
   and an item answers only the build that created it. The serve log says
-  "Keychain access needs approval — run `beagle serve secrets sync`" (the
-  Keychain's own words are "The user name or passphrase you entered is not
-  correct"). Run `beagle serve secrets sync`: it deletes the items and
+  "the Keychain hasn't allowed this beagle version …" (the Keychain's own
+  words are "The user name or passphrase you entered is not correct").
+  Run `beagle serve install` at a terminal and click Always Allow, or
+  `beagle serve secrets sync`: it deletes the items and
   creates them again from the current binary. If a sync stops part way it
   names the item it stopped at; run it again. If the Keychain refuses the
   delete, remove the items by hand with `security delete-generic-password

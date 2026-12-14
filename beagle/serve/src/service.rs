@@ -362,6 +362,17 @@ pub fn restart_if_serves(changed: &Path) -> Result<Restart> {
     launchd::restart_if_serves(&System, &plist_path()?, changed)
 }
 
+/// What the macOS firewall does to the installed server's binary
+/// (`beagle_utils::firewall`): nothing when it is not installed.
+#[must_use]
+pub fn firewall() -> Vec<beagle_utils::firewall::Problem> {
+    let program = plist_path()
+        .ok()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| launchd::program_of(&text));
+    program.map_or_else(Vec::new, |p| beagle_utils::firewall::gather(&p))
+}
+
 /// Starts the server for `beagle server-mode on` and keeps it from
 /// starting at login on its own ([`launchd::start`]). Returns what it did.
 ///

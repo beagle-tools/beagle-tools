@@ -269,6 +269,17 @@ fn the_service_config_comes_from_its_plist() {
 }
 
 #[test]
+fn the_service_program_comes_from_its_plist() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = std::fs::read_to_string(service_plist(dir.path(), dir.path(), None)).unwrap();
+    assert_eq!(
+        program_of(&text),
+        Some(PathBuf::from("/usr/local/bin/beagle"))
+    );
+    assert_eq!(program_of("<plist/>"), None);
+}
+
+#[test]
 fn rotating_the_services_own_config_restarts_it() {
     let dir = tempfile::tempdir().unwrap();
     let plist = service_plist(dir.path(), dir.path(), None);

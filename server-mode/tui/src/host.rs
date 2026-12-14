@@ -55,6 +55,8 @@ pub(crate) trait Host: Debug {
     fn agentd_start(&self) -> Result<(), String>;
     /// `beagle doctor`'s exposure warnings.
     fn exposure(&self) -> Vec<String>;
+    /// What the macOS firewall does to `beagle serve`'s binary.
+    fn firewall(&self) -> Vec<beagle_utils::firewall::Problem>;
     /// `pmset -g`'s `SleepDisabled` (lid sleep off), if it can be read.
     fn sleep_disabled(&self) -> Option<bool>;
     /// `sudo` [`crate::lid::WATCHDOG`]: lid sleep off until the pid in
@@ -327,5 +329,9 @@ impl Host for System {
 
     fn exposure(&self) -> Vec<String> {
         beagle_utils::exposure::gather(serve_config().ok().and_then(|c| c.token_created_at()))
+    }
+
+    fn firewall(&self) -> Vec<beagle_utils::firewall::Problem> {
+        beagle_serve::service::firewall()
     }
 }

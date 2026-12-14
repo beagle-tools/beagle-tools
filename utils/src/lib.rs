@@ -17,6 +17,7 @@ pub mod events;
 pub mod exposure;
 #[cfg(feature = "features")]
 pub mod features;
+pub mod firewall;
 pub mod fs;
 #[cfg(feature = "gh")]
 pub mod gh;

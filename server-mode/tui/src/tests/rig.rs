@@ -11,6 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use beagle_utils::events::Record;
+use beagle_utils::firewall::Problem;
 
 use crate::cli::parse;
 use crate::host::{Host, Svc};
@@ -30,6 +31,8 @@ pub(super) struct FakeHost {
     pub push: RefCell<Result<String, String>>,
     pub agentd: Cell<Svc>,
     pub exposure: RefCell<Vec<String>>,
+    /// What the firewall does to serve's binary.
+    pub firewall: RefCell<Vec<Problem>>,
     /// `pmset -g`'s `SleepDisabled`.
     pub sleep_disabled: Cell<Option<bool>>,
     /// sudo with a prompt succeeds (the user is an admin, typed it right).
@@ -59,6 +62,7 @@ impl Default for FakeHost {
             push: RefCell::new(Ok("configured from the Keychain".into())),
             agentd: Cell::new(Svc::Running),
             exposure: RefCell::new(Vec::new()),
+            firewall: RefCell::new(Vec::new()),
             sleep_disabled: Cell::new(Some(false)),
             sudo_ok: Cell::new(true),
             sudo_cached: Cell::new(false),
@@ -139,6 +143,9 @@ impl Host for FakeHost {
     }
     fn exposure(&self) -> Vec<String> {
         self.exposure.borrow().clone()
+    }
+    fn firewall(&self) -> Vec<Problem> {
+        self.firewall.borrow().clone()
     }
     fn sleep_disabled(&self) -> Option<bool> {
         // The watchdog restores lid sleep once the session's pid is gone.
