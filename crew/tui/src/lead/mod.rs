@@ -384,7 +384,7 @@ impl Crew<'_> {
     /// started (a resumed session keeps its first prompt).
     fn prompt_warning(&self, rec: &LeadRecord) -> Option<String> {
         let seat = Seat::of(rec);
-        let (role, ctx) = seat.prompt(self.config, &rec.dir, &self.beagle());
+        let (role, ctx, _) = self.role_prompt(seat, &rec.dir).ok()?;
         let sha = crate::prompts::sha256_hex(&crate::prompts::render(role, &ctx));
         let (who, fresh) = match seat {
             Seat::Manager => ("manager", "beagle crew manager --fresh".to_owned()),

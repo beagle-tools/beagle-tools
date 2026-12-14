@@ -24,7 +24,8 @@ pub struct Project {
     /// Brains this project's lead may write (none by default).
     #[serde(default)]
     pub brains: Vec<String>,
-    /// Lets the lead run `gh pr merge` once every check is green.
+    /// Legacy: lets the lead run `gh pr merge` once every check is green
+    /// (a `when-ready` repo rule without `admin`); use a repo rule file.
     #[serde(default)]
     pub merge_on_green: bool,
 }

@@ -14,6 +14,10 @@
 #      (crew's leads) it also refuses, on a guarded remote, a push that
 #      deletes a branch or is not a fast-forward of what the remote has
 #      (a force push, however it is spelled on the command line).
+#      ALLOW_MAIN (crew's `push-main` repo rule) lists owner/repo names
+#      whose main or master may be pushed: only when the URL git pushes to
+#      ends in one of them (with or without .git); force and delete
+#      refusals still apply.
 #   2. every hook: runs the repo's OWN hook of the same name afterwards —
 #      its local core.hooksPath (husky) or .git/hooks — so overriding
 #      hooksPath never skips a repo's secret scan or lint.
@@ -22,6 +26,21 @@ name=$(basename "$0")
 WHO='__GUARD_WHO__'
 PROTECTED_ORGS='__GUARD_PROTECTED_ORGS__'
 REFUSE_FORCE='__GUARD_REFUSE_FORCE__'
+ALLOW_MAIN='__GUARD_ALLOW_MAIN__'
+
+# Whether pushing main or master to URL $1 is allowed by ALLOW_MAIN.
+main_allowed() {
+  [ -n "$ALLOW_MAIN" ] || return 1
+  url=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')
+  url=${url%/}
+  url=${url%.git}
+  for repo in $ALLOW_MAIN; do
+    case "$url" in
+      *[:/]"$repo") return 0 ;;
+    esac
+  done
+  return 1
+}
 
 # Whether a push to remote $1 (a name or URL) at URL $2 is guarded.
 guarded() {
@@ -46,8 +65,10 @@ if [ "$name" = "pre-push" ]; then
       [ -n "$rref" ] || continue
       case "$rref" in
         refs/heads/main|refs/heads/master)
-          echo "$WHO: BLOCKED push to ${rref#refs/heads/} on ${2:-${1:-}} — agent runs never push to main directly; push a branch and open a PR" >&2
-          exit 1 ;;
+          if ! main_allowed "${2:-}"; then
+            echo "$WHO: BLOCKED push to ${rref#refs/heads/} on ${2:-${1:-}} — agent runs never push to main directly; push a branch and open a PR" >&2
+            exit 1
+          fi ;;
       esac
       [ "$REFUSE_FORCE" = 1 ] || continue
       case "$lsha" in

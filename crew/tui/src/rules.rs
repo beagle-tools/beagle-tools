@@ -17,12 +17,18 @@
 //!   (`lead/limits.rs`);
 //! - anything not allowed asks in the pane, where the user answers;
 //! - the forge's branch protection.
+//!
+//! A lead's merge and push rules come from the user's repo rule file
+//! ([`crate::repo_rules`]): `when-ready` lifts [`GH_MERGE_DENY`] (keeping
+//! [`ADMIN_DENY`] unless `admin = true`), `push-main` lifts
+//! [`PUSH_MAIN_DENY`].
 
 use std::path::Path;
 
 use beagle_utils::claude_tools::{ToolRules, GH_MERGE_DENY, GH_WRITE_DENY};
 
 use crate::config::Config;
+use crate::repo_rules::Policy;
 
 /// A crew session that gets tool rules. Workers have none of their own:
 /// light workers inherit the lead's, sandboxed workers get the sandbox's.
@@ -90,7 +96,24 @@ pub const BASE_DENY: &[&str] = &[
     "Edit(~/.claude/settings*)",
     "Edit(**/.claude/settings*)",
     "Edit(~/.config/beagle/crew.toml)",
+    "Edit(~/.config/beagle/crew/repos/**)",
 ];
+
+/// The [`BASE_DENY`] rules a `push-main` lead goes without: pushing its
+/// branch to the default branch by name. The force and delete denies stay,
+/// and the push guard still refuses a non-fast-forward push.
+pub const PUSH_MAIN_DENY: &[&str] = &[
+    "Bash(git push origin main:*)",
+    "Bash(git push origin master:*)",
+    "Bash(git push origin HEAD:main:*)",
+    "Bash(git push origin HEAD:master:*)",
+];
+
+/// Added for a lead that may merge but not with `--admin`. A prefix rule
+/// only catches `--admin` written first; the second relies on Claude
+/// Code's any-position `*`. Other spellings are the residual
+/// (`crew/docs/design.md`, "Repo rules").
+pub const ADMIN_DENY: &[&str] = &["Bash(gh pr merge --admin:*)", "Bash(gh pr merge *--admin*)"];
 
 /// Denied to leads only: starting, resuming and replacing sessions is the
 /// manager's or the user's job.
@@ -106,19 +129,43 @@ pub const LEAD_DENY: &[&str] = &[
 /// is simply "no edits".
 pub const MANAGER_DENY: &[&str] = &["Edit", "Write", "NotebookEdit"];
 
-/// The rules `session` starts with. `config_path` is the crew.toml crew
-/// loaded, denied to edits by absolute path too (it may not be the default).
-/// `state` is crew's state folder: no session edits it (its records, the
-/// STOP latch, the audit log and the push guard live there).
+/// The rules `session` starts with, with no repo rule file: a lead's
+/// merge rule is crew.toml's legacy `merge_on_green` alone. See
+/// [`tool_rules_for`].
 pub fn tool_rules(
     config: &Config,
     session: Session<'_>,
     config_path: &Path,
     state: Option<&Path>,
 ) -> ToolRules {
-    let (role, merge_ok) = match session {
-        Session::Manager => (config.roles.manager.as_ref(), false),
-        Session::Lead(project) => (config.roles.lead.as_ref(), config.merge_on_green(project)),
+    let policy = match session {
+        Session::Manager => Policy::default(),
+        Session::Lead(project) => Policy::legacy(config, project),
+    };
+    tool_rules_for(config, session, &policy, config_path, state)
+}
+
+/// The rules `session` starts with. `policy` is a lead's repo rules
+/// (ignored for the manager). `config_path` is the crew.toml crew loaded,
+/// denied to edits by absolute path too (it may not be the default), as is
+/// the repo rules folder. `state` is crew's state folder: no session edits
+/// it (its records, the STOP latch, the audit log and the push guard live
+/// there).
+pub fn tool_rules_for(
+    config: &Config,
+    session: Session<'_>,
+    policy: &Policy,
+    config_path: &Path,
+    state: Option<&Path>,
+) -> ToolRules {
+    let (role, merge_ok, admin_ok, push_main) = match session {
+        Session::Manager => (config.roles.manager.as_ref(), false, false, false),
+        Session::Lead(_) => (
+            config.roles.lead.as_ref(),
+            policy.may_merge(),
+            policy.may_merge() && policy.admin,
+            policy.push_main(),
+        ),
     };
     let mut allow: Vec<String> = Vec::new();
     let mut deny: Vec<String> = Vec::new();
@@ -130,7 +177,16 @@ pub fn tool_rules(
             .copied()
             .filter(|r| !(merge_ok && *r == GH_MERGE_DENY)),
     );
-    push_all(&mut deny, BASE_DENY.iter().copied());
+    if merge_ok && !admin_ok {
+        push_all(&mut deny, ADMIN_DENY.iter().copied());
+    }
+    push_all(
+        &mut deny,
+        BASE_DENY
+            .iter()
+            .copied()
+            .filter(|r| !(push_main && PUSH_MAIN_DENY.contains(r))),
+    );
     match session {
         Session::Manager => {
             push_all(&mut allow, MANAGER_ALLOW.iter().copied());
@@ -145,6 +201,11 @@ pub fn tool_rules(
     if abs.is_absolute() {
         // `//` starts an absolute path in a Claude Code rule.
         let p = format!("/{}", abs.display());
+        push_all(&mut deny, [format!("Edit({p})")]);
+    }
+    let rules_dir = crate::repo_rules::dir(config, config_path);
+    if rules_dir.is_absolute() {
+        let p = format!("/{}/**", rules_dir.display());
         push_all(&mut deny, [format!("Edit({p})")]);
     }
     if let Some(state) = state.map(crate::config::expand).filter(|s| s.is_absolute()) {

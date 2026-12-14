@@ -34,6 +34,8 @@ pub(crate) enum Command {
         /// `--config`, else the default path.
         config: Option<OsString>,
     },
+    /// `rules [<project>] [--config P]`: each lead's repo rules.
+    Rules(crate::repo_rules::cli::Args),
     /// `start <project> [--dir D] [--config P]`.
     Start {
         /// The scout project.
@@ -145,6 +147,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
             "config: unknown command `{other}`; try `config check`"
         )),
         ["config"] => Err("config: expected `config check`".to_owned()),
+        ["rules", ..] => crate::repo_rules::cli::parse(&args[1..]),
         ["stop", rest @ ..] if rest.contains(&"--all") => stop_all(&args[1..]),
         [verb @ ("start" | "lead" | "stop" | "ready"), ..] => lifecycle(verb, &args[1..]),
         ["unstop", ..] => Ok(Command::Unstop {

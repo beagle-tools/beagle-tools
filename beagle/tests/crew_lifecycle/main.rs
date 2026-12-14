@@ -31,6 +31,15 @@ fn launched(action: &str, by: &str, pid: u32, window: &str, extra: &str) -> Stri
     )
 }
 
+/// The `rules.applied` line every lead launch writes first: the demo
+/// folder has no origin, so the default (never merge).
+fn rules_applied(by: &str) -> String {
+    format!(
+        "rules.applied ok by {by} [{P}] {{\"repo\":null,\"file\":null,\"mode\":\"never\",\
+         \"admin\":false,\"legacy_merge_on_green\":false}}"
+    )
+}
+
 /// The audit lines since the last check, with prompt hashes masked.
 fn audit(h: &Harness) -> Vec<String> {
     h.audit_since()
@@ -132,6 +141,7 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
     assert_eq!(
         audit(&h),
         [
+            rules_applied("user"),
             launched("lead.start", "user", pid, &format!("{P} · idle"), ""),
             format!("nudge.sent ok by user [{P}] {{\"kind\":\"brief\"}}"),
         ]
@@ -244,6 +254,7 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
         assert_eq!(
             audit(&h),
             [
+                rules_applied("watcher"),
                 launched("lead.resume", "watcher", pid, &idle, ",\"exit_code\":137"),
                 format!("nudge.sent ok by watcher [{P}] {{\"kind\":\"restart\"}}"),
             ]
@@ -279,6 +290,7 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
     assert_eq!(
         audit(&h),
         [
+            rules_applied("user"),
             launched("lead.resume", "user", pid, &idle, ",\"exit_code\":null"),
             format!("nudge.sent ok by user [{P}] {{\"kind\":\"restart\"}}"),
         ]

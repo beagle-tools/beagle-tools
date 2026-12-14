@@ -10,12 +10,19 @@ use super::{hook_body, install, PushPolicy};
 /// A bare remote with one commit on `main` and a `feature` branch, and a
 /// clone of it whose git runs the guard built from `refuse_force`.
 fn setup(refuse_force: bool) -> (tempfile::TempDir, PathBuf, PathBuf) {
+    setup_with(refuse_force, &[])
+}
+
+/// [`setup`] with the remote at `acme/widgets.git` and `allow_main` in the
+/// guard.
+fn setup_with(refuse_force: bool, allow_main: &[String]) -> (tempfile::TempDir, PathBuf, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let hooks = root.path().join("hooks");
     let body = hook_body(&PushPolicy {
         who: "beagle crew",
         protected: &[],
         refuse_force,
+        allow_main,
     });
     install(&hooks, &body).unwrap();
     let sh = |cmd: &str| {
@@ -31,12 +38,14 @@ fn setup(refuse_force: bool) -> (tempfile::TempDir, PathBuf, PathBuf) {
             String::from_utf8_lossy(&out.stderr)
         );
     };
-    sh("git init -q --bare -b main remote.git");
-    sh("git clone -q remote.git clone 2>/dev/null && cd clone && \
+    sh("mkdir -p acme && git init -q --bare -b main acme/widgets.git");
+    sh(
+        "git clone -q acme/widgets.git clone 2>/dev/null && cd clone && \
         git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init && \
         git push -q origin HEAD:main && git checkout -q -b feature && \
         git -c user.email=t@t -c user.name=t commit -q --allow-empty -m one && \
-        git push -q origin feature");
+        git push -q origin feature",
+    );
     let clone = root.path().join("clone");
     (root, hooks, clone)
 }
@@ -123,9 +132,49 @@ fn the_policy_is_sanitised_into_the_hook() {
         who: "x'; rm -rf /",
         protected: &["acme".to_owned(), "wid'gets;rm".to_owned()],
         refuse_force: true,
+        allow_main: &[
+            "Acme/Widgets".to_owned(),
+            "a'b/c;d".to_owned(),
+            "noslash".to_owned(),
+            "../x".to_owned(),
+        ],
     });
+    assert!(body.contains("ALLOW_MAIN='acme/widgets ab/cd'"), "{body}");
     assert!(body.contains("PROTECTED_ORGS='acme widgetsrm'"), "{body}");
     assert!(body.contains("WHO='x rm -rf '"), "{body}");
     assert!(body.contains("REFUSE_FORCE='1'"));
     assert!(!body.contains("__GUARD_"));
+}
+
+#[test]
+fn allow_main_lets_that_repo_push_main_fast_forward_only() {
+    let (_root, hooks, clone) = setup_with(true, &["acme/widgets".to_owned()]);
+    let (ok, _) = git(&hooks, &clone, "checkout -q main");
+    assert!(ok);
+    commit(&hooks, &clone, "two");
+    let (ok, err) = git(&hooks, &clone, "push -q origin main");
+    assert!(ok, "{err}");
+    // Still no force push or delete, even of main.
+    let (ok, _) = git(&hooks, &clone, "reset -q --hard HEAD~1");
+    assert!(ok);
+    commit(&hooks, &clone, "rewritten");
+    let (ok, err) = git(&hooks, &clone, "push -q --force origin main");
+    assert!(!ok && err.contains("BLOCKED non-fast-forward"), "{err}");
+    let (ok, err) = git(&hooks, &clone, "push -q origin :feature");
+    assert!(!ok && err.contains("BLOCKED deleting"), "{err}");
+}
+
+#[test]
+fn allow_main_for_another_repo_changes_nothing() {
+    for other in ["acme/gadgets", "other/widgets", "acme/widgets-x"] {
+        let (_root, hooks, clone) = setup_with(true, &[other.to_owned()]);
+        let (ok, _) = git(&hooks, &clone, "checkout -q main");
+        assert!(ok);
+        commit(&hooks, &clone, "two");
+        let (ok, err) = git(&hooks, &clone, "push -q origin main");
+        assert!(
+            !ok && err.contains("BLOCKED push to main"),
+            "{other}: {err}"
+        );
+    }
 }
