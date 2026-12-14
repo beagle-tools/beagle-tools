@@ -281,13 +281,15 @@ impl Setup<'_> {
             Ok(d) => folders.push(("manager".to_owned(), d)),
             Err(e) => self.todo("trust manager", e, sum),
         }
-        folders.extend(
-            config
-                .projects
-                .iter()
-                .map(|(slug, p)| (slug.clone(), config::expand(&p.dir))),
-        );
         let again = format!("beagle crew setup{}", self.config_flag());
+        for slug in config.projects.keys() {
+            let Some(dir) = config.project_dir(slug) else {
+                continue;
+            };
+            if self.clone_step(&crew, slug, &dir, &again, sum) {
+                folders.push((slug.clone(), dir));
+            }
+        }
         for (who, dir) in folders {
             let step = format!("trust {who}");
             let Ok(real) = std::fs::canonicalize(&dir) else {

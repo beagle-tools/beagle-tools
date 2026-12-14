@@ -61,8 +61,9 @@ beagle crew manager                    # opens the manager chat
 a starter one with safe defaults when there is none), the `claude` it
 runs and its version, the `beagle` crew's sessions will use, the `/crew`
 skill, gitleaks (it offers `brew install gitleaks`), Rex, the watcher (it
-offers `beagle crew watch install`), and Claude Code's trust of the
-manager's folder and every `[projects.*]` folder. Each fix is asked about
+offers `beagle crew watch install`), a clone of each `repo` project
+that has none yet (it offers to clone it into the work root), and Claude
+Code's trust of the manager's folder and every `[projects.*]` folder. Each fix is asked about
 first; what's already in place is a `✓` line, so running it again is safe.
 It ends with what's left (each with its command) or the next command.
 `beagle crew setup --check` only reports and exits 1 while anything is
@@ -112,6 +113,8 @@ It is the only place models, folders and brain paths live. Unknown keys
 are errors; anything you leave out takes a safe default.
 
 ```toml
+work_root = "~/.local/share/beagle/crew-work"   # optional; where crew clones `repo` projects (this is the default)
+
 # Absolute path: Rex windows don't use your interactive shell's PATH.
 [runners.claude]
 path = "/Users/<you>/.local/bin/claude"
@@ -142,7 +145,8 @@ remote = "git@github.com:<you>/notes-repo.git"  # crew's own clone pushes here
 subdir = "vault"                                # the brain inside that repo
 
 [projects.alpha]                   # the scout project's slug
-dir = "~/code/alpha"               # where its lead runs
+repo = "<owner>/alpha"             # or any git URL: crew clones it into <work_root>/alpha
+# dir = "~/code/alpha"             # optional: run the lead in your own folder instead
 brains = ["notes"]                 # brains this lead may write (default: none)
 merge_on_green = false             # true: this lead may merge its PRs when every check is green
 
@@ -179,6 +183,24 @@ Things to know:
   Crew passes `[roles.worker]`'s model to the lead as
   `CLAUDE_CODE_SUBAGENT_MODEL`; a `model` the lead gives its Agent tool
   wins over it. The lead prompt tells leads not to pass one.
+- **Each project needs `repo`, `dir` or both.** `repo` alone (`<owner>/<name>`
+  for GitHub, or any URL git accepts): the lead runs in
+  `<work_root>/<project>/`, which `beagle crew start` (or `setup`, after
+  asking) clones when it is missing, then stops at the trust step for
+  your one click. It never overwrites a folder: one that exists but isn't
+  that repo's clone is refused, with what it is; a failed clone leaves
+  nothing behind. Crew runs plain `git clone`, so the clone uses your own
+  git config (name, email, signing, credentials); it never sets an
+  identity. Each clone is logged (`project.clone` in `beagle crew audit`).
+  `dir` alone keeps the folder you name (it must exist). Both: the lead
+  runs in `dir`, and `config check` refuses it unless its `origin` is
+  `repo`.
+- **`work_root` must be outside crew's state folder**
+  (`~/.local/state/beagle/crew`): every session is denied edits there, so
+  a lead couldn't write its own files. `config check` refuses one inside
+  it, and one that is a file or under one. Crew adds `.claude/worktrees/`
+  to each clone's `.git/info/exclude` (unless the repo ignores it), so
+  task worktrees there never show as untracked files.
 - `runner` (in each `[roles.*]`) can only be `claude` today, the default.
 - A project not under `[projects]` needs `beagle crew start <project>
   --dir <path>`; crew prints the `[projects.<slug>]` lines to add.
@@ -193,7 +215,9 @@ beagle crew config check                   # the default file
 beagle crew config check --config ./crew.toml
 ```
 
-It prints the config with every default filled in, or every problem (one
+It prints the config with every default filled in (including
+`work_root`), then each project's folder and whether it is a clone still
+to make, or every problem (one
 per line, each naming its key) and exits 1. Every other crew command
 refuses to act on an invalid file.
 
@@ -669,7 +693,8 @@ writes (a lead, a brain in its project's list). Audited `brain.read`
   `manager.start|resume|fresh|stop`, `window.rename`, `nudge.sent` (kind
   only), `limit.refused` (`STOP`, `max_leads`, `max_restarts_per_day`,
   `role`), `killswitch.on|off`, `crew.stop_all`, `worker.run|resume|stop|
-  stop_seen|escalated`, `brain.write|outbox|refused`, `sigterm.skipped`,
+  stop_seen|escalated`, `brain.write|outbox|refused`, `project.clone`,
+  `sigterm.skipped`,
   `sweep.stale_presence`, `sweep.orphan|unknown_session|unknown_window`
   (sweeps run by hand), `config.invalid`. The actor is attribution, not
   authentication.
@@ -681,6 +706,7 @@ writes (a lead, a brain in its project's list). Audited `brain.read`
 | `tui/src/cli.rs` | Argument parsing (pure) |
 | `tui/src/authority.rs` | Who is asking, and what each caller may run |
 | `tui/src/config/` | crew.toml types, defaults, `load`, and validation (`check.rs`) |
+| `tui/src/workdir.rs` | `[projects.X] repo` as a clone URL, the clone into the work root, and whether a folder is a repo's clone |
 | `tui/src/rules.rs` | A session's tool rules, and their twins for crew's own `beagle` (`pin`) |
 | `tui/src/names.rs` | Slugs, `lead-<project>`, window labels, the current task, `clean` for text from scout |
 | `tui/src/state.rs` | The state folder: lead records, locks, `STOP`, ready marks |

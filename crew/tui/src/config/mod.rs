@@ -7,13 +7,15 @@
 //! no extra spend, three leads, and no brain writable unless listed.
 
 mod check;
+mod folders;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-pub use check::{check, check_claude_version, parse_version, valid_slug};
+pub use check::{check, check_claude_version, check_with_state, parse_version, valid_slug};
+pub use folders::{default_work_root, Project};
 
 /// The runners crew can start. Only Claude Code in v1.
 pub const KNOWN_RUNNERS: &[&str] = &["claude"];
@@ -25,6 +27,10 @@ pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    /// Where crew clones `repo` projects: `<work_root>/<project>/`. Unset:
+    /// [`default_work_root`]. Must be outside crew's state folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_root: Option<PathBuf>,
     /// `[runners.<name>]`: where each runner's binary lives.
     #[serde(default)]
     pub runners: BTreeMap<String, Runner>,
@@ -34,7 +40,7 @@ pub struct Config {
     /// `[[brains]]`: the Obsidian brains crew may read and write.
     #[serde(default)]
     pub brains: Vec<Brain>,
-    /// `[projects.<slug>]`: scout projects with a known folder.
+    /// `[projects.<slug>]`: scout projects with a repo or a folder.
     #[serde(default)]
     pub projects: BTreeMap<String, Project>,
     /// `[defaults]`: for projects not under `[projects]`.
@@ -138,20 +144,6 @@ pub struct Brain {
     /// The brain's folder inside that repo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subdir: Option<String>,
-}
-
-/// `[projects.<slug>]`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Project {
-    /// The folder the project's lead runs in.
-    pub dir: PathBuf,
-    /// Brains this project's lead may write (none by default).
-    #[serde(default)]
-    pub brains: Vec<String>,
-    /// Lets the lead run `gh pr merge` once every check is green.
-    #[serde(default)]
-    pub merge_on_green: bool,
 }
 
 /// `[defaults]`.
@@ -313,7 +305,11 @@ impl Config {
         let expand = |p: &mut PathBuf| *p = expand(p);
         c.runners.values_mut().for_each(|r| expand(&mut r.path));
         c.brains.iter_mut().for_each(|b| expand(&mut b.path));
-        c.projects.values_mut().for_each(|p| expand(&mut p.dir));
+        c.projects
+            .values_mut()
+            .filter_map(|p| p.dir.as_mut())
+            .for_each(expand);
+        c.work_root = self.work_root();
         if let Some(dir) = c.roles.manager.as_mut().and_then(|m| m.dir.as_mut()) {
             expand(dir);
         }

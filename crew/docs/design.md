@@ -210,7 +210,7 @@ remote = "git@github.com:<you>/<brain-repo>.git" # crew's own clone pushes here
 subdir = "<brain-root>/personal"                 # the brain inside that repo
 
 [projects.alpha]
-dir = "~/code/alpha"               # or repo = "<owner>/alpha" (proposed, see Working copies)
+dir = "~/code/alpha"               # or repo = "<owner>/alpha" (see Working copies)
 brains = ["personal"]              # brains this project's lead may write
 
 [defaults]
@@ -318,6 +318,8 @@ stale lock. Lock order is always `leads.lock` then `<project>.lock`.
 
 - `action`: `lead.start|resume|stop|retire|fresh`, `window.rename`,
   `nudge.sent`, `worker.run|resume|stop_seen|escalated`,
+  `project.clone` (`repo`, `url`, `dir`; `error` on failure or a folder
+  that isn't the repo's clone),
   `brain.write|outbox|refused` (refused: `reason` role, allowlist,
   no_scanner, secret, scan_failed, conflict, invalid), `limit.refused`,
   `killswitch.on|off`, `sweep.orphan`, `config.invalid` (from commands and
@@ -349,8 +351,11 @@ stale lock. Lock order is always `leads.lock` then `<project>.lock`.
 
 ## Working copies
 
-> **Status: proposed (scout project `crew-work-dirs`), not built.** The
-> findings behind it are in [`research/work-dirs.md`](research/work-dirs.md).
+> **Status: in progress (scout project `crew-work-dirs`).** Built:
+> `work_root`, `[projects.X] repo`, clone on start and setup, the
+> `.git/info/exclude` line. Not built yet: the prompt rule, cleanup on
+> retire and sweep, reporting copies crew didn't make. The findings behind
+> it are in [`research/work-dirs.md`](research/work-dirs.md).
 
 A folder where the user keeps real repos (`~/code/<owner>/`) only ever holds
 real repos. Every working copy a lead needs (its clone, a task's worktree)

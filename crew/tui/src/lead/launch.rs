@@ -52,21 +52,7 @@ impl Crew<'_> {
         previous_sessions: Vec<String>,
     ) -> Result<Report, String> {
         let mut out = Vec::new();
-        let configured = self
-            .config
-            .projects
-            .get(project)
-            .map(|p| crate::config::expand(&p.dir));
-        let dir = match (dir, &configured) {
-            (Some(d), _) => d.to_path_buf(),
-            (None, Some(d)) => d.clone(),
-            (None, None) => {
-                return Err(format!(
-                    "no folder for `{project}`: add [projects.{project}] dir to crew.toml, or \
-                     pass --dir"
-                ))
-            }
-        };
+        let (dir, configured) = self.lead_dir(project, dir, &mut out)?;
         let label = names::window_label(project, scout.current_task.as_deref());
         let (rec, pid) = match self.launch_new(
             project,
@@ -88,16 +74,19 @@ impl Crew<'_> {
             }
         };
         self.audit_launch("lead.start", &rec, pid, None);
-        out.push(format!(
-            "{project}: lead started (session {}, pid {pid}) in {}, window \"{}\"",
-            rec.session_id,
-            rec.dir.display(),
-            rec.window_label
-        ));
-        if configured.is_none() {
+        out.insert(
+            0,
+            format!(
+                "{project}: lead started (session {}, pid {pid}) in {}, window \"{}\"",
+                rec.session_id,
+                rec.dir.display(),
+                rec.window_label
+            ),
+        );
+        if !configured {
             out.push(format!(
                 "note: `{project}` is not in crew.toml; to keep its folder, add:\n  \
-                 [projects.{project}]\n  dir = \"{}\"",
+                 [projects.{project}]\n  dir = \"{}\"  # or repo = \"<owner>/<name>\": crew clones it",
                 rec.dir.display()
             ));
         }
