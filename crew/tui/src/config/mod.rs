@@ -31,6 +31,11 @@ pub struct Config {
     /// [`default_work_root`]. Must be outside crew's state folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work_root: Option<PathBuf>,
+    /// The folder of repo rule files (`crew/docs/design.md`, "Repo rules"):
+    /// absolute or `~`. Unset: `crew/repos/` beside this crew.toml
+    /// ([`crate::repo_rules::dir`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo_rules_dir: Option<PathBuf>,
     /// `[runners.<name>]`: where each runner's binary lives.
     #[serde(default)]
     pub runners: BTreeMap<String, Runner>,
@@ -310,6 +315,9 @@ impl Config {
             .filter_map(|p| p.dir.as_mut())
             .for_each(expand);
         c.work_root = self.work_root();
+        if let Some(dir) = c.repo_rules_dir.as_mut() {
+            expand(dir);
+        }
         if let Some(dir) = c.roles.manager.as_mut().and_then(|m| m.dir.as_mut()) {
             expand(dir);
         }

@@ -36,6 +36,7 @@ pub mod lead;
 pub mod names;
 pub mod ports;
 pub mod prompts;
+pub mod repo_rules;
 pub mod rules;
 pub mod sandbox_plan;
 pub mod setup;
@@ -87,8 +88,11 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       when it runs, resume it when it died; never a second one. --stop
       stops it (/exit, then SIGTERM) and shows it as stopped
   beagle crew config check [--config PATH]
-      validate crew.toml (default ~/.config/beagle/crew.toml) and print it
-      with every default filled in, or every problem; exit 1 if any
+      validate crew.toml (default ~/.config/beagle/crew.toml) and the repo
+      rules; print it with defaults filled in, or every problem (exit 1)
+  beagle crew rules [<project>] [--config PATH]
+      which repo rule file (~/.config/beagle/crew/repos/*.md) each lead
+      gets, from its folder's origin, and the mode (never, when-ready, push-main)
   beagle crew start <project> [--dir D] [--config PATH]
       start the project's lead: claude in a Rex window of the session
       `crew`, in the project's folder, named lead-<project>. A live lead is
@@ -221,6 +225,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             };
             config_check(&path, &mut out, &mut err)
         }
+        Command::Rules(a) => repo_rules::cli::run(a, &mut out, &mut err),
         Command::Start {
             project,
             dir,
@@ -359,15 +364,18 @@ fn status(
     })
 }
 
-/// `config check`: the resolved config on stdout, or every problem on
-/// stderr and exit 1.
+/// `config check`: the resolved config, each project's folder and repo
+/// rules on stdout; or every problem on stderr and exit 1.
 fn config_check(path: &Path, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     let shown = path.display();
     match config::load(path) {
         Ok(config) => match toml::to_string_pretty(&config.resolved()) {
             Ok(text) => {
+                let Some(rules) = repo_rules::cli::check_report(&config, path, err) else {
+                    return ExitCode::FAILURE;
+                };
                 let _ = writeln!(out, "# {shown}: ok (defaults filled in)\n\n{text}");
-                let _ = write!(out, "{}", config.folders_report());
+                let _ = write!(out, "{}{rules}", config.folders_report());
                 ExitCode::SUCCESS
             }
             Err(e) => {

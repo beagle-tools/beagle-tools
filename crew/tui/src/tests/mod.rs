@@ -18,6 +18,8 @@ mod manager;
 mod names;
 mod pinned;
 mod prompts;
+mod repo_rules;
+mod repo_rules_launch;
 mod rules;
 mod sandbox_plan;
 mod security;
