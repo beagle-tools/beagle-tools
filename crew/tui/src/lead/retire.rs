@@ -5,7 +5,8 @@
 //!
 //! The ask is remembered in the record (`retire.requested_at`), so the
 //! watcher can take one step per round instead of blocking for 20
-//! minutes, and a watcher restart carries on where it was.
+//! minutes, and a watcher restart carries on where it was. Once retired,
+//! its clone is cleaned ([`Crew::clean_workdir`]).
 
 use serde_json::{json, Value};
 
@@ -192,6 +193,11 @@ impl Crew<'_> {
             "{project}: lead retired; window closed, record moved to {}",
             path.display()
         ));
+        let done = matches!(self.scout.project(&project), Ok(Some(p)) if p.status == "done");
+        out.extend(
+            self.clean_workdir(&project, &rec.dir, done, false, true)
+                .lines,
+        );
         Ok(Retire::Done(out))
     }
 }

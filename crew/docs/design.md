@@ -353,9 +353,8 @@ stale lock. Lock order is always `leads.lock` then `<project>.lock`.
 
 > **Status: in progress (scout project `crew-work-dirs`).** Built:
 > `work_root`, `[projects.X] repo`, clone on start and setup, the
-> `.git/info/exclude` line. Not built yet: the prompt rule, cleanup on
-> retire and sweep, reporting copies crew didn't make. The findings behind
-> it are in [`research/work-dirs.md`](research/work-dirs.md).
+> `.git/info/exclude` line, the prompt rule, cleanup on retire and sweep.
+> Left: tests on a live lead and moving today's `dir` leads. The findings behind it are in [`research/work-dirs.md`](research/work-dirs.md).
 
 A folder where the user keeps real repos (`~/code/<owner>/`) only ever holds
 real repos. Every working copy a lead needs (its clone, a task's worktree)
@@ -426,28 +425,35 @@ clone or add a worktree anywhere else, and never next to the user's repos.*
 Workers inherit it: light workers run in the lead's folder, sandboxed ones
 clone inside their container.
 
-**Cleanup.** Retire (after the lead's handoff) and sweep (for retired
-leads, and for worktrees of closed tasks) check each worktree under the
-lead's `.claude/worktrees/`:
+**Cleanup.** Only crew's own clones are cleaned: a `repo` project (no
+`dir`) whose folder is `<work_root>/<project>`. A `dir` folder is the
+user's: crew never cleans it. Retire (after the lead's
+handoff) and sweep (for closed projects whose lead record is gone, so a
+worktree kept at retire goes once its work is pushed) fetch `origin` (best
+effort, no `--prune`) and check each linked worktree from `git worktree
+list --porcelain`:
 
 | Worktree | Action |
 |---|---|
-| Clean (`git status --porcelain` empty) and its branch merged, or every commit on `origin` | `git worktree remove` (never `--force`), then `git worktree prune`; audit `workdir.remove` |
-| Uncommitted or untracked changes, or commits not on `origin` | Keep it; report the path and what would be lost in `beagle crew` status and to the manager; audit `workdir.kept` |
+| Under `.claude/worktrees/`, not locked, clean (`git status --porcelain` empty), and every commit on an `origin` ref, or merging it into origin's default branch changes nothing (a squash merge) | `git worktree remove` (never `--force`), then `git worktree prune`; audit `worktree.removed` |
+| Uncommitted or untracked changes, commits not on `origin` and not merged, locked, or outside `.claude/worktrees/` | Keep it; report the path, branch and why in the retire report and sweep; audit `worktree.kept` (not from the watcher's sweep, which would repeat it every round) |
+
+A failed git call never counts as safe: the worktree stays. Live leads'
+worktrees are not touched (a lead may be working in one); the lead prompt
+has it remove a task's worktree once its PR merged.
 
 The clone itself is never deleted automatically, except when the project is
 `done` (not `dropped`), the clone has no worktrees left, no uncommitted
-changes and no branch with commits missing from `origin`. Crew then removes
-it and says so in the retire report (`workdir.remove` with the path). In
-every other case the retire report names the clone and why it was kept.
-A dropped project's clone always stays until the user removes it.
+changes, no stash and no branch (or detached checkout) with commits that
+are neither on `origin` nor merged. Crew then removes it and says so in the
+retire report (`clone.removed` with the path). In every other case the
+report names the clone and why it was kept (`clone.kept`). A dropped
+project's clone always stays until the user removes it.
 
-**Copies crew didn't make.** Sweep runs `git worktree list` in each
-project's clone, and in each `dir` project's folder, and reports linked
-worktrees that sit outside that folder's `.claude/worktrees/` (siblings
-like `../wt-<x>` made by other sessions or agents). It only reports them,
-with path, branch and whether they are dirty: it never moves or deletes a
-copy crew didn't make.
+**Copies crew didn't make.** A linked worktree of crew's clone outside its
+`.claude/worktrees/` (a sibling like `../wt-<x>` made by another session) is
+only reported, with path, branch and why, and never moved or deleted. Crew
+never scans the user's own repos (`dir` folders) for worktrees.
 
 **Migrating `dir` projects.** Nothing moves by itself. A `dir` project keeps
 working as today. To move one, the user (or the manager, asked to) stops the

@@ -195,6 +195,17 @@ Things to know:
   `dir` alone keeps the folder you name (it must exist). Both: the lead
   runs in `dir`, and `config check` refuses it unless its `origin` is
   `repo`.
+- **A retired lead's clone is cleaned, never at the cost of work.** When a
+  `repo` project's lead retires (and on every sweep after), crew removes
+  each worktree under the clone's `.claude/worktrees/` that is clean and
+  whose commits are all on `origin` or already merged into its default
+  branch (a squash merge counts), with `git worktree remove` (never
+  `--force`) and `git worktree prune`. It keeps and reports any worktree
+  with uncommitted or untracked files, commits not on `origin`, a lock, or
+  a folder outside `.claude/worktrees/`. The clone itself goes only when
+  the project is `done` (not `dropped`) and it has no worktrees, changes,
+  stash or unpushed branch left; the retire report says which. A `dir`
+  folder is yours: crew never cleans or deletes it.
 - **`work_root` must be outside crew's state folder**
   (`~/.local/state/beagle/crew`): every session is denied edits there, so
   a lead couldn't write its own files. `config check` refuses one inside
@@ -459,8 +470,9 @@ beagle crew brain show --brain <name> <note>             # run by a lead: one no
 beagle crew version
 ```
 
-`sweep` retires leads of closed projects, resumes crashed ones under the
-cap, removes stale Claude Code presence files of crew sessions, retries the
+`sweep` retires leads of closed projects (and cleans their clones, see
+above; a kept worktree is reported again until it can go), resumes crashed
+ones under the cap, removes stale Claude Code presence files of crew sessions, retries the
 brain outbox (not with `--dry-run`) and reports, never touches, lead
 records with no scout project, a dead manager, and sessions or windows in
 crew's Rex session that crew has no record of.
@@ -694,6 +706,8 @@ writes (a lead, a brain in its project's list). Audited `brain.read`
   only), `limit.refused` (`STOP`, `max_leads`, `max_restarts_per_day`,
   `role`), `killswitch.on|off`, `crew.stop_all`, `worker.run|resume|stop|
   stop_seen|escalated`, `brain.write|outbox|refused`, `project.clone`,
+  `worktree.removed|kept`, `clone.removed|kept` (kept: not by the
+  watcher's sweep),
   `sigterm.skipped`,
   `sweep.stale_presence`, `sweep.orphan|unknown_session|unknown_window`
   (sweeps run by hand), `config.invalid`. The actor is attribution, not
@@ -707,6 +721,7 @@ writes (a lead, a brain in its project's list). Audited `brain.read`
 | `tui/src/authority.rs` | Who is asking, and what each caller may run |
 | `tui/src/config/` | crew.toml types, defaults, `load`, and validation (`check.rs`) |
 | `tui/src/workdir.rs` | `[projects.X] repo` as a clone URL, the clone into the work root, and whether a folder is a repo's clone |
+| `tui/src/worktrees.rs`, `tui/src/lead/cleanup.rs` | Cleaning a retired lead's clone: which worktrees have nothing to lose, removing them, and when the clone itself may go |
 | `tui/src/rules.rs` | A session's tool rules, and their twins for crew's own `beagle` (`pin`) |
 | `tui/src/names.rs` | Slugs, `lead-<project>`, window labels, the current task, `clean` for text from scout |
 | `tui/src/state.rs` | The state folder: lead records, locks, `STOP`, ready marks |
