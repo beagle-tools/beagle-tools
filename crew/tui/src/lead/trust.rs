@@ -29,9 +29,8 @@ pub enum Trusted {
 impl Crew<'_> {
     /// Shows `claude` (the manager's runner, no prompt, no session kept)
     /// in `dir` so the user can trust the folder: in this terminal when
-    /// the user runs crew in one ([`Crew::trust_on_terminal`]), else in a
-    /// crew Rex window brought to the front and closed after. `again` is
-    /// the command that asks again.
+    /// the user runs crew in one, else in a crew Rex window brought to the
+    /// front and closed after. `again` is the command that asks again.
     pub fn trust_folder(&self, dir: &Path, again: &str) -> Result<Trusted, String> {
         let real =
             std::fs::canonicalize(dir).map_err(|e| format!("folder {}: {e}", dir.display()))?;
@@ -138,7 +137,7 @@ impl Crew<'_> {
     /// its own trust prompt shows where the user is looking. Crew never
     /// writes to it: it polls `~/.claude.json` (read-only) and, once the
     /// trust is recorded, ends the child with SIGTERM, puts the terminal
-    /// back and says "trusted <dir>". The child exiting untrusted ("No,
+    /// back and says `trusted <dir>`. The child exiting untrusted ("No,
     /// exit"), Ctrl-C and the timeout cancel with one line.
     pub(super) fn trust_on_terminal(
         &self,

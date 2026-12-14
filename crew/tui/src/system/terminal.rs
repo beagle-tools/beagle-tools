@@ -1,4 +1,4 @@
-//! The foreground child [`Host::spawn_foreground`](crate::ports::Host)
+//! The foreground child [`Host::spawn_foreground`](crate::ports::Host::spawn_foreground)
 //! runs on this terminal: Claude Code showing its folder-trust prompt
 //! right where the user ran crew. Crew never writes to its input; it ends
 //! it with SIGTERM and puts the terminal's modes back.

@@ -15,7 +15,7 @@ pub const REMOTE_CONTROL_OFF: &str =
 /// [`Rex`] over the world.
 #[derive(Debug)]
 pub struct FakeRex<'a>(pub &'a RefCell<World>);
-/// [`Host`] over the world.
+/// [`Host`](crate::ports::Host) over the world.
 #[derive(Debug)]
 pub struct FakeHost<'a>(pub &'a RefCell<World>);
 /// [`Scout`] over the world's `projects` and `rows`.
