@@ -54,7 +54,10 @@ fn the_skill_states_the_working_copy_rules() {
         "**Never create folders in the user's repo directories**",
         "**Report stray copies, never touch them.**",
     ] {
-        assert!(text.contains(phrase), "skills/crew/SKILL.md: missing {phrase:?}");
+        assert!(
+            text.contains(phrase),
+            "skills/crew/SKILL.md: missing {phrase:?}"
+        );
     }
 }
 

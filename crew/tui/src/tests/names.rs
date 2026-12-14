@@ -28,26 +28,74 @@ fn labels_follow_the_task_and_cut_only_the_task() {
 }
 
 #[test]
-fn the_current_task_is_the_lowest_numbered_open_one() {
-    assert_eq!(current_task(["10-b", "09-a", "100-c"]), Some("09-a"));
+fn the_current_task_is_the_one_the_lead_touched_last() {
+    let at = |m: u32| format!("2026-12-14T20:{m:02}:00Z");
+    let (t1, t2, t3) = (at(1), at(2), at(3));
+    // The live bug: 01 waits on a merge, then the lead blocks 02.
+    assert_eq!(
+        current_task([
+            ("01-a", "waiting", Some(t1.as_str())),
+            ("02-b", "blocked", Some(t2.as_str())),
+        ]),
+        Some("02-b")
+    );
+    // A task waiting on CI after a block: the later one.
+    assert_eq!(
+        current_task([
+            ("03-c", "blocked", Some(t1.as_str())),
+            ("04-d", "waiting", Some(t2.as_str())),
+        ]),
+        Some("04-d")
+    );
+    // Working beats anything, however old.
+    assert_eq!(
+        current_task([
+            ("02-b", "working", Some(t1.as_str())),
+            ("05-e", "blocked", Some(t3.as_str())),
+        ]),
+        Some("02-b")
+    );
+    // No times (or bad ones): working, then blocked, then the lowest number.
+    assert_eq!(
+        current_task([("01-a", "waiting", None), ("02-b", "blocked", Some("soon"))]),
+        Some("02-b")
+    );
+    assert_eq!(
+        current_task([
+            ("10-b", "waiting", None),
+            ("09-a", "waiting", None),
+            ("100-c", "waiting", None)
+        ]),
+        Some("09-a")
+    );
     assert_eq!(current_task([]), None);
 }
 
 #[test]
 fn scout_rows_give_status_and_current_task() {
     let text = r#"[{"id":"alpha","status":"active","working":["05-e"],"waiting":["04-d"],
-        "blocked":["06-f"]},{"id":"beta","status":"done","working":[]}]"#;
-    let alpha = crate::system::project_from_list(text, "alpha")
-        .unwrap()
-        .unwrap();
-    assert_eq!(alpha.current_task.as_deref(), Some("04-d"));
-    let beta = crate::system::project_from_list(text, "beta")
-        .unwrap()
-        .unwrap();
+        "blocked":["06-f"]},{"id":"beta","status":"done","working":[]},
+        {"id":"gamma","status":"active","working":[],"waiting":["01-a"],"blocked":["02-b"],
+        "changed":{"01-a":"2026-12-14T20:01:00Z","02-b":"2026-12-14T20:05:00Z"}},
+        {"id":"delta","status":"active","working":[],"waiting":["01-a"],"blocked":["02-b"],
+        "changed":{"01-a":"2026-12-14T20:09:00Z","02-b":"2026-12-14T20:05:00Z"}}]"#;
+    let project = |slug| crate::system::project_from_list(text, slug).unwrap();
+    let alpha = project("alpha").unwrap();
+    assert_eq!(alpha.current_task.as_deref(), Some("05-e"));
+    let beta = project("beta").unwrap();
     assert!(beta.is_closed() && beta.current_task.is_none());
-    assert!(crate::system::project_from_list(text, "gamma")
-        .unwrap()
-        .is_none());
+    assert_eq!(
+        project("gamma").unwrap().current_task.as_deref(),
+        Some("02-b")
+    );
+    assert_eq!(
+        project("delta").unwrap().current_task.as_deref(),
+        Some("01-a")
+    );
+    assert!(project("missing").is_none());
+    let rows = crate::system::rows_from_list(text).unwrap();
+    assert_eq!(rows[2].changed["02-b"], "2026-12-14T20:05:00Z");
+    assert_eq!(rows[2].current_task(), Some("02-b"));
 }
 
 #[test]

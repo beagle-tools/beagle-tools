@@ -31,7 +31,7 @@ impl Default for ScoutCli {
 pub fn project_from_list(text: &str, slug: &str) -> Result<Option<ScoutProject>, String> {
     let v: Value =
         serde_json::from_str(text).map_err(|e| format!("beagle scout list --json: {e}"))?;
-    let Some(row) = v
+    let Some(found) = v
         .as_array()
         .into_iter()
         .flatten()
@@ -39,25 +39,14 @@ pub fn project_from_list(text: &str, slug: &str) -> Result<Option<ScoutProject>,
     else {
         return Ok(None);
     };
-    let ids = |key: &str| -> Vec<&str> {
-        row.get(key)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .collect()
-    };
-    let open: Vec<&str> = ["working", "blocked", "waiting"]
-        .into_iter()
-        .flat_map(ids)
-        .collect();
+    let row = row(found);
     Ok(Some(ScoutProject {
-        status: row
-            .get("status")
-            .and_then(Value::as_str)
-            .unwrap_or("unknown")
-            .to_owned(),
-        current_task: crate::names::current_task(open).map(str::to_owned),
+        current_task: row.current_task().map(str::to_owned),
+        status: if row.status.is_empty() {
+            "unknown".to_owned()
+        } else {
+            row.status
+        },
     }))
 }
 
@@ -83,6 +72,13 @@ fn row(r: &Value) -> ScoutRow {
             .collect()
     };
     let count = |key: &str| r.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let changed = r
+        .get("changed")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, at)| Some((id.clone(), at.as_str()?.to_owned())))
+        .collect();
     ScoutRow {
         id: text("id"),
         title: text("title"),
@@ -92,6 +88,7 @@ fn row(r: &Value) -> ScoutRow {
         working: ids("working"),
         waiting: ids("waiting"),
         blocked: ids("blocked"),
+        changed,
         dir: PathBuf::from(text("dir")),
     }
 }

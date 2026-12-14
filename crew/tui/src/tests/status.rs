@@ -36,6 +36,7 @@ fn row(h: &H, id: &str, status: &str, lists: [&[&str]; 3], log: &str) -> ScoutRo
         working: ids(lists[0]),
         blocked: ids(lists[1]),
         waiting: ids(lists[2]),
+        changed: std::collections::BTreeMap::default(),
         dir,
     }
 }
@@ -281,4 +282,31 @@ fn ages_are_short() {
     for (secs, want) in cases {
         assert_eq!(render::age(secs), want);
     }
+}
+
+#[test]
+fn the_task_column_shows_the_task_the_lead_touched_last() {
+    // Seen live: 01 waiting on a merge, then the lead blocked 02 on an
+    // approval; the column still said 01.
+    let h = fixture();
+    {
+        let mut w = h.world.borrow_mut();
+        let gamma = w.rows.iter_mut().find(|r| r.id == "gamma").unwrap();
+        gamma.waiting = vec!["01-wait-merge".to_owned()];
+        gamma.blocked = vec!["02-ask-approval".to_owned()];
+        gamma.changed = [
+            ("01-wait-merge", "2026-12-14T20:01:00Z"),
+            ("02-ask-approval", "2026-12-14T20:05:00Z"),
+        ]
+        .into_iter()
+        .map(|(id, at)| (id.to_owned(), at.to_owned()))
+        .collect();
+    }
+    let s = status(&h);
+    let gamma = s.projects.iter().find(|p| p.project == "gamma").unwrap();
+    let task = gamma.task.as_ref().unwrap();
+    assert_eq!(
+        (task.id.as_str(), task.status),
+        ("02-ask-approval", "blocked")
+    );
 }

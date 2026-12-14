@@ -315,6 +315,8 @@ then most recently active), plus `goal` and `last_activity`.
       "tasks_total": 4,
       "working": ["02-add-allowlist"],
       "waiting": [],
+      "blocked": [],
+      "changed": { "02-add-allowlist": "2026-11-12T10:30:00Z" },
       "links": ["ABC-123"],
       "created": "2026-11-12T09:00:00Z",
       "updated": "2026-11-12T10:30:00Z",
@@ -328,6 +330,8 @@ then most recently active), plus `goal` and `last_activity`.
 `status`: `planning` | `active` | `paused` | `done` | `dropped`.
 `working` and `waiting`: ids of the tasks in that status (`waiting` means
 the agent waits on CI, a review or a merge; nothing is needed from you).
+`blocked`: ids of the tasks waiting on you. `changed`: for every working,
+waiting or blocked task, when its file last changed (RFC 3339), by id.
 `warnings`: files that failed to load (never fatal).
 
 ### `GET /v1/scout/projects/{id}`

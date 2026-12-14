@@ -136,16 +136,23 @@ scout, so the same project always gets the same names.
 - The window label is at most 48 characters. When it would be longer, the
   task slug is cut first and ends in `…`; the project part is never cut.
   The separator is ` · ` (space, U+00B7, space), as in the hardening rule.
-- **The window label follows the task.** The current task is the
-  lowest-numbered task in `working`, `blocked` or `waiting`; with none, the
-  label says `idle`. `beagle crew watch` tails scout's event spool
+- **The window label follows the task.** The current task is the one the
+  lead touched last: a `working` task if there is one, else the `blocked`
+  or `waiting` task whose file changed most recently (`changed` in `beagle
+  scout list --json`), so a lead that parks 01 on a merge and then blocks
+  02 on an approval shows 02. Ties, and tasks with no time, go to working,
+  then blocked, then the lowest number. With none open, the label says
+  `idle`. `beagle crew`'s TASK column uses the same rule.
+  `beagle crew watch` tails scout's event spool
   (`~/.local/state/beagle/events/scout.jsonl`: `task_started`, `task_done`,
-  `blocked`, `project_done`, …). On any event for a project with a lead, it
-  re-reads that project from the store, works out the label, and if it
-  changed runs `rex window rename -s <crew-session> <window_id> "<label>"`.
-  It also re-checks every lead once a minute, because not every status
-  change writes an event. Every crew command that touches a lead refreshes
-  its label too.
+  `blocked`, `project_done`, …). Not every status change writes an event
+  (`waiting`, `todo` and `skipped` are silent), but every one appends a
+  line to the project's `log.md`, so the watcher also checks each lead's
+  log once a round. On either signal it re-reads that project from the
+  store, works out the label, and if it changed runs `rex window rename -s
+  <crew-session> <window_id> "<label>"`. It still re-checks every lead once
+  a minute. Every crew command that touches a lead refreshes its label
+  too.
 - **Collisions.** All of the user's Claude sessions share one name space.
   Before starting or resuming, crew scans `~/.claude/sessions/*.json` and
   refuses if a live session (pid alive) already has the name with a
