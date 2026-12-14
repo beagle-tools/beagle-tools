@@ -98,6 +98,39 @@ kind of event. **Send a test notification** checks the whole path. Tapping
 a push opens its screen. The design is
 [`docs/serve-push.md`](../docs/serve-push.md).
 
+## Turning tools off
+
+Which tools are on is your Mac's choice, kept in one list there
+([`beagle/README.md`](../beagle/README.md#feature-switches)). The home
+screen shows only the tools that are on. Change the list from the phone:
+the gear → **Features**.
+
+- One switch per tool the Mac lists. Crew is marked "Mac only" (it has no
+  screens here); Server and Server mode are always on and have no switch.
+- **Turning off** first asks the Mac what would stop (its daemons, hooks,
+  skills) and shows it; **Turn off** goes ahead. If the tool still has work
+  running (an agent run, a sandbox run, a crew session), the Mac says so;
+  **Turn off anyway** lets that work finish and turns it off. A tool another
+  one needs (scout, while crew is on) can't be turned off alone: the
+  message says what to do.
+- **Turning on** is immediate, and turns on what it needs too (crew turns
+  scout on).
+- A switch can take a few minutes while the Mac runs each step. Nothing is
+  ever deleted, on the Mac or the phone.
+- The list refreshes at launch, when the app comes to the front, and when
+  you pull down on the home screen, so a change made on the Mac
+  (`beagle features off rca`) shows up there. While the Mac can't be
+  reached, the switches show the last list and can't be changed.
+- A link or notification for a tool that is off opens the home screen with
+  "RCA is off on your Mac" and a way to Features. A screen that was open
+  when its tool went off shows "Turned off on your Mac" with **Turn on**.
+- Notifications for an off tool stop, and it leaves Settings →
+  Notifications; your choices for it are kept for when it is on again.
+
+A Mac whose `beagle` predates feature switches has every tool on; the
+Features screen says to update `beagle`. In the Simulator,
+`-demo-server -demo-features-off rex,rca` starts with those tools off.
+
 ## Opening Rex from the Rex screen
 
 Tapping a session on the Rex screen opens the Rex app. iOS won't let
@@ -123,6 +156,7 @@ The app's own error messages say what to check; the common ones:
 | "The Mac's HTTPS certificate isn't trusted or has expired…" | Certificates from `tailscale cert` last 90 days: make a new one and re-run `beagle serve install` ([`beagle/serve/README.md`](../beagle/serve/README.md#troubleshooting)). |
 | "Your Mac rejected this phone's token…" | The token was rotated: `beagle serve pair` on the Mac, then pair again. |
 | "The server address must start with https://." | Type the `https://` URL `beagle serve pair` prints, not an IP. |
+| "Turned off on your Mac", or a tool is missing from the home screen | It was turned off: **Turn on**, the gear → Features, or `beagle features on <tool>` on the Mac. |
 | Xcode: signing or provisioning errors | Pick a paid Team under Signing & Capabilities on both targets (Beagle and BeagleNotificationService); change both bundle IDs locally if they're taken. Never commit either. |
 
 ## App icon

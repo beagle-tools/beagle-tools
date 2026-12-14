@@ -7,10 +7,13 @@ tools:
 | Command | What it does |
 |---|---|
 | `beagle agent` | Schedule and run coding agents (agentd): the live dashboard (bare, or `top`), the control CLI (`apply`, `get`, `-j <job>`, `logs`, `errors`, …) and the daemon (`daemon run`, `daemon install`) ([`../agent/`](../agent/README.md)) |
+| `beagle crew` | One manager chat, a lead per open scout project, and workers under one set of rules ([`../crew/`](../crew/README.md)) |
 | `beagle rca` | Root-cause analysis workspaces: a live TUI plus commands for agents, and the daemon that implements handed-off RCAs (`rca agentd run`, installed by `rca agent install`) ([`../rca/`](../rca/README.md)) |
 | `beagle recap` | PR recaps: the diff plus a plain-language write-up ([`../recap/`](../recap/README.md)) |
+| `beagle sandbox` | Run an agent on one plan in a locked container until it is done ([`../sandbox/`](../sandbox/README.md)) |
 | `beagle scout` | Watch agent work as projects of small, ordered tasks ([`../scout/`](../scout/README.md)) |
 | `beagle serve` | Every tool's data, read-only over HTTPS on your Tailscale address, for the phone app ([`serve/README.md`](serve/README.md)) |
+| `beagle server-mode` | Get this Mac ready to serve the phone app: awake, locked and checked ([`../server-mode/`](../server-mode/README.md)) |
 | `beagle standup` | Standup reports: an overview, then a short write-up per ticket ([`../standup/`](../standup/README.md)) |
 | `beagle tandem` | Review PRs in a terminal queue (no arguments opens the TUI; `add`, `list`, `claim`, `ingest`, `fail`), read Tandem's local review data as JSON, and queue reviews ([`../tandem/docs/CLI.md`](../tandem/docs/CLI.md)) |
 
@@ -18,12 +21,8 @@ tools:
 `update`, `setup`, `doctor`, `events` (`beagle events emit …` writes a
 phone-notification event, e.g. from a Rex hook:
 [`../docs/serve-push.md`](../docs/serve-push.md#rex)) and `features`
-(`beagle features off rca` turns a whole tool off: it refuses to run and
-leaves `beagle help`, its launchd unit is removed, its skills are moved
-aside and its agentd jobs are skipped; `beagle features on rca` brings back
-what off stopped, `beagle features sync` applies a hand edit, and `beagle
-features` lists them). Everything else is a
-tool.
+(turns whole tools on or off: [Feature switches](#feature-switches)).
+Everything else is a tool.
 
 ## Quick start
 
@@ -88,7 +87,9 @@ beagle setup --only rca-skills,scout-skills,crew-skills
 ```
 
 Steps already in place print `✓ … already in place` and are skipped, so
-running it again is always safe. `beagle update` re-runs
+running it again is always safe. A step of a tool you turned off prints
+`✓ rca-skills — rca is off, skipped` and doesn't run, even with `--only`
+([Feature switches](#feature-switches)). `beagle update` re-runs
 `setup --only rca-skills,scout-skills,crew-skills` with the new binary, so the skills
 always match the CLI they drive.
 
@@ -121,8 +122,158 @@ failure:
   missing or stale, scout's hooks not installed, push notifications not set
   up (only once `beagle serve install` has run).
 
+Checks for a tool you turned off are left out (`tmux` and the agent
+services when agent is off, that tool's skills, scout's hooks). Instead it
+warns when an off tool's background parts are back ("rca is off but still
+has background parts (…) — run `beagle features sync`"), and prints any
+problem with `features.toml`.
+
 It changes nothing. It never runs the old binaries it finds on `PATH`;
 its only probes are `gh auth status` and, on macOS, `launchctl print`.
+
+## Feature switches
+
+Don't use a tool? Turn it off, and it is gone everywhere: `beagle` refuses
+it and leaves it out of `beagle help`, its background parts stop, `beagle
+serve` stops serving its data and its notifications, and the iPhone app
+hides it. Turn it on again and everything comes back. No data is ever
+deleted.
+
+```sh
+beagle features                  # every tool: on or off, what it needs, what uses it
+beagle features off standup rca  # turn tools off (several at once is fine)
+beagle features on rca           # and back on
+beagle features off agent --dry-run   # what would happen, changing nothing
+```
+
+```text
+$ beagle features
+TOOL         STATE  NEEDS           USED BY
+agent        on     ·sandbox        rca, recap, standup, tandem
+crew         on     scout ·sandbox
+rca          off    ·agent
+recap        on     ·agent
+rex          on
+sandbox      on     ·scout          agent, crew
+scout        on                     crew, sandbox
+standup      off    ·agent
+tandem       on     ·agent
+serve        core
+server-mode  core
+(· = soft: works without it, but some parts need it)
+```
+
+| Command | What it does |
+|---|---|
+| `beagle features [list] [--json]` | The table above; `--json` is the same document `beagle serve` sends the phone |
+| `beagle features off <tool>… [--dry-run] [--force] [--json]` | Turn tools off, stopping their background parts |
+| `beagle features on <tool>… [--dry-run] [--json]` | Turn them on, restoring what off stopped |
+| `beagle features sync [--dry-run] [--json]` | Make every tool's background parts match the list (after a hand edit, or when `beagle doctor` warns) |
+
+`--dry-run` says what would change and changes nothing. `--json` prints
+the result as JSON, and an error as `{"error":{"code","message"}}`.
+`--force` is for `off` only (below). From the phone: Settings → Features in
+the Beagle app does the same thing through `beagle serve`
+([`../ios/README.md`](../ios/README.md#turning-tools-off)).
+
+**What off does, per tool:**
+
+| Tool | Off stops | On brings back |
+|---|---|---|
+| `agent` | the agentd daemon (`beagle agent daemon uninstall`, if it was installed); every job is skipped | the daemon, if off removed it |
+| `crew` | the crew watcher (`beagle crew watch uninstall`); `/crew` is moved aside | the watcher if it was installed (with the default config, not a custom `--config`), `/crew` |
+| `rca` | the rca agent daemon (`beagle rca agent uninstall`, launchd or systemd); `/beagle`, `/beagle-review` and `/beagle-review-pr` are moved aside | the daemon if it was installed, the skills |
+| `scout` | scout's Claude Code hooks (`beagle scout hook uninstall`); `/scout` and `/scout-build` are moved aside | the hooks if they were installed, the skills |
+| `recap`, `standup`, `tandem` | nothing runs in the background; agentd jobs tagged with the tool are skipped | — |
+| `sandbox` | its tagged jobs and `runner: sandbox` jobs are skipped; the podman machine is left alone | — |
+| `rex` | `beagle events emit --tool rex` becomes a quiet no-op; the Rex app and your own hooks are untouched | — |
+
+Every tool is also hidden from the phone, its `beagle serve` routes answer
+`404 feature_off`, and its pushes are dropped (events written while it is
+off are never sent later). Skills are moved for Claude Code and Codex
+alike, to `~/.local/state/beagle/features/parked/<tool>/`; a symlinked
+skill stays a symlink, a locally edited one stays edited, and your own
+skills are never touched. `on` restores exactly what off recorded, so a
+daemon you never installed is never installed by `on`. If a skill is
+already back when you turn the tool on (say `beagle setup` put it back),
+the one in place is kept and the parked copy stays where it is.
+
+`/beagle-review-pr` drives tandem's `pr-review` job but is installed with
+rca's skills, so for now it goes off and on with rca.
+
+**Always on.** `serve` and `server-mode` are core: `beagle features off
+serve` refuses (`serve is core and can't be turned off`). So are `beagle`'s
+own commands (`help`, `version`, `update`, `setup`, `doctor`, `events`,
+`features`), which are not in the list at all.
+
+**Needs.** A hard need stays on while the tool that needs it is on: crew
+needs scout, so `beagle features off scout` refuses with `crew needs scout —
+turn crew off first: beagle features off crew scout`, and `beagle features
+on crew` with scout off turns scout on too ("also turning on scout (crew
+needs it)"). Soft uses (marked `·`) only warn: with agent off, recap and
+standup stay on but their scheduled jobs don't run.
+
+**Live work.** Off refuses while the tool has work running: an agentd run
+that is pending or running (for agent, any run; for another tool, runs of
+its tagged jobs), a live sandbox run, or a crew manager or lead session.
+The refusal lists each one with the command that stops it (`beagle agent
+kill <run>`, `beagle sandbox stop <run>`, `beagle crew stop --all`).
+`--force` turns the tool off anyway and leaves that work to finish; it
+never kills anything.
+
+**agentd jobs.** A job belongs to a tool when its manifest says so:
+`feature: recap` on the agent or in `project.yaml`
+([`../agent/docs/manifests.md`](../agent/docs/manifests.md)). While that
+tool is off, agentd doesn't schedule the job (missed times don't fire
+later), leaves its queued runs waiting, and `beagle agent -j` refuses it.
+The shipped examples are tagged (`recap` → recap, `pr-review` → tandem,
+`sandboxed` → sandbox); tag your own recap, standup or rca jobs once.
+Untagged jobs are never touched.
+
+**When a tool is off:**
+
+```text
+$ beagle rca list
+beagle rca: rca is turned off on this Mac.
+Turn it back on with `beagle features on rca` (or in the Beagle app: Settings → Features).
+```
+
+That is exit code 1, and the same for `beagle help rca` and `beagle rca
+--version`. `beagle help` leaves off tools out and adds one line: `Off:
+rca, standup — beagle features`. Commands that run without a person stay
+quiet instead: `beagle scout hook` (from Claude Code's hooks) exits 0 with
+no output, `beagle events emit --tool <tool>` writes nothing, and a daemon
+launchd starts (`beagle agent daemon run`, `beagle rca agentd run`,
+`beagle crew watch run`) waits, checking every 30 s, rather than exiting
+and being restarted over and over. Normally none of those run, because off
+removed the hook or unit; this only covers a hand edit.
+
+`beagle setup` and `beagle update` skip an off tool's steps, so an update
+never puts back what off removed, and `beagle doctor` skips its checks and
+warns if its parts are back ([Check](#check-beagle-doctor)).
+
+**Where the list lives.** `~/.config/beagle/features.toml`
+(`$XDG_CONFIG_HOME/beagle/features.toml`), next to `serve.toml`:
+
+```toml
+[features]
+rca = false
+standup = false
+```
+
+A tool not listed is on, so no file means everything is on, and `on` just
+removes its line. Unknown names (a typo, a tool from a newer `beagle`) and
+core tools are ignored with a warning and kept. A file that isn't valid
+TOML turns every tool on, with a warning, and `beagle features` refuses to
+write until you fix or remove it. After a hand edit, run `beagle features
+sync` so the background parts follow. What off stopped, the parked skills
+and the lock that keeps one switch at a time (from the Mac or the phone)
+live in `~/.local/state/beagle/features/` (`$XDG_STATE_HOME`).
+
+A switch can take a while: each step runs the tool's own install or
+uninstall command. If a step fails, the switch still happens (the gate is
+what keeps the tool off), the step is reported as failed, and `beagle
+features sync` or `beagle doctor` shows it again.
 
 ## Use
 
@@ -206,6 +357,8 @@ install (`<beagle> agent`).
 | `beagle rca` (or another tool) says "unknown command", or behaves like an old version | Another `beagle` is earlier on `PATH` (often the old `beagle-rca` formula). `beagle doctor` names it; remove it (`brew uninstall beagle-rca`). |
 | `beagle setup: not a terminal to ask on` | You ran it from a script or agent: pass `--yes`. |
 | `/scout`, `/beagle` or `/crew` missing in Claude Code | `beagle setup --only rca-skills,scout-skills,crew-skills`, then start a new Claude Code session. |
+| `beagle <tool>: <tool> is turned off on this Mac.` | You (or the phone) turned it off: `beagle features on <tool>`. |
+| `beagle doctor`: "… is off but still has background parts" | A hand edit of `features.toml`, a failed step, or an install you ran yourself: `beagle features sync`. |
 | `beagle doctor` says a service still runs `agentd` / `beagle-agentd` | Run the command it prints (`beagle agent daemon install` or `beagle rca agent install`) to repoint it at `beagle`. |
 | `beagle update` only prints a `cargo install` line | It's a source build; run that line, or `beagle update --version X.Y.Z` to switch to a release binary. |
 

@@ -50,6 +50,12 @@ Every terminal tool and daemon lives in **one binary, `beagle`**
 ([`beagle/`](beagle/README.md)). Only the desktop apps and the iPhone app
 install separately.
 
+Don't need one of them? `beagle features off standup` turns a whole tool
+off: the CLI hides it, its background parts stop and the phone app drops it,
+with nothing deleted. `beagle features on standup` brings it back, and the
+app's Settings → Features does the same from your phone
+([Feature switches](beagle/README.md#feature-switches)).
+
 ## Install in one minute
 
 ```sh
