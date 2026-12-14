@@ -172,21 +172,40 @@ fn a_sandbox_id_from_a_record_is_never_a_flag() {
     }
 }
 
-/// Claude Code's documented prefix match for `Bash(<prefix>:*)`: a command
-/// (each part of `&&`, `||`, `;` or `|`) is denied when it starts with the
-/// prefix (followed by a space, `=` or nothing). A model, to show which
-/// spellings the rules catch.
-fn denied(rules: &[String], command: &str) -> bool {
-    let prefixes: Vec<&str> = rules
+/// Claude Code's matching for a Bash rule, as a model to show which
+/// spellings the rules catch. A command (each part of `&&`, `||`, `;` or
+/// `|`) is denied by `Bash(<prefix>:*)` when it starts with the prefix
+/// (followed by a space, `=` or nothing), and by a rule with `*` elsewhere
+/// (`Bash(gh pr merge *--admin*)`) when the whole part matches it, each `*`
+/// standing for any text (checked live on Claude Code 2.1.306).
+pub(super) fn denied(rules: &[String], command: &str) -> bool {
+    let bodies: Vec<&str> = rules
         .iter()
-        .filter_map(|r| r.strip_prefix("Bash(")?.strip_suffix(":*)"))
+        .filter_map(|r| r.strip_prefix("Bash(")?.strip_suffix(')'))
         .collect();
     command.split(['&', '|', ';']).map(str::trim).any(|part| {
-        prefixes.iter().any(|p| {
-            part.strip_prefix(*p)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '=']))
+        bodies.iter().any(|b| match b.strip_suffix(":*") {
+            Some(p) => part
+                .strip_prefix(p)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '='])),
+            None => glob(b, part),
         })
     })
+}
+
+/// `text` matches `pattern`, where `*` is any text.
+fn glob(pattern: &str, text: &str) -> bool {
+    match pattern.split_once('*') {
+        None => pattern == text,
+        Some((head, tail)) => {
+            let Some(rest) = text.strip_prefix(head) else {
+                return false;
+            };
+            (0..=rest.len())
+                .filter(|i| rest.is_char_boundary(*i))
+                .any(|i| glob(tail, &rest[i..]))
+        }
+    }
 }
 
 #[test]

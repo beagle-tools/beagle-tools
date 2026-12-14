@@ -9,10 +9,10 @@ use beagle_utils::claude_tools::GH_MERGE_DENY;
 use super::Fixture;
 use crate::config::{load, Config};
 use crate::prompts::{render, Context, Role};
-use crate::repo_rules::{
-    find, load_dir, parse, repo_of_url, sanitise, Merge, Policy, RuleFile, MAX_BODY,
+use crate::repo_rules::{load_dir, parse, sanitise, Merge, Policy, RuleFile, MAX_BODY};
+use crate::rules::{
+    tool_rules, tool_rules_for, Session, ADMIN_DENY, MERGE_ELSEWHERE_DENY, PUSH_MAIN_DENY,
 };
-use crate::rules::{tool_rules, tool_rules_for, Session, ADMIN_DENY, PUSH_MAIN_DENY};
 
 const PATH: &str = "/cfg/crew.toml";
 
@@ -20,7 +20,7 @@ pub(super) fn file(pattern: &str, merge: &str, admin: bool, body: &str) -> Strin
     format!("+++\nmatch = \"{pattern}\"\nmerge = \"{merge}\"\nadmin = {admin}\n+++\n{body}")
 }
 
-fn rule(pattern: &str, merge: Merge, admin: bool) -> RuleFile {
+pub(super) fn rule(pattern: &str, merge: Merge, admin: bool) -> RuleFile {
     RuleFile {
         name: "widgets.md".to_owned(),
         pattern: pattern.to_owned(),
@@ -31,7 +31,7 @@ fn rule(pattern: &str, merge: Merge, admin: bool) -> RuleFile {
     }
 }
 
-fn policy(merge: Merge, admin: bool) -> Policy {
+pub(super) fn policy(merge: Merge, admin: bool) -> Policy {
     Policy {
         repo: Some("acme/widgets".to_owned()),
         file: Some(rule("acme/widgets", merge, admin)),
@@ -132,46 +132,6 @@ fn bodies_lose_control_characters() {
 }
 
 #[test]
-fn remote_urls_name_owner_and_repo() {
-    for url in [
-        "https://github.com/Acme/Widgets.git",
-        "https://github.com/acme/widgets",
-        "https://github.com/acme/widgets/",
-        "ssh://git@github.com/acme/widgets.git",
-        "ssh://git@github.com:22/acme/widgets.git",
-        "git@github.com:acme/widgets.git",
-        "work:acme/widgets",
-        "git@github.com:acme/widgets.git\n",
-    ] {
-        assert_eq!(repo_of_url(url).as_deref(), Some("acme/widgets"), "{url}");
-    }
-    for url in ["", "https://github.com/acme", "git@github.com:widgets.git"] {
-        assert_eq!(repo_of_url(url), None, "{url}");
-    }
-}
-
-#[test]
-fn an_exact_repo_beats_its_owner_and_nothing_matches_others() {
-    let files = vec![
-        rule("acme/*", Merge::Never, false),
-        rule("acme/widgets", Merge::WhenReady, false),
-        rule("you/dotfiles", Merge::PushMain, false),
-    ];
-    assert_eq!(
-        find(&files, "acme/widgets").unwrap().merge,
-        Merge::WhenReady
-    );
-    assert_eq!(
-        find(&files, "ACME/Widgets").unwrap().merge,
-        Merge::WhenReady
-    );
-    assert_eq!(find(&files, "acme/gadgets").unwrap().pattern, "acme/*");
-    assert_eq!(find(&files, "you/dotfiles").unwrap().merge, Merge::PushMain);
-    assert!(find(&files, "you/other").is_none());
-    assert!(find(&files, "other/widgets").is_none());
-}
-
-#[test]
 fn the_rules_folder_loads_md_files_and_refuses_ambiguity() {
     let f = Fixture::new();
     let dir = f.path("repos");
@@ -259,14 +219,19 @@ fn each_mode_sets_the_leads_denies() {
     assert!(has(&never, GH_MERGE_DENY));
     assert!(PUSH_MAIN_DENY.iter().all(|r| has(&never, r)));
 
+    assert!(!MERGE_ELSEWHERE_DENY.iter().any(|r| has(&never, r)));
+
     let ready = rules(&policy(Merge::WhenReady, false));
     assert!(!has(&ready, GH_MERGE_DENY));
     assert!(ADMIN_DENY.iter().all(|r| has(&ready, r)));
+    assert!(MERGE_ELSEWHERE_DENY.iter().all(|r| has(&ready, r)));
     assert!(PUSH_MAIN_DENY.iter().all(|r| has(&ready, r)));
 
     let admin = rules(&policy(Merge::WhenReady, true));
     assert!(!has(&admin, GH_MERGE_DENY));
     assert!(!ADMIN_DENY.iter().any(|r| has(&admin, r)));
+    // admin widens how, never where: other repos stay denied.
+    assert!(MERGE_ELSEWHERE_DENY.iter().all(|r| has(&admin, r)));
 
     let push = rules(&policy(Merge::PushMain, false));
     assert!(has(&push, GH_MERGE_DENY));

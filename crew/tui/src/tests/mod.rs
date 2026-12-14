@@ -22,6 +22,7 @@ mod prompts;
 mod repo_identity;
 mod repo_rules;
 mod repo_rules_launch;
+mod repo_rules_match;
 mod rules;
 mod sandbox_plan;
 mod security;

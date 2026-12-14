@@ -738,7 +738,8 @@ rules (`crew::rules::tool_rules`), built with the same code agentd uses
 denies (above), then `[roles.*] allow` and `deny`. Config only adds rules;
 deny wins over allow. A lead's repo rules (`crew::repo_rules`, resolved at
 every launch: `crew::rules::tool_rules_for`) lift `gh pr merge` for
-`when-ready` (adding `gh pr merge --admin` denies unless `admin = true`)
+`when-ready` in the lead's own repo only (adding denies for `gh pr merge`
+with `-R`, `--repo` or a PR URL, and for `--admin` unless `admin = true`)
 and the `git push origin main|HEAD:main` denies for `push-main`; the legacy
 `merge_on_green` lifts only `gh pr merge`, only for that project's lead.
 Every session is denied `Edit` on the rules folder. A lead's git runs with
