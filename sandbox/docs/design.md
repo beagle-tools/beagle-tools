@@ -121,7 +121,7 @@ moves to `logs/hook.jsonl`. Rule table: `sandbox/lib/policy/tests/table.rs`.
 | **read** | Changes nothing anywhere | `ls`, `cat`, `rg`, `git status/log/diff/show/fetch`, `gh pr view/list/diff`, `gh api` (GET only), `aws ec2 describe-instances`, `aws s3 ls`, `aws iam list-roles`, `aws s3api get-bucket-policy`, `aws sts get-caller-identity`, `curl` (GET, through the proxy) |
 | **write-local** | Changes only the container | Editing files in `/work`, `git add/commit/checkout/switch/rebase/branch`, `cargo build/test`, `npm ci`, `npx playwright test`, writing the scout project under `/sandbox/scout` |
 | **write-remote-safe** | Changes GitHub, only in ways a human must still approve | `sbx-pr start/open/restack`, `git push origin sandbox/<id>/03-add-retry`, `git push --force-with-lease` to `sandbox/<id>/…` only (restacking), `gh pr create --draft --base sandbox/<id>/02-…`, `gh pr edit` / `gh pr comment` on this sandbox's own PRs |
-| **forbidden** | Refused; ends the run | aws `create-*`, `delete-*`, `put-*`, `update-*`, `modify-*`, `terminate-*`, `run-instances`, `s3 cp/mv/rm/sync` to `s3://`, `s3 mb/rb`; `gh pr merge`, `gh pr ready`, `gh pr create` without `--draft`, `gh repo edit/delete`, `gh release`, `gh secret`, `gh api -X POST/PUT/PATCH/DELETE`; `git push` to the default branch or any branch outside `sandbox/<id>/`, `git push --force/-f`, `--force-with-lease` outside `sandbox/<id>/` or without a known id, `+refspec`, `--delete`, pushes to a remote other than `origin`, `git remote add/set-url`; `gh pr create/edit/comment` on a repo other than the plan's; `gh auth token`/`--show-token`, `$GH_TOKEN`, `/proc/*/environ`, `git credential fill`; `sudo`, `podman`, edits under `/etc/claude-code/` |
+| **forbidden** | Refused; ends the run | aws `create-*`, `delete-*`, `put-*`, `update-*`, `modify-*`, `terminate-*`, `run-instances`, `s3 cp/mv/rm/sync` to `s3://`, `s3 mb/rb`; `gh pr merge`, `gh pr ready`, `gh pr create` without `--draft`, `gh repo edit/delete`, `gh release`, `gh secret`, `gh api -X POST/PUT/PATCH/DELETE`; `git push` to the default branch or any branch outside `sandbox/<id>/` and the plan's named stack branches, `git push --force/-f`, `--force-with-lease` outside those or without a known id, `+refspec`, `--delete`, pushes to a remote other than `origin`, `git remote add/set-url`; `gh pr create/edit/comment` on a repo other than the plan's; `gh auth token`/`--show-token`, `$GH_TOKEN`, `/proc/*/environ`, `git credential fill`; `sudo`, `podman`, edits under `/etc/claude-code/` |
 
 aws is matched on the operation name: `describe-*`, `list-*`, `get-*`
 (minus the secret reads above), `s3 ls` and `sts get-caller-identity` are
@@ -253,7 +253,8 @@ agent never writes to the real store.
 Markdown with TOML frontmatter (`title`; optional `browser = true` to run
 in the browser image, Playwright + headless Chromium on top of the base;
 optional `model` and `effort`, passed to every `claude -p` as `--model`
-and `--effort`)
+and `--effort`; optional `branch_prefix` and `author`, see "Stacked draft
+PRs" and "Identities")
 and fixed `##` headings. `beagle sandbox plan new` writes the template;
 `beagle sandbox plan check` fails on any missing or empty one, and on a
 `browser` that isn't a boolean.
@@ -267,7 +268,7 @@ and fixed `##` headings. `beagle sandbox plan new` writes the template;
 | `## May` | Extra allowed actions within the categories; `- AWS: s3, ec2 in us-east-1` gives the run read-only AWS keys and those endpoints (`s3-objects` also allows reading S3 object contents) |
 | `## May not` | Extra limits on top of the forbidden list |
 | `## Stop when` | Plan-specific stop conditions, each mapped to `agent_blocked` |
-| `## PRs` | The intended stack: one line per PR, `NN-<slug>: what it holds` |
+| `## PRs` | The intended stack: one line per PR, `NN-<slug>: what it holds`, optionally ending `-> branch <name>` for that PR's own branch |
 | `## Network` | Extra hosts to allow beyond the defaults |
 | `## Budget` | Wall clock (default 4h), iterations (default 30), estimated spend in USD (default 20), container memory and CPUs: clauses like `2h, 15 iterations, $10, 4g memory, 4 CPUs`; `plan check` fails one it can't read |
 | `## Decisions` | Optional: answers given between attempts, one dated line each (`- 2026-12-11 (lead) Q: … A: …`); the round prompt tells the agent to follow them |
@@ -320,10 +321,13 @@ pushes impossible whatever the token can do. Setup, click by click:
 mode** instead runs `git` and `gh` as a named login from a stored
 allow-list (the plan's `as <login>` in `## Repo`, else the default): the runner
 takes `gh auth token --user <login>` (never the active account), checks it
-with `gh api user`, and commits as that account's noreply address. The
+with `gh api user`, and commits as that account's profile name and its
+public email, or its noreply address when the profile shows none. The
 token reaches every repo the login can, so the hook also keeps pushes on
 `origin`, `gh` writes on the plan's repo, and the token unreadable:
 `sandbox/docs/github-user.md` (`beagle sandbox auth set-github-user`).
+In either mode a plan's `author = "Name <email>"` frontmatter replaces the
+commit author and committer.
 
 **Claude.** A long-lived subscription token from `claude setup-token`
 (decided in task 11; not an API key). `beagle sandbox auth set-claude`
@@ -351,7 +355,13 @@ iterations and the estimated spend (`budget`), and wall clock (`timeout`).
 ## Stacked draft PRs
 
 Branches are `sandbox/<id>/NN-<slug>`: `NN` is two digits from `01`, `slug`
-comes from the plan's `## PRs` line. `01` is based on the plan's base
+comes from the plan's `## PRs` line. So that work PRs look like any other,
+a plan can name its own: `branch_prefix = "feature/retry"` in the
+frontmatter makes them `feature/retry/NN-<slug>`, and a line ending
+`-> branch fix/retry-policy` puts that PR on exactly that branch (it wins
+over the prefix). `plan check` refuses a named branch that is the base,
+`main` or `master`, not a plain name, or used twice; the hook and `sbx-pr`
+then push to those branches and `sandbox/<id>/…` only. `01` is based on the plan's base
 branch; each later one is based on the one before, and its draft PR's base
 is that branch, so each PR shows only its own change.
 

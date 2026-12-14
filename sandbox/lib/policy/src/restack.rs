@@ -1,9 +1,7 @@
 //! `sbx-pr restack`: after an earlier stack branch changed, rebase each
 //! later one onto the one before it, then push the branches that moved
 //! with `--force-with-lease` (the policy allows that on `sandbox/<id>/…`
-//! only).
-
-use beagle_sandbox_policy::stack::branch;
+//! and the plan's own stack branches only).
 
 use crate::Ctx;
 
@@ -25,8 +23,8 @@ impl Ctx {
         self.save()?;
         let moved = result?;
         let mut pushed = Vec::new();
-        for e in &self.plan.entries {
-            let b = branch(&self.id, &e.name);
+        for i in 0..self.plan.entries.len() {
+            let b = self.plan.branch(&self.id, i);
             if !self.local(&b) || !self.remote(&b) {
                 continue;
             }
@@ -60,8 +58,8 @@ impl Ctx {
         for i in 1..self.plan.entries.len() {
             let name = self.plan.entries[i].name.clone();
             let (b, prev) = (
-                branch(&self.id, &name),
-                branch(&self.id, &self.plan.entries[i - 1].name),
+                self.plan.branch(&self.id, i),
+                self.plan.branch(&self.id, i - 1),
             );
             if !self.local(&b) || !self.local(&prev) {
                 continue;

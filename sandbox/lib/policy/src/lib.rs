@@ -18,6 +18,7 @@
 //! stop the same calls for real; the hook makes them fail fast with a reason.
 
 mod aws;
+pub mod branches;
 mod gh;
 pub mod json;
 pub mod netdeny;
@@ -112,6 +113,11 @@ pub struct Context {
     pub branch: Option<String>,
     /// The plan's repo, `owner/name`: the only one `gh` may write to.
     pub gh_repo: Option<String>,
+    /// The stack branches the plan names itself (`branch_prefix`,
+    /// `-> branch`): pushes may go there too, besides `sandbox/<id>/…`.
+    pub plan_branches: Vec<String>,
+    /// The plan's base branch, which no push may go to.
+    pub base: Option<String>,
 }
 
 impl Default for Context {
@@ -124,6 +130,8 @@ impl Default for Context {
             sandbox_id: None,
             branch: None,
             gh_repo: None,
+            plan_branches: Vec::new(),
+            base: None,
         }
     }
 }

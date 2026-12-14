@@ -1,5 +1,6 @@
 //! The plan's frontmatter: `title`, the image choices `browser` and
-//! `toolchains`, and Claude's `model` and `effort`.
+//! `toolchains`, Claude's `model` and `effort`, and how the work looks on
+//! GitHub: `branch_prefix` and `author`.
 
 use super::check::{placeholders, Problem};
 
@@ -51,7 +52,57 @@ pub(super) fn problems(frontmatter: Option<&str>) -> Vec<Problem> {
     if let Err(e) = effort_of(&table) {
         problems.push(Problem::at(1, format!("frontmatter: {e}")));
     }
+    if let Err(e) = author_of(&table) {
+        problems.push(Problem::at(1, format!("frontmatter: {e}")));
+    }
+    if table.get("branch_prefix").is_some_and(|v| !v.is_str()) {
+        problems.push(Problem::at(
+            1,
+            "frontmatter: `branch_prefix` must be a string such as \"feature/retry\"".to_owned(),
+        ));
+    }
     problems
+}
+
+/// Who the run's commits are by, from the plan's `author`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Author {
+    /// The name.
+    pub name: String,
+    /// The email.
+    pub email: String,
+}
+
+/// The table's `author = "Name <email>"`: `None` when absent. `Err` when
+/// it isn't that shape.
+pub(super) fn author_of(table: &toml::Table) -> Result<Option<Author>, String> {
+    let Some(value) = table.get("author") else {
+        return Ok(None);
+    };
+    let shape = "`author` must be \"Name <email>\", e.g. \"Your Name <you@example.com>\"";
+    let text = value.as_str().ok_or(shape)?.trim();
+    let (name, rest) = text.split_once('<').ok_or(shape)?;
+    let email = rest.strip_suffix('>').ok_or(shape)?.trim();
+    let name = name.trim();
+    let plain_name = !name.is_empty()
+        && name.len() <= 100
+        && !name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '<' | '>'));
+    let plain_email = email.len() <= 254
+        && !email
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>'))
+        && email.split_once('@').is_some_and(|(user, host)| {
+            !user.is_empty() && host.contains('.') && !host.contains('@')
+        });
+    if !plain_name || !plain_email {
+        return Err(shape.to_owned());
+    }
+    Ok(Some(Author {
+        name: name.to_owned(),
+        email: email.to_owned(),
+    }))
 }
 
 /// The table's `model`, passed to `claude -p --model`: `None` when absent.

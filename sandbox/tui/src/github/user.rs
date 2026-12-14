@@ -13,6 +13,7 @@
 //!        │                                                 GH_TOKEN etc. cleared first)
 //!        ▼
 //!   GH_TOKEN=<token> gh api user ─▶ login must be <login> (else refused)
+//!        │                           public email, else
 //!        │                           id ─▶ <id>+<login>@users.noreply.github.com
 //!        ▼
 //!   env::user_vars ─▶ GH_TOKEN + git's env-only helper + GIT_AUTHOR_*/GIT_COMMITTER_*
@@ -105,14 +106,30 @@ pub struct UserGrant {
     pub id: u64,
     /// The profile name, or the login when it has none.
     pub name: String,
+    /// The profile's public email, when it shows one.
+    pub public_email: Option<String>,
 }
 
 impl UserGrant {
-    /// The account's GitHub noreply address, which links commits to it.
+    /// Who commits are by: the profile's public email, else the
+    /// account's GitHub noreply address; both link commits to it.
     #[must_use]
     pub fn email(&self) -> String {
-        format!("{}+{}@users.noreply.github.com", self.id, self.login)
+        self.public_email
+            .clone()
+            .unwrap_or_else(|| format!("{}+{}@users.noreply.github.com", self.id, self.login))
     }
+}
+
+/// A public email fit for `GIT_AUTHOR_EMAIL`: one `@`, no spaces or
+/// control characters.
+fn plain_email(e: &str) -> bool {
+    e.len() <= 254
+        && e.split_once('@')
+            .is_some_and(|(u, h)| !u.is_empty() && !h.is_empty() && !h.contains('@'))
+        && !e
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>'))
 }
 
 #[derive(Deserialize)]
@@ -121,6 +138,8 @@ struct ApiUser {
     id: u64,
     #[serde(default)]
     name: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
 }
 
 /// The stored token for `login` in the host's gh, never the active one.
@@ -162,11 +181,16 @@ fn verify(gh: &dyn Gh, login: &str, token: Secret) -> Result<UserGrant, String> 
         .map(|n| n.trim().to_owned())
         .filter(|n| !n.is_empty() && !n.chars().any(char::is_control))
         .unwrap_or_else(|| user.login.clone());
+    let public_email = user
+        .email
+        .map(|e| e.trim().to_owned())
+        .filter(|e| plain_email(e));
     Ok(UserGrant {
         token,
         login: user.login,
         id: user.id,
         name,
+        public_email,
     })
 }
 

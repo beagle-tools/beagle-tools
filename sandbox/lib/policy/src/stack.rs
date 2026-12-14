@@ -1,6 +1,7 @@
 //! The stack of draft PRs `sbx-pr` keeps (`sandbox/docs/design.md`,
 //! "Stacked draft PRs"): the plan's `## PRs` lines, one branch
-//! `sandbox/<id>/NN-slug` each, every one based on the one before, and the
+//! `sandbox/<id>/NN-slug` each (or the plan's own names,
+//! [`crate::branches`]), every one based on the one before, and the
 //! record of what has been opened in `out/stack.json`.
 //!
 //! ```text
@@ -20,6 +21,8 @@ pub struct Entry {
     pub name: String,
     /// What the PR holds.
     pub scope: String,
+    /// Its own branch (`… -> branch <name>`), when the line names one.
+    pub branch: Option<String>,
 }
 
 /// What `sbx-pr` reads from the plan.
@@ -31,6 +34,9 @@ pub struct Plan {
     pub repo: Option<String>,
     /// The base branch from `## Repo` (`base <branch>`).
     pub base: String,
+    /// The frontmatter's `branch_prefix`: stack branches are
+    /// `<prefix>/NN-slug` instead of `sandbox/<id>/NN-slug`.
+    pub prefix: Option<String>,
     /// The `## PRs` lines, in stack order.
     pub entries: Vec<Entry>,
 }
@@ -116,17 +122,8 @@ impl Plan {
     /// Reads the title, `## Repo` and `## PRs` (`plan check` has already
     /// checked their shapes; this checks again what it relies on).
     pub fn parse(text: &str) -> Result<Plan, String> {
-        let title = text
-            .trim_start()
-            .strip_prefix("+++")
-            .and_then(|rest| rest.split_once("\n+++"))
-            .and_then(|(front, _)| {
-                front.lines().find_map(|l| {
-                    let (k, v) = l.split_once('=')?;
-                    (k.trim() == "title").then(|| v.trim().trim_matches('"').to_owned())
-                })
-            })
-            .unwrap_or_default();
+        let title = crate::branches::front_value(text, "title").unwrap_or_default();
+        let prefix = crate::branches::front_value(text, "branch_prefix");
         let repo_text = section(text, "Repo").join(" ");
         let words = repo_words(&repo_text);
         let repo = repo_of(&words);
@@ -153,20 +150,28 @@ impl Plan {
                     "## PRs: expected PR {expected} here, found `{name}`"
                 ));
             }
+            let (scope, branch) = crate::branches::split_branch(scope);
+            if scope.is_empty() {
+                return Err(format!("## PRs: `{item}` says nothing about what it holds"));
+            }
             entries.push(Entry {
                 name,
-                scope: scope.trim().to_owned(),
+                scope,
+                branch,
             });
         }
         if entries.is_empty() {
             return Err("the plan has no ## PRs lines".to_owned());
         }
-        Ok(Plan {
+        let plan = Plan {
             title,
             repo,
             base,
+            prefix,
             entries,
-        })
+        };
+        plan.check_branches()?;
+        Ok(plan)
     }
 
     /// Where `name` is in the stack.
@@ -199,7 +204,7 @@ impl Plan {
 pub struct Pr {
     /// `NN-slug`.
     pub name: String,
-    /// `sandbox/<id>/NN-slug`.
+    /// Its branch: `sandbox/<id>/NN-slug`, or the one the plan names.
     pub branch: String,
     /// The branch it is based on: the previous one, or the plan's base.
     pub base: String,
@@ -292,7 +297,7 @@ impl Record {
         }
         let i = plan.index(name).unwrap_or(usize::MAX);
         let base = match i.checked_sub(1) {
-            Some(p) if p < plan.entries.len() => branch(id, &plan.entries[p].name),
+            Some(p) if p < plan.entries.len() => plan.branch(id, p),
             _ => plan.base.clone(),
         };
         let at = self
@@ -304,7 +309,7 @@ impl Record {
             at,
             Pr {
                 name: name.to_owned(),
-                branch: branch(id, name),
+                branch: plan.branch_of(id, name).unwrap_or_else(|| branch(id, name)),
                 base,
                 ..Pr::default()
             },
@@ -366,7 +371,7 @@ pub fn body(plan: &Plan, record: &Record, id: &str, this: usize) -> String {
     let _ = write!(
         b,
         "\nBranch `{}`. Opened as a draft by `sbx-pr` in sandbox `{id}`.\n",
-        branch(id, &e.name)
+        plan.branch(id, this)
     );
     b
 }

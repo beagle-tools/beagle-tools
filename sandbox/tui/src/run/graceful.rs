@@ -68,7 +68,12 @@ impl OnStop for Graceful {
             s.log.line(&format!("stop: can't read /work: {e}"));
         }
         let before = git.clone().unwrap_or_default();
-        let branch = wip::branch_for(&s.names.id, before.branch.as_deref(), s.base);
+        let named = std::fs::read_to_string(s.layout.plan())
+            .ok()
+            .and_then(|t| beagle_sandbox_policy::stack::Plan::parse(&t).ok())
+            .map(|p| p.named_branches())
+            .unwrap_or_default();
+        let branch = wip::branch_for(&s.names.id, before.branch.as_deref(), s.base, &named);
 
         signals::take_checkpoint(s.layout, round);
         let mut draft = this_rounds_checkpoint(&s, round);

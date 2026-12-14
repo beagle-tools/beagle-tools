@@ -18,15 +18,20 @@ fn the_push_passes_the_policy_hook_and_never_targets_the_base() {
     use beagle_sandbox_policy::{classify_command, Context, Outcome};
     let ctx = Context {
         sandbox_id: Some(ID.to_owned()),
+        plan_branches: vec!["fix/retry".to_owned()],
+        base: Some("main".to_owned()),
         ..Context::default()
     };
+    let named = ["fix/retry".to_owned()];
     for current in [
         Some("main"),
         None,
         Some("sandbox/other-0000/01-x"),
         Some("sandbox/fix-retry-1a2b/01-a"),
+        Some("fix/retry"),
+        Some("fix/other"),
     ] {
-        let branch = wip::branch_for(ID, current, "main");
+        let branch = wip::branch_for(ID, current, "main", &named);
         assert_ne!(branch, "main");
         let cmd = format!("git {}", wip::push_args(&branch).join(" "));
         assert_eq!(
@@ -36,9 +41,14 @@ fn the_push_passes_the_policy_hook_and_never_targets_the_base() {
         );
     }
     assert_eq!(
-        wip::branch_for(ID, Some(&format!("sandbox/{ID}/")), "main"),
+        wip::branch_for(ID, Some(&format!("sandbox/{ID}/")), "main", &named),
         WIP
     );
+    assert_eq!(
+        wip::branch_for(ID, Some("fix/retry"), "main", &named),
+        "fix/retry"
+    );
+    assert_eq!(wip::branch_for(ID, Some("fix/other"), "main", &named), WIP);
 }
 
 #[test]

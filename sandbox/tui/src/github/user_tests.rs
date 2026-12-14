@@ -364,13 +364,13 @@ fn the_run_provider_hands_over_the_users_env_and_fails_closed() {
     let now = time::OffsetDateTime::UNIX_EPOCH;
     let left = std::time::Duration::from_secs(3600);
     let gh = FakeGh::with(LOGIN, "gho_fake1", LOGIN);
-    let mut p = GithubUser::new(&gh, LOGIN, &|_| Ok(()));
+    let mut p = GithubUser::new(&gh, LOGIN, &|_| Ok(()), None);
     assert!(p.refresh(now, left).unwrap());
     assert!(!p.refresh(now, left).unwrap());
     let env: BTreeMap<_, _> = p.env().into_iter().collect();
     assert_eq!(env["GH_TOKEN"], "gho_fake1");
     let wrong = FakeGh::with(LOGIN, "gho_fake1", "someone-else");
-    let mut p = GithubUser::new(&wrong, LOGIN, &|_| Ok(()));
+    let mut p = GithubUser::new(&wrong, LOGIN, &|_| Ok(()), None);
     assert!(p.refresh(now, left).is_err());
     assert_eq!(p.env(), Vec::<(String, String)>::new());
 }
@@ -392,7 +392,7 @@ fn the_run_provider_stops_once_the_login_is_off_the_list() {
     )
     .unwrap();
     let listed = |l: &str| logins::still_listed(&store, l);
-    let mut p = GithubUser::new(&gh, LOGIN, &listed);
+    let mut p = GithubUser::new(&gh, LOGIN, &listed, None);
     assert!(p.refresh(now, left).unwrap());
     logins::save(&store, &logins::Logins::default()).unwrap();
     let e = p.refresh(now, left).unwrap_err();
