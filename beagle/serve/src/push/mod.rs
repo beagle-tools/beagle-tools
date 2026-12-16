@@ -37,6 +37,7 @@ use time::OffsetDateTime;
 use crate::config::{self, Config};
 use crate::error::{Error, Result};
 use crate::features::Features;
+use crate::machine::Machine;
 use devices::{Device, DeviceStore, Devices, Environment};
 use follow::Follower;
 
@@ -71,6 +72,9 @@ pub struct Pending {
     pub environment: Environment,
     /// Its app's bundle ID.
     pub topic: String,
+    /// What the phone calls this Mac (`beagle.machine.label`; the Mac's
+    /// host when `None`).
+    pub mac_label: Option<String>,
     /// The event.
     pub record: Record,
 }
@@ -89,6 +93,7 @@ pub fn route(record: &Record, devices: &Devices) -> Vec<Pending> {
                 apns_token: d.apns_token.clone()?,
                 environment: d.environment,
                 topic: d.topic.clone(),
+                mac_label: d.mac_label.clone(),
                 record: record.clone(),
             })
         })
@@ -165,19 +170,22 @@ pub fn load(config: &Config) -> std::result::Result<Option<source::Loaded>, Stri
     )
 }
 
-/// The sender for `loaded`: APNs with its key, or [`HeldSender`] without
-/// one.
+/// The sender for `loaded`: APNs with its key, naming this Mac as
+/// `machine` in every payload, or [`HeldSender`] without one.
 ///
 /// # Errors
 /// The HTTP client's error, for a person.
 pub fn sender_from(
     loaded: Option<source::Loaded>,
     store: Arc<DeviceStore>,
+    machine: Option<Arc<Machine>>,
 ) -> std::result::Result<Box<dyn Sender>, String> {
     let Some(loaded) = loaded else {
         return Ok(Box::new(HeldSender));
     };
-    Ok(Box::new(apns::ApnsSender::new(loaded.signer, store)?))
+    Ok(Box::new(
+        apns::ApnsSender::new(loaded.signer, store)?.with_machine(machine),
+    ))
 }
 
 /// The sender `config` and the environment ask for. A broken config is an
@@ -188,8 +196,9 @@ pub fn sender_from(
 pub fn sender_for(
     config: &Config,
     store: Arc<DeviceStore>,
+    machine: Option<Arc<Machine>>,
 ) -> std::result::Result<Box<dyn Sender>, String> {
-    sender_from(load(config)?, store)
+    sender_from(load(config)?, store, machine)
 }
 
 /// Sends `p` and logs how it went.
@@ -253,6 +262,7 @@ pub fn test_pending(id: &str, device: &Device) -> Option<Pending> {
         apns_token: device.apns_token.clone()?,
         environment: device.environment,
         topic: device.topic.clone(),
+        mac_label: device.mac_label.clone(),
         record: Record {
             v: beagle_utils::events::VERSION,
             id: random_uuid(),

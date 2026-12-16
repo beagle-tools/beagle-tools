@@ -83,7 +83,9 @@ pub fn test(device: Option<&str>) -> Result<()> {
     let path = config::path()?;
     let config = config::load(&path)?;
     let store = Arc::new(DeviceStore::new(devices_path()?));
-    let sender = sender_for(&config, Arc::clone(&store)).map_err(Error::Push)?;
+    // A Mac whose id can't be loaded still sends, without `beagle.machine`.
+    let machine = crate::machine::load().ok().map(Arc::new);
+    let sender = sender_for(&config, Arc::clone(&store), machine).map_err(Error::Push)?;
     if !sender.configured() {
         return Err(Error::Push(
             "push isn't set up: run `beagle serve secrets sync` or `beagle serve push setup` first"

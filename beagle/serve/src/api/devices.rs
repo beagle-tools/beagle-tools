@@ -94,6 +94,7 @@ fn register(
                 device.topic.clone_from(&reg.topic);
                 reg.name.trim().clone_into(&mut device.name);
                 device.last_seen.clone_from(&now);
+                device.mac_label = reg.label();
                 return Ok((false, settings::complete(&device.settings)));
             }
             if d.devices.len() >= MAX_DEVICES {
@@ -114,6 +115,7 @@ fn register(
                     registered: now.clone(),
                     last_seen: now.clone(),
                     settings: fresh.clone(),
+                    mac_label: reg.label(),
                 },
             );
             Ok((true, fresh))

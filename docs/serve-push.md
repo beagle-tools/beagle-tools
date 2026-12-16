@@ -123,8 +123,12 @@ PUT /v1/devices/9b1d…-uuid
 Content-Type: application/json
 
 { "apns_token": "a1b2c3…hex…", "environment": "development",
-  "topic": "dev.beagletools.beagle", "name": "iPhone" }
+  "topic": "dev.beagletools.beagle", "name": "iPhone", "mac_label": "Studio" }
 ```
+
+- `mac_label` (optional) is the phone's name for this Mac, used as the
+  label in its pushes (`beagle.machine.label`, [section 3](#3-sending-through-apns)).
+  A registration without it clears it.
 
 - `topic` is the app's bundle ID, which APNs needs as `apns-topic`. The
   app sends its own (`Bundle.main.bundleIdentifier`), so a developer
@@ -192,8 +196,11 @@ written atomically:
 ```json
 { "devices": { "9b1d…": { "apns_token": "…", "environment": "development",
   "topic": "dev.beagletools.beagle", "name": "iPhone", "registered": "…",
-  "last_seen": "…", "settings": { … } } } }
+  "last_seen": "…", "settings": { … }, "mac_label": "Studio" } } }
 ```
+
+`mac_label` is left out when the phone sent none, so a `devices.json`
+written before it existed still loads.
 
 `beagle serve pair --rotate`, which already logs every phone out, also
 clears it.
@@ -206,7 +213,7 @@ clears it.
 - `apns_token` is 64–200 hex characters.
 - `environment` is `development` or `production`.
 - `topic` is a reverse-DNS id of at most 155 characters.
-- `name` is at most 64 printable characters.
+- `name` is at most 64 printable characters; so is `mac_label`, when sent.
 - At most 10 devices; registering an 11th is `409 too_many_devices`.
 
 | New status | `code` | When |
@@ -284,7 +291,8 @@ responses harder to test.)
            "mutable-content": 1,
            "sound": "default" },
   "beagle": { "tool": "scout", "kind": "blocked",
-              "link": "beagle://scout/projects/rate-limit-the-api/tasks/03-open-pr" } }
+              "link": "beagle://scout/projects/rate-limit-the-api/tasks/03-open-pr",
+              "machine": { "id": "4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "label": "Studio" } } }
 ```
 
 - Title, subtitle and body are the macOS banner's, as in the spool.
@@ -296,6 +304,12 @@ responses harder to test.)
 - `sound` is present only for `blocked`, the same rule as the Mac's.
   `interruption-level` is left at its default. Time-sensitive alerts need
   an extra entitlement, which is not worth it in v1.
+- `beagle.machine` names the sending Mac, for a phone paired with several
+  ([`multi-mac.md`](multi-mac.md)): `id` is the Mac's id from `/v1/version`,
+  `label` the phone's `mac_label` for it, else the Mac's `host`. The id is a
+  random UUID made once in `~/.local/state/beagle/serve/machine-id` (mode
+  `0600`); a Mac that could not load it sends no `machine`. Test pushes
+  carry it too.
 - The payload stays under APNs' 4 KiB limit: `body` is already capped, and
   the encoder cuts it further if a long title would push past 4 KiB.
 

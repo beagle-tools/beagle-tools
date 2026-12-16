@@ -225,3 +225,58 @@ fn at_most_ten_phones() {
         (409, json!("too_many_devices"))
     );
 }
+
+#[test]
+fn a_mac_label_is_kept_and_a_registration_without_one_clears_it() {
+    let env = env();
+    let path = format!("/v1/devices/{ID}");
+    let mut named = registration();
+    named["mac_label"] = json!("  Desk Mac ");
+    assert_eq!(call(&env, Method::Put, &path, Some(&named)).status, 201);
+    let label = |env: &Env| env.store.load().unwrap().devices[ID].mac_label.clone();
+    assert_eq!(label(&env).as_deref(), Some("Desk Mac"));
+    let text = std::fs::read_to_string(env.store.path()).unwrap();
+    assert!(text.contains("\"mac_label\": \"Desk Mac\""), "{text}");
+
+    assert_eq!(
+        call(&env, Method::Put, &path, Some(&registration())).status,
+        200
+    );
+    assert_eq!(label(&env), None);
+    let text = std::fs::read_to_string(env.store.path()).unwrap();
+    assert!(!text.contains("mac_label"), "None is left out: {text}");
+}
+
+#[test]
+fn a_bad_mac_label_is_refused() {
+    let env = env();
+    let path = format!("/v1/devices/{ID}");
+    for bad in [
+        json!(""),
+        json!("   "),
+        json!("x".repeat(65)),
+        json!("a\nb"),
+        json!(7),
+    ] {
+        let mut reg = registration();
+        reg["mac_label"] = bad.clone();
+        let r = call(&env, Method::Put, &path, Some(&reg));
+        assert_eq!(r.status, 400, "{bad}: {}", r.body);
+    }
+    assert!(env.store.load().unwrap().devices.is_empty());
+}
+
+#[test]
+fn an_older_devices_json_without_mac_label_still_loads() {
+    let env = env();
+    std::fs::create_dir_all(env.store.path().parent().unwrap()).unwrap();
+    let old = json!({ "devices": { ID: {
+        "apns_token": "ab".repeat(32), "environment": "development",
+        "topic": "dev.beagletools.beagle", "name": "iPhone",
+        "registered": "2026-11-25T00:00:00Z", "last_seen": "2026-11-25T00:00:00Z",
+        "settings": {} } } });
+    std::fs::write(env.store.path(), old.to_string()).unwrap();
+    let devices = env.store.load().unwrap();
+    assert_eq!(devices.devices[ID].mac_label, None);
+    assert_eq!(devices.devices[ID].name, "iPhone");
+}

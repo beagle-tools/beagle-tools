@@ -31,6 +31,7 @@ fn phones(settings: settings::Settings) -> Devices {
     devices.devices.insert(
         "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d".into(),
         Device {
+            mac_label: None,
             apns_token: Some("ab".repeat(32)),
             environment: Environment::Development,
             topic: "dev.beagletools.beagle".into(),
@@ -79,7 +80,7 @@ fn settings_saved_before_rex_get_its_defaults() {
 fn a_blocked_rex_event_pushes_with_sound_at_high_priority() {
     let sent = route(&rex("blocked"), &phones(settings::defaults()));
     assert_eq!(sent.len(), 1);
-    let payload: Value = serde_json::from_slice(&apns::payload(&sent[0])).unwrap();
+    let payload: Value = serde_json::from_slice(&apns::payload(&sent[0], None)).unwrap();
     assert_eq!(payload["aps"]["thread-id"], "rex-session:01a251ad");
     assert_eq!(payload["aps"]["sound"], "default");
     assert_eq!(payload["aps"]["alert"]["title"], "Rex · api");
@@ -96,7 +97,7 @@ fn done_is_silent_and_notification_is_off_by_default() {
     let devices = phones(settings::defaults());
     let done = route(&rex("done"), &devices);
     assert_eq!(done.len(), 1);
-    let payload: Value = serde_json::from_slice(&apns::payload(&done[0])).unwrap();
+    let payload: Value = serde_json::from_slice(&apns::payload(&done[0], None)).unwrap();
     assert!(payload["aps"].get("sound").is_none());
     assert_eq!(payload["aps"]["alert"]["subtitle"], "✔ Done: tests");
     assert_eq!(route(&rex("notification"), &devices).len(), 0);

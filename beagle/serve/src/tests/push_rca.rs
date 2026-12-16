@@ -27,6 +27,7 @@ fn finish(dir: &std::path::Path, outcome: rca::Outcome<'_>) {
 
 fn phone(settings: settings::Settings) -> Device {
     Device {
+        mac_label: None,
         apns_token: Some("ab".repeat(32)),
         environment: Environment::Development,
         topic: "dev.beagletools.beagle".into(),
@@ -130,7 +131,7 @@ fn an_opened_fix_pr_becomes_one_quiet_push_that_opens_the_rca() {
     assert_eq!(sent.len(), 1);
     let p = &sent[0];
     assert_eq!(p.device, PHONE);
-    let body: Value = serde_json::from_slice(&apns::payload(p)).unwrap();
+    let body: Value = serde_json::from_slice(&apns::payload(p, None)).unwrap();
     assert_eq!(body["aps"]["alert"]["title"], "RCA · Payments API OOM");
     assert_eq!(body["aps"]["alert"]["subtitle"], "✔ Fix PR opened");
     assert_eq!(body["aps"]["alert"]["body"], PR);
@@ -157,7 +158,7 @@ fn a_given_up_job_pushes_with_sound_and_the_last_error() {
     finish(&tmp.path().join("events"), outcome);
     assert_eq!(tick(&mut follower, &store, &sender), 1);
     let p = recorder.0.lock().unwrap()[0].clone();
-    let body: Value = serde_json::from_slice(&apns::payload(&p)).unwrap();
+    let body: Value = serde_json::from_slice(&apns::payload(&p, None)).unwrap();
     assert_eq!(
         body["aps"]["alert"]["subtitle"],
         "✖ Gave up after 3 attempts"

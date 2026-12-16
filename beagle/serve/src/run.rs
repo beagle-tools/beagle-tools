@@ -233,6 +233,8 @@ fn serve(opts: &ServeOptions, server_mode: Option<Hooks>) -> Result<()> {
         eprintln!("beagle serve:   {line}");
     }
     let devices = Arc::new(DeviceStore::new(push::devices_path()?));
+    // Which Mac this is, for /v1/version and every push; none on failure.
+    let machine = crate::machine::startup();
     // Push starts held. Its key loads in the background once serving has
     // started, read without a Keychain dialog: a prompt nobody can see must
     // never hang the phone. A missing or unapproved key leaves push off
@@ -255,6 +257,9 @@ fn serve(opts: &ServeOptions, server_mode: Option<Hooks>) -> Result<()> {
         .with_push(Arc::clone(&sender))
         .with_connections(conns.clone())
         .with_features(features);
+    if let Some(machine) = &machine {
+        ctx = ctx.with_machine(Arc::clone(machine));
+    }
     match Switcher::system() {
         Ok(switcher) => ctx = ctx.with_switcher(switcher),
         Err(e) => eprintln!("beagle serve:   features: can't switch from the phone ({e})"),
@@ -264,18 +269,19 @@ fn serve(opts: &ServeOptions, server_mode: Option<Hooks>) -> Result<()> {
             .with_server_mode(hooks.read)
             .with_server_mode_extend(hooks.extend);
     }
-    load_push("push", &config, &devices, &sender);
+    load_push("push", &config, &devices, &sender, machine.as_ref());
     // The saved secrets command runs in the background too, and push
     // reloads once the sync lands. A failed sync keeps the Keychain's
     // values; it never stops serving.
     if let Some(secrets) = &config.secrets {
         let (config, devices, sender) = (config.clone(), Arc::clone(&devices), Arc::clone(&sender));
+        let machine = machine.clone();
         let spawned = crate::secrets::spawn_startup_sync(
             secrets.command.clone(),
             crate::secrets::Keychain::default(),
             move |result| {
                 if result.is_ok() {
-                    load_push("push reload", &config, &devices, &sender);
+                    load_push("push reload", &config, &devices, &sender, machine.as_ref());
                 }
             },
         );
@@ -291,12 +297,14 @@ fn serve(opts: &ServeOptions, server_mode: Option<Hooks>) -> Result<()> {
 }
 
 /// Loads the push key on its own thread, without a Keychain dialog
-/// ([`push::startup::spawn`]); returns at once.
+/// ([`push::startup::spawn`]), naming `machine` in every payload; returns
+/// at once.
 fn load_push(
     what: &'static str,
     config: &config::Config,
     devices: &Arc<DeviceStore>,
     sender: &push::SharedSender,
+    machine: Option<&Arc<crate::machine::Machine>>,
 ) {
     let spawned = push::startup::spawn(
         what,
@@ -304,6 +312,7 @@ fn load_push(
         crate::secrets::Keychain::non_interactive(),
         Arc::clone(devices),
         Arc::clone(sender),
+        machine.cloned(),
     );
     if let Err(e) = spawned {
         eprintln!("beagle serve:   {what}: off: could not start loading the key: {e}");
