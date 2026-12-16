@@ -61,7 +61,7 @@ struct RootView: View {
     // Registers this phone for push with every paired Mac, again after any pairing changes.
     .task(id: pairing.macs) { await push.sync() }
     // Which tools are on: at launch, on switching Macs, and whenever the app comes to the front.
-    .task(id: RefreshKey(mac: pairing.selected, active: phase == .active)) {
+    .task(id: RefreshKey(link: pairing.current, active: phase == .active)) {
       if phase == .active { await features.refresh() }
     }
     .sheet(item: $openedLink) { opened in
@@ -114,7 +114,7 @@ struct RootView: View {
           .environment(\.featureID, id)
           .navigationTitle(tool.name)
       } else if let api = pairing.api {
-        tool.screen(api).id(pairing.selected).environment(\.featureID, id)
+        tool.screen(api).id(pairing.current).environment(\.featureID, id)
       } else {
         ContentUnavailableView {
           Label("Not paired", systemImage: tool.systemImage)
@@ -132,7 +132,7 @@ struct RootView: View {
 
 /// What restarts the features refresh: another Mac or pairing, or the app coming to the foreground.
 private struct RefreshKey: Equatable {
-  let mac: Mac?
+  let link: PairingLink?
   let active: Bool
 }
 
