@@ -179,6 +179,10 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
         h.tick(&mut w, 1),
         [format!("needs you: told the manager ({P} 01-first-task)")]
     );
+    // The block's code: a hash of the block, as `beagle crew --json` shows it.
+    let status = h.crew(Actor::User, |c| c.status()).unwrap();
+    let code = status.waiting_on_you[0].code.clone().unwrap();
+    assert_eq!(code.len(), 4, "{code}");
     assert_eq!(
         h.typed_text()
             .iter()
@@ -187,8 +191,9 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
             .map(String::as_str),
         Some(
             format!(
-                "[crew] needs you: {P} 01-first-task: Which database? (window \"{REX} · \
-                 {task_label}\"). Tell the user now, in one line."
+                "[crew] needs you [{code}]: {P} 01-first-task: Which database? (window \
+                 \"{REX} · {task_label}\"). Tell the user now, in one line, with its code. \
+                 They answer here by starting a message with {code}; crew relays it."
             )
             .as_str()
         )
