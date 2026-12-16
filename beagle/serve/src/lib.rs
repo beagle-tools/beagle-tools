@@ -17,6 +17,7 @@
 //!         └──▶ tls    (rustls from the tailscale cert)
 //! config, tailscale, pair (token + QR), service (launchd, through the
 //! launchd lifecycle seam): used by run
+//! machine: this Mac's id and name, for /v1/version and every push
 //! push: phones + settings (written by api::devices), the event-spool
 //!       follower and matcher, on its own background thread
 //! ```
@@ -36,6 +37,7 @@ pub mod error;
 pub mod features;
 pub mod http;
 pub mod launchd;
+pub mod machine;
 pub mod pair;
 pub mod push;
 pub mod router;

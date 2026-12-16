@@ -60,7 +60,15 @@ fn a_key_that_loads_turns_push_on() {
     let tmp = tempfile::tempdir().unwrap();
     let sender = held();
     let store = MemoryStore::full(&p8(), "KEY1234567", "ABC123DEFG");
-    let summary = install(&Config::default(), &no_env, &store, devices(&tmp), &sender).unwrap();
+    let summary = install(
+        &Config::default(),
+        &no_env,
+        &store,
+        devices(&tmp),
+        &sender,
+        None,
+    )
+    .unwrap();
     assert!(summary.contains("KEY1234567"), "{summary}");
     assert!(sender.lock().unwrap().configured());
 }
@@ -75,6 +83,7 @@ fn a_keychain_needing_approval_leaves_push_off_and_says_how_to_fix_it() {
         &NeedsApproval,
         devices(&tmp),
         &sender,
+        None,
     )
     .unwrap_err();
     assert!(why.contains(NEEDS_APPROVAL), "{why}");
@@ -92,6 +101,7 @@ fn no_key_anywhere_leaves_push_held() {
         &MemoryStore::default(),
         devices(&tmp),
         &sender,
+        None,
     )
     .unwrap_err();
     assert!(why.contains("not configured"), "{why}");
@@ -109,7 +119,7 @@ fn spawn_returns_while_the_keychain_is_stuck() {
     // On a helper thread so a regression (spawn waiting on the store)
     // fails the test instead of hanging it.
     std::thread::spawn(move || {
-        let handle = spawn("push", Config::default(), store, devices, sender).unwrap();
+        let handle = spawn("push", Config::default(), store, devices, sender, None).unwrap();
         done.send(()).unwrap();
         handle.join().unwrap();
     });

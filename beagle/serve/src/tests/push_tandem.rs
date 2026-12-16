@@ -33,6 +33,7 @@ fn finish(dir: &std::path::Path, outcome: tandem::Outcome<'_>) {
 
 fn phone(settings: settings::Settings) -> Device {
     Device {
+        mac_label: None,
         apns_token: Some("ab".repeat(32)),
         environment: Environment::Development,
         topic: "dev.beagletools.beagle".into(),
@@ -140,7 +141,7 @@ fn a_ready_review_becomes_one_quiet_push_that_opens_the_app() {
     assert_eq!(sent.len(), 1);
     let p = &sent[0];
     assert_eq!(p.device, PHONE);
-    let body: Value = serde_json::from_slice(&apns::payload(p)).unwrap();
+    let body: Value = serde_json::from_slice(&apns::payload(p, None)).unwrap();
     assert_eq!(body["aps"]["alert"]["title"], format!("Tandem · {PR}"));
     assert_eq!(body["aps"]["alert"]["subtitle"], "✔ Review ready");
     assert_eq!(
@@ -168,7 +169,7 @@ fn a_failed_review_pushes_quietly_with_the_errors_first_line() {
     finish(&tmp.path().join("events"), outcome);
     assert_eq!(tick(&mut follower, &store, &sender), 1);
     let p = recorder.0.lock().unwrap()[0].clone();
-    let body: Value = serde_json::from_slice(&apns::payload(&p)).unwrap();
+    let body: Value = serde_json::from_slice(&apns::payload(&p, None)).unwrap();
     assert_eq!(body["aps"]["alert"]["subtitle"], "✖ Review failed");
     assert_eq!(body["aps"]["alert"]["body"], "reviewer timed out");
     assert!(body["aps"].get("sound").is_none(), "{body}");

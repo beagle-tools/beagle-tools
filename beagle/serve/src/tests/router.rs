@@ -61,6 +61,23 @@ fn version_with_the_token() {
     assert_eq!(r.body["api"], 1);
     assert_eq!(r.body["beagle"], env!("CARGO_PKG_VERSION"));
     assert_eq!(r.body["tools"][0], "scout");
+    assert!(r.body.get("machine").is_none(), "no machine, no key");
+}
+
+#[test]
+fn version_names_the_machine_when_it_has_one() {
+    let machine = crate::machine::Machine {
+        id: "4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f".into(),
+        host: "Studio".into(),
+    };
+    let ctx = ctx().with_machine(std::sync::Arc::new(machine));
+    let r = handle(&ctx, &Request::get("/v1/version", Some(&bearer())));
+    assert_eq!(r.status, 200);
+    assert_eq!(r.body["api"], 1);
+    assert_eq!(
+        r.body["machine"],
+        json!({"id": "4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "host": "Studio"})
+    );
 }
 
 #[test]

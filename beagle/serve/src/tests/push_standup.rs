@@ -40,6 +40,7 @@ fn done(root: &std::path::Path, events: &std::path::Path) {
 
 fn phone(settings: settings::Settings) -> Device {
     Device {
+        mac_label: None,
         apns_token: Some("ab".repeat(32)),
         environment: Environment::Development,
         topic: "dev.beagletools.beagle".into(),
@@ -137,7 +138,7 @@ fn a_done_report_becomes_one_quiet_push_that_opens_the_report() {
     assert_eq!(sent.len(), 1);
     let p = &sent[0];
     assert_eq!(p.device, PHONE);
-    let body: Value = serde_json::from_slice(&apns::payload(p)).unwrap();
+    let body: Value = serde_json::from_slice(&apns::payload(p, None)).unwrap();
     assert_eq!(body["aps"]["alert"]["title"], "Standup · 2026-10-27");
     assert_eq!(body["aps"]["alert"]["subtitle"], "Gateway fix in review");
     assert_eq!(

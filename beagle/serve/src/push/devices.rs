@@ -42,6 +42,10 @@ pub struct Device {
     pub last_seen: String,
     /// Which events it wants.
     pub settings: Settings,
+    /// What the phone calls this Mac (`beagle.machine.label` in its
+    /// pushes); `None` uses the Mac's host. Absent from older files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac_label: Option<String>,
 }
 
 /// `devices.json`.
@@ -65,6 +69,10 @@ pub struct Registration {
     pub topic: String,
     /// The phone's name.
     pub name: String,
+    /// What the phone calls this Mac, for its pushes' label; omitted when
+    /// the phone has no name for it.
+    #[serde(default)]
+    pub mac_label: Option<String>,
 }
 
 impl Registration {
@@ -81,14 +89,25 @@ impl Registration {
         if !valid_topic(&self.topic) {
             return Err("topic must be a bundle ID like dev.beagletools.beagle".into());
         }
-        let name_ok = !self.name.trim().is_empty()
-            && self.name.chars().count() <= 64
-            && !self.name.chars().any(char::is_control);
-        if !name_ok {
+        if !printable(&self.name) {
             return Err("name must be 1–64 printable characters".into());
+        }
+        if self.mac_label.as_deref().is_some_and(|l| !printable(l)) {
+            return Err("mac_label must be 1–64 printable characters".into());
         }
         Ok(())
     }
+
+    /// `mac_label` as stored: trimmed, `None` when not sent.
+    #[must_use]
+    pub fn label(&self) -> Option<String> {
+        self.mac_label.as_deref().map(|l| l.trim().to_owned())
+    }
+}
+
+/// 1–64 printable characters, not all blank.
+fn printable(text: &str) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= 64 && !text.chars().any(char::is_control)
 }
 
 /// A reverse-DNS bundle ID of at most 155 characters.
