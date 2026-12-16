@@ -28,7 +28,9 @@ public struct ServerModeSection: View {
       Section("Mac") {
         row
       }
-      .task(id: TaskKey(server: pairing.current?.server, active: phase == .active)) {
+      .task(id: TaskKey(mac: pairing.selected, active: phase == .active)) {
+        // Another Mac's server mode never shows under this one.
+        if status.mac != pairing.selectedID { status.reset(for: pairing.selectedID) }
         guard phase == .active else { return }
         while !Task.isCancelled {
           if let api = pairing.api { await status.load(api) }
@@ -131,6 +133,6 @@ public struct ServerModeSection: View {
 
 /// What restarts the refresh loop: a new pairing, or the app coming to the foreground.
 private struct TaskKey: Equatable {
-  let server: URL?
+  let mac: Mac?
   let active: Bool
 }

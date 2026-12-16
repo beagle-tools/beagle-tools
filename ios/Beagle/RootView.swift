@@ -39,7 +39,8 @@ struct RootView: View {
           }
         }
     }
-    // A new pairing drops screens deeper than a tool's first one, which showed the old server.
+    // A new pairing or another Mac drops screens deeper than a tool's first one, which showed the
+    // old one.
     // Settings (always alone on the stack) and a tool's first screen stay; the latter reloads.
     .onChange(of: pairing.current) {
       if path.count > 1 { path = NavigationPath() }
@@ -55,10 +56,12 @@ struct RootView: View {
       links.pending = nil
       open(url)
     }
-    // Registers this phone for push with the paired Mac, again after every new pairing.
-    .task(id: pairing.current?.server) { await push.sync() }
-    // Which tools are on: at launch, on a new pairing, and whenever the app comes to the front.
-    .task(id: RefreshKey(server: pairing.current?.server, active: phase == .active)) {
+    // Which machine each Mac is, once per launch (fills in Macs paired before serve said so).
+    .task { await pairing.refreshMachines() }
+    // Registers this phone for push with every paired Mac, again after any pairing changes.
+    .task(id: pairing.macs) { await push.sync() }
+    // Which tools are on: at launch, on switching Macs, and whenever the app comes to the front.
+    .task(id: RefreshKey(mac: pairing.selected, active: phase == .active)) {
       if phase == .active { await features.refresh() }
     }
     .sheet(item: $openedLink) { opened in
@@ -111,7 +114,7 @@ struct RootView: View {
           .environment(\.featureID, id)
           .navigationTitle(tool.name)
       } else if let api = pairing.api {
-        tool.screen(api).id(pairing.current?.server).environment(\.featureID, id)
+        tool.screen(api).id(pairing.selected).environment(\.featureID, id)
       } else {
         ContentUnavailableView {
           Label("Not paired", systemImage: tool.systemImage)
@@ -127,9 +130,9 @@ struct RootView: View {
   }
 }
 
-/// What restarts the features refresh: a new pairing, or the app coming to the foreground.
+/// What restarts the features refresh: another Mac or pairing, or the app coming to the foreground.
 private struct RefreshKey: Equatable {
-  let server: URL?
+  let mac: Mac?
   let active: Bool
 }
 
@@ -145,7 +148,8 @@ enum AppInfo {
 
 #if DEBUG
   #Preview {
-    let pairing = Pairing(tool: "scout", preview: DemoServer.link, session: DemoServer.session)
+    let pairing = Pairing(
+      tool: "scout", preview: DemoServer.links, session: DemoServer.session)
     RootView()
       .environment(pairing)
       .environment(DemoPushAuthorizer.push(for: pairing))

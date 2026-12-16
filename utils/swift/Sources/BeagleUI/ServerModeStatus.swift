@@ -18,6 +18,17 @@ import SwiftUI
   /// Nothing loaded yet.
   public init() {}
 
+  /// The Mac (its id) the status is about; a different one starts it over.
+  private(set) var mac: String?
+
+  /// Starts over for Mac `id`: nothing loaded, no sheet.
+  func reset(for id: String?) {
+    mac = id
+    remote = Remote()
+    unreachable = false
+    extendShown = false
+  }
+
   /// Reads `GET /v1/server-mode`; a Mac that refuses the connection or doesn't answer is off.
   func load(_ api: BeagleAPI) async {
     let result = await Remote.fetch { try await api.serverMode() }

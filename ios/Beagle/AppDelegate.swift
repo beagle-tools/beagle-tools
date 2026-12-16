@@ -57,7 +57,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     let suite = "dev.beagletools.beagle.uitests"
     #if DEBUG
       if CommandLine.arguments.contains("-demo-server") {
-        let pairing = Pairing(tool: "scout", preview: DemoServer.link, session: DemoServer.session)
+        let pairing = Pairing(
+          tool: "scout", preview: DemoServer.links, session: DemoServer.session)
         return (pairing, MemorySecretStore(), DemoPushAuthorizer(), throwaway(suite))
       }
     #endif

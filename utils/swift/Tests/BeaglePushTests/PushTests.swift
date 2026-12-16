@@ -159,6 +159,49 @@ struct PushTests {
     #expect(push.state == .idle)
   }
 
+  @Test func everyMacGetsThisPhoneAndKeepsItsOwnState() async throws {
+    authorizer.current = .authorized
+    let laptop = StubServer()
+    let laptopSeen = Seen()
+    laptop.route { [laptopSeen] request in
+      laptopSeen.add(request)
+      if request.httpMethod == "DELETE" { return .init(status: 204, body: Data()) }
+      return .init(status: 500, body: Data(#"{"error":{"code":"internal","message":"boom"}}"#.utf8))
+    }
+    stub.route { [seen] request in
+      seen.add(request)
+      return .init(status: 200, body: document)
+    }
+    let pairing = Pairing(
+      tool: "scout",
+      preview: [
+        try PairingLink(server: stub.server.absoluteString, token: StubServer.token),
+        try PairingLink(server: laptop.server.absoluteString, token: StubServer.token),
+      ], session: stub.session)
+    let push = Push(
+      pairing: pairing, secrets: MemorySecretStore(), authorizer: authorizer,
+      environment: "development", topic: "dev.beagletools.beagle", name: "iPhone")
+    await push.start()
+    await push.didRegister(deviceToken: Data([1, 2, 3]))
+
+    #expect(seen.requests == ["PUT /v1/devices/\(push.deviceID)"])
+    #expect(laptopSeen.requests == ["PUT /v1/devices/\(push.deviceID)"])
+    guard case .registered = push.state else {
+      Issue.record("the selected Mac isn't registered: \(push.state)")
+      return
+    }
+    pairing.select("preview-1")
+    #expect(push.state == .failed("The server answered 500: boom"))
+
+    await push.forget()
+    #expect(laptopSeen.requests.last == "DELETE /v1/devices/\(push.deviceID)")
+    #expect(push.states["preview-1"] == nil)
+    #expect(push.states["preview-0"] != nil)
+    try pairing.remove("preview-1")
+    await push.sync()
+    #expect(Array(push.states.keys) == ["preview-0"])
+  }
+
   @Test func theInstallIDIsMadeOnceAndKept() {
     let secrets = MemorySecretStore()
     let first = InstallID.load(from: secrets)

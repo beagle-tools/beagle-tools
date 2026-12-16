@@ -33,7 +33,7 @@ public struct ServerVersion: Decodable, Equatable, Sendable {
 }
 
 /// Which Mac answered `GET /v1/version`, stable across addresses and tokens.
-public struct ServerMachine: Codable, Equatable, Sendable {
+public struct ServerMachine: Codable, Hashable, Sendable {
   /// A random id the Mac made once (not its hardware id).
   public let id: String
   /// The Mac's computer name, e.g. `Studio`, else its host name.

@@ -5,11 +5,11 @@ import Observation
 
 /// Which beagle tools are on on the paired Mac (`GET /v1/features`), and turning one on or off.
 ///
-/// The Mac's list is the only truth: this keeps the last answer per paired Mac (in `defaults`,
-/// so home doesn't flash hidden tools at launch) and every switch returns the whole new list.
+/// The Mac's list is the only truth: this keeps the last answer per paired Mac, by Mac id (in
+/// `defaults`, so home doesn't flash hidden tools at launch) and every switch returns the whole new list.
 /// Until the Mac has answered, and for an older Mac without feature switches, every tool is on.
 @Observable @MainActor public final class FeatureStore {
-  /// The last list per Mac, keyed by its server URL.
+  /// The last list per Mac, keyed by its id.
   private var lists: [String: FeatureList]
   /// The last refresh couldn't reach the Mac (the cached list still shows).
   public private(set) var unreachable = false
@@ -22,29 +22,32 @@ import Observation
   @ObservationIgnored private let defaults: UserDefaults
 
   /// The UserDefaults key holding the cached lists.
-  public static let cacheKey = "features.cache"
+  public static let cacheKey = "features.byMac"
+  /// Before multi-Mac: the lists keyed by server URL (dropped on launch; the next refresh refills).
+  public static let legacyCacheKey = "features.cache"
 
   /// A store for the paired Mac, starting from the lists cached in `defaults`.
   public init(pairing: Pairing, defaults: UserDefaults = .standard) {
     self.pairing = pairing
     self.defaults = defaults
     lists = Self.cached(defaults.data(forKey: Self.cacheKey))
+    defaults.removeObject(forKey: Self.legacyCacheKey)
   }
 
-  /// The paired Mac's last list; nil before it first answered (or before pairing).
+  /// The selected Mac's last list; nil before it first answered (or before pairing).
   public var list: FeatureList? {
-    pairing.current.flatMap { lists[$0.server.absoluteString] }
+    pairing.selectedID.flatMap { lists[$0] }
   }
 
   /// Whether tool `id` is on; anything unknown is on.
   public func isOn(_ id: String) -> Bool { list?.isOn(id) ?? true }
 
-  /// Reads `GET /v1/features` from the paired Mac.
+  /// Reads `GET /v1/features` from the selected Mac.
   public func refresh() async {
-    guard let api = pairing.api else { return }
+    guard let mac = pairing.selected, let api = pairing.api(for: mac) else { return }
     switch await Remote<FeatureList>.fetch({ try await api.features() }) {
     case .success(let list):
-      keep(list, for: api.server)
+      keep(list, for: mac.id)
     case .failure(let failure):
       unreachable = Self.isUnreachable(failure)
       error = unreachable ? nil : failure.localizedDescription
@@ -55,7 +58,7 @@ import Observation
 
   /// What turning `id` off would do (a dry run); nothing changes.
   public func dryRun(off id: String) async throws -> FeatureChange {
-    try await api().setFeature(id, on: false, dryRun: true)
+    try await selected().api.setFeature(id, on: false, dryRun: true)
   }
 
   /// Turns `id` on or off on the Mac and keeps the list it answers with.
@@ -63,23 +66,24 @@ import Observation
   /// `force` turns it off though work is live. A refusal throws `APIError.server(409, …)`.
   @discardableResult
   public func turn(_ id: String, on: Bool, force: Bool = false) async throws -> FeatureChange {
-    let api = try api()
+    let (mac, api) = try selected()
     switching = id
     defer { switching = nil }
     let change = try await api.setFeature(id, on: on, force: force)
-    keep(change.list, for: api.server)
+    keep(change.list, for: mac)
     return change
   }
 
-  private func api() throws -> BeagleAPI {
-    guard let api = pairing.api else { throw NotPaired() }
-    return api
+  /// The selected Mac's id and a client for it.
+  private func selected() throws -> (mac: String, api: BeagleAPI) {
+    guard let mac = pairing.selected, let api = pairing.api(for: mac) else { throw NotPaired() }
+    return (mac.id, api)
   }
 
-  private func keep(_ list: FeatureList, for server: URL) {
+  private func keep(_ list: FeatureList, for mac: String) {
     unreachable = false
     error = nil
-    lists[server.absoluteString] = list
+    lists[mac] = list
     if let data = try? JSONEncoder().encode(lists) {
       defaults.set(data, forKey: Self.cacheKey)
     }
