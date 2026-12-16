@@ -2,7 +2,7 @@
 
 The Beagle iPhone app pairs with one Mac today. This design lets it pair with
 any number of Macs, pick the one it shows from a menu at the top, and label
-every push with the Mac that sent it. Status: proposed.
+every push with the Mac that sent it. Status: approved 2026-12-16 (implementing).
 
 ## Today
 
@@ -142,13 +142,8 @@ serve" state).
 | 07-docs | ios README, POWER_USER, serve-api, serve-push |
 | 08-release-and-verify | Release serve; verify on the phone with two Macs |
 
-## Open questions for sign-off
+## Decided at sign-off (2026-12-16)
 
-1. **Label source.** Recommended: the phone sends `mac_label` to each Mac
-   (no new entitlement). Alternative: an App Group shared with the extension
-   (renames show instantly, no serve field), but every builder must register
-   the group under their own Team, as they already change bundle IDs.
-2. **Label every push, or only with two or more Macs?** Recommended: every
-   push, as the goal says.
-3. **Default label:** the Mac's computer name ("Studio"), recommended, or its
-   host name (`studio.local`)?
+1. **Label source:** the phone sends `mac_label` to each Mac; no App Group.
+2. **Every push is labelled**, even with one Mac.
+3. **Default label:** the Mac's computer name ("Studio"), else its host name.
