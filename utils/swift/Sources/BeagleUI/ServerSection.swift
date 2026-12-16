@@ -48,7 +48,7 @@ public struct ServerSection: View {
         Text(problem).foregroundStyle(.red)
       }
     }
-    .task(id: pairing.current?.server) { await check() }
+    .task(id: pairing.selected) { await check() }
   }
 
   @ViewBuilder private var statusRow: some View {
@@ -79,9 +79,10 @@ public struct ServerSection: View {
   }
 
   private func unpair() async {
-    await push?.forget()
+    guard let mac = pairing.selected else { return }
+    await push?.forget(mac)
     do {
-      try pairing.unpair()
+      try pairing.remove(mac.id)
       problem = nil
     } catch {
       problem = error.localizedDescription

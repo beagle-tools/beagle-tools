@@ -4,7 +4,7 @@ import Foundation
 /// One paired Mac: where it is, your name for it, and which machine it said it is.
 ///
 /// Its token is not here: it lives in the Keychain under ``tokenAccount``.
-public struct Mac: Codable, Equatable, Identifiable, Sendable {
+public struct Mac: Codable, Hashable, Identifiable, Sendable {
   /// Made by the phone when the Mac is first paired; stays when its address or token changes.
   public let id: String
   /// Your name for it; nil shows the default label.

@@ -16,6 +16,19 @@
       }
     }()
 
+    /// A second demo Mac, so the machine menu has something to switch to: the same data.
+    static let secondLink: PairingLink = {
+      do {
+        return try PairingLink(
+          server: "https://laptop.example.ts.net:8787", token: String(repeating: "e", count: 64))
+      } catch {
+        preconditionFailure("the second demo pairing link is invalid: \(error)")
+      }
+    }()
+
+    /// Each demo Mac's link.
+    static let links = [link, secondLink]
+
     static var session: URLSession {
       let config = URLSessionConfiguration.ephemeral
       config.protocolClasses = [DemoServer.self]
@@ -23,19 +36,22 @@
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
-      request.url?.host() == link.server.host()
+      links.contains { request.url?.host() == $0.server.host() }
     }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
 
     override func startLoading() {
       let path = request.url?.path() ?? ""
+      let mac = Self.links.first { request.url?.host() == $0.server.host() }
       let authorized =
         path == "/v1/health"
-        || request.value(forHTTPHeaderField: "Authorization") == "Bearer \(Self.link.token)"
+        || request.value(forHTTPHeaderField: "Authorization") == mac.map { "Bearer \($0.token)" }
       let (status, body): (Int, Any) =
         if !authorized {
           (401, DemoData.error("unauthorized", "missing or wrong bearer token"))
+        } else if path == "/v1/version" {
+          (200, DemoData.version(mac == Self.secondLink ? "Laptop" : "Studio"))
         } else if let answer = DemoFeatures.answer(
           request.httpMethod ?? "GET", path, request.bodyData)
         {
@@ -127,10 +143,6 @@
       let base = "/v1/scout/projects"
       return [
         "/v1/health": ["ok": true],
-        "/v1/version": [
-          "beagle": "0.0.0-demo", "api": 1,
-          "tools": ["scout", "agent", "tandem", "sandbox", "recap", "standup", "rca"],
-        ],
         base: ["projects": [rateLimitRow, queueRow, tidyRow], "warnings": []],
         "\(base)/\(queue)": queueDetail,
         "\(base)/\(queue)/tasks/02-open-the-pr": queueTask,
@@ -143,6 +155,15 @@
         "\(base)/\(project)/tasks/03-load-test": detail(2, markdown: task3, nextSteps: nil),
         "\(base)/\(project)/log": ["project": project, "lines": log, "truncated": false],
         "\(base)/tidy-the-docs/log": ["project": "tidy-the-docs", "lines": [], "truncated": false],
+      ]
+    }
+
+    /// `/v1/version` from the demo Mac named `host`.
+    static func version(_ host: String) -> [String: Any] {
+      [
+        "beagle": "0.0.0-demo", "api": 1,
+        "tools": ["scout", "agent", "tandem", "sandbox", "recap", "standup", "rca"],
+        "machine": ["id": "demo-\(host.lowercased())", "host": host],
       ]
     }
 

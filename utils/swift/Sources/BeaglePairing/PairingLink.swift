@@ -2,7 +2,7 @@ import Foundation
 
 /// The server and token `beagle serve pair` hands the phone, as the QR code's
 /// `beagle://pair?url=<percent-encoded origin>&token=<64 hex>` link or typed by hand.
-public struct PairingLink: Equatable, Sendable {
+public struct PairingLink: Hashable, Sendable {
   /// The server's origin, e.g. `https://mac.example.ts.net:8787` (no path).
   public let server: URL
   /// The 64-hex bearer token, lowercased.

@@ -41,7 +41,10 @@ struct FeatureStoreTests {
   }
 
   @Test func theLastListIsCachedPerMac() async throws {
-    let pairing = try pairing()
+    let other = try PairingLink(
+      server: "https://other.example.ts.net:8787", token: StubServer.token)
+    let link = try PairingLink(server: stub.server.absoluteString, token: StubServer.token)
+    let pairing = Pairing(tool: "scout", preview: [link, other], session: stub.session)
     stub.route { _ in .init(status: 200, body: Data(Self.list.utf8)) }
     await FeatureStore(pairing: pairing, defaults: defaults).refresh()
 
@@ -49,11 +52,18 @@ struct FeatureStoreTests {
     let next = FeatureStore(pairing: pairing, defaults: defaults)
     #expect(!next.isOn("rca"))
     // Another Mac has its own list.
-    let other = try PairingLink(
-      server: "https://other.example.ts.net:8787", token: StubServer.token)
-    let otherPairing = Pairing(tool: "scout", preview: other, session: stub.session)
-    #expect(FeatureStore(pairing: otherPairing, defaults: defaults).isOn("rca"))
+    pairing.select("preview-1")
+    #expect(next.list == nil)
+    #expect(next.isOn("rca"))
+    pairing.select("preview-0")
+    #expect(!next.isOn("rca"))
     #expect(FeatureStore.cached(Data("junk".utf8)).isEmpty)
+  }
+
+  @Test func theCacheFromBeforeMultiMacIsDropped() throws {
+    defaults.set(Data("{}".utf8), forKey: FeatureStore.legacyCacheKey)
+    _ = FeatureStore(pairing: try pairing(), defaults: defaults)
+    #expect(defaults.data(forKey: FeatureStore.legacyCacheKey) == nil)
   }
 
   @Test func aFailedRefreshKeepsTheCachedList() async throws {

@@ -3,15 +3,15 @@ import BeaglePairing
 import Foundation
 import Observation
 
-/// This phone's push notifications: permission, the APNs token, its registration with the paired
-/// Mac, and its per-tool settings there (docs/serve-push.md, "The app").
+/// This phone's push notifications: permission, the APNs token, its registration with every paired
+/// Mac, and its per-tool settings on each (docs/serve-push.md, "The app"; docs/multi-mac.md).
 ///
 /// Nothing here blocks the app: a failure shows on the Notifications screen and is retried on the
 /// next launch or pairing.
 @MainActor
 @Observable
 public final class Push {
-  /// Where registration with the Mac stands.
+  /// Where registration with a Mac stands.
   public enum State: Equatable, Sendable {
     /// Not paired, or notifications not allowed: nothing to register.
     case idle
@@ -27,8 +27,10 @@ public final class Push {
 
   /// Whether this app may show notifications.
   public private(set) var permission: PushPermission = .notDetermined
-  /// Where registration stands.
-  public private(set) var state: State = .idle
+  /// Where registration stands with each paired Mac, by Mac id.
+  public private(set) var states: [String: State] = [:]
+  /// Where registration stands with the selected Mac (the one the Notifications screen shows).
+  public var state: State { pairing.selectedID.flatMap { states[$0] } ?? .idle }
   /// The last failed settings change or test push, if any.
   public private(set) var problem: String?
 
@@ -42,7 +44,7 @@ public final class Push {
   @ObservationIgnored private let name: String
   @ObservationIgnored private var token: String?
 
-  /// Push for the Mac `pairing` points at. `environment` is `development` or `production` (the
+  /// Push for the Macs in `pairing`. `environment` is `development` or `production` (the
   /// APNs host this build's tokens belong to), `topic` the bundle ID, `name` the phone's name.
   public init(
     pairing: Pairing, secrets: any SecretStore, authorizer: any PushAuthorizer,
@@ -82,40 +84,52 @@ public final class Push {
 
   /// APNs refused to give a token (for example, no Push capability in this build's profile).
   public func didFailToRegister(_ error: any Error) {
-    state = .failed("This phone couldn't get a push token: \(error.localizedDescription)")
+    let failed = State.failed(
+      "This phone couldn't get a push token: \(error.localizedDescription)")
+    states = Dictionary(uniqueKeysWithValues: pairing.macs.map { ($0.id, failed) })
   }
 
-  /// Registers the token with the paired Mac (on launch, a new token, or a new pairing).
+  /// Registers the token with every paired Mac (on launch, a new token, or a new pairing), and
+  /// forgets the state of Macs no longer paired.
   public func sync() async {
-    guard permission == .authorized, let api = pairing.api else {
-      state = .idle
+    states = states.filter { id, _ in pairing.macs.contains { $0.id == id } }
+    await withTaskGroup(of: Void.self) { group in
+      for mac in pairing.macs { group.addTask { await self.sync(mac) } }
+    }
+  }
+
+  /// Registers the token with Mac `mac`.
+  public func sync(_ mac: Mac) async {
+    guard permission == .authorized, let api = pairing.api(for: mac) else {
+      states[mac.id] = .idle
       return
     }
     guard let token else {
-      state = .waitingForToken
+      states[mac.id] = .waitingForToken
       return
     }
-    state = .registering
+    states[mac.id] = .registering
     let registration = DeviceRegistration(
       apnsToken: token, environment: environment, topic: topic, name: name)
     do {
-      state = .registered(try await api.registerDevice(deviceID, registration))
+      states[mac.id] = .registered(try await api.registerDevice(deviceID, registration))
     } catch {
-      state = .failed(error.localizedDescription)
+      states[mac.id] = .failed(error.localizedDescription)
     }
   }
 
-  /// Reloads this phone's settings from the Mac (when the Notifications screen opens).
+  /// Reloads this phone's settings from the selected Mac (when the Notifications screen opens).
   ///
   /// A Mac that forgot this phone (`pair --rotate`) gets it registered again.
   public func refresh() async {
-    guard case .registered = state, let api = pairing.api else { return }
+    guard case .registered = state, let mac = pairing.selected, let api = pairing.api(for: mac)
+    else { return }
     do {
-      state = .registered(try await api.notificationSettings(deviceID))
+      states[mac.id] = .registered(try await api.notificationSettings(deviceID))
     } catch APIError.server(status: 404, _, _) {
-      await sync()
+      await sync(mac)
     } catch {
-      state = .failed(error.localizedDescription)
+      states[mac.id] = .failed(error.localizedDescription)
     }
   }
 
@@ -129,25 +143,29 @@ public final class Push {
     await change(tool) { $0.events[kind] = on }
   }
 
-  /// Saves a change to a tool's settings right away; the screen shows what the Mac saved.
+  /// Saves a change to a tool's settings on the selected Mac right away; the screen shows what
+  /// the Mac saved.
   private func change(
     _ tool: NotificationToolInfo, _ edit: (inout ToolNotificationSettings) -> Void
   ) async {
-    guard case .registered(var document) = state, let api = pairing.api else { return }
+    guard case .registered(var document) = state, let mac = pairing.selected,
+      let api = pairing.api(for: mac)
+    else { return }
     var settings = document.settings(for: tool)
     edit(&settings)
     document.settings[tool.tool] = settings
-    state = .registered(document)
+    states[mac.id] = .registered(document)
     do {
-      state = .registered(try await api.saveNotificationSettings(deviceID, document.settings))
+      states[mac.id] = .registered(
+        try await api.saveNotificationSettings(deviceID, document.settings))
       problem = nil
     } catch {
       problem = "Not saved: \(error.localizedDescription)"
-      await sync()
+      await sync(mac)
     }
   }
 
-  /// Asks the Mac to push a test notification now; answers what happened, in words.
+  /// Asks the selected Mac to push a test notification now; answers what happened, in words.
   public func sendTest() async -> String {
     guard let api = pairing.api else { return "Pair with your Mac first." }
     do {
@@ -157,11 +175,13 @@ public final class Push {
     }
   }
 
-  /// Before unpairing: the Mac forgets this phone, so it stops pushing to it.
+  /// Before removing Mac `mac` (the selected one when nil): it forgets this phone, so it stops
+  /// pushing to it.
   ///
   /// Best effort.
-  public func forget() async {
-    if let api = pairing.api { try? await api.forgetDevice(deviceID) }
-    state = .idle
+  public func forget(_ mac: Mac? = nil) async {
+    guard let mac = mac ?? pairing.selected else { return }
+    if let api = pairing.api(for: mac) { try? await api.forgetDevice(deviceID) }
+    states[mac.id] = nil
   }
 }

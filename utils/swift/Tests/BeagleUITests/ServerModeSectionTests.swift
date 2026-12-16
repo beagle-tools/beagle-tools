@@ -35,4 +35,14 @@ struct ServerModeExtendSheetTests {
     #expect(ServerModeExtendSheet.notExtendable(ServerMode(on: true)).contains("no end time"))
     #expect(ServerModeExtendSheet.notExtendable(ServerMode(on: false)).contains("is off"))
   }
+
+  @Test @MainActor func anotherMacStartsTheStatusOver() {
+    let status = ServerModeStatus()
+    status.extended(ServerMode(on: true))
+    status.extendShown = true
+    status.reset(for: "laptop")
+    #expect(status.mac == "laptop")
+    #expect(status.remote.value == nil)
+    #expect(!status.extendShown)
+  }
 }
