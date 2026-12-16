@@ -114,6 +114,8 @@ pub struct Waiting {
     pub lead: &'static str,
     /// Where to answer it.
     pub go_to: String,
+    /// The block's code (`crate::relay`), when scout gives its time.
+    pub code: Option<String>,
 }
 
 /// [`Status::note`].
@@ -165,6 +167,10 @@ impl Crew<'_> {
                     asked: asked.map(|l| l.view(now)),
                     lead: lead.state,
                     go_to: go_to(&row.id, &lead),
+                    code: row
+                        .changed
+                        .get(id)
+                        .map(|at| crate::relay::code_for(&row.id, id, at)),
                 });
             }
             let current = row.current_task().map(|id| task_view(row, id));
