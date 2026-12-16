@@ -31,8 +31,20 @@ struct PairingTests {
   }
 
   func cleanUp() {
-    try? keychain.delete(Pairing.tokenAccount)
-    defaults.removeObject(forKey: Pairing.serverKey)
+    for key in [Pairing.macsKey, Pairing.selectedKey, Pairing.legacyServerKey] {
+      defaults.removeObject(forKey: key)
+    }
+  }
+
+  /// A `/v1/version` answer from machine `id` (`host` "Studio"), or from an older serve (nil).
+  static func version(machine id: String?) -> Data {
+    let machine = id.map { #","machine":{"id":"\#($0)","host":"Studio"}"# } ?? ""
+    return Data(#"{"beagle":"1.0.0","api":1,"tools":["scout"]\#(machine)}"#.utf8)
+  }
+
+  /// Serves health and a version from machine `id`.
+  func serveMachine(_ id: String?, on stub: StubServer) {
+    stub.serve(["/v1/health": fixture("health"), "/v1/version": Self.version(machine: id)])
   }
 
   @Test func pairingSavesTheTokenAndSurvivesARestart() async throws {
@@ -44,9 +56,10 @@ struct PairingTests {
     let version = try await pairing.pair(link)
     #expect(version.beagle.isEmpty == false)
     #expect(pairing.current == link)
-    #expect(try keychain.read(Pairing.tokenAccount) == StubServer.token)
+    let mac = try #require(pairing.selected)
+    #expect(try keychain.read(mac.tokenAccount) == StubServer.token)
+    #expect(mac.server == stub.server)
     // The token never goes to UserDefaults.
-    #expect(defaults.string(forKey: Pairing.serverKey) == stub.server.absoluteString)
     #expect(
       defaults.dictionaryRepresentation().values.contains { "\($0)" == StubServer.token } == false)
 
@@ -65,7 +78,8 @@ struct PairingTests {
     let pairing = makePairing()
     await #expect(throws: APIError.unauthorized) { try await pairing.pair(link) }
     #expect(pairing.current == nil)
-    #expect((try? keychain.read(Pairing.tokenAccount)) == nil)
+    #expect(pairing.macs.isEmpty)
+    #expect(defaults.data(forKey: Pairing.macsKey) == nil)
   }
 
   @Test func aNewerAPIIsRefused() async {
@@ -83,9 +97,10 @@ struct PairingTests {
     stub.serve(["/v1/health": fixture("health"), "/v1/version": fixture("version")])
     let pairing = makePairing()
     try await pairing.pair(link)
+    let mac = try #require(pairing.selected)
     try pairing.unpair()
     #expect(pairing.current == nil)
-    #expect(try keychain.read(Pairing.tokenAccount) == nil)
+    #expect(try keychain.read(mac.tokenAccount) == nil)
     #expect(makePairing().current == nil)
   }
 
@@ -101,4 +116,118 @@ struct PairingTests {
     }
   }
 
+  @Test func theSamePairingFromBeforeMultiMacMigratesOnce() throws {
+    defer { cleanUp() }
+    try keychain.write(StubServer.token, for: Pairing.legacyTokenAccount)
+    defaults.set(stub.server.absoluteString, forKey: Pairing.legacyServerKey)
+
+    let pairing = makePairing()
+    #expect(pairing.current == link)
+    #expect(pairing.macs.count == 1)
+    #expect(try keychain.read(Pairing.legacyTokenAccount) == nil)
+    #expect(defaults.string(forKey: Pairing.legacyServerKey) == nil)
+    let restarted = makePairing()
+    #expect(restarted.macs == pairing.macs)
+    #expect(restarted.current == link)
+  }
+
+  @Test func aFailedMigrationKeepsTheOldPairingForNextLaunch() throws {
+    defer { cleanUp() }
+    let failing = FailingWrites()
+    try failing.store.write(StubServer.token, for: Pairing.legacyTokenAccount)
+    defaults.set(stub.server.absoluteString, forKey: Pairing.legacyServerKey)
+    failing.failWrites = true
+
+    let pairing = Pairing(
+      tool: "scout", secrets: failing, defaults: defaults, session: stub.session)
+    #expect(pairing.current == link)
+    #expect(try failing.read(Pairing.legacyTokenAccount) == StubServer.token)
+    #expect(defaults.string(forKey: Pairing.legacyServerKey) == stub.server.absoluteString)
+    #expect(defaults.data(forKey: Pairing.macsKey) == nil)
+  }
+
+  @Test func repairingTheSameMachineUpdatesItAndKeepsItsName() async throws {
+    defer { cleanUp() }
+    serveMachine("m-1", on: stub)
+    let pairing = makePairing()
+    try await pairing.pair(link)
+    let mac = try #require(pairing.selected)
+    pairing.rename(mac.id, to: "  Desk  ")
+    #expect(pairing.selected?.name == "Desk")
+
+    let rotated = try PairingLink(
+      server: stub.server.absoluteString, token: String(repeating: "ab", count: 32))
+    try await pairing.pair(rotated)
+    #expect(pairing.macs.count == 1)
+    #expect(pairing.selected?.id == mac.id)
+    #expect(pairing.selected?.name == "Desk")
+    #expect(pairing.current == rotated)
+    #expect(pairing.mac(machine: "m-1")?.id == mac.id)
+  }
+
+  @Test func anotherMachineIsAddedSelectedAndSwitchable() async throws {
+    defer { cleanUp() }
+    let other = StubServer()
+    serveMachine("m-1", on: stub)
+    serveMachine("m-2", on: other)
+    let pairing = makePairing()
+    try await pairing.pair(link)
+    let second = try PairingLink(server: other.server.absoluteString, token: StubServer.token)
+    try await pairing.pair(second)
+    #expect(pairing.macs.count == 2)
+    #expect(pairing.current == second)
+
+    let first = try #require(pairing.mac(machine: "m-1"))
+    pairing.select(first.id)
+    #expect(pairing.current == link)
+    pairing.select("nope")
+    #expect(pairing.current == link)
+    #expect(makePairing().current == link)
+
+    try pairing.remove(first.id)
+    #expect(pairing.macs.count == 1)
+    #expect(pairing.current == second)
+    #expect(try keychain.read(first.tokenAccount) == nil)
+    #expect(makePairing().macs.map(\.server) == [other.server])
+  }
+
+  @Test func refreshMachinesFillsInAMacPairedBeforeServeSaidWhichItIs() async throws {
+    defer { cleanUp() }
+    serveMachine(nil, on: stub)
+    let pairing = makePairing()
+    try await pairing.pair(link)
+    #expect(pairing.selected?.machine == nil)
+
+    serveMachine("m-1", on: stub)
+    await pairing.refreshMachines()
+    #expect(pairing.selected?.machine == ServerMachine(id: "m-1", host: "Studio"))
+    #expect(makePairing().selected?.machine?.id == "m-1")
+  }
+
+  @Test func aBlankNameGoesBackToTheDefaultLabel() async throws {
+    defer { cleanUp() }
+    serveMachine("m-1", on: stub)
+    let pairing = makePairing()
+    try await pairing.pair(link)
+    let id = try #require(pairing.selectedID)
+    pairing.rename(id, to: "Desk")
+    pairing.rename(id, to: "   ")
+    #expect(pairing.selected?.name == nil)
+    #expect(pairing.selected?.label == "Studio")
+  }
+}
+
+/// A store whose writes fail on demand, for the migration's failure path.
+final class FailingWrites: SecretStore, @unchecked Sendable {
+  let store = MemorySecretStore()
+  var failWrites = false
+
+  struct Refused: Error {}
+
+  func read(_ account: String) throws -> String? { try store.read(account) }
+  func write(_ value: String, for account: String) throws {
+    if failWrites { throw Refused() }
+    try store.write(value, for: account)
+  }
+  func delete(_ account: String) throws { try store.delete(account) }
 }

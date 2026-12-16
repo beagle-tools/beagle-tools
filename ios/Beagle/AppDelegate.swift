@@ -69,7 +69,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
     let defaults = throwaway(suite)
     let keychain = Keychain(service: suite)
-    try? keychain.delete(Pairing.tokenAccount)
+    try? keychain.delete(Pairing.legacyTokenAccount)
     let pairing = Pairing(tool: "scout", secrets: keychain, defaults: defaults)
     return (pairing, keychain, SystemPushAuthorizer(), defaults)
   }

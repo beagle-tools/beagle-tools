@@ -20,12 +20,29 @@ public struct ServerVersion: Decodable, Equatable, Sendable {
   public let api: Int
   /// The tools this server serves, e.g. `["scout", "rca"]`.
   public let tools: [String]
+  /// Which Mac this is; nil from a `beagle serve` older than multi-Mac (docs/multi-mac.md).
+  public let machine: ServerMachine?
 
   /// A version answer (for tests and previews).
-  public init(beagle: String, api: Int, tools: [String]) {
+  public init(beagle: String, api: Int, tools: [String], machine: ServerMachine? = nil) {
     self.beagle = beagle
     self.api = api
     self.tools = tools
+    self.machine = machine
+  }
+}
+
+/// Which Mac answered `GET /v1/version`, stable across addresses and tokens.
+public struct ServerMachine: Codable, Equatable, Sendable {
+  /// A random id the Mac made once (not its hardware id).
+  public let id: String
+  /// The Mac's computer name, e.g. `Studio`, else its host name.
+  public let host: String
+
+  /// A machine (for tests and previews).
+  public init(id: String, host: String) {
+    self.id = id
+    self.host = host
   }
 }
 
