@@ -2,7 +2,7 @@
 
 The Beagle iPhone app pairs with one Mac today. This design lets it pair with
 any number of Macs, pick the one it shows from a menu at the top, and label
-every push with the Mac that sent it. Status: approved 2026-12-16 (implementing).
+every push with the Mac that sent it. Status: implemented (2026-12).
 
 ## Today
 

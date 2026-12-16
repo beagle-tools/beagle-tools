@@ -107,7 +107,7 @@ the same error body.
 | Method + path | What it does |
 |---|---|
 | `PUT /v1/devices/{device}` | Register or refresh a phone (idempotent) |
-| `DELETE /v1/devices/{device}` | Forget a phone (the app calls it on Unpair) |
+| `DELETE /v1/devices/{device}` | Forget a phone (the app calls it when you remove the Mac) |
 | `GET /v1/devices/{device}/notifications` | Its settings, plus the catalog of tools and events |
 | `PUT /v1/devices/{device}/notifications` | Replace its settings |
 | `POST /v1/devices/{device}/test` | Send one test push to it now |
@@ -349,7 +349,9 @@ This is how the app side works today (it shipped in #88).
   Store archives are re-signed with `production`.
 - **The extension.** `BeagleNotificationService` runs on every push and
   shows it as a communication notification from its tool, with the tool's
-  icon. A local bundle-ID override must change both targets: the
+  icon. With `beagle.machine`, the bold line starts with the Mac's label
+  ("Studio · rate-limit-the-api") and the conversation is per Mac, so the
+  same project on two Macs stays in two threads. A local bundle-ID override must change both targets: the
   extension's ID is the app's plus `.NotificationService`.
 - **Asking.** Never at launch. Settings → Notifications shows "Turn on
   notifications". Tapping it calls
@@ -358,24 +360,30 @@ This is how the app side works today (it shipped in #88).
 - **Registering.** When authorized, the app calls
   `registerForRemoteNotifications()` on every launch (through a
   `UIApplicationDelegateAdaptor`). The token callback sends
-  `PUT /v1/devices/{install id}`. A failure shows on the Notifications
+  `PUT /v1/devices/{install id}` to every paired Mac, with `mac_label`
+  (your name for that Mac) only to a Mac whose `/v1/version` has `machine`;
+  a rename registers again. A failure shows on the Notifications
   screen and is retried next launch; it never blocks the app.
 - **Settings screen.** One section per tool from `catalog`: a master toggle
   plus one toggle per event, labelled as the catalog says, mirroring
   `scout.toml`'s `[notify_events]`. Changes `PUT` the settings right away.
   There is also a "Send a test notification" button. Lives in BeagleUI
-  (`NotificationSettingsSection`) next to `ServerSection`, so every tool's
-  screens share it.
+  (`NotificationSettingsSection`) next to `MacDetailView`, so every tool's
+  screens share it. It shows the Mac selected in the menu at the top of
+  home; each Mac keeps its own settings.
 - **Tap → the task.** A `UNUserNotificationCenterDelegate` reads
-  `beagle.link` and sends it through the same path as `onOpenURL`.
+  `beagle.link` and sends it through the same path as `onOpenURL`. A push
+  from another paired Mac (`beagle.machine.id`) first switches the app to
+  that Mac.
   - `beagle://scout/projects/<id>/tasks/<task>` sets the navigation stack
     to home → Scout → project → task. `…/projects/<id>` stops at the
     project.
   - The home screen's tool registry routes the link by its first segment,
     so each tool owns its own link shapes.
   - The app shows banners while it is in the foreground too.
-- **Unpair** sends `DELETE /v1/devices/{id}` first (best effort), then
-  forgets the token, so the Mac stops pushing to a phone that left.
+- **Remove** (Settings → Macs → a Mac) sends `DELETE /v1/devices/{id}` to
+  that Mac first (best effort), then forgets its token, so it stops pushing
+  to a phone that left.
 
 ## 5. Other tools later
 
