@@ -86,6 +86,16 @@ pub const BASE_DENY: &[&str] = &[
     "Bash(beagle crew manager --stop:*)",
     "Bash(beagle crew watch install:*)",
     "Bash(beagle crew watch uninstall:*)",
+    // Typing into another pane looks exactly like the user typing there
+    // (`crew/docs/design.md`, "Relay"): only crew types into panes.
+    "Bash(rex send:*)",
+    "Bash(rex send-key:*)",
+    "Bash(rex do:*)",
+    "Bash(rex api:*)",
+    "Bash(rex * send *)",
+    "Bash(rex * send-key *)",
+    "Bash(rex * do *)",
+    "Bash(rex * api *)",
     // `gh api` writes have too many spellings for prefix rules (`-XPUT`,
     // `-X` after the path, `-f` implying POST): crew sessions read GitHub
     // through `gh pr view|checks|diff` instead.
@@ -133,11 +143,16 @@ pub const MERGE_ELSEWHERE_DENY: &[&str] = &[
 ];
 
 /// Denied to leads only: starting, resuming and replacing sessions is the
-/// manager's or the user's job.
+/// manager's or the user's job, and asking the user is a scout block.
 pub const LEAD_DENY: &[&str] = &[
     "Bash(beagle crew start:*)",
     "Bash(beagle crew lead:*)",
     "Bash(beagle crew manager:*)",
+    // A question goes to the user as a scout block, which reaches them
+    // through the manager; a dialog in the lead's own pane reaches no one.
+    "AskUserQuestion",
+    "EnterPlanMode",
+    "ExitPlanMode",
 ];
 
 /// Denied to the manager only: it edits no files at all. Claude Code's deny
