@@ -120,8 +120,8 @@ pub(crate) enum Command {
     Brain(crate::brain::cli::Brain),
     /// `skill install|status`: the `/crew` skill in `~/.claude/skills`.
     Skill(crate::skill::Skill),
-    /// `hook prompt`: Claude Code's prompt hook in the manager chat.
-    HookPrompt,
+    /// `hook prompt` and `relay check <code>` (`relay/`).
+    Relay(crate::relay::cli::Relay),
 }
 
 /// Parses the arguments after `crew`.
@@ -161,7 +161,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["worker", ..] => crate::worker::cli::parse(&args[1..]),
         ["brain", ..] => crate::brain::cli::parse(&args[1..]),
         ["skill", ..] => crate::skill::parse(&args[1..]),
-        ["hook", "prompt"] => Ok(Command::HookPrompt),
+        [verb @ ("hook" | "relay"), ..] => crate::relay::cli::parse(verb, &args[1..]),
         ["watch", "uninstall"] => Ok(Command::WatchUninstall),
         ["watch", "status"] => Ok(Command::WatchStatus),
         ["watch", "install", ..] => Ok(Command::WatchInstall {

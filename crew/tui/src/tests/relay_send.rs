@@ -1,0 +1,247 @@
+//! The relay's second half (`relay/send.rs`): a coded answer the hook
+//! noted reaches its lead's pane once, and only when Claude Code saved it
+//! as typed, the block is still open and the lead is free.
+
+use std::collections::BTreeMap;
+
+use super::lead::H;
+use crate::lead::Actor;
+use crate::ports::ScoutRow;
+use crate::relay::hook::{context, Input};
+use crate::relay::ledger::{self, Entry, Outcome};
+use crate::relay::send::{relay_line, WAIT_LEAD, WAIT_TRANSCRIPT};
+use crate::relay::{cli, code_for};
+
+const AT: &str = "2026-12-16T22:41:17Z";
+const TASK: &str = "03-add-retry";
+
+/// A running manager and alpha's lead, with alpha 03 blocked.
+fn setup() -> (H, String, String) {
+    let h = H::new("");
+    h.run(Actor::User, |c| c.manager(false)).unwrap();
+    h.run(Actor::User, |c| c.start("alpha", None)).unwrap();
+    block_at(&h, AT);
+    let session = h.state().read_manager().unwrap().unwrap().session_id;
+    (h, session, code_for("alpha", TASK, AT))
+}
+
+fn block_at(h: &H, at: &str) {
+    h.world.borrow_mut().rows = vec![ScoutRow {
+        id: "alpha".to_owned(),
+        status: "active".to_owned(),
+        blocked: vec![TASK.to_owned()],
+        changed: BTreeMap::from([(TASK.to_owned(), at.to_owned())]),
+        ..ScoutRow::default()
+    }];
+}
+
+/// The user types `prompt` (prompt id `id`) in the manager chat: the hook
+/// notes it, and Claude Code saves it to the transcript unless `saved` is
+/// false.
+fn type_in_manager(h: &H, session: &str, id: &str, prompt: &str, saved: bool) -> Entry {
+    let input = Input {
+        session_id: session.to_owned(),
+        prompt_id: id.to_owned(),
+        prompt: prompt.to_owned(),
+    };
+    let entry = h
+        .run(Actor::Manager, |c| c.note_prompt(&input))
+        .unwrap()
+        .unwrap();
+    if saved {
+        h.world.borrow_mut().user_turns.push((
+            session.to_owned(),
+            id.to_owned(),
+            prompt.to_owned(),
+        ));
+    }
+    entry
+}
+
+fn relay(h: &H) -> (Vec<String>, bool) {
+    let now = h.world.borrow().clock;
+    h.run(Actor::Watcher, |c| c.relay_pending(now))
+}
+
+fn typed_relays(h: &H) -> Vec<String> {
+    h.world
+        .borrow()
+        .typed
+        .iter()
+        .filter(|(_, t)| t.starts_with("[crew relay"))
+        .map(|(_, t)| t.clone())
+        .collect()
+}
+
+fn last(h: &H) -> Entry {
+    ledger::read(&h.state()).pop().unwrap()
+}
+
+#[test]
+fn a_coded_answer_reaches_its_lead_once_with_the_exact_words() {
+    let (h, session, code) = setup();
+    let e = type_in_manager(&h, &session, "p1", &format!("{code} yes, merge it"), true);
+    let (log, waiting) = relay(&h);
+    assert!(!waiting, "{log:?}");
+    assert_eq!(typed_relays(&h), [relay_line(&e)]);
+    assert_eq!(
+        relay_line(&e),
+        format!(
+            "[crew relay {code}] The user answered your block on {TASK} in the manager chat: \
+             \"yes, merge it\""
+        )
+    );
+    let sent = last(&h);
+    assert_eq!(sent.outcome, Outcome::Sent);
+    assert_eq!(sent.answer.as_deref(), Some("yes, merge it"));
+    let told = h
+        .world
+        .borrow()
+        .typed
+        .iter()
+        .any(|(_, t)| t.starts_with("[crew] relayed"));
+    assert!(told, "the manager is told");
+    // Running again sends nothing more.
+    assert_eq!(relay(&h), (vec![], false));
+    assert_eq!(typed_relays(&h).len(), 1);
+    // A second answer with the same code is refused.
+    type_in_manager(&h, &session, "p2", &format!("{code} no, wait"), true);
+    relay(&h);
+    assert_eq!(typed_relays(&h).len(), 1);
+    let again = last(&h);
+    assert_eq!(again.outcome, Outcome::Refused);
+    assert_eq!(again.reason.as_deref(), Some("its code was already used"));
+    let audit = std::fs::read_to_string(h.fx.path("state/audit.jsonl")).unwrap();
+    assert!(audit.contains("\"relay.sent\"") && audit.contains("\"relay.refused\""));
+    assert!(!audit.contains("merge it"), "no words in the audit");
+}
+
+#[test]
+fn a_prompt_never_saved_as_typed_waits_then_is_refused() {
+    let (h, session, code) = setup();
+    type_in_manager(&h, &session, "p1", &format!("{code} yes"), false);
+    assert!(relay(&h).1, "waits for the transcript");
+    assert_eq!(typed_relays(&h), Vec::<String>::new());
+    h.world.borrow_mut().clock += WAIT_TRANSCRIPT + 1;
+    relay(&h);
+    assert_eq!(typed_relays(&h), Vec::<String>::new());
+    assert_eq!(
+        last(&h).reason.as_deref(),
+        Some("the prompt never reached the manager's transcript")
+    );
+}
+
+#[test]
+fn a_transcript_with_other_words_is_refused() {
+    let (h, session, code) = setup();
+    type_in_manager(&h, &session, "p1", &format!("{code} yes"), false);
+    h.world
+        .borrow_mut()
+        .user_turns
+        .push((session.clone(), "p1".to_owned(), format!("{code} no")));
+    relay(&h);
+    assert_eq!(typed_relays(&h), Vec::<String>::new());
+    assert_eq!(
+        last(&h).reason.as_deref(),
+        Some("the transcript's prompt differs from the hook's")
+    );
+}
+
+#[test]
+fn an_answer_to_a_block_that_ended_or_was_reblocked_is_refused() {
+    let (h, session, code) = setup();
+    type_in_manager(&h, &session, "p1", &format!("{code} yes"), true);
+    block_at(&h, "2026-12-16T23:00:00Z");
+    relay(&h);
+    assert_eq!(typed_relays(&h), Vec::<String>::new());
+    assert_eq!(
+        last(&h).reason.as_deref(),
+        Some("the block is no longer open")
+    );
+}
+
+#[test]
+fn a_busy_lead_is_waited_for_then_given_up_on() {
+    let (h, session, code) = setup();
+    type_in_manager(&h, &session, "p1", &format!("{code} B"), true);
+    h.world.borrow_mut().input = Some("half a sentence".to_owned());
+    assert!(relay(&h).1, "waits while the lead's input box is busy");
+    assert_eq!(typed_relays(&h), Vec::<String>::new());
+    h.world.borrow_mut().input = None;
+    relay(&h);
+    assert_eq!(typed_relays(&h).len(), 1, "sent once the box is empty");
+
+    let (h, session, code) = setup();
+    type_in_manager(&h, &session, "p1", &format!("{code} B"), true);
+    h.world.borrow_mut().input = Some("typing".to_owned());
+    h.world.borrow_mut().clock += WAIT_LEAD + 1;
+    relay(&h);
+    assert_eq!(last(&h).reason.as_deref(), Some("alpha's lead stayed busy"));
+}
+
+#[test]
+fn a_dead_lead_is_refused_with_how_to_resume_it() {
+    let (h, session, code) = setup();
+    let pid = h.state().read_lead("alpha").unwrap().unwrap().pid.unwrap();
+    h.world.borrow_mut().kill9(pid);
+    type_in_manager(&h, &session, "p1", &format!("{code} yes"), true);
+    relay(&h);
+    assert_eq!(typed_relays(&h), Vec::<String>::new());
+    assert_eq!(
+        last(&h).reason.as_deref(),
+        Some("alpha's lead is not running (`beagle crew lead alpha`)")
+    );
+}
+
+#[test]
+fn relay_check_shows_each_answer_and_its_outcome() {
+    let (h, session, code) = setup();
+    type_in_manager(&h, &session, "p1", &format!("{code} yes"), true);
+    relay(&h);
+    let mut out = Vec::new();
+    assert!(cli::check(&h.state(), &code, &mut out));
+    let text = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    assert!(
+        lines[0].contains(" pending alpha 03-add-retry sha256="),
+        "{text}"
+    );
+    assert!(
+        lines[0].ends_with(char::is_alphanumeric),
+        "no words while pending: {text}"
+    );
+    assert!(lines[1].contains(" sent alpha 03-add-retry") && lines[1].ends_with(": \"yes\""));
+    let mut none = Vec::new();
+    assert!(!cli::check(&h.state(), "z9z9", &mut none));
+}
+
+#[test]
+fn the_manager_is_told_what_the_hook_did() {
+    let (h, session, code) = setup();
+    let e = type_in_manager(&h, &session, "p1", &format!("{code} yes"), true);
+    let told = context(&e, true).unwrap();
+    assert!(told.contains("Don't pass them on yourself"), "{told}");
+    assert!(context(&e, false).unwrap().contains("watcher"));
+    let stale = type_in_manager(&h, &session, "p2", "z9z9 yes", true);
+    assert!(context(&stale, true)
+        .unwrap()
+        .contains("not the code of any open block"));
+    let plain = type_in_manager(&h, &session, "p3", "how is alpha?", true);
+    assert_eq!(context(&plain, true), None);
+}
+
+#[test]
+fn the_needs_you_line_carries_the_code_and_leads_may_check_relays() {
+    let (h, _, code) = setup();
+    let mut ny = crate::watch::needs_you::NeedsYou::default();
+    let event = super::needs_you::blocked("alpha", TASK, AT, "merge?");
+    ny.note(&event, &["alpha".to_owned()].into(), 0);
+    let line = h.run(Actor::Watcher, |c| ny.line(c));
+    assert!(line.starts_with(&format!("[crew] needs you [{code}]: alpha {TASK}: merge?")));
+    assert!(
+        line.contains(&format!("starting a message with {code}")),
+        "{line}"
+    );
+    assert!(crate::rules::LEAD_ALLOW.contains(&"Bash(beagle crew relay check:*)"));
+}

@@ -8,7 +8,7 @@ use crate::lead::Actor;
 use crate::watch::needs_you::HOLD_FOR;
 use crate::watch::{Every, NoHooks, Watcher};
 
-fn blocked(project: &str, task: &str, time: &str, question: &str) -> Record {
+pub(super) fn blocked(project: &str, task: &str, time: &str, question: &str) -> Record {
     Record {
         v: VERSION,
         id: format!("{project}-{task}-{time}"),

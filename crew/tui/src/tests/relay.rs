@@ -218,7 +218,10 @@ fn the_hook_input_is_claude_codes_json() {
     assert_eq!(got, want);
     assert!(Input::read("not json".as_bytes()).is_err());
     let args = ["hook", "prompt"].map(std::ffi::OsString::from).to_vec();
-    assert_eq!(crate::cli::parse(args), Ok(crate::cli::Command::HookPrompt));
+    assert_eq!(
+        crate::cli::parse(args),
+        Ok(crate::cli::Command::Relay(crate::relay::cli::Relay::Hook))
+    );
 }
 
 #[test]
@@ -227,4 +230,23 @@ fn status_shows_each_blocks_code() {
     let status = h.run(Actor::User, |c| c.status()).unwrap();
     let w = &status.waiting_on_you[0];
     assert_eq!(w.code, Some(code_for("alpha", "03-add-retry", AT)));
+}
+
+#[test]
+fn only_a_typed_user_line_with_the_prompt_id_counts() {
+    use crate::relay::transcript::user_turn_in;
+    let lines = [
+        r#"{"type":"user","promptId":"p1","message":{"role":"user","content":"k3f7 yes"}}"#,
+        r#"{"type":"user","promptId":"p2","message":{"content":[{"type":"text","text":"k3f7 "},{"type":"text","text":"B"}]}}"#,
+        r#"{"type":"user","promptId":"p3","message":{"content":[{"type":"tool_result","content":"k3f7 yes"}]}}"#,
+        r#"{"type":"user","promptId":"p4","isMeta":true,"message":{"content":"k3f7 yes"}}"#,
+        r#"{"type":"assistant","promptId":"p5","message":{"content":"k3f7 yes"}}"#,
+        "not json p6",
+    ]
+    .join("\n");
+    assert_eq!(user_turn_in(&lines, "p1").as_deref(), Some("k3f7 yes"));
+    assert_eq!(user_turn_in(&lines, "p2").as_deref(), Some("k3f7 B"));
+    for id in ["p3", "p4", "p5", "p6", "p7", ""] {
+        assert_eq!(user_turn_in(&lines, id), None, "{id}");
+    }
 }

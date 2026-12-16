@@ -54,6 +54,7 @@ pub const MANAGER_ALLOW: &[&str] = &["Bash(beagle crew:*)"];
 /// workers through crew (which applies the caps).
 pub const LEAD_ALLOW: &[&str] = &[
     "Bash(beagle crew ready:*)",
+    "Bash(beagle crew relay check:*)",
     "Bash(beagle crew brain ls:*)",
     "Bash(beagle crew brain show:*)",
     "Bash(beagle crew brain write:*)",

@@ -133,6 +133,8 @@ pub struct World {
     pub rex_loses_exit: bool,
     /// Sessions closed before their first message: no transcript.
     pub no_transcript: Vec<String>,
+    /// Prompts saved in transcripts: (session id, prompt id, text).
+    pub user_turns: Vec<(String, String, String)>,
     /// The crew command runs in a terminal (`Host::on_terminal`).
     pub tty: bool,
     /// The foreground child on that terminal (`Host::spawn_foreground`).
