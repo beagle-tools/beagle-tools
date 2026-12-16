@@ -9,6 +9,19 @@ pub const REX_SESSION: &str = "crew";
 /// The env var that overrides [`REX_SESSION`].
 pub const REX_SESSION_ENV: &str = "BEAGLE_CREW_REX_SESSION";
 
+/// The scout store variables crew passes into every session it opens, so
+/// the session's `beagle scout` calls use the store crew itself reads (a
+/// test crew's temp store too, never the real one).
+pub const SCOUT_ENV: [&str; 2] = ["BEAGLE_SCOUT_ROOT", "SCOUT_ROOT"];
+
+/// `(name, value)` for each [`SCOUT_ENV`] variable `get` finds non-empty.
+pub fn scout_env(get: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+    SCOUT_ENV
+        .iter()
+        .filter_map(|k| Some(((*k).to_owned(), get(k).filter(|v| !v.is_empty())?)))
+        .collect()
+}
+
 /// The first window of a new crew session (the manager's, task 09).
 pub const MANAGER_WINDOW: &str = "manager";
 

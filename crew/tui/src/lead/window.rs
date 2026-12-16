@@ -228,8 +228,9 @@ impl Crew<'_> {
 
     /// A session's environment: crew attribution, the push guard as git's
     /// hooksPath, this crew's config (so the `beagle crew` commands it runs
-    /// load the same crew.toml), `BEAGLE_BIN` (crew's own `beagle`, which
-    /// its prompt also names) and the light-worker model (leads). The
+    /// load the same crew.toml), crew's scout store, `BEAGLE_BIN` (crew's
+    /// own `beagle`, which its prompt also names) and the light-worker model
+    /// (leads). The
     /// manager also gets this crew's Rex session.
     pub(super) fn session_env(&self, seat: Seat<'_>, hooks: &Path) -> Vec<(String, String)> {
         let mut env = match seat {
@@ -255,6 +256,7 @@ impl Crew<'_> {
                     .to_string(),
             ),
         ]);
+        env.extend(names::scout_env(|k| std::env::var(k).ok()));
         let beagle = self.beagle();
         if beagle != "beagle" {
             env.push((BEAGLE_BIN_ENV.to_owned(), beagle));

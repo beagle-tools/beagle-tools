@@ -4,7 +4,21 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use crate::cli::{parse, Command};
-use crate::names::{current_task, lead_name, window_label, MAX_LABEL};
+use crate::names::{current_task, lead_name, scout_env, window_label, MAX_LABEL};
+
+#[test]
+fn sessions_get_the_scout_store_crew_reads_and_nothing_empty() {
+    let env = scout_env(|k| match k {
+        "BEAGLE_SCOUT_ROOT" => Some("/tmp/t/scout".to_owned()),
+        "SCOUT_ROOT" => Some(String::new()),
+        _ => Some("leak".to_owned()),
+    });
+    assert_eq!(
+        env,
+        vec![("BEAGLE_SCOUT_ROOT".to_owned(), "/tmp/t/scout".to_owned())]
+    );
+    assert_eq!(scout_env(|_| None), Vec::<(String, String)>::new());
+}
 
 #[test]
 fn labels_follow_the_task_and_cut_only_the_task() {
