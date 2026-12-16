@@ -109,8 +109,10 @@ public final class Push {
       return
     }
     states[mac.id] = .registering
+    // An older `beagle serve` (no `machine`) refuses fields it doesn't know.
     let registration = DeviceRegistration(
-      apnsToken: token, environment: environment, topic: topic, name: name)
+      apnsToken: token, environment: environment, topic: topic, name: name,
+      macLabel: mac.machine == nil ? nil : mac.name)
     do {
       states[mac.id] = .registered(try await api.registerDevice(deviceID, registration))
     } catch {

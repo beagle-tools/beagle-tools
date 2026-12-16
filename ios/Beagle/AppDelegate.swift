@@ -113,7 +113,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     [.banner, .list, .sound]
   }
 
-  /// A tap opens the notification's `beagle.link`, the same way a `beagle://` link does.
+  /// A tap opens the notification's `beagle.link`, the same way a `beagle://` link does, on the
+  /// Mac that sent it (`beagle.machine.id`).
   ///
   /// Main-actor, not `nonisolated`: the async form's generated completion handler runs wherever
   /// this method finishes, and UIKit aborts the app when it runs off the main thread (a tap
@@ -123,7 +124,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   ) async {
     let beagle = response.notification.request.content.userInfo["beagle"] as? [String: Any]
     guard let link = beagle?["link"] as? String, let url = URL(string: link) else { return }
-    links.open(url)
+    let machine = ToolNotification.machine(in: response.notification.request.content.userInfo)
+    links.open(url, machine: machine?.id)
   }
 }
 
@@ -132,7 +134,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 final class OpenedLinks {
   /// The link to open next.
   var pending: URL?
+  /// The machine id of the Mac that sent it (`beagle.machine.id`), if it said.
+  var machine: String?
 
-  /// Opens `url` as soon as the stack can.
-  func open(_ url: URL) { pending = url }
+  /// Opens `url` as soon as the stack can, on the Mac that is `machine` when given.
+  func open(_ url: URL, machine: String? = nil) {
+    self.machine = machine
+    pending = url
+  }
 }
