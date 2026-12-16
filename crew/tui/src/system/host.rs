@@ -131,6 +131,9 @@ fn presence(file: &Path) -> Option<Presence> {
         name: v.get("name").and_then(Value::as_str).map(str::to_owned),
         cwd: v.get("cwd").and_then(Value::as_str).map(str::to_owned),
         file: file.to_path_buf(),
+        idle_since: (v.get("status").and_then(Value::as_str) == Some("idle"))
+            .then(|| v.get("statusUpdatedAt")?.as_i64().map(|ms| ms / 1000))
+            .flatten(),
     })
 }
 

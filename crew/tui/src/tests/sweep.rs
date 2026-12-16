@@ -227,6 +227,7 @@ fn orphans_and_strangers_are_reported_and_left_alone() {
         name: Some("lead-zeta".to_owned()),
         cwd: Some("/tmp/zeta".to_owned()),
         file: "/fake/sessions/stranger.json".into(),
+        idle_since: None,
     });
     let session = h.world.borrow().sessions[0].0.clone();
     let rex = crate::fakes::FakeRex(&h.world);
