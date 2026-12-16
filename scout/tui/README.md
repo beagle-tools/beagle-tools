@@ -36,7 +36,7 @@ yourself:
 
 ```sh
 beagle scout skill install       # /scout and /scout-build for Claude Code (~/.claude/skills/)
-                                 # and Codex (~/.codex/prompts/); on macOS also builds Scout.app
+                                 # and Codex (~/.agents/skills/); on macOS also builds Scout.app
 beagle scout hook install        # session hooks in ~/.claude/settings.json (see "Watch")
 beagle scout init ~/.scout       # the default store (see "Where projects live")
 ```

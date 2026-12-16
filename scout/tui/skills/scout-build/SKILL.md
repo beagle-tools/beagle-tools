@@ -15,7 +15,7 @@ language for someone new to the stack, log narration, one task at a time).
 ## How you ask: interactively, then keep going
 
 This skill is a conversation, not a batch job. Whenever it says *ask*, ask
-with the **AskUserQuestion** tool (Claude Code's interactive picker), not as
+with the **available question tool**, not as
 a closing paragraph of prose. Put the real choices in it, recommended option
 first and marked "(Recommended)", each with a one-line consequence. Add a
 preview when comparing concrete things (diffs, commands, plans). The user can
@@ -24,7 +24,7 @@ always type their own answer.
 Then **wait for the answer and continue in the same session**. Log the
 decision (`beagle scout log … "decided: …"`), restore the task's status, and carry
 on. Asking is a pause in the loop, not the end of it. Never end your turn
-on a question you could have put in the picker. Where AskUserQuestion is not
+on a question you could have put in the picker. Where an interactive question tool is not
 available (e.g. Codex), ask the same options as a short numbered list and
 wait.
 
@@ -39,7 +39,7 @@ a glance that the agent is waiting on them.
 beagle scout list
 ```
 
-and **ask which project to work on** (AskUserQuestion): one option per
+and **ask which project to work on** (the available question tool): one option per
 open project (`planning`, `active`, `paused`, up to four, most recently
 active first), each described with its progress and current or next task,
 e.g. `3/7 done · next: 04 Open the PR`. Never guess, even when only one is
@@ -80,7 +80,7 @@ Resolve leftovers from a previous session first:
   the wait is over, `beagle scout task start` it and carry on (or close it). If
   not, leave it `waiting` and say so.
 - A `blocked` task: read why (its log lines). If the blocker is gone, carry
-  on. If not, ask (AskUserQuestion) with options such as: *it's resolved,
+  on. If not, ask (the available question tool) with options such as: *it's resolved,
   continue* · *here is the input you need* · *skip ahead to the next
   unblocked task* · *replan this task*.
 
@@ -93,7 +93,7 @@ task you are starting with.
 exactly what changes and where, and its `## Done when` must be checkable. If
 it still has `<placeholders>`, is vague, or no longer makes sense given what
 earlier tasks found, fix the task file first (and log why). If fixing it
-needs a decision, ask (AskUserQuestion) with your proposed rewrite as the
+needs a decision, ask (the available question tool) with your proposed rewrite as the
 recommended option.
 
 **b. Start it** — before any other command for this task:
@@ -103,8 +103,9 @@ beagle scout task start <project> <task>
 beagle scout log <project> --task <task> "starting: <one line on the approach>"
 ```
 
-`start` attaches this Claude session to the task automatically; the user's
-TUI shows it live on the Session tab. Nothing more to do for that.
+`start` attaches a Claude Code session when its session ID is available.
+Codex sessions are not automatically attached by the current Scout hooks;
+keep the activity log current instead.
 
 **c. Do the steps.** Work the `## Steps` checklist top to bottom:
 
@@ -154,12 +155,12 @@ Never leave a task `working` while you are idle.
 **g. Checkpoint with the user** in a few lines: what was done, how it was
 verified, what's next. Then move to the next task. Go straight on by default.
 If the user asked to pause after each task, or what comes next changes
-direction, ask instead (AskUserQuestion): `Continue to 05 · <title>
+direction, ask instead (the available question tool): `Continue to 05 · <title>
 (Recommended)` · `Stop here for now` · `Change the plan first`.
 
 ## 4. When to stop and ask
 
-Set the task to `blocked` with the reason logged, ask with AskUserQuestion,
+Set the task to `blocked` with the reason logged, ask with the available question tool,
 and continue once answered, when the user must answer or do something
 (`blocked` sends a "Needs you" alert; waiting on CI, a review or a merge
 is `wait`, not `block`, see step 3):

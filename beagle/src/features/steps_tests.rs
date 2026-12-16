@@ -163,28 +163,35 @@ fn a_symlinked_skill_is_parked_and_restored_as_a_symlink() {
 fn on_keeps_a_skill_that_came_back_and_leaves_the_parked_copy() {
     let dir = tempfile::tempdir().unwrap();
     let p = paths(dir.path());
-    let prompt = p.home.join(".codex/prompts/scout.md");
-    write(&prompt, "old");
+    let skill = p.home.join(".agents/skills/scout");
+    write(&skill.join("SKILL.md"), "old");
     let mut host = Fake::new(&p.home);
     let mut record = Record::default();
     apply(&plan_off("scout", &p), &mut host, &p, &mut record);
-    write(&prompt, "reinstalled");
+    write(&skill.join("SKILL.md"), "reinstalled");
 
     let acts = apply(&plan_on("scout", &p, &record), &mut host, &p, &mut record);
-    assert!(acts[0].ok && acts[0].message.contains("kept"), "{acts:?}");
-    assert_eq!(fs::read_to_string(&prompt).unwrap(), "reinstalled");
-    let parked = p.parked("scout").join(".codex/prompts/scout.md");
-    assert_eq!(fs::read_to_string(&parked).unwrap(), "old", "never deleted");
+    assert!(
+        acts.iter().any(|a| a.ok && a.message.contains("kept")),
+        "{acts:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(skill.join("SKILL.md")).unwrap(),
+        "reinstalled"
+    );
+    let parked = p.parked("scout").join(".agents/skills/scout");
+    assert_eq!(
+        fs::read_to_string(parked.join("SKILL.md")).unwrap(),
+        "old",
+        "never deleted"
+    );
 
     // Parking again doesn't clobber the earlier parked copy.
     let steps = plan_off("scout", &p);
     let Step::Park(again) = &steps[0] else {
         panic!("{steps:?}")
     };
-    assert!(
-        again.to.to_string_lossy().ends_with("scout.md.1"),
-        "{again:?}"
-    );
+    assert!(again.to.to_string_lossy().ends_with("scout.1"), "{again:?}");
 }
 
 #[test]

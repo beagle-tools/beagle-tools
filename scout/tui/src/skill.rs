@@ -24,7 +24,7 @@ pub enum Skill {
 pub enum Agent {
     /// Claude Code: `~/.claude/skills/<name>/SKILL.md`.
     ClaudeCode,
-    /// Codex: `~/.codex/prompts/<name>.md`.
+    /// Codex: `~/.agents/skills/<name>/SKILL.md`.
     Codex,
 }
 
@@ -84,8 +84,9 @@ impl Agent {
                 .join(skill.name())
                 .join("SKILL.md"),
             Self::Codex => home
-                .join(".codex/prompts")
-                .join(format!("{}.md", skill.name())),
+                .join(".agents/skills")
+                .join(skill.name())
+                .join("SKILL.md"),
         }
     }
 
@@ -135,7 +136,10 @@ mod tests {
             .path()
             .join(".claude/skills/scout-build/SKILL.md")
             .is_file());
-        assert!(home.path().join(".codex/prompts/scout-build.md").is_file());
+        assert!(home
+            .path()
+            .join(".agents/skills/scout-build/SKILL.md")
+            .is_file());
     }
 
     #[test]
