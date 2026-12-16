@@ -40,6 +40,7 @@ fn task_done_record(at: OffsetDateTime) -> Record {
 
 fn phone(settings: settings::Settings) -> Device {
     Device {
+        mac_label: None,
         apns_token: Some("ab".repeat(32)),
         environment: Environment::Development,
         topic: "dev.beagletools.beagle".into(),
@@ -119,9 +120,19 @@ fn registrations_are_validated() {
         environment: Environment::Production,
         topic: "dev.beagletools.beagle".into(),
         name: "iPhone".into(),
+        mac_label: None,
     };
     assert!(good.validate().is_ok());
+    let labelled = Registration {
+        mac_label: Some("Studio".into()),
+        ..good.clone()
+    };
+    assert!(labelled.validate().is_ok());
     let cases = [
+        Registration {
+            mac_label: Some("x".repeat(65)),
+            ..good.clone()
+        },
         Registration {
             apns_token: "zz".repeat(32),
             ..good.clone()

@@ -13,11 +13,12 @@ use std::sync::Arc;
 use super::devices::DeviceStore;
 use super::{sender_from, source, SharedSender};
 use crate::config::Config;
+use crate::machine::Machine;
 use crate::secrets::SecretStore;
 
 /// Loads the push key from the environment, `store` or `config` and, when
-/// it loads, swaps it into `sender`. Anything else leaves `sender` as it
-/// was.
+/// it loads, swaps it into `sender` (naming this Mac as `machine` in every
+/// payload). Anything else leaves `sender` as it was.
 ///
 /// # Errors
 /// Why push stays as it was (not set up, a Keychain item that needs
@@ -28,11 +29,12 @@ pub fn install(
     store: &dyn SecretStore,
     devices: Arc<DeviceStore>,
     sender: &SharedSender,
+    machine: Option<Arc<Machine>>,
 ) -> Result<String, String> {
     let loaded =
         source::resolve(config, env, store)?.ok_or("not configured, events are only logged")?;
     let summary = loaded.summary();
-    let fresh = sender_from(Some(loaded), devices)?;
+    let fresh = sender_from(Some(loaded), devices, machine)?;
     *sender
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = fresh;
@@ -51,6 +53,7 @@ pub fn spawn<S>(
     store: S,
     devices: Arc<DeviceStore>,
     sender: SharedSender,
+    machine: Option<Arc<Machine>>,
 ) -> std::io::Result<std::thread::JoinHandle<()>>
 where
     S: SecretStore + Send + 'static,
@@ -59,7 +62,14 @@ where
         .name("serve-push-load".into())
         .spawn(move || {
             let phones = devices.path().display().to_string();
-            match install(&config, &source::process_env, &store, devices, &sender) {
+            match install(
+                &config,
+                &source::process_env,
+                &store,
+                devices,
+                &sender,
+                machine,
+            ) {
                 Ok(summary) => {
                     eprintln!("beagle serve:   {what}: on (APNs), {summary}; phones in {phones}");
                 }

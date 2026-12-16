@@ -42,6 +42,7 @@ fn stop(reason: StopReason) -> sandbox::Event<'static> {
 
 fn phone(settings: settings::Settings) -> Device {
     Device {
+        mac_label: None,
         apns_token: Some("ab".repeat(32)),
         environment: Environment::Development,
         topic: "dev.beagletools.beagle".into(),
@@ -137,7 +138,7 @@ fn a_blocked_run_is_one_urgent_push_that_opens_the_sandbox() {
     let sent = recorder.0.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
     let p = &sent[0];
-    let body: Value = serde_json::from_slice(&apns::payload(p)).unwrap();
+    let body: Value = serde_json::from_slice(&apns::payload(p, None)).unwrap();
     assert_eq!(body["aps"]["alert"]["title"], "Sandbox · blocked");
     assert_eq!(body["aps"]["alert"]["subtitle"], "fix-retry-3f9a");
     assert!(body["aps"]["alert"]["body"]

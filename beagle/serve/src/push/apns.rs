@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use super::devices::{DeviceStore, Environment};
 use super::jwt::Signer;
 use super::{settings, Outcome, Pending, Sender};
+use crate::machine::Machine;
 
 /// APNs' production host.
 pub const PRODUCTION: &str = "https://api.push.apple.com";
@@ -28,10 +29,17 @@ pub const RETRY_AFTER: [Duration; 3] = [
 /// sound only where the tool's catalog says, and the app link.
 /// `mutable-content` lets the app's notification service extension show
 /// the sending tool's icon (`beagle.tool`) before the banner appears.
+/// With `machine`, `beagle.machine` names the sending Mac: its id, and the
+/// phone's label for it (`p.mac_label`), else its host.
 #[must_use]
-pub fn payload(p: &Pending) -> Vec<u8> {
+pub fn payload(p: &Pending, machine: Option<&Machine>) -> Vec<u8> {
     let r = &p.record;
     let sound = settings::kind(&r.tool, &r.kind).is_some_and(|k| k.sound) || r.kind == "test";
+    let mut beagle = json!({ "tool": r.tool, "kind": r.kind, "link": r.link });
+    if let Some(m) = machine {
+        let label = p.mac_label.as_deref().unwrap_or(&m.host);
+        beagle["machine"] = json!({ "id": m.id, "label": label });
+    }
     let mut body: String = r.body.clone();
     loop {
         let mut aps = json!({
@@ -44,7 +52,7 @@ pub fn payload(p: &Pending) -> Vec<u8> {
         }
         let bytes = json!({
             "aps": aps,
-            "beagle": { "tool": r.tool, "kind": r.kind, "link": r.link },
+            "beagle": beagle,
         })
         .to_string()
         .into_bytes();
@@ -165,6 +173,8 @@ pub struct ApnsSender {
     host_override: Option<String>,
     /// The waits between retries ([`RETRY_AFTER`]; tests shorten them).
     retry_after: Vec<Duration>,
+    /// This Mac, named in every payload (`beagle.machine`) when known.
+    machine: Option<Arc<Machine>>,
 }
 
 impl ApnsSender {
@@ -186,7 +196,16 @@ impl ApnsSender {
             store,
             host_override: None,
             retry_after: RETRY_AFTER.to_vec(),
+            machine: None,
         })
+    }
+
+    /// The same sender, naming `machine` in every payload (`None`: no
+    /// `beagle.machine`).
+    #[must_use]
+    pub fn with_machine(mut self, machine: Option<Arc<Machine>>) -> Self {
+        self.machine = machine;
+        self
     }
 
     /// Sends to `host` instead of Apple's (tests), with no waits between
@@ -213,7 +232,7 @@ impl ApnsSender {
             .client
             .post(format!("{base}/3/device/{}", p.apns_token))
             .header("authorization", format!("bearer {token}"))
-            .body(payload(p));
+            .body(payload(p, self.machine.as_deref()));
         for (name, value) in headers(p, now) {
             request = request.header(name, value);
         }

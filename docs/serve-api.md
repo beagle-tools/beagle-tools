@@ -197,12 +197,21 @@ other client is being turned away; the server log says why.
 ### `GET /v1/version`
 
 ```json
-{ "beagle": "0.3.2", "api": 1, "tools": ["scout", "rca", "recap", "standup", "tandem", "rex", "agent", "sandbox"] }
+{ "beagle": "0.3.2", "api": 1, "tools": ["scout", "rca", "recap", "standup", "tandem", "rex", "agent", "sandbox"],
+  "machine": { "id": "4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "host": "Studio" } }
 ```
 
 `api` changes only on a breaking change to this document. `tools` is what
 this server can serve, whether or not each is turned on; what is on is
 [`GET /v1/features`](#get-v1features).
+
+`machine` says which Mac this is, so a phone paired with several tells them
+apart ([`multi-mac.md`](multi-mac.md)). `id` is a random UUID the server
+makes once and keeps in `~/.local/state/beagle/serve/machine-id` (mode
+`0600`; not the hardware UUID), so it survives a new address or token.
+`host` is the Mac's computer name, else its host name. A server that could
+not load its id leaves `machine` out, as does a server older than this
+field.
 
 ### `GET /v1/server-mode`
 
@@ -1252,12 +1261,17 @@ The full design (event spool, APNs, the app side) is
 
 ```json
 { "apns_token": "a1b2…64-200 hex…", "environment": "development",
-  "topic": "dev.beagletools.beagle", "name": "iPhone" }
+  "topic": "dev.beagletools.beagle", "name": "iPhone", "mac_label": "Studio" }
 ```
 
 - `environment` is `development` (Xcode installs) or `production`.
 - `topic` is the app's bundle ID.
 - `name` is 1–64 printable characters.
+- `mac_label` (optional) is what the phone calls this Mac, 1–64 printable
+  characters. Its pushes carry it as `beagle.machine.label`; without it
+  they carry the Mac's `host`. A registration without it clears it. Send
+  it only to a server whose `/v1/version` has `machine`: an older one
+  answers `400` to the unknown field.
 - Unknown fields are `400`; at most 10 phones (`409`).
 
 The settings document:

@@ -209,6 +209,7 @@ fn the_spool_follower_delivers_it_with_its_tool_link_and_sound() {
             d.devices.insert(
                 "aaaaaaaa-0000-0000-0000-000000000001".into(),
                 Device {
+                    mac_label: None,
                     apns_token: Some("ab".repeat(32)),
                     environment: Environment::Development,
                     topic: "dev.beagletools.beagle".into(),
@@ -241,7 +242,7 @@ fn the_spool_follower_delivers_it_with_its_tool_link_and_sound() {
         .is_some());
     assert_eq!(tick(&mut follower, &store, &sender), 1);
     let sent = recorder.0.lock().unwrap().clone();
-    let payload: Value = serde_json::from_slice(&apns::payload(&sent[0])).unwrap();
+    let payload: Value = serde_json::from_slice(&apns::payload(&sent[0], None)).unwrap();
     assert_eq!(payload["beagle"]["tool"], "server-mode");
     assert_eq!(payload["beagle"]["kind"], "ending_soon");
     assert_eq!(payload["beagle"]["link"], "beagle://server-mode/extend");

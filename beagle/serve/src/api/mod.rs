@@ -149,12 +149,17 @@ pub fn health(conns: Option<&crate::conn::Connections>) -> Value {
     }
 }
 
-/// `GET /v1/version`.
+/// `GET /v1/version`, with `machine` (`{"id", "host"}`) when the server
+/// knows which Mac it is.
 #[must_use]
-pub fn version() -> Value {
-    json!({
+pub fn version(machine: Option<&crate::machine::Machine>) -> Value {
+    let mut body = json!({
         "beagle": env!("CARGO_PKG_VERSION"),
         "api": API_VERSION,
         "tools": TOOLS,
-    })
+    });
+    if let Some(machine) = machine {
+        body["machine"] = machine.json();
+    }
+    body
 }

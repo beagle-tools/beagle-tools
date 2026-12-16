@@ -60,6 +60,7 @@ fn verify(jwt: &str, public_key: &[u8]) -> Value {
 
 fn phone(environment: Environment) -> Device {
     Device {
+        mac_label: None,
         apns_token: Some("ab".repeat(32)),
         environment,
         topic: "dev.beagletools.beagle".into(),
@@ -182,7 +183,8 @@ fn the_token_is_es256_signed_and_reused_for_fifty_minutes() {
 
 #[test]
 fn payload_and_headers_follow_the_design() {
-    let blocked: Value = serde_json::from_slice(&payload(&pending("blocked", "Need you"))).unwrap();
+    let blocked: Value =
+        serde_json::from_slice(&payload(&pending("blocked", "Need you"), None)).unwrap();
     assert_eq!(blocked["aps"]["alert"]["body"], "Need you");
     assert_eq!(blocked["aps"]["thread-id"], "scout-rate-limit-the-api");
     assert_eq!(blocked["aps"]["sound"], "default");
@@ -192,7 +194,11 @@ fn payload_and_headers_follow_the_design() {
         blocked["beagle"]["link"],
         "beagle://scout/projects/rate-limit-the-api"
     );
-    let done: Value = serde_json::from_slice(&payload(&pending("task_done", "x"))).unwrap();
+    assert!(
+        blocked["beagle"].get("machine").is_none(),
+        "no machine, no key"
+    );
+    let done: Value = serde_json::from_slice(&payload(&pending("task_done", "x"), None)).unwrap();
     assert!(done["aps"].get("sound").is_none());
 
     let headers = headers(&pending("task_done", "x"), 100);
@@ -203,7 +209,7 @@ fn payload_and_headers_follow_the_design() {
     let urgent = super::headers(&pending("blocked", "x"), 100);
     assert!(urgent.contains(&("apns-priority", "10".into())));
 
-    let big = payload(&pending("blocked", &"é".repeat(5000)));
+    let big = payload(&pending("blocked", &"é".repeat(5000)), None);
     assert!(big.len() <= MAX_PAYLOAD, "{}", big.len());
     let big: Value = serde_json::from_slice(&big).unwrap();
     assert!(big["aps"]["alert"]["body"].as_str().unwrap().ends_with('…'));
@@ -244,10 +250,15 @@ fn a_test_push_reaches_a_fake_apns_correctly_signed() {
     let fake = fake_apns(vec![]);
     let s = signer();
     let public = s.public_key().to_vec();
+    let machine = crate::machine::Machine {
+        id: "4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f".into(),
+        host: "Studio".into(),
+    };
     let sender: SharedSender = Arc::new(Mutex::new(Box::new(
         ApnsSender::new(s, Arc::clone(&store))
             .unwrap()
-            .with_host(&fake.url),
+            .with_host(&fake.url)
+            .with_machine(Some(Arc::new(machine))),
     )));
     let device = store.load().unwrap().devices[PHONE].clone();
     let outcome = send_test(&sender, PHONE, &device);
@@ -271,6 +282,10 @@ fn a_test_push_reaches_a_fake_apns_correctly_signed() {
     assert_eq!(body["aps"]["alert"]["title"], "Beagle · test push");
     assert_eq!(body["aps"]["alert"]["subtitle"], "To iPhone");
     assert_eq!(body["aps"]["sound"], "default");
+    assert_eq!(
+        body["beagle"]["machine"],
+        serde_json::json!({"id": "4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "label": "Studio"})
+    );
 }
 
 #[test]

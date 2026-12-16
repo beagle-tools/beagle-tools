@@ -48,6 +48,7 @@ fn write(dir: &std::path::Path, event: recap::Event<'_>) {
 
 fn phone(settings: settings::Settings) -> Device {
     Device {
+        mac_label: None,
         apns_token: Some("ab".repeat(32)),
         environment: Environment::Development,
         topic: "dev.beagletools.beagle".into(),
@@ -154,7 +155,7 @@ fn a_merged_pr_becomes_one_quiet_push_that_opens_the_recap() {
     assert_eq!(sent.len(), 1);
     let p = &sent[0];
     assert_eq!(p.device, PHONE);
-    let body: Value = serde_json::from_slice(&apns::payload(p)).unwrap();
+    let body: Value = serde_json::from_slice(&apns::payload(p, None)).unwrap();
     assert_eq!(body["aps"]["alert"]["title"], "Recap · acme/widgets#12");
     assert_eq!(body["aps"]["alert"]["subtitle"], "Retry the uploader");
     assert_eq!(body["aps"]["alert"]["body"], "✔ Merged");

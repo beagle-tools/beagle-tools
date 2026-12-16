@@ -12,12 +12,13 @@ use crate::auth::Token;
 use crate::conn::Connections;
 use crate::features::{Features, Switcher};
 use crate::http::{Method, Request, Response};
+use crate::machine::Machine;
 use crate::push::devices::DeviceStore;
 use crate::push::SharedSender;
 use crate::stores::Stores;
 
-/// Everything a request needs: the token it must carry, the stores, and
-/// the registered phones.
+/// Everything a request needs: the token it must carry, the stores, the
+/// registered phones, and which Mac this is.
 #[derive(Debug)]
 pub struct Ctx {
     token: Token,
@@ -29,6 +30,7 @@ pub struct Ctx {
     server_mode_extend: Option<api::server_mode::Extender>,
     features: Arc<Features>,
     switcher: Option<Switcher>,
+    machine: Option<Arc<Machine>>,
 }
 
 impl Ctx {
@@ -46,6 +48,7 @@ impl Ctx {
             server_mode_extend: None,
             features: Arc::new(Features::all_on()),
             switcher: None,
+            machine: None,
         }
     }
 
@@ -98,6 +101,14 @@ impl Ctx {
     #[must_use]
     pub fn with_switcher(mut self, switcher: Switcher) -> Self {
         self.switcher = Some(switcher);
+        self
+    }
+
+    /// The same context, naming this Mac as `machine` in `/v1/version`
+    /// (without it, `machine` is left out).
+    #[must_use]
+    pub fn with_machine(mut self, machine: Arc<Machine>) -> Self {
+        self.machine = Some(machine);
         self
     }
 }
@@ -160,7 +171,7 @@ pub fn handle(ctx: &Ctx, req: &Request) -> Response {
         return off;
     }
     let result = match segments.as_slice() {
-        ["v1", "version"] => Ok(api::version()),
+        ["v1", "version"] => Ok(api::version(ctx.machine.as_deref())),
         ["v1", "features"] => api::features::get(&ctx.features.switches()),
         ["v1", "features", tool] => api::features::put(ctx.switcher.as_ref(), tool, req),
         ["v1", "server-mode"] => {
