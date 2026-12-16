@@ -1,0 +1,13 @@
+# Only the image's administrator-provided hooks may run.
+allow_managed_hooks_only = true
+
+[features]
+hooks = true
+
+[[hooks.PreToolUse]]
+matcher = "^(Bash|apply_patch)$"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "/usr/local/bin/beagle-policy-hook"
+timeout = 10
