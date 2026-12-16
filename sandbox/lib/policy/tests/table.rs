@@ -296,3 +296,36 @@ fn force_with_lease_only_on_this_sandboxs_branches() {
         "without the id the hook can't tell whose branch it is"
     );
 }
+
+#[test]
+fn codex_patch_cannot_bypass_file_write_policy() {
+    use beagle_sandbox_policy::{classify_tool, json, Context, Outcome};
+
+    for (patch, expected) in [
+        (
+            "*** Begin Patch\n*** Add File: /etc/protected\n+data\n*** End Patch",
+            Outcome::Stop,
+        ),
+        (
+            "*** Begin Patch\n*** Update File: src/lib.rs\n@@\n-old\n+new\n*** End Patch",
+            Outcome::Allow,
+        ),
+        (
+            "*** Begin Patch\n*** Update File: a\n*** Move to: /etc/config\n*** End Patch",
+            Outcome::Stop,
+        ),
+        (
+            "*** Begin Patch\n*** Unknown: src/file\n*** End Patch",
+            Outcome::Refuse,
+        ),
+    ] {
+        let input = json::Value::Object(std::collections::BTreeMap::from([(
+            "command".to_owned(),
+            json::Value::String(patch.to_owned()),
+        )]));
+        assert_eq!(
+            classify_tool("apply_patch", &input, &Context::default()).outcome,
+            expected
+        );
+    }
+}

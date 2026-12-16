@@ -78,6 +78,10 @@ pub(crate) fn write(context: &Path) -> io::Result<()> {
     let dir = context.join("policy");
     let src = dir.join("hook").join("src");
     fs::create_dir_all(&src)?;
+    fs::write(
+        dir.join("requirements.toml"),
+        include_str!("../../../deploy/policy/requirements.toml"),
+    )?;
     fs::write(dir.join("managed-settings.json"), MANAGED_SETTINGS)?;
     fs::write(dir.join("hook").join("Cargo.toml"), HOOK_MANIFEST)?;
     for (name, text) in HOOK_SOURCES {
