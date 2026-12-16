@@ -21,7 +21,7 @@ mod workers;
 use crew::lead::Actor;
 use crew::rules::{tool_rules, Session};
 use crew::state::LeadState;
-use harness::{Harness, OTHER, P, REX};
+use harness::{audit, Harness, OTHER, P, REX};
 
 /// The detail crew writes for a lead (re)launch, minus the prompt hash.
 fn launched(action: &str, by: &str, pid: u32, window: &str, extra: &str) -> String {
@@ -38,20 +38,6 @@ fn rules_applied(by: &str) -> String {
         "rules.applied ok by {by} [{P}] {{\"repo\":null,\"file\":null,\"mode\":\"never\",\
          \"admin\":false,\"legacy_merge_on_green\":false}}"
     )
-}
-
-/// The audit lines since the last check, with prompt hashes masked.
-fn audit(h: &Harness) -> Vec<String> {
-    h.audit_since()
-        .into_iter()
-        .map(|l| match l.find("\"role_prompt_sha256\":\"") {
-            Some(i) => {
-                let start = i + "\"role_prompt_sha256\":\"".len();
-                format!("{}<sha>{}", &l[..start], &l[start + 64..])
-            }
-            None => l,
-        })
-        .collect()
 }
 
 #[test]
