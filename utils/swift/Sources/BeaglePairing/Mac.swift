@@ -25,10 +25,15 @@ public struct Mac: Codable, Hashable, Identifiable, Sendable {
   /// The Keychain account holding its token.
   public var tokenAccount: String { "beagle-serve-token.\(id)" }
 
-  /// What the menu and pushes call it: your name, else the Mac's own name, else its address's
-  /// first label (`studio.example.ts.net` → `studio`; an IP address as it is).
+  /// What the menu and pushes call it: your name, else ``defaultLabel``.
   public var label: String {
     if let name, !name.isEmpty { return name }
+    return defaultLabel
+  }
+
+  /// What it is called without a name of yours: the Mac's own name, else its address's first
+  /// label (`studio.example.ts.net` → `studio`; an IP address as it is).
+  public var defaultLabel: String {
     if let host = machine?.host, !host.isEmpty { return host }
     guard let host = server.host(), !host.isEmpty else { return server.absoluteString }
     let isAddress = host.contains(":") || host.allSatisfy { $0.isNumber || $0 == "." }

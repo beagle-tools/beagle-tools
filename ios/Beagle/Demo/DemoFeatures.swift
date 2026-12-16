@@ -35,21 +35,30 @@
       ("server-mode", "Server mode", "Keeps this Mac awake as a server"),
     ]
 
+    /// What the second demo Mac (the laptop) has off, always: it can't switch anything.
+    static let laptopOff: Set<String> = ["rca", "rex"]
+
     /// Answers `method path`, or nil when it is neither a features route nor an off tool's.
-    static func answer(_ method: String, _ path: String, _ body: Data) -> (Int, Any)? {
+    ///
+    /// `fixedOff` answers for the second demo Mac: those tools off, and no switching.
+    static func answer(
+      _ method: String, _ path: String, _ body: Data, fixedOff: Set<String>? = nil
+    ) -> (Int, Any)? {
       let parts = path.split(separator: "/").map(String.init)
       guard parts.count >= 2, parts[0] == "v1" else { return nil }
       if parts[1] != "features" {
         let id = parts[1]
-        guard lock.withLock({ off.contains(id) }), let name = tools.first(where: { $0.id == id })
-        else { return nil }
+        let isOff = fixedOff?.contains(id) ?? lock.withLock { off.contains(id) }
+        guard isOff, let name = tools.first(where: { $0.id == id }) else { return nil }
         let message =
           "\(name.name) is turned off on this Mac — turn it on in Settings → Features, "
           + "or `beagle features on \(id)`"
         return (404, DemoData.error("feature_off", message))
       }
       switch (method, parts.count) {
-      case ("GET", 2): return (200, document())
+      case ("GET", 2): return (200, document(fixedOff))
+      case ("PUT", 3) where fixedOff != nil:
+        return (409, DemoData.error("feature_busy", "the demo laptop can't switch tools"))
       case ("PUT", 3): return put(parts[2], body)
       default: return (405, DemoData.error("method_not_allowed", "\(method) isn't allowed here"))
       }

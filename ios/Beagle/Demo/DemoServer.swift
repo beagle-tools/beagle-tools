@@ -53,7 +53,8 @@
         } else if path == "/v1/version" {
           (200, DemoData.version(mac == Self.secondLink ? "Laptop" : "Studio"))
         } else if let answer = DemoFeatures.answer(
-          request.httpMethod ?? "GET", path, request.bodyData)
+          request.httpMethod ?? "GET", path, request.bodyData,
+          fixedOff: mac == Self.secondLink ? DemoFeatures.laptopOff : nil)
         {
           answer
         } else if let answer = DemoDevices.answer(

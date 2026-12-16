@@ -73,9 +73,14 @@ final class LaunchTests: XCTestCase {
     tokenField.typeText(token)
     app.buttons["pair.submit"].tap()
 
+    // Settings lists the new Mac; its screen says it answers.
+    let mac = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'settings.mac.'"))
+    XCTAssertTrue(mac.firstMatch.waitForExistence(timeout: 10))
+    mac.firstMatch.tap()
     XCTAssertTrue(app.descendants(matching: .any)["settings.server"].waitForExistence(timeout: 10))
     let connected = app.descendants(matching: .any)["settings.connected"]
     XCTAssertTrue(connected.waitForExistence(timeout: 10))
+    app.navigationBars.firstMatch.buttons.firstMatch.tap()
 
     // Optionally: a project and task the local store holds, as `beagle scout show` lists them.
     guard let project = env["SCOUT_E2E_PROJECT"], let task = env["SCOUT_E2E_TASK"] else { return }

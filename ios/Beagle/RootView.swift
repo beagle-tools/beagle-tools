@@ -34,6 +34,8 @@ struct RootView: View {
             NotificationsView()
           case .features:
             FeaturesView()
+          case .mac(let id):
+            MacDetailView(id: id)
           case .tool(let id):
             toolScreen(id)
           }
