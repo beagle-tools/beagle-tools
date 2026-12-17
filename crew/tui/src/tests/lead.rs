@@ -294,6 +294,7 @@ fn a_live_session_holding_the_name_is_refused() {
             name: Some("lead-alpha".to_owned()),
             cwd: Some("/elsewhere".to_owned()),
             file: PathBuf::from("/fake/x.json"),
+            idle_since: None,
         });
     }
     let err = h.start("alpha").unwrap_err();

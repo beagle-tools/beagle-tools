@@ -108,8 +108,13 @@ Statuses:
   or link>`. When the block ends (the user answered or did the step), send
   one short follow-up: `[crew note from lead-alpha] alpha
   <NN>: unblocked — <what happened>`. Waiting on CI, reviewers or a bot is
-  not a block and sends nothing. If the send fails, carry on: scout's block
+  not a block (send the note below instead). If the send fails, carry on: scout's block
   already reaches the user.
+- **Tell the manager when a task ends or you go quiet.** One `[crew note
+  from lead-alpha] alpha <NN>: <done | waiting on PR #N | nothing
+  left to do>` when you close a task, mark it waiting, or stop with no
+  task to start. Crew also tells the manager on its own when a task closes
+  or goes waiting, or when you sit idle with work left.
 - **One task working at a time**, and it is the one you are really doing.
 - **Never leave a task working when you are idle.** Before you stop or wait
   for anything, close it, mark it waiting, block it, or set it back to todo.

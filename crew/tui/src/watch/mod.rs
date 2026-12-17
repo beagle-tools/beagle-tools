@@ -16,6 +16,7 @@
 //!     user is typing there; retried every live check)
 //! relay ledger changed, or an answer waiting (every 2 s) ──▶ relay_pending
 //!     (`relay::send`: the user's coded answer into its lead's pane)
+//!              ──▶ reports: done, waiting and idle leads, one `[crew] status:` line
 //! every 60 s   every lead ──▶ follow_project (not every change writes an event)
 //! every 5 min  sweep (no waiting) ──▶ Hooks::on_sweep      (brain outbox retry)
 //! ```
@@ -30,6 +31,7 @@
 //! made-up clock.
 
 pub mod needs_you;
+pub mod reports;
 pub mod run;
 pub mod service;
 
@@ -204,6 +206,8 @@ pub struct Watcher<H: Hooks> {
     /// The relay ledger as last seen, and when to look again for an
     /// answer still waiting (`relay::send`).
     relay: (Option<LogMark>, Option<i64>),
+    /// Done, waiting and idle leads to tell the manager about.
+    reports: reports::Reports,
 }
 
 /// A log file's size and modification time: it changed when either did.
@@ -237,6 +241,7 @@ impl<H: Hooks> Watcher<H> {
             logs: BTreeMap::new(),
             needs_you: needs_you::NeedsYou::default(),
             relay: (None, None),
+            reports: reports::Reports::default(),
         }
     }
 
@@ -326,6 +331,9 @@ impl<H: Hooks> Watcher<H> {
             self.next_live = now + self.every.live;
             for project in leads.difference(&touched) {
                 log.extend(check_alive(crew, project));
+            }
+            if let Ok(rows) = crew.scout.list() {
+                log.extend(self.reports.check(crew, &rows, &leads, now));
             }
             log.extend(self.hooks.on_live(crew));
         }

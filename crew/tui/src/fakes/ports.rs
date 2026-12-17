@@ -62,6 +62,7 @@ impl Rex for FakeRex<'_> {
                 name: flag(&spec.argv, "--name").map(str::to_owned),
                 cwd: Some(spec.cwd.display().to_string()),
                 file: PathBuf::from(format!("/fake/sessions/{pid}.json")),
+                idle_since: None,
             };
             w.add_presence(presence);
             w.blocks.insert(block.clone(), pid);

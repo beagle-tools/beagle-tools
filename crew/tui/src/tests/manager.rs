@@ -138,6 +138,7 @@ fn a_foreign_session_named_crew_manager_is_refused() {
             name: Some("crew-manager".to_owned()),
             cwd: Some("/elsewhere".to_owned()),
             file: "/fake/sessions/x.json".into(),
+            idle_since: None,
         });
     }
     let err = manager(&h, false).unwrap_err();

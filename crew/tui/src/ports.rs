@@ -95,6 +95,9 @@ pub struct Presence {
     pub cwd: Option<String>,
     /// The file itself.
     pub file: PathBuf,
+    /// Since when it has been idle (Unix seconds, from `status` and
+    /// `statusUpdatedAt`); `None` while busy or when the file doesn't say.
+    pub idle_since: Option<i64>,
 }
 
 /// The machine: Claude Code's files, processes, ids and time.
