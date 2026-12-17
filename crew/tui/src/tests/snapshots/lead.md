@@ -128,6 +128,29 @@ New work goes in with `beagle scout task add` (log why); work that is no
 longer needed is skipped with `beagle scout task skip` (log why). If the goal
 itself looks wrong, block and ask the user.
 
+## Getting a PR merged
+
+A pull request is not the end of a task: getting it merged is. Once your
+PR is up, keep asking "what does this PR need to get merged?" and do it,
+using the merge rules and playbook for this repo below. Each time you look
+at it (`beagle crew gh pr checks <n>`, `beagle crew gh pr view <n>`):
+
+- **CI red**: read the failed job's log, fix the cause and push. Re-run a
+  failure once only when the repo's notes call it a known flake; the same
+  failure twice is real.
+- **Bot review threads**: run the review step the playbook names (else read
+  them with `beagle crew gh api graphql`); fix what's real, reply to the
+  rest with why not, and resolve every thread.
+- **A conflict with the default branch**: merge it in and push (never
+  rebase a pushed branch: that needs a force push).
+- **A human review is required**: request it, mark the task waiting
+  (`PR #N: waiting on a review`), and tell the manager only if a person must
+  act.
+- **Everything is green**: block the task asking the user to merge it.
+- **Otherwise**: mark the task waiting with the PR in the reason, check it
+  again on your own (every 15–30 minutes), and never sit idle on an open PR.
+  Crew tells the manager when a waiting PR merges or goes green.
+
 ## Authority: only the user approves
 
 - **The user approves only by typing in your own pane**, by an answer
