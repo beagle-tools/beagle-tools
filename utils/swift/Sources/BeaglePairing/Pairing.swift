@@ -67,9 +67,17 @@ public final class Pairing {
       let saved = try? JSONDecoder().decode([Mac].self, from: data)
     {
       for mac in saved {
-        guard let token = try? secrets.read(mac.tokenAccount) else { continue }
-        macs.append(mac)
-        tokens[mac.id] = token
+        switch Result(catching: { try secrets.read(mac.tokenAccount) }) {
+        case .success(let token?):
+          macs.append(mac)
+          tokens[mac.id] = token
+        case .success(nil):
+          continue  // Its token is gone: it is no longer paired.
+        case .failure:
+          // The Keychain couldn't be read just now (say, before the first unlock): keep the Mac,
+          // without a token until ``reloadTokens()`` reads it, so no save can drop it.
+          macs.append(mac)
+        }
       }
       let selected = defaults.string(forKey: Self.selectedKey)
       selectedID = macs.contains { $0.id == selected } ? selected : macs.first?.id
@@ -184,18 +192,28 @@ public final class Pairing {
     if let selectedID { try remove(selectedID) }
   }
 
+  /// Reads again the tokens the Keychain couldn't give at launch.
+  public func reloadTokens() {
+    for mac in macs where tokens[mac.id] == nil {
+      if let token = try? secrets.read(mac.tokenAccount) { tokens[mac.id] = token }
+    }
+  }
+
   /// Asks every Mac which machine it is (`/v1/version`).
   ///
   /// Fills in Macs paired before their `beagle serve` said so, and picks up a changed name.
-  /// Best effort: a Mac that doesn't answer keeps what it had.
+  /// Best effort: a Mac that doesn't answer keeps what it had. Saves only when one changed.
   public func refreshMachines() async {
+    reloadTokens()
+    var changed = false
     for mac in macs {
       guard let api = api(for: mac), let machine = try? await api.version().machine,
         machine != mac.machine, let index = macs.firstIndex(where: { $0.id == mac.id })
       else { continue }
       macs[index].machine = machine
+      changed = true
     }
-    save()
+    if changed { save() }
   }
 
   private func save() {
