@@ -158,3 +158,34 @@ fn a_ledger_line_written_past_the_hook_relays_nothing() {
         Some("it was not typed in the manager's session")
     );
 }
+
+#[test]
+fn every_kind_of_answer_reaches_the_lead_word_for_word() {
+    // A pick, a "done" after a manual step, and free text: one block each,
+    // asked one after another (a code works once per block).
+    let answers = [
+        "B",
+        "done, the signing secrets are in the repo settings",
+        "Use sqlite for now; we can move to postgres when the tests need it.",
+    ];
+    let (h, session) = setup();
+    for (n, answer) in answers.iter().enumerate() {
+        let at = format!("2026-12-17T1{n}:00:00Z");
+        h.world.borrow_mut().rows = vec![ScoutRow {
+            changed: BTreeMap::from([("03-a".to_owned(), at.clone())]),
+            ..row("alpha", "03-a")
+        }];
+        let code = code_for("alpha", "03-a", &at);
+        typed(&h, &session, &format!("p{n}"), &format!("{code} {answer}"));
+        relay(&h);
+        let sent = relays(&h);
+        assert_eq!(sent.len(), n + 1, "{sent:?}");
+        assert!(
+            sent[n]
+                .1
+                .ends_with(&format!("in the manager chat: \"{answer}\"")),
+            "{:?}",
+            sent[n].1
+        );
+    }
+}
