@@ -120,6 +120,8 @@ pub(crate) enum Command {
     Brain(crate::brain::cli::Brain),
     /// `skill install|status`: the `/crew` skill in `~/.claude/skills`.
     Skill(crate::skill::Skill),
+    /// `hook prompt` and `relay check <code>` (`relay/`).
+    Relay(crate::relay::cli::Relay),
 }
 
 /// Parses the arguments after `crew`.
@@ -153,12 +155,13 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["unstop", ..] => Ok(Command::Unstop {
             config: flags_with_config("unstop", &args[1..], &mut [])?,
         }),
-        ["audit", ..] => audit(&args[1..]),
+        ["audit", ..] => crate::killswitch_cli::parse_audit(&args[1..]),
         ["sweep", ..] => sweep(&args[1..]),
         ["setup", ..] => crate::setup::parse(&args[1..]),
         ["worker", ..] => crate::worker::cli::parse(&args[1..]),
         ["brain", ..] => crate::brain::cli::parse(&args[1..]),
         ["skill", ..] => crate::skill::parse(&args[1..]),
+        [verb @ ("hook" | "relay"), ..] => crate::relay::cli::parse(verb, &args[1..]),
         ["watch", "uninstall"] => Ok(Command::WatchUninstall),
         ["watch", "status"] => Ok(Command::WatchStatus),
         ["watch", "install", ..] => Ok(Command::WatchInstall {
@@ -201,50 +204,6 @@ fn stop_all(rest: &[OsString]) -> Result<Command, String> {
         &mut [("--all", &mut all), ("--yes", &mut yes)],
     )?;
     Ok(Command::StopAll { yes, config })
-}
-
-/// `audit [--since DUR] [--project P] [--json]`.
-fn audit(rest: &[OsString]) -> Result<Command, String> {
-    let (mut since, mut project, mut json) = (None, None, false);
-    let mut it = rest.iter();
-    while let Some(arg) = it.next() {
-        let text = arg.to_string_lossy().into_owned();
-        let (flag, inline) = match text.split_once('=') {
-            Some((f, v)) if f.starts_with("--") => (f.to_owned(), Some(v.to_owned())),
-            _ => (text.clone(), None),
-        };
-        let mut value = |flag: &str| -> Result<String, String> {
-            inline.clone().map_or_else(
-                || {
-                    it.next()
-                        .map(|v| v.to_string_lossy().into_owned())
-                        .ok_or(format!("{flag}: needs a value"))
-                },
-                Ok,
-            )
-        };
-        match flag.as_str() {
-            "--json" => json = true,
-            "--since" => {
-                let v = value("--since")?;
-                let days = v
-                    .strip_suffix('d')
-                    .and_then(|n| n.parse::<u64>().ok())
-                    .and_then(|n| n.checked_mul(86_400));
-                let secs = days
-                    .or_else(|| crate::config::parse_duration(&v))
-                    .ok_or(format!("--since: `{v}` is not a duration like 30m, 2h, 1d"))?;
-                since = Some(secs);
-            }
-            "--project" => project = Some(value("--project")?),
-            t => return Err(format!("audit: unexpected `{t}`")),
-        }
-    }
-    Ok(Command::Audit {
-        since,
-        project,
-        json,
-    })
 }
 
 /// `manager [--fresh | --stop] [--config P]`.

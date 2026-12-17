@@ -21,7 +21,7 @@ mod workers;
 use crew::lead::Actor;
 use crew::rules::{tool_rules, Session};
 use crew::state::LeadState;
-use harness::{Harness, OTHER, P, REX};
+use harness::{audit, Harness, OTHER, P, REX};
 
 /// The detail crew writes for a lead (re)launch, minus the prompt hash.
 fn launched(action: &str, by: &str, pid: u32, window: &str, extra: &str) -> String {
@@ -38,20 +38,6 @@ fn rules_applied(by: &str) -> String {
         "rules.applied ok by {by} [{P}] {{\"repo\":null,\"file\":null,\"mode\":\"never\",\
          \"admin\":false,\"legacy_merge_on_green\":false}}"
     )
-}
-
-/// The audit lines since the last check, with prompt hashes masked.
-fn audit(h: &Harness) -> Vec<String> {
-    h.audit_since()
-        .into_iter()
-        .map(|l| match l.find("\"role_prompt_sha256\":\"") {
-            Some(i) => {
-                let start = i + "\"role_prompt_sha256\":\"".len();
-                format!("{}<sha>{}", &l[..start], &l[start + 64..])
-            }
-            None => l,
-        })
-        .collect()
 }
 
 #[test]
@@ -179,6 +165,10 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
         h.tick(&mut w, 1),
         [format!("needs you: told the manager ({P} 01-first-task)")]
     );
+    // The block's code: a hash of the block, as `beagle crew --json` shows it.
+    let status = h.crew(Actor::User, |c| c.status()).unwrap();
+    let code = status.waiting_on_you[0].code.clone().unwrap();
+    assert_eq!(code.len(), 4, "{code}");
     assert_eq!(
         h.typed_text()
             .iter()
@@ -187,8 +177,9 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
             .map(String::as_str),
         Some(
             format!(
-                "[crew] needs you: {P} 01-first-task: Which database? (window \"{REX} · \
-                 {task_label}\"). Tell the user now, in one line."
+                "[crew] needs you [{code}]: {P} 01-first-task: Which database? (window \
+                 \"{REX} · {task_label}\"). Tell the user now, in one line, with its code. \
+                 They answer here by starting a message with {code}; crew relays it."
             )
             .as_str()
         )

@@ -25,7 +25,20 @@ impl Crew<'_> {
     /// pane (submit early, type a second line), and crew's lines are fixed
     /// text anyway.
     pub(crate) fn type_line(&self, rec: &LeadRecord, kind: &str, line: &str, out: &mut Report) {
-        let line = &crate::names::clean(line, MAX_LINE);
+        self.type_text(rec, kind, line, MAX_LINE, out);
+    }
+
+    /// [`Crew::type_line`] for a line of up to `max` characters (a relayed
+    /// answer). Whether it left the input box.
+    pub(crate) fn type_text(
+        &self,
+        rec: &LeadRecord,
+        kind: &str,
+        line: &str,
+        max: usize,
+        out: &mut Report,
+    ) -> bool {
+        let line = &crate::names::clean(line, max);
         let (s, b) = (&rec.rex.session_id, &rec.rex.block_id);
         let sent = self.rex.send_text(s, b, line).and_then(|()| {
             self.host.sleep(self.timing.poll);
@@ -40,13 +53,13 @@ impl Crew<'_> {
         );
         if let Err(e) = sent {
             out.push(format!("warning: could not type into the lead's pane: {e}"));
-            return;
+            return false;
         }
         for attempt in 0..RETRIES {
             self.host.sleep(self.timing.poll * 3);
             let screen = self.rex.capture(s, b).unwrap_or_default();
             if !still_in_prompt(&screen, line) {
-                return;
+                return true;
             }
             // A carriage return as text, then the key: one of them lands.
             let _ = if attempt % 2 == 0 {
@@ -58,6 +71,7 @@ impl Crew<'_> {
         out.push(format!(
             "warning: \"{line}\" is still in the lead's input box; press Enter in its window"
         ));
+        false
     }
 }
 

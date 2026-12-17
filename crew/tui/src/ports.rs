@@ -109,6 +109,9 @@ pub trait Host {
     /// (`~/.claude/projects/*/<id>.jsonl`). It writes one at the first
     /// message, so a session closed before then can't be `--resume`d.
     fn transcript_exists(&self, session_id: &str) -> bool;
+    /// The prompt Claude Code saved in `session_id`'s transcript under
+    /// `prompt_id` ([`crate::relay::transcript`]).
+    fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<String>;
     /// Whether `pid` is a running process.
     fn pid_alive(&self, pid: u32) -> bool;
     /// Pids whose command line contains `needle` (`pgrep -f`).

@@ -1,0 +1,109 @@
+//! `<state>/relay/ledger.jsonl`: one line per prompt the manager's hook
+//! saw. Only a prompt that answers an open block keeps its words (the
+//! relay needs them); every other prompt is kept as its hash and length.
+
+use std::fs::OpenOptions;
+use std::io::Write as _;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::state::StateDir;
+
+/// What the hook made of a prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// No code: the user talking to the manager.
+    NoCode,
+    /// It starts with an open block's code: waiting to be relayed.
+    Pending,
+    /// It starts with a code no open block has (stale or mistyped).
+    UnknownCode,
+    /// A code two open blocks share: nothing is relayed.
+    Ambiguous,
+    /// An answer longer than [`MAX_ANSWER`] characters.
+    TooLong,
+    /// The hook ran for a session that is not the manager's.
+    NotManager,
+    /// The watcher typed the answer into the lead's pane.
+    Sent,
+    /// The watcher gave up on a pending answer (`reason` says why).
+    Refused,
+}
+
+/// The longest answer crew relays, in characters.
+pub const MAX_ANSWER: usize = 1500;
+
+/// One ledger line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    /// When the hook (or the watcher) wrote the line (RFC 3339).
+    pub at: String,
+    /// The same, in Unix seconds.
+    #[serde(default)]
+    pub unix: i64,
+    /// The Claude session the prompt was typed in.
+    pub session_id: String,
+    /// Claude Code's id for the prompt (its transcript line's `promptId`).
+    pub prompt_id: String,
+    /// The lowercase hex SHA-256 of the whole prompt.
+    pub sha256: String,
+    /// Its length in characters.
+    pub chars: usize,
+    /// What the hook made of it.
+    pub outcome: Outcome,
+    /// The code it starts with, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// The block's project, for a live code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// The block's task, for a live code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
+    /// The block's time (scout's `changed`), for a live code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_at: Option<String>,
+    /// The answer after the code, for [`Outcome::Pending`] and
+    /// [`Outcome::Sent`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    /// Why it was refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// The ledger's path in `state`.
+pub fn path(state: &StateDir) -> PathBuf {
+    state.root().join("relay").join("ledger.jsonl")
+}
+
+/// Appends `entry` under the `relay` lock (mode 0600).
+pub fn append(state: &StateDir, entry: &Entry) -> Result<(), String> {
+    let _lock = state
+        .lock("relay")
+        .map_err(|e| format!("relay lock: {e}"))?;
+    let dir = state
+        .dir("relay")
+        .map_err(|e| format!("relay folder: {e}"))?;
+    let mut line = serde_json::to_string(entry).map_err(|e| e.to_string())?;
+    line.push('\n');
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(dir.join("ledger.jsonl"))
+        .and_then(|mut f| f.write_all(line.as_bytes()))
+        .map_err(|e| format!("{}: {e}", path(state).display()))
+}
+
+/// Every readable line of the ledger, oldest first (none when missing).
+pub fn read(state: &StateDir) -> Vec<Entry> {
+    std::fs::read_to_string(path(state))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect()
+}

@@ -153,8 +153,18 @@ impl NeedsYou {
         match self.pending.as_slice() {
             [one] => {
                 let window = window(crew, &one.project);
+                let (tag, answer) = code_of(crew, one).map_or_else(Default::default, |c| {
+                    (
+                        format!(" [{c}]"),
+                        format!(
+                            ", with its code. They answer here by starting a message with {c}; \
+                             crew relays it"
+                        ),
+                    )
+                });
                 format!(
-                    "[crew] needs you: {} {}: {} ({window}). Tell the user now, in one line.",
+                    "[crew] needs you{tag}: {} {}: {} ({window}). Tell the user now, in one \
+                     line{answer}.",
                     one.project, one.task, one.question
                 )
             }
@@ -169,14 +179,23 @@ impl NeedsYou {
                 }
                 format!(
                     "[crew] needs you: {} tasks blocked: {}. Run `beagle crew --json` and tell \
-                     the user now, one line each with its window (/crew-status has the full \
-                     view).",
+                     the user now, one line each with its code (they answer here by starting \
+                     a message with it) and window (/crew-status has the full view).",
                     many.len(),
                     named.join(", ")
                 )
             }
         }
     }
+}
+
+/// The code of `block` (`crate::relay`), from scout's block time.
+fn code_of(crew: &Crew<'_>, block: &Block) -> Option<String> {
+    let rows = crew.scout.list().ok()?;
+    crate::relay::open_blocks(&rows)
+        .into_iter()
+        .find(|b| b.project == block.project && b.task == block.task)
+        .map(|b| b.code)
 }
 
 /// Where the user answers `project`'s block: its lead's window.
