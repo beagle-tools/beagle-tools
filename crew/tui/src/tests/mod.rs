@@ -31,6 +31,7 @@ mod relay_abuse;
 mod relay_send;
 mod repo_identity;
 mod repo_rules;
+mod repo_rules_docs;
 mod repo_rules_launch;
 mod repo_rules_match;
 mod reports;

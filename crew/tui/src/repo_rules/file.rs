@@ -55,6 +55,9 @@ pub struct RuleFile {
     pub admin: bool,
     /// `gh_user`, `git_name`, `git_email` ([`super::Identity`]).
     pub identity: Option<super::Identity>,
+    /// `docs`: the repo's docs folder, relative to the repo root, that a
+    /// fresh lead reads before its first task ([`valid_docs`]).
+    pub docs: Option<String>,
     /// The rules, sanitised: no control characters bar newline and tab.
     pub body: String,
 }
@@ -70,6 +73,7 @@ struct Header {
     gh_user: Option<String>,
     git_name: Option<String>,
     git_email: Option<String>,
+    docs: Option<String>,
 }
 
 /// Parses one rule file named `name`. `Err` says what is wrong.
@@ -95,6 +99,16 @@ pub fn parse(name: &str, text: &str) -> Result<RuleFile, String> {
         ));
     }
     let identity = super::Identity::new(h.gh_user, h.git_name, h.git_email)?;
+    let docs = match h.docs.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(d) if valid_docs(d) => Some(d.trim_end_matches('/').to_owned()),
+        Some(d) => {
+            return Err(format!(
+                "docs: `{d}` must be a folder inside the repo, relative to its root \
+                 (letters, digits, `.`, `_`, `-`, ` `, `/`; no `..`)"
+            ))
+        }
+    };
     let body = sanitise(body);
     if body.len() > MAX_BODY {
         return Err(format!(
@@ -108,8 +122,23 @@ pub fn parse(name: &str, text: &str) -> Result<RuleFile, String> {
         merge: h.merge,
         admin: h.admin,
         identity,
+        docs,
         body,
     })
+}
+
+/// Whether `docs` is a folder path inside a repo: relative, at most 200
+/// characters, plain characters only, and no `.` or `..` segment.
+pub fn valid_docs(docs: &str) -> bool {
+    docs.len() <= 200
+        && !docs.starts_with(['/', '~'])
+        && docs
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._- /".contains(&b))
+        && docs
+            .trim_end_matches('/')
+            .split('/')
+            .all(|s| !s.is_empty() && s != "." && s != "..")
 }
 
 /// The header and the body after the closing `+++` line.

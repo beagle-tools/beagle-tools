@@ -303,6 +303,12 @@ login you haven't stored with `beagle sandbox auth set-github-user
 your-login`. Without `gh_user` nothing changes. `git_name`/`git_email`
 alone (both) set only the clone's git author.
 
+A `docs` key names the repo's docs folder, relative to its root (`docs =
+"docs"`; no `..`, no absolute path). A fresh lead then reads it before its
+first task, starting at its `Home.md` (else `README.md` or `index.md`), and
+logs one `onboarded: …` line with the notes it read. `beagle crew rules`
+shows it as `reads docs/ first`.
+
 Crew reads the rules each time it starts or resumes a lead. A resumed lead
 keeps the prompt it started with (crew warns; `beagle crew lead <project>
 --fresh` gives it the new one), but its permissions follow the current
