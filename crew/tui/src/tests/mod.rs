@@ -47,6 +47,7 @@ mod stop;
 mod sweep;
 mod terminal;
 mod trust;
+mod trust_own;
 mod tui_actions;
 mod tui_audit;
 mod tui_data;

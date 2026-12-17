@@ -93,6 +93,10 @@ pub struct World {
     /// `~/.claude.json` has not trusted the folder: a window opened now
     /// shows the trust dialog and writes no presence file until trusted.
     pub untrusted: bool,
+    /// Folders crew marked trusted itself (`Host::trust_folder`).
+    pub trusted_by_crew: Vec<PathBuf>,
+    /// Crew's trust write is lost (a running Claude rewrote the file).
+    pub trust_write_lost: bool,
     /// The fake user acts after this many `Host::sleep`s.
     pub user_acts: Option<(u32, UserAct)>,
     /// Lines crew printed for the user (`Host::notify`).

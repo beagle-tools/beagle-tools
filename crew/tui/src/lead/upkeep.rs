@@ -211,7 +211,10 @@ impl Crew<'_> {
         rec: &mut LeadRecord,
         exit: Option<i32>,
     ) -> Result<Option<Recovery>, String> {
-        if self.waits_for_trust() || self.host.folder_trusted(&rec.dir) {
+        if self.waits_for_trust()
+            || self.host.folder_trusted(&rec.dir)
+            || self.trust_own_folder(&rec.dir, &rec.project)
+        {
             return Ok(None);
         }
         rec.state = LeadState::Stopped;

@@ -22,74 +22,6 @@ fn claude_dir() -> Option<PathBuf> {
         .or_else(|| beagle_utils::paths::home_dir().map(|h| h.join(".claude")))
 }
 
-/// Where Claude Code keeps per-folder state (trust): `.claude.json` in
-/// `$CLAUDE_CONFIG_DIR`, else in `$HOME`.
-fn claude_json() -> Option<PathBuf> {
-    beagle_utils::paths::env_path("CLAUDE_CONFIG_DIR")
-        .or_else(beagle_utils::paths::home_dir)
-        .map(|d| d.join(".claude.json"))
-}
-
-/// Whether `projects["<dir or a folder above it>"].hasTrustDialogAccepted`
-/// is true in `claude_json` text. Claude Code honours trust given to a
-/// parent folder, but not past the git repository `real_dir` is in: inside
-/// `repo_root` it still shows the dialog when only a folder above the repo
-/// is trusted (checked live with Claude Code 2.1.306), so the walk stops
-/// there.
-pub fn trusted_in(claude_json: &str, real_dir: &Path, repo_root: Option<&Path>) -> bool {
-    let Ok(v) = serde_json::from_str::<Value>(claude_json) else {
-        return false;
-    };
-    let Some(projects) = v.get("projects").and_then(Value::as_object) else {
-        return false;
-    };
-    let mut seen_root = false;
-    real_dir.ancestors().any(|d| {
-        if seen_root {
-            return false;
-        }
-        seen_root = repo_root == Some(d);
-        projects
-            .get(&d.display().to_string())
-            .and_then(|p| p.get("hasTrustDialogAccepted"))
-            .and_then(Value::as_bool)
-            == Some(true)
-    })
-}
-
-/// Whether Claude Code trusts `real_dir` by `claude_json`: the folder or
-/// one above it within its git repository ([`trusted_in`]), or, in a linked
-/// worktree, its main checkout ([`main_worktree`]).
-pub fn folder_trusted_in(claude_json: &str, real_dir: &Path) -> bool {
-    let root = repo_root(real_dir);
-    trusted_in(claude_json, real_dir, root)
-        || root
-            .and_then(main_worktree)
-            .is_some_and(|main| trusted_in(claude_json, &main, Some(&main)))
-}
-
-/// The git repository `dir` is in: the nearest folder holding `.git`.
-fn repo_root(dir: &Path) -> Option<&Path> {
-    dir.ancestors().find(|d| d.join(".git").exists())
-}
-
-/// The main checkout of the linked `git worktree` at `repo_root`, when it
-/// is one: Claude Code keys a worktree's trust by its main repository (a
-/// worktree of a trusted checkout shows no prompt and gets no entry of
-/// its own). Read from the files git keeps, never by running git: the
-/// worktree's `.git` file names its git dir, whose `commondir` is the main
-/// `.git`. A submodule (no `commondir`) or a bare repository is `None`.
-pub fn main_worktree(repo_root: &Path) -> Option<PathBuf> {
-    let dot_git = std::fs::read_to_string(repo_root.join(".git")).ok()?;
-    let gitdir = repo_root.join(dot_git.trim().strip_prefix("gitdir:")?.trim());
-    let common = std::fs::read_to_string(gitdir.join("commondir")).ok()?;
-    let common = std::fs::canonicalize(gitdir.join(common.trim())).ok()?;
-    if common.file_name()? != ".git" {
-        return None;
-    }
-    common.parent().map(Path::to_path_buf)
-}
-
 /// `sbx-…`-style ids: ASCII letters, digits, `-` and `_`, not starting with
 /// `-`, at most 64 characters.
 pub fn valid_sandbox_id(id: &str) -> bool {
@@ -285,9 +217,14 @@ impl Host for RealHost {
     }
 
     fn folder_trusted(&self, real_dir: &Path) -> bool {
-        claude_json()
+        super::trust::claude_json()
             .and_then(|p| std::fs::read_to_string(p).ok())
-            .is_some_and(|text| folder_trusted_in(&text, real_dir))
+            .is_some_and(|text| super::trust::folder_trusted_in(&text, real_dir))
+    }
+
+    fn trust_folder(&self, real_dir: &Path) -> Result<(), String> {
+        let path = super::trust::claude_json().ok_or("no home folder ($HOME is unset)")?;
+        super::trust::trust_in_file(&path, real_dir)
     }
 
     fn beagle_bin(&self) -> Option<PathBuf> {

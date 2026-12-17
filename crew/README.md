@@ -318,12 +318,17 @@ until you fix it.
 ### 3. Trust each project folder in Claude Code
 
 Claude Code asks "Is this a project you created or one you trust?" the
-first time it runs in a folder. Crew never answers that for you. When
+first time it runs in a folder. **Crew's own folders need no click**: a
+git checkout crew made under its work root (`work_root`, where it clones
+`repo` projects) is marked trusted by crew itself before the lead starts
+(it sets that folder's `hasTrustDialogAccepted` in `~/.claude.json`,
+keeping every other key, and audits `trust.granted`). For any other
+folder crew never answers the prompt for you. When
 you start a lead or the manager in an untrusted folder from a terminal,
 crew runs `claude` in that folder in the same terminal so its prompt
 shows where you're looking, and waits up to 5 minutes for **"Yes, I
-trust this folder"** (it reads `~/.claude.json`, never writes it or
-types into Claude); then it ends that Claude, restores the terminal and
+trust this folder"** (it reads `~/.claude.json` and never types into
+Claude); then it ends that Claude, restores the terminal and
 opens the lead's window as usual. When the manager starts one (no
 terminal of yours), crew opens the window anyway so Claude's prompt
 shows there, brings it to the front (`session.select` on the Rex app, or
@@ -335,7 +340,7 @@ folder above a git repo doesn't count inside it); a `git worktree` counts
 as trusted when its main checkout is, as Claude Code treats it.
 
 The watcher never waits for a click: a crashed lead in an untrusted
-folder is marked `stopped` and reported, and `beagle crew start
+folder outside the work root is marked `stopped` and reported, and `beagle crew start
 <project>` brings up the prompt. `beagle crew setup` trusts every
 configured folder up front, one at a time.
 

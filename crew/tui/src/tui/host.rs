@@ -73,6 +73,9 @@ impl Host for TuiHost {
     fn claude_version(&self, claude: &Path) -> Option<String> {
         RealHost.claude_version(claude)
     }
+    fn trust_folder(&self, real_dir: &Path) -> Result<(), String> {
+        RealHost.trust_folder(real_dir)
+    }
     fn beagle_bin(&self) -> Option<PathBuf> {
         RealHost.beagle_bin()
     }

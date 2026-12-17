@@ -1,5 +1,6 @@
-//! Claude Code's own folder-trust prompt, for the user to answer. Crew
-//! never answers it.
+//! Claude Code's own folder-trust prompt, for the user to answer, except
+//! for a folder crew created under its own work root, which crew marks
+//! trusted itself ([`Crew::trust_own_folder`], decision D4, 2026-12-16).
 //!
 //! ```text
 //! the user's terminal (setup/start/lead/manager on a TTY)
@@ -27,6 +28,37 @@ pub enum Trusted {
 }
 
 impl Crew<'_> {
+    /// Marks `real` trusted when it is one of crew's own folders: inside
+    /// crew's work root (`work_root`, where crew clones `repo` projects),
+    /// not the root itself, and a git checkout. Audited as `trust.granted`.
+    /// Whether Claude Code now trusts it (a running Claude may rewrite
+    /// `~/.claude.json` and drop the entry: then the old prompt follows).
+    pub(super) fn trust_own_folder(&self, real: &Path, project: &str) -> bool {
+        let Some(root) = self
+            .config
+            .work_root()
+            .and_then(|r| std::fs::canonicalize(r).ok())
+        else {
+            return false;
+        };
+        if real == root || !real.starts_with(&root) || !real.join(".git").exists() {
+            return false;
+        }
+        let wrote = self.host.trust_folder(real);
+        let trusted = wrote.is_ok() && self.host.folder_trusted(real);
+        self.audit(
+            "trust.granted",
+            project,
+            None,
+            if trusted { "ok" } else { "error" },
+            serde_json::json!({
+                "dir": real.display().to_string(),
+                "error": wrote.err(),
+            }),
+        );
+        trusted
+    }
+
     /// Shows `claude` (the manager's runner, no prompt, no session kept)
     /// in `dir` so the user can trust the folder: in this terminal when
     /// the user runs crew in one, else in a crew Rex window brought to the

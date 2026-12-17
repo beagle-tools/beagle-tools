@@ -134,6 +134,9 @@ pub trait Host {
     /// Whether Claude Code has accepted its folder-trust dialog for
     /// `real_dir` (or a folder above it) in `~/.claude.json`.
     fn folder_trusted(&self, real_dir: &Path) -> bool;
+    /// Marks `real_dir` trusted in `~/.claude.json`, for a folder crew
+    /// created under its work root (`lead/trust.rs`, decision D4).
+    fn trust_folder(&self, real_dir: &Path) -> Result<(), String>;
     /// Prints one line for the person running this command while it waits
     /// on them (stderr), e.g. to click Claude Code's trust prompt.
     fn notify(&self, line: &str);
