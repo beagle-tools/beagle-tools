@@ -165,7 +165,7 @@ All of it is plain files on your Mac. `$XDG_CONFIG_HOME` and
 | `~/.config/beagle/serve.toml` (mode `0600`) | serve's token, host, port, `[push]`, `[secrets] command` | `serve pair`, `push setup`, `secrets sync` | yes, but every phone must pair again |
 | `~/.config/beagle/serve/<host>.crt`, `.key` | the HTTPS certificate | `tailscale cert` | yes: make a new one |
 | `~/.config/beagle/serve/AuthKey_<id>.p8` | the APNs key, if you used `push setup` | `serve push setup` | only if the key is in a secret manager too |
-| `~/.local/state/beagle/serve/` | `serve.{out,err}.log`, `devices.json` (phones), `push-cursor.json`, `server-mode-alert.json` | `beagle serve` | logs yes; `devices.json` unregisters every phone |
+| `~/.local/state/beagle/serve/` | `serve.{out,err}.log`, `devices.json` (phones), `push-cursor.json`, `server-mode-alert.json`, `machine-id` (this Mac's id for phones paired with several Macs) | `beagle serve` | logs yes; `devices.json` unregisters every phone; `machine-id` makes phones see a new Mac (pair again) |
 | `~/.local/state/beagle/events/<tool>.jsonl` (+ `.1`) | the push spool, rotated at 1 MiB | the tools, `beagle events emit` | yes |
 | `~/.local/state/beagle/server-mode/` | the running session's pids, end time and `startup.log` | `server-mode on/extend/off` | only while server mode is off |
 | `~/.config/agentd/`, `~/.local/state/agentd/` | agentd's manifests and its `state.db`, logs, worktrees | you; agentd | manifests no; state loses run history |
@@ -176,7 +176,7 @@ All of it is plain files on your Mac. `$XDG_CONFIG_HOME` and
 | `~/.claude/settings.json` | Claude Code hooks (scout's, and the Rex hook in [§13](#13-rex)) | `scout hook install`, you | no: remove a hook with its `uninstall` |
 | `~/.claude/skills/<name>/` | the agent skills | `beagle setup` | yes: `beagle setup` puts them back |
 | macOS Keychain, service `dev.beagletools.serve.v2` | the APNs key, Key ID and Team ID | `serve secrets sync` | yes: `beagle serve secrets clear` |
-| iPhone Keychain (this device only) | the pairing token | the app | Unpair in the app |
+| iPhone Keychain (this device only) | each paired Mac's token | the app | Remove the Mac in the app |
 
 Per-tool detail: [scout](../scout/tui/README.md#on-disk),
 [rca](../rca/docs/reference.md#finding-the-store),
@@ -436,8 +436,15 @@ server-mode card. A tool turned off on the Mac isn't listed
 5. Tap **Send a test notification**, or run `beagle serve push test` on the
    Mac.
 
-The token lives in the iPhone Keychain, on this device only. **Unpair**
-tells the Mac to stop pushing to the phone, then forgets the token.
+The token lives in the iPhone Keychain, on this device only. **Remove**
+(the gear → Macs → a Mac) tells that Mac to stop pushing to the phone, then
+forgets its token.
+
+**Several Macs.** Pair each one the same way (home's Mac menu → **Add a
+Mac…**). The menu at the top left of home switches between them; the gear →
+Macs names, re-pairs and removes them. Notification settings are per Mac,
+every paired Mac pushes, and each push starts with that Mac's name; tapping
+it opens that Mac ([`docs/multi-mac.md`](multi-mac.md)).
 Banners, sounds and Focus are iOS's own settings: Settings → Notifications
 → Beagle.
 

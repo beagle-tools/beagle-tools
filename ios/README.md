@@ -81,10 +81,30 @@ with neutral example data, so no Mac setup is needed.
 
 The app checks the server answers and accepts the token before saving
 anything, so `beagle serve` must be running when you pair. The token is kept
-in the iOS Keychain (this device only); Settings shows the paired Mac and
-whether it answers, with **Pair again** and **Unpair**.
-`beagle serve pair --rotate` on the Mac logs every phone out; pair again
-afterwards.
+in the iOS Keychain (this device only). `beagle serve pair --rotate` on the
+Mac logs every phone out; pair again afterwards.
+
+### More than one Mac
+
+Pair as many Macs as you like: run `beagle serve pair` on each and scan its
+code (home's Mac menu → **Add a Mac…**, or the gear → **Add a Mac**). Pairing
+a Mac you already have (a new address, or after `--rotate`) updates it rather
+than adding another.
+
+- **The Mac menu**, top left on home, picks which Mac you are looking at.
+  Tools, features, notification settings, server mode and every screen
+  follow it.
+- **The gear → Macs** lists them. Each opens a screen with a **Name** (shown
+  in the menu and on that Mac's notifications; blank uses the Mac's own
+  name), its address and whether it answers, **Pair again**, and **Remove**,
+  which tells that Mac to stop pushing to the phone, then forgets its token.
+- **Notifications** come from every paired Mac. Each one starts with the
+  Mac's name ("Studio · rate-limit-the-api"), and tapping it switches to that
+  Mac before opening the screen. Names need `beagle serve` from a release
+  with multi-Mac support on that Mac; an older one still works, unnamed.
+
+Upgrading the app keeps the Mac you had paired. The design is
+[`docs/multi-mac.md`](../docs/multi-mac.md).
 
 ## Push notifications
 
@@ -92,7 +112,7 @@ Push works end to end. Give `beagle serve` an APNs key on the Mac
 (`beagle serve push setup …` or `beagle serve secrets sync`,
 [`beagle/serve/README.md`](../beagle/serve/README.md#push-notifications)),
 then in the app: the gear → **Notifications** → **Turn on notifications**.
-The app registers with the Mac, and each tool that pushes (scout, Rex,
+The app registers with every paired Mac, and each tool that pushes (scout, Rex,
 agent, rca, server mode, and more as they join) gets its own switches per
 kind of event. **Send a test notification** checks the whole path. Tapping
 a push opens its screen. The design is

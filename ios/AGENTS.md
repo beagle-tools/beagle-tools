@@ -33,15 +33,17 @@ Beagle/             the app target
                     Tools.path, which asks the tool's `routes`; beagle://server-mode/extend
                     opens home with server mode's extend sheet; other beagle:// links
                     (pairing) open PairView
-  SettingsView.swift  BeagleUI's ServerSection, Features, Notifications (BeagleUI's
-                    NotificationSettingsSection) and the app version
+  SettingsView.swift  Macs (MacsSection: a row per paired Mac → BeagleUI's MacDetailView),
+                    Features, Notifications (BeagleUI's NotificationSettingsSection) and
+                    the app version
   Features/         Settings → Features: FeaturesView (a switch per tool the Mac lists, from
                     BeagleUI's FeatureStore; crew is "Mac only", core tools a footnote; off runs a
                     dry run first, `409 feature_busy` offers Turn off anyway) and
                     FeatureConfirmSheet (the dry run's steps, then Turn off)
   Home/             Tool (one tool on the home screen) and HomeView (BeagleUI's ServerModeSection,
                     whose timer opens the extend sheet, the tools that are on + Settings; a
-                    banner when a link opened an off tool)
+                    banner when a link opened an off tool); MachineMenu (top left: which
+                    paired Mac the app shows, Add a Mac, Manage Macs) and MacsSection
   Tools/Tools.swift every tool the home screen lists, in order
   Tools/Scout/      scout: ScoutTool (its home-screen entry and ScoutRoot, which declares
                     its routes), API/ (models + endpoints, `extension BeagleAPI`), the
