@@ -232,10 +232,7 @@ pub fn report(
     Ok(projects
         .iter()
         .map(|(slug, folder)| {
-            let repo = origin(folder).or_else(|| {
-                let named = config.projects.get(slug)?.repo.as_deref()?;
-                repo_of_url(named)
-            });
+            let repo = project_repo(config, slug, folder);
             let file = repo.as_deref().and_then(|r| find(&files, r)).cloned();
             format!(
                 "{slug}: {}",
@@ -243,6 +240,51 @@ pub fn report(
             )
         })
         .collect())
+}
+
+/// A project's repo: its folder's `origin`, else crew.toml's `repo` (a
+/// project not cloned yet).
+fn project_repo(config: &Config, slug: &str, folder: &Path) -> Option<String> {
+    origin(folder).or_else(|| repo_of_url(config.projects.get(slug)?.repo.as_deref()?))
+}
+
+/// Each project (`(slug, owner/repo)`) whose repo no rule file gives a
+/// `gh_user`: crew runs its gh as whichever login gh has active. `Err`
+/// lists the rules folder's problems.
+pub fn unmapped(
+    config: &Config,
+    config_path: &Path,
+    projects: &[(String, PathBuf)],
+) -> Result<Vec<(String, String)>, Vec<String>> {
+    let files = load_dir(&dir(config, config_path))?;
+    Ok(projects
+        .iter()
+        .filter_map(|(slug, folder)| {
+            let repo = project_repo(config, slug, folder)?;
+            let login = find(&files, &repo)
+                .and_then(|f| f.identity.as_ref())
+                .and_then(|id| id.gh_user.as_ref());
+            login.is_none().then(|| (slug.clone(), repo))
+        })
+        .collect())
+}
+
+/// One warning per [`unmapped`] repo when gh holds more than one login
+/// (`logins`, from `gh auth status`): with one, there is nothing to pick.
+pub fn login_warnings(unmapped: &[(String, String)], logins: &[String]) -> Vec<String> {
+    if logins.len() < 2 {
+        return Vec::new();
+    }
+    unmapped
+        .iter()
+        .map(|(slug, repo)| {
+            format!(
+                "{slug}: {repo} has no gh_user in any rule file, and gh holds {} logins: crew \
+                 runs its gh as whichever is active. Set gh_user in its rule file.",
+                logins.len()
+            )
+        })
+        .collect()
 }
 
 /// Every `[projects.*]` entry with the folder its lead runs in.

@@ -91,11 +91,7 @@ impl Crew<'_> {
         seen.kind = Some(call.kind);
         seen.endpoint = Some(call.endpoint.clone());
         let token = self.repo_login(&own).map_err(Failure::Error)?;
-        let gh = token
-            .as_ref()
-            .map(|(_, gh)| gh.clone())
-            .or_else(|| self.host.gh_path())
-            .map_or_else(|| "gh".to_owned(), |p| p.display().to_string());
+        let gh = self.gh_program(token.as_ref());
         if let Some(thread) = &call.thread {
             self.thread_repo_is(thread, &own, &gh, token.clone())?;
         }
@@ -113,19 +109,7 @@ impl Crew<'_> {
         let refuse = |r: String| Failure::Refused(r);
         match self.actor {
             Actor::Lead => {
-                let caller = self
-                    .brain_caller()
-                    .map_err(|_| refuse("no lead found for this session".into()))?;
-                let project = caller.project;
-                let dir = self
-                    .state
-                    .read_lead(&project)
-                    .map_err(Failure::Error)?
-                    .map(|r| r.dir)
-                    .ok_or_else(|| refuse(format!("no lead recorded for `{project}`")))?;
-                let own = repo_rules::origin(&dir).ok_or_else(|| {
-                    refuse(format!("{}: no GitHub `origin` remote", dir.display()))
-                })?;
+                let (project, own) = self.lead_repo()?;
                 match asked {
                     Some(a) if !a.eq_ignore_ascii_case(&own) => Err(refuse(format!(
                         "--repo {a}: a lead calls only its own repo, {own}"
@@ -149,9 +133,28 @@ impl Crew<'_> {
         }
     }
 
+    /// The calling lead's project and repo: its record's folder's
+    /// `origin` (lower-cased), never a claim.
+    pub(crate) fn lead_repo(&self) -> Result<(String, String), Failure> {
+        let refuse = |r: String| Failure::Refused(r);
+        let caller = self
+            .brain_caller()
+            .map_err(|_| refuse("no lead found for this session".into()))?;
+        let project = caller.project;
+        let dir = self
+            .state
+            .read_lead(&project)
+            .map_err(Failure::Error)?
+            .map(|r| r.dir)
+            .ok_or_else(|| refuse(format!("no lead recorded for `{project}`")))?;
+        let own = repo_rules::origin(&dir)
+            .ok_or_else(|| refuse(format!("{}: no GitHub `origin` remote", dir.display())))?;
+        Ok((project, own))
+    }
+
     /// The login and gh for [`with_token`] when the rule file for `own`
     /// names a `gh_user`; `None` runs plain gh.
-    fn repo_login(&self, own: &str) -> Result<Option<(String, PathBuf)>, String> {
+    pub(crate) fn repo_login(&self, own: &str) -> Result<Option<(String, PathBuf)>, String> {
         let files = repo_rules::load_dir(&repo_rules::dir(self.config, self.config_path))
             .map_err(|p| format!("the repo rules: {}", p.join("; ")))?;
         let Some(login) = repo_rules::find(&files, own)
@@ -165,6 +168,15 @@ impl Crew<'_> {
             .gh_path()
             .ok_or("can't find `gh`: is the GitHub CLI installed? (brew install gh)")?;
         Ok(Some((login, gh)))
+    }
+
+    /// The gh to run: the login's (from [`Self::repo_login`]), else the
+    /// one on `PATH`, else plain `gh`.
+    pub(crate) fn gh_program(&self, token: Option<&(String, PathBuf)>) -> String {
+        token
+            .map(|(_, gh)| gh.clone())
+            .or_else(|| self.host.gh_path())
+            .map_or_else(|| "gh".to_owned(), |p| p.display().to_string())
     }
 
     /// Refuses unless review thread `thread` is in `own`, asked as the
@@ -214,7 +226,7 @@ impl Crew<'_> {
 
 /// Why a call didn't run.
 #[derive(Debug)]
-enum Failure {
+pub(crate) enum Failure {
     /// Not this session's repo, or no repo crew knows.
     Refused(String),
     /// Not on the allowlist (the refusal says what is).

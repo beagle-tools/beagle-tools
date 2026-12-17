@@ -8,6 +8,7 @@
 //!     a task left working|waiting|blocked and tasks_closed grew ──▶ "<p> <task> done (n/m)"
 //!     a task newly waiting ──▶ "<p> <task> waiting"
 //!     lead alive, idle ≥ IDLE_AFTER, open tasks, none blocked ──▶ "<p>'s lead idle …"
+//!     a waiting task's `PR #n` merged or green (pr_state.rs) ──▶ "<p> <task>: PR #n is …"
 //! ──▶ one line, typed when the manager's input box is empty (held up to
 //!     needs_you::HOLD_FOR, then dropped: scout has it all)
 //! ```
@@ -18,6 +19,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::needs_you::HOLD_FOR;
+use super::pr_state::PrStates;
 use crate::lead::manager::Told;
 use crate::lead::Crew;
 use crate::names;
@@ -44,6 +46,7 @@ pub struct Reports {
     idle_told: BTreeMap<String, i64>,
     pending: Vec<String>,
     since: Option<i64>,
+    prs: PrStates,
 }
 
 impl Reports {
@@ -88,7 +91,12 @@ impl Reports {
         {
             self.note_idle(crew, row, now);
         }
-        self.flush(crew, now)
+        let (items, mut log) = self.prs.check(crew, rows, leads, now);
+        for item in &items {
+            self.add(now, item);
+        }
+        log.extend(self.flush(crew, now));
+        log
     }
 
     fn note_idle(&mut self, crew: &Crew<'_>, row: &ScoutRow, now: i64) {

@@ -51,8 +51,9 @@ pub const MANAGER_ALLOW: &[&str] = &["Bash(beagle crew:*)"];
 /// Also allowed for leads: saying their handoff is written when crew
 /// stops them, reading and writing brains through crew (which checks the
 /// project's allowlist and scans every write), running sandboxed
-/// workers through crew (which applies the caps), and GitHub API calls
-/// through crew (which allows a short list in the lead's own repo).
+/// workers through crew (which applies the caps), GitHub API calls
+/// through crew (which allows a short list in the lead's own repo) and
+/// gh reads of any repo as its login (`beagle crew gh pr view …`).
 pub const LEAD_ALLOW: &[&str] = &[
     "Bash(beagle crew ready:*)",
     "Bash(beagle crew relay check:*)",
@@ -61,7 +62,7 @@ pub const LEAD_ALLOW: &[&str] = &[
     "Bash(beagle crew brain write:*)",
     "Bash(beagle crew worker run:*)",
     "Bash(beagle crew worker resume:*)",
-    "Bash(beagle crew gh api:*)",
+    "Bash(beagle crew gh:*)",
 ];
 
 /// Denied to every session, besides the GitHub write guard.

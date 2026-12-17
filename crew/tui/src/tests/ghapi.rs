@@ -293,10 +293,12 @@ fn the_command_line_takes_repo_first_then_gh_apis_own_arguments() {
         parse(&["gh", "api", "--help"]).unwrap(),
         Command::GhApi(Args { help: true, .. })
     ));
-    assert!(parse(&["gh"]).unwrap_err().contains("expected `gh api"));
-    assert!(parse(&["gh", "pr", "merge"])
-        .unwrap_err()
-        .contains("expected `gh api"));
+    assert!(parse(&["gh"]).unwrap_err().contains("or `gh api …`"));
+    // Anything but `api` is a read, checked (and refused) when it runs.
+    assert!(matches!(
+        parse(&["gh", "pr", "merge"]).unwrap(),
+        Command::GhRead(_)
+    ));
     assert!(parse(&["gh", "api"])
         .unwrap_err()
         .contains("give gh api's arguments"));

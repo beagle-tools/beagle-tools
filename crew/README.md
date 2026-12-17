@@ -620,6 +620,7 @@ beagle crew brain write --brain <name> <changes.json | -> # run by a lead; `--he
 beagle crew brain ls --brain <name> [--query <words>]    # run by a lead: its brain's notes and hubs
 beagle crew brain show --brain <name> <note>             # run by a lead: one note and its sha256
 beagle crew gh api [--repo OWNER/REPO] <gh api args…>    # a lead or the manager: an allowlisted `gh api` call (`gh api --help`)
+beagle crew gh <pr view|pr checks|…> [--repo OWNER/REPO] [args…]  # a lead or the manager: a gh read, as the repo's gh_user (`gh --help`)
 beagle crew version
 ```
 
@@ -639,7 +640,11 @@ commands by crew in code too):
   project has the legacy `merge_on_green = true`), `gh pr merge --admin`
   (unless the rule file also says `admin = true`), `gh api` (crew runs a
   short list of calls in the lead's own repo through `beagle crew gh api`,
-  audited as `gh.api`), `gh pr review`.
+  audited as `gh.api`), `gh pr review`. Reads of any repo (`pr view`, `pr
+  checks`, `run view`, …) go through `beagle crew gh <command> --repo R`,
+  which runs gh as R's `gh_user` and audits `gh.read`. `beagle crew rules`
+  and `setup` warn of a lead's repo with no `gh_user` when gh holds more
+  than one login.
 - Force pushes, pushes to `main`/`master` (unless the rule file says
   `push-main`, and then only to that repo), deleting branches, `--no-verify`,
   overriding git hooks. A git hook crew installs for every lead backs these
@@ -833,6 +838,10 @@ event), and the brain outbox retry after each sweep. Scout `blocked`
 events for crew projects go to `watch::needs_you`: one `[crew] needs
 you` line to the live manager per block (audited `nudge.sent`, kind
 `needs_you`), retried at the live check while its input box isn't empty.
+At the live check it also reads, at most every 5 minutes, the PR a waiting
+task names (`PR #<n>` in its scout wait reason) with `gh pr view --json`
+as the lead's repo's `gh_user`, and tells the manager once in a `[crew]
+status:` line when it is merged or every check is green.
 
 ### Brain writes
 

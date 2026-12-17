@@ -16,7 +16,8 @@
 //!     user is typing there; retried every live check)
 //! relay ledger changed, or an answer waiting (every 2 s) ──▶ relay_pending
 //!     (`relay::send`: the user's coded answer into its lead's pane)
-//!              ──▶ reports: done, waiting and idle leads, one `[crew] status:` line
+//!              ──▶ reports: done, waiting and idle leads, a waiting PR merged or
+//!                  green, one `[crew] status:` line
 //! every 60 s   every lead ──▶ follow_project (not every change writes an event)
 //! every 5 min  sweep (no waiting) ──▶ Hooks::on_sweep      (brain outbox retry)
 //! ```
@@ -31,6 +32,7 @@
 //! made-up clock.
 
 pub mod needs_you;
+pub mod pr_state;
 pub mod reports;
 pub mod run;
 pub mod service;

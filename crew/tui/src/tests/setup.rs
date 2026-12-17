@@ -301,3 +301,40 @@ fn setup_clones_a_repo_project_after_asking_and_check_only_reports_it() {
     assert!(said.contains("✓ clone gamma: cloned"), "{said}");
     assert!(said.contains("✓ trust gamma: Claude Code trusts"), "{said}");
 }
+
+#[test]
+fn check_warns_of_a_repo_with_no_gh_user_when_gh_holds_two_logins() {
+    use super::repo_rules_launch::origin;
+    let said_for = |extra: &str, logins: &[&str]| {
+        let (fx, world, env) = fresh();
+        fx.write(&fx.toml());
+        origin(&fx.path("alpha"), "git@github.com:acme/widgets.git");
+        let rules = fx.path("crew").join("repos");
+        std::fs::create_dir_all(&rules).unwrap();
+        let rule = format!("+++\nmatch = \"acme/*\"\nmerge = \"never\"\n{extra}\n+++\n");
+        std::fs::write(rules.join("acme.md"), rule).unwrap();
+        world.borrow_mut().gh_logins = logins.iter().map(|l| (*l).to_owned()).collect();
+        let sum = run(&fx, &world, &env, true);
+        assert!(
+            !sum.todo.iter().any(|(s, _)| s == "gh login"),
+            "a warning, not a to-do"
+        );
+        let said = env.said.borrow().join("\n");
+        said
+    };
+    let said = said_for("", &["me", "work"]);
+    assert!(
+        said.contains("! gh login: alpha: acme/widgets has no gh_user in any rule file"),
+        "{said}"
+    );
+    for said in [
+        said_for("", &["me"]),
+        said_for("gh_user = \"me\"", &["me", "work"]),
+    ] {
+        assert!(!said.contains("! gh login"), "{said}");
+        assert!(
+            said.contains("✓ gh login: each project's repo has a gh_user"),
+            "{said}"
+        );
+    }
+}

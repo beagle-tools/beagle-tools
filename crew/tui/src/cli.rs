@@ -124,6 +124,9 @@ pub(crate) enum Command {
     Relay(crate::relay::cli::Relay),
     /// `gh api [--repo R] <args…>`: an allowlisted `gh api` call (`ghapi/`).
     GhApi(crate::ghapi::cli::Args),
+    /// `gh <pr view|…> [--repo R] <args…>`: a gh read as the repo's login
+    /// (`ghread/`).
+    GhRead(crate::ghread::Args),
 }
 
 /// Parses the arguments after `crew`.

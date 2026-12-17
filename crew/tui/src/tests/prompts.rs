@@ -12,7 +12,7 @@ use crate::config::load;
 use crate::prompts::{render, sha256_hex, write_for_launch, Context, Models, Role};
 
 /// A fixed context: project alpha, one writable brain, every model set.
-fn ctx(merge_on_green: bool) -> Context {
+pub(super) fn ctx(merge_on_green: bool) -> Context {
     Context {
         project: "alpha".into(),
         scout_project: "alpha".into(),

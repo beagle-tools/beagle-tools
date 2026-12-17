@@ -89,6 +89,10 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       repos/<repo>/…; replying to or reacting to a PR review comment), in
       the session's own repo (a lead's origin, else --repo: a lead's
       repo), and runs it as that repo's gh_user. `gh api --help` lists it
+  beagle crew gh <pr view|pr checks|pr diff|pr list|pr status|run view|
+                  run list|issue view|issue list|repo view> [--repo R] [args…]
+      run by a lead or the manager: a gh read of any repo R (a lead's own
+      without --repo), run as R's gh_user. `gh --help` lists what is refused
   beagle crew worker run <plan.md> [--task NN] | resume <id> [--plan P]
       run by a lead: a sandboxed worker on its task (`beagle sandbox run
       --detach`, model from [roles.sandbox_worker]), or resume its own

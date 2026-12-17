@@ -23,6 +23,7 @@
 //! setup [--check] ──▶ setup::Setup::run (config, claude, beagle, skill, gitleaks, Rex, watcher, trust)
 //! skill install|status ──▶ skill (the embedded skills/crew → ~/.claude/skills/crew)
 //! gh api ──▶ ghapi (allowlist, own repo, the repo's login) ──▶ gh api, audited
+//! gh pr view|… ──▶ ghread (read commands, any repo, the repo's login) ──▶ gh, audited
 //! ```
 
 pub mod audit;
@@ -33,6 +34,7 @@ pub mod config;
 #[cfg(any(test, feature = "fakes"))]
 pub mod fakes;
 pub mod ghapi;
+pub mod ghread;
 mod help;
 mod killswitch_cli;
 pub mod lead;
@@ -167,6 +169,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Command::Skill(s) => skill::run(s, &mut out, &mut err),
         Command::Relay(r) => relay_cmd(r, &mut out, &mut err),
         Command::GhApi(a) => ghapi::cli::run(&a, &mut out, &mut err),
+        Command::GhRead(a) => ghread::run_cli(&a, &mut out, &mut err),
     }
 }
 
