@@ -7,6 +7,7 @@
 //!                ──▶ block still open with the same time, code not used yet?
 //!                ──▶ lead alive, input box empty?   busy, past WAIT_LEAD ──▶ refused
 //!                ──▶ [crew relay <code>] …answer… typed ──▶ sent; manager told
+//! pending dialog answer ──▶ the same first two checks, then `press.rs`
 //! ```
 
 use serde_json::json;
@@ -26,9 +27,12 @@ pub const WAIT_LEAD: i64 = 600;
 pub const KIND: &str = "relay";
 
 /// What to do with one pending answer now.
-enum Step {
+pub(super) enum Step {
+    /// Not yet: look again later.
     Wait,
+    /// Give up, for this reason.
     Refuse(String),
+    /// Send (or press) it now.
     Send,
 }
 
@@ -73,14 +77,23 @@ impl Crew<'_> {
             let key = (e.code.clone(), e.blocked_at.clone());
             let step = if used.contains(&key) {
                 Step::Refuse("its code was already used".to_owned())
+            } else if e.dialog {
+                self.dialog_step(e, now)
             } else {
                 self.relay_step(e, &blocks, now)
             };
             match step {
                 Step::Wait => waiting = true,
+                Step::Refuse(reason) if e.dialog => {
+                    log.push(self.finish_dialog(e, Outcome::Refused, Some(&reason)));
+                }
                 Step::Refuse(reason) => log.push(self.finish(e, Outcome::Refused, Some(&reason))),
                 Step::Send => {
-                    let (line, sent) = self.send(e);
+                    let (line, sent) = if e.dialog {
+                        self.press(e)
+                    } else {
+                        self.send(e)
+                    };
                     if sent {
                         used.push(key);
                     }
@@ -99,21 +112,8 @@ impl Crew<'_> {
         if answer.chars().count() > MAX_ANSWER {
             return Step::Refuse("the answer is too long".to_owned());
         }
-        // The ledger is a file: a line written past the hook could name any
-        // session's transcript. Only the manager's own counts.
-        let manager = self.state.read_manager().ok().flatten();
-        if manager.is_none_or(|m| m.session_id != e.session_id) {
-            return Step::Refuse("it was not typed in the manager's session".to_owned());
-        }
-        match self.host.user_turn(&e.session_id, &e.prompt_id) {
-            None if age > WAIT_TRANSCRIPT => {
-                return Step::Refuse("the prompt never reached the manager's transcript".to_owned())
-            }
-            None => return Step::Wait,
-            Some(text) if crate::prompts::sha256_hex(&text) != e.sha256 => {
-                return Step::Refuse("the transcript's prompt differs from the hook's".to_owned())
-            }
-            Some(_) => {}
+        if let Some(step) = self.typed_by_user(e, now) {
+            return step;
         }
         let still_open = blocks.iter().any(|b| {
             Some(b.code.as_str()) == e.code.as_deref()
@@ -142,6 +142,29 @@ impl Crew<'_> {
             Step::Refuse(format!("{project}'s lead stayed busy"))
         } else {
             Step::Wait
+        }
+    }
+
+    /// `None` when the user really typed `e` in the manager chat, else
+    /// what to do: the ledger is a file, so a line written past the hook
+    /// could name any session's transcript, and only the manager's own
+    /// counts, with the hook's exact text.
+    pub(super) fn typed_by_user(&self, e: &Entry, now: i64) -> Option<Step> {
+        let manager = self.state.read_manager().ok().flatten();
+        if manager.is_none_or(|m| m.session_id != e.session_id) {
+            return Some(Step::Refuse(
+                "it was not typed in the manager's session".to_owned(),
+            ));
+        }
+        match self.host.user_turn(&e.session_id, &e.prompt_id) {
+            None if now - e.unix > WAIT_TRANSCRIPT => Some(Step::Refuse(
+                "the prompt never reached the manager's transcript".to_owned(),
+            )),
+            None => Some(Step::Wait),
+            Some(text) if crate::prompts::sha256_hex(&text) != e.sha256 => Some(Step::Refuse(
+                "the transcript's prompt differs from the hook's".to_owned(),
+            )),
+            Some(_) => None,
         }
     }
 

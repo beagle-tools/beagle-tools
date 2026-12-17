@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 
 use super::{Crew, Report};
-use crate::workdir::{ensure_clone, Ensured};
+use crate::workdir::{ensure_clone_as, Ensured};
 
 impl Crew<'_> {
     /// The folder a new lead for `project` runs in, and whether crew.toml
@@ -43,7 +43,16 @@ impl Crew<'_> {
         ) else {
             return Ok(None);
         };
-        match ensure_clone(repo, &dest) {
+        // The repo's mapped login (its rule file's gh_user), so a repo in
+        // another org isn't "not found" to gh's active account.
+        let login = match crate::workdir::clone_url(repo)
+            .as_deref()
+            .and_then(crate::repo_rules::repo_of_url)
+        {
+            Some(own) => self.repo_login(&own)?,
+            None => None,
+        };
+        match ensure_clone_as(repo, &dest, login) {
             Ok(Ensured::Existing) => Ok(None),
             Ok(Ensured::Cloned(url)) => {
                 self.audit(

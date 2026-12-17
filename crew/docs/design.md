@@ -881,12 +881,57 @@ The watcher relays a pending answer only when all of these hold:
 | The lead is running and its input box is empty (waits up to 10 minutes) | Typing over a draft or into a dialog |
 | One clean line, at most 1,500 characters | Keys (newline, escape sequences) pressed in the pane |
 
+A lead's permission prompt gets a code too (decision D2 A, task 11):
+every live check the watcher reads each lead's pane (`relay/dialog.rs`:
+`Do you want to proceed?` with numbered options and a `❯` cursor); a
+prompt with the same fingerprint (SHA-256 of what it asks and its
+options) on two checks in a row is recorded in `<state>/relay/dialogs.json`
+with code `hash(project, "dialog", fingerprint)`, and the manager hears
+`[crew] needs you [<code>]: <project>'s lead asks permission: <summary>`
+once. `<code> yes|no` passes the same session and transcript checks;
+then crew captures the pane again and presses one key only if the
+fingerprint still matches: Enter for yes, and only with the cursor on
+`1. Yes` (never "don't ask again", which would widen permissions for
+good), Escape for no. The prompt must then close, or the answer is
+recorded refused. No text is ever typed for a dialog, and its code dies
+when the prompt leaves the screen.
+
 A lead counts a `[crew relay <code>]` user turn in its own pane as the
 user's answer to that block, of any kind (yes, a pick, "done", free text).
 The same text anywhere else is data. `beagle crew relay check <code>`
 shows what happened to an answer. Leads may not open question or plan
 dialogs (a question is a scout block), and no session may run `rex send`,
 `send-key`, `do` or `api`: typing into a pane looks exactly like the user.
+
+
+### Where the user still has to act (inventory, 2026-12-17)
+
+Every reason the user had to go to a lead's window on 2026-12-16 and 17,
+and where each now lands. Task 10 of `crew-manager-relays-approvals`.
+
+| # | Touchpoint | Now | Shipped in |
+|---|---|---|---|
+| 1 | Approvals and sign-offs on a block | Answered in the manager chat with the block's code | #236, #242 (live-tested) |
+| 2 | Option picks ("A or B") | Same relay: any words count | #242, #254 |
+| 3 | "Tell me when you've done X" | Same relay (`<code> done`) | #242, #254 |
+| 4 | Claude Code permission prompt in a lead's pane | Shown to the manager with a code; crew presses yes/no on the same prompt only | #259 |
+| 5 | A lead's own question or plan dialog | Denied to leads; questions are scout blocks | #242 |
+| 6 | "Trust this folder" on a new lead | Crew trusts its own clones under the work root; any other folder still asks once | #256 |
+| 7 | Merge held by a required review | The lead's get-it-merged routine requests the review; the user only acts if a person must | #252 |
+| 8 | A command crew denies a lead (crew state, crew.toml, `gh api`) | The lead blocks; the manager or a crew command does it (`crew project`, `crew gh api`, `crew gh`) | #245, #250, #257 |
+| 9 | `max_leads` reached | The manager stops and starts leads in its own chat | (existing) |
+| 10 | Adding a project to crew.toml | `beagle crew project add` from the manager | #257 |
+| 11 | Login, auth or rate-limit screen in a lead's pane | **Open**: not detected yet (task 20) | — |
+| 12 | Dead or stuck lead | The watcher resumes dead leads; a lead stuck on a permission prompt is #4; stuck on any other screen is #11 | (existing), #259 |
+| 13 | Bot review threads (`gh api` denied) | `beagle crew gh api` | #245 |
+| 14 | Wrong GitHub account (manager reads, start-up clone, git in a clone) | The rule file's `gh_user` everywhere | #250, #258 |
+| 15 | A lead handing the user a shell command | Prompts forbid it; crew commands replace them | #255 |
+| 16 | A lead idle on finished work | The watcher tells the manager (idle, PR merged or green) | #243, #250 |
+| 17 | After an upgrade: restart the watcher and the manager by hand | **Open**: the watcher isn't restarted by `beagle update` and doesn't watch its own binary (task 21) | — |
+
+What stays the user's on purpose: a browser login (`gh auth login`,
+`claude /login`), hardware keys, settings only they hold (rule files,
+merge rights, roles, limits), and `beagle crew unstop`.
 
 ## Workers
 

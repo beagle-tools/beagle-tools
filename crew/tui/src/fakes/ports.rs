@@ -115,6 +115,9 @@ impl Rex for FakeRex<'_> {
     fn send_key(&self, _session: &str, block: &str, key: &str) -> Result<(), String> {
         let mut w = self.0.borrow_mut();
         w.typed.push((block.to_owned(), format!("<{key}>")));
+        if matches!(key, "enter" | "escape") && !w.screen_sticks {
+            w.screens.remove(block);
+        }
         if key == "enter" {
             w.press_enter();
         }
@@ -136,8 +139,11 @@ impl Rex for FakeRex<'_> {
         })
     }
 
-    fn capture(&self, _session: &str, _block: &str) -> Result<String, String> {
+    fn capture(&self, _session: &str, block: &str) -> Result<String, String> {
         let w = self.0.borrow();
+        if let Some(screen) = w.screens.get(block) {
+            return Ok(screen.clone());
+        }
         Ok(if w.trust_dialog || w.untrusted {
             "Do you trust the files in this folder?\n Is this a project you created or one you trust?"
                 .to_owned()
