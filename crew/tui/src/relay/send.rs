@@ -99,6 +99,12 @@ impl Crew<'_> {
         if answer.chars().count() > MAX_ANSWER {
             return Step::Refuse("the answer is too long".to_owned());
         }
+        // The ledger is a file: a line written past the hook could name any
+        // session's transcript. Only the manager's own counts.
+        let manager = self.state.read_manager().ok().flatten();
+        if manager.is_none_or(|m| m.session_id != e.session_id) {
+            return Step::Refuse("it was not typed in the manager's session".to_owned());
+        }
         match self.host.user_turn(&e.session_id, &e.prompt_id) {
             None if age > WAIT_TRANSCRIPT => {
                 return Step::Refuse("the prompt never reached the manager's transcript".to_owned())
