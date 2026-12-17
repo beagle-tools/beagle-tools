@@ -251,6 +251,29 @@ pub fn uninstall() -> Result<String, String> {
     }
 }
 
+/// Restarts the watcher onto the current binary when its launchd agent is
+/// loaded (`launchctl kickstart -k`), for `beagle update`. `Ok(false)`
+/// when it isn't installed or loaded.
+pub fn restart_if_loaded() -> Result<bool, String> {
+    macos_only()?;
+    if !plist_path()?.is_file() {
+        return Ok(false);
+    }
+    let target = target()?;
+    if !tool("launchctl", &["print", &target])?.status.success() {
+        return Ok(false);
+    }
+    let out = tool("launchctl", &["kickstart", "-k", &target])?;
+    if out.status.success() {
+        Ok(true)
+    } else {
+        Err(format!(
+            "`launchctl kickstart -k {target}` failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
+}
+
 /// One line on what launchd says, plus the watcher's last heartbeat.
 pub fn status(state: &StateDir) -> Result<String, String> {
     macos_only()?;

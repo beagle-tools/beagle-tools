@@ -278,6 +278,13 @@ fn restart_services() {
             println!("  `beagle serve` not restarted ({e}); it restarts itself within a minute");
         }
     }
+    match crew::watch::service::restart_if_loaded() {
+        Ok(true) => println!("  restarted crew's watcher on the new binary"),
+        Ok(false) => {}
+        Err(e) => {
+            println!("  crew's watcher not restarted ({e}); it restarts itself within a minute");
+        }
+    }
 }
 
 fn brew_upgrade() -> Result<(), String> {

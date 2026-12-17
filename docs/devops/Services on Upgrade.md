@@ -47,6 +47,7 @@ restarts each service that is loaded:
 | agentd (`beagle agent daemon`) | `com.agentd.daemon` | `restart_daemon_if_loaded` in the agent crate |
 | rca agent (`beagle rca agentd`) | `com.beagle.agentd` | `launchctl` restart if loaded (systemd `--user` on Linux) |
 | `beagle serve` (macOS only) | `com.beagle.serve` | `launchctl kickstart -k` if loaded |
+| crew's watcher (`beagle crew watch`, macOS only) | `com.beagle.crew.watch` | `launchctl kickstart -k` if loaded |
 
 Failures are printed and never fail the update; the second mechanism
 covers them.
@@ -64,6 +65,8 @@ started as (resolved path, size, modification time) and compares it every
    no  --> the binary changed
             |
             +-- beagle serve ---> exit 75; launchd KeepAlive starts the new one
+            +-- crew watcher ---> exit 75; launchd KeepAlive starts the new one,
+            |                     which tells the manager once that sessions need --fresh
             +-- rca agentd -----> between ticks: exit 75; launchd restarts it
             +-- agentd ---------> between ticks:
                                    under launchd: hand off to a tmux session
