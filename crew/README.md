@@ -503,6 +503,13 @@ running and a manager started by crew 0.45 or later (`beagle crew manager
 --fresh` after an upgrade); leads need `beagle crew lead <project>
 --fresh` to know relayed answers.
 
+A lead's permission prompt (its Claude Code asking to run something)
+comes the same way: `[crew] needs you [m4p7]: alpha's lead asks
+permission: Bash command · git push origin main`. Answer `m4p7 yes` or
+`m4p7 no`; crew presses Enter on "1. Yes" (allow once, never "don't ask
+again") or Escape in that lead's pane, only if the very same prompt is
+still on screen, and tells the manager what happened.
+
 Not in a manager window? The [`/crew` skill](../skills/crew/SKILL.md) turns
 any Claude Code chat into one for the conversation. `beagle setup`
 installs it user-wide (step `crew-skills`, below).

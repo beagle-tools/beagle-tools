@@ -12,11 +12,16 @@
 //! ```
 //!
 //! A code is a hash of its block, so it needs no storage, dies when the
-//! block ends, and a new block on the same task gets a new one.
+//! block ends, and a new block on the same task gets a new one. A lead's
+//! permission prompt gets a code too (`dialogs`), answered `<code> yes|no`
+//! and pressed only on that same prompt (`press`).
 
 pub mod cli;
+pub mod dialog;
+pub mod dialogs;
 pub mod hook;
 pub mod ledger;
+pub mod press;
 pub mod send;
 pub mod transcript;
 

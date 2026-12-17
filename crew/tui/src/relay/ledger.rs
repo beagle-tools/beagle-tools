@@ -57,6 +57,11 @@ pub struct Entry {
     /// The code it starts with, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// The code names a lead's permission prompt (`relay::dialogs`), not
+    /// a block: `task` is `None`, `blocked_at` is when the prompt was first
+    /// seen, and `answer` is `yes` or `no`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dialog: bool,
     /// The block's project, for a live code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,

@@ -11,6 +11,7 @@
 //! other spools (Hooks::tools) ──▶ Hooks::on_event          (sandbox: a worker stopped)
 //! every 10 s   leads that should be running ──▶ recover (resume under the cap)
 //!              ──▶ Hooks::on_live                          (sandbox: poll running workers)
+//!              ──▶ relay::dialogs: a lead's permission prompt ──▶ manager, with a code
 //! scout `blocked` (a lead's project) ──▶ needs_you: one `[crew] needs you`
 //!     line typed into the manager's pane (once per block; held while the
 //!     user is typing there; retried every live check)
@@ -210,6 +211,8 @@ pub struct Watcher<H: Hooks> {
     relay: (Option<LogMark>, Option<i64>),
     /// Done, waiting and idle leads to tell the manager about.
     reports: reports::Reports,
+    /// Leads' permission prompts (`relay::dialogs`).
+    dialogs: crate::relay::dialogs::Dialogs,
 }
 
 /// A log file's size and modification time: it changed when either did.
@@ -244,6 +247,7 @@ impl<H: Hooks> Watcher<H> {
             needs_you: needs_you::NeedsYou::default(),
             relay: (None, None),
             reports: reports::Reports::default(),
+            dialogs: crate::relay::dialogs::Dialogs::default(),
         }
     }
 
@@ -337,6 +341,7 @@ impl<H: Hooks> Watcher<H> {
             if let Ok(rows) = crew.scout.list() {
                 log.extend(self.reports.check(crew, &rows, &leads, now));
             }
+            log.extend(self.dialogs.check(crew, &leads, now));
             log.extend(self.hooks.on_live(crew));
         }
         if now >= self.next_sweep {
