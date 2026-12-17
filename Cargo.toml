@@ -98,6 +98,8 @@ thiserror = "2"
 time = { version = "0.3", features = ["formatting", "macros", "parsing", "serde-well-known"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "sync", "io-util", "time", "fs"] }
 toml = "0.8"
+# Edits a TOML file keeping its comments and layout (`beagle crew project`).
+toml_edit = "0.22"
 tracing = "0.1"
 unicode-width = "0.2"
 uuid = { version = "1", features = ["v4"] }

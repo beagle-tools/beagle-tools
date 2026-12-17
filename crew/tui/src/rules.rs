@@ -152,6 +152,8 @@ pub const LEAD_DENY: &[&str] = &[
     "Bash(beagle crew start:*)",
     "Bash(beagle crew lead:*)",
     "Bash(beagle crew manager:*)",
+    // Changing crew.toml's projects is the manager's or the user's.
+    "Bash(beagle crew project:*)",
     // A question goes to the user as a scout block, which reaches them
     // through the manager; a dialog in the lead's own pane reaches no one.
     "AskUserQuestion",

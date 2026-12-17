@@ -40,6 +40,7 @@ pub(crate) fn authorize(
         | Command::Rules(crate::repo_rules::cli::Args { config, .. })
         | Command::WatchInstall { config }
         | Command::Setup(crate::setup::Args { config, .. })
+        | Command::Project(crate::project_cli::Args { config, .. })
         | Command::Watch { config } => config.is_some(),
         _ => false,
     };

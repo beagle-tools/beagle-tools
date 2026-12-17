@@ -23,10 +23,11 @@ fn a_lead_gets_the_built_in_denies_and_its_config() {
         Path::new(PATH),
         Some(Path::new("/st/crew")),
     );
-    for rule in BASE_DENY
-        .iter()
-        .chain([&GH_MERGE_DENY, &"Bash(beagle crew start:*)"])
-    {
+    for rule in BASE_DENY.iter().chain([
+        &GH_MERGE_DENY,
+        &"Bash(beagle crew start:*)",
+        &"Bash(beagle crew project:*)",
+    ]) {
         assert!(r.deny.iter().any(|d| d == rule), "{rule}");
     }
     // Config denies come after the built-ins; the loaded file is denied too.
@@ -108,6 +109,8 @@ fn the_manager_edits_nothing_but_may_start_leads() {
         assert!(r.deny.iter().any(|d| d == rule), "{rule}");
     }
     assert!(!r.deny.iter().any(|d| d == "Bash(beagle crew start:*)"));
+    // The manager adds and changes projects through crew; a lead may not.
+    assert!(!r.deny.iter().any(|d| d == "Bash(beagle crew project:*)"));
     assert!(r.allow.contains(&"Bash(beagle crew:*)".to_owned()));
     // The lead's config deny is not the manager's.
     assert!(!r.deny.iter().any(|d| d.contains("terraform")));

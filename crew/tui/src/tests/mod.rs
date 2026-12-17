@@ -25,6 +25,8 @@ mod names;
 mod needs_you;
 mod pinned;
 mod pr_state;
+mod project_cli;
+mod project_cli_parse;
 mod prompts;
 mod prompts_merge_loop;
 mod prompts_no_commands;

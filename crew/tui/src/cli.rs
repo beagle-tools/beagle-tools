@@ -127,6 +127,9 @@ pub(crate) enum Command {
     /// `gh <pr view|…> [--repo R] <args…>`: a gh read as the repo's login
     /// (`ghread/`).
     GhRead(crate::ghread::Args),
+    /// `project add|set|unset|show …`: `[projects.<slug>]` in crew.toml
+    /// (`project_cli/`).
+    Project(crate::project_cli::Args),
 }
 
 /// Parses the arguments after `crew`.
@@ -168,6 +171,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["skill", ..] => crate::skill::parse(&args[1..]),
         [verb @ ("hook" | "relay"), ..] => crate::relay::cli::parse(verb, &args[1..]),
         ["gh", ..] => crate::ghapi::cli::parse(&args[1..]),
+        ["project", ..] => crate::project_cli::parse(&args[1..]),
         ["watch", "uninstall"] => Ok(Command::WatchUninstall),
         ["watch", "status"] => Ok(Command::WatchStatus),
         ["watch", "install", ..] => Ok(Command::WatchInstall {

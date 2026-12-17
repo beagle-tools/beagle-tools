@@ -24,6 +24,7 @@
 //! skill install|status ──▶ skill (the embedded skills/crew → ~/.claude/skills/crew)
 //! gh api ──▶ ghapi (allowlist, own repo, the repo's login) ──▶ gh api, audited
 //! gh pr view|… ──▶ ghread (read commands, any repo, the repo's login) ──▶ gh, audited
+//! project add|set|unset|show ──▶ project_cli (checked, crew.toml loaded first, audited)
 //! ```
 
 pub mod audit;
@@ -40,6 +41,7 @@ mod killswitch_cli;
 pub mod lead;
 pub mod names;
 pub mod ports;
+mod project_cli;
 pub mod prompts;
 pub mod relay;
 pub mod repo_rules;
@@ -170,6 +172,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Command::Relay(r) => relay_cmd(r, &mut out, &mut err),
         Command::GhApi(a) => ghapi::cli::run(&a, &mut out, &mut err),
         Command::GhRead(a) => ghread::run_cli(&a, &mut out, &mut err),
+        Command::Project(a) => project_cli::run(a, &mut out, &mut err),
     }
 }
 

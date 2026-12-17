@@ -184,8 +184,8 @@ const MANAGER_RULES: &[&str] = &[
     "those are the user's, and crew\n  refuses them from you",
     // Working copies.
     "**A new project starts from a repo.**",
-    "`repo = \"<owner>/<name>\"`",
-    "clones it into crew's work\n  root",
+    "`beagle crew project add <slug>\n  --repo <owner>/<name>`",
+    "clones it into crew's work root",
     "**Never create folders in the user's repo directories**",
     "**Report stray copies, never touch them.**",
     // Telling the user as soon as they are needed.
