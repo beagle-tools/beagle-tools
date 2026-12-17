@@ -6,7 +6,7 @@
 //! credential helpers): it never writes an identity into a clone. It never
 //! overwrites a folder, and a failed clone leaves nothing behind.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -95,6 +95,19 @@ pub enum Ensured {
 /// isn't. The clone is made next to `dest` and renamed into place, so a
 /// failed one leaves nothing behind.
 pub fn ensure_clone(repo: &str, dest: &Path) -> Result<Ensured, String> {
+    ensure_clone_as(repo, dest, None)
+}
+
+/// [`ensure_clone`], cloning as `login` (a GitHub login and its `gh`) when
+/// given: git runs under crew's token script, so gh's credential helper
+/// answers with that login's token instead of gh's active account (a repo
+/// in another org is "not found" to the wrong one). The token never
+/// passes through crew.
+pub fn ensure_clone_as(
+    repo: &str,
+    dest: &Path,
+    login: Option<(String, PathBuf)>,
+) -> Result<Ensured, String> {
     let url = clone_url(repo).ok_or_else(|| {
         format!("`{repo}` is not <owner>/<name> or a git URL; fix its repo in crew.toml")
     })?;
@@ -117,7 +130,7 @@ pub fn ensure_clone(repo: &str, dest: &Path) -> Result<Ensured, String> {
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let tmp = parent.join(format!(".{name}.cloning-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
-    let result = clone_into(&url, &tmp).and_then(|()| {
+    let result = clone_into(&url, &tmp, login).and_then(|()| {
         exclude_worktrees(&tmp);
         std::fs::rename(&tmp, dest).map_err(|e| format!("move into {}: {e}", dest.display()))
     });
@@ -128,9 +141,10 @@ pub fn ensure_clone(repo: &str, dest: &Path) -> Result<Ensured, String> {
     Ok(Ensured::Cloned(url))
 }
 
-fn clone_into(url: &str, tmp: &Path) -> Result<(), String> {
-    let mut cmd = git();
-    cmd.args(["clone", "--quiet", "--"]).arg(url).arg(tmp);
+fn clone_into(url: &str, tmp: &Path, login: Option<(String, PathBuf)>) -> Result<(), String> {
+    let argv = clone_argv(url, tmp, login);
+    let mut cmd = Command::new(&argv[0]);
+    cmd.args(&argv[1..]).env("GIT_TERMINAL_PROMPT", "0");
     let out = beagle_utils::process::output_with_timeout(&mut cmd, CLONE_TIMEOUT)
         .map_err(|e| format!("git: {e}"))?;
     if out.status.success() {
@@ -138,6 +152,29 @@ fn clone_into(url: &str, tmp: &Path) -> Result<(), String> {
     } else {
         Err(last_line(&out.stderr))
     }
+}
+
+/// The command that clones `url` into `tmp`: plain `git clone`, or with
+/// `login`, a clone whose own config asks gh for that login's token (so
+/// git in it acts as `login` from then on), run under crew's token
+/// script for that login.
+pub fn clone_argv(url: &str, tmp: &Path, login: Option<(String, PathBuf)>) -> Vec<String> {
+    let mut argv = ["git", "clone", "--quiet"].map(str::to_owned).to_vec();
+    if let Some((user, gh)) = &login {
+        use crate::lead::gh_user::{credential_helper, CREDENTIAL_KEY};
+        // Kept in the clone's own config (and used for this clone): an
+        // empty value drops the user's other github.com helpers.
+        argv.extend([
+            "--config".to_owned(),
+            format!("{CREDENTIAL_KEY}="),
+            "--config".to_owned(),
+            format!("{CREDENTIAL_KEY}={}", credential_helper(gh, user)),
+        ]);
+    }
+    argv.push("--".to_owned());
+    argv.push(url.to_owned());
+    argv.push(tmp.display().to_string());
+    crate::lead::gh_user::with_token(argv, login)
 }
 
 /// Adds `.claude/worktrees/` to the clone's `.git/info/exclude` unless the
