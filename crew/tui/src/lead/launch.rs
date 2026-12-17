@@ -13,6 +13,7 @@ use super::window::{trust_message, WaitError, Waiting};
 use super::{Crew, Report};
 use crate::names;
 use crate::ports::{ScoutProject, WindowSpec};
+use crate::relay::hook;
 use crate::rules::tool_rules_for;
 use crate::state::{ClaudeBin, LeadRecord, LeadState, Restart, RexIds};
 
@@ -325,6 +326,10 @@ impl Crew<'_> {
             Some(self.state.root()),
         );
         argv.extend(crate::rules::pin(rules, &self.beagle()).args());
+        if seat == Seat::Manager {
+            // What the user types reaches crew before the model (relay/).
+            argv.extend(["--settings".to_owned(), hook::settings_json(&self.beagle())]);
+        }
         let argv = super::gh_user::with_token(argv, token);
         let mut spec = WindowSpec {
             session: String::new(),

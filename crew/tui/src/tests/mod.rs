@@ -19,6 +19,7 @@ mod names;
 mod needs_you;
 mod pinned;
 mod prompts;
+mod relay;
 mod repo_identity;
 mod repo_rules;
 mod repo_rules_launch;
