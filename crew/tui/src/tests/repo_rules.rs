@@ -27,6 +27,7 @@ pub(super) fn rule(pattern: &str, merge: Merge, admin: bool) -> RuleFile {
         merge,
         admin,
         identity: None,
+        docs: None,
         body: "- Squash merge.".to_owned(),
     }
 }
