@@ -93,6 +93,13 @@ beagle crew — one manager chat, a lead per scout project, and workers.
                   run list|issue view|issue list|repo view> [--repo R] [args…]
       run by a lead or the manager: a gh read of any repo R (a lead's own
       without --repo), run as R's gh_user. `gh --help` lists what is refused
+  beagle crew project add <slug> [--repo OWNER/NAME] [--dir PATH] [--brains a,b]
+  beagle crew project set <slug> <repo|dir|brains> <value> | unset <slug> <key>
+  beagle crew project show [<slug>]
+      run by you or the manager (never a lead): add or change a project's
+      [projects.<slug>] in crew.toml, checked as `config check` does before
+      anything is written; comments and layout kept, every change audited.
+      merge_on_green, roles, tool rules and limits stay yours to edit
   beagle crew worker run <plan.md> [--task NN] | resume <id> [--plan P]
       run by a lead: a sandboxed worker on its task (`beagle sandbox run
       --detach`, model from [roles.sandbox_worker]), or resume its own
@@ -105,7 +112,7 @@ beagle crew — one manager chat, a lead per scout project, and workers.
 crew.toml sets each role's runner, model and effort ([roles.manager],
 [roles.lead], [roles.worker], [roles.sandbox_worker]), the brains
 ([[brains]]), project folders ([projects.<slug>]), and the limits. Crew
-never writes it. State: ~/.local/state/beagle/crew ($BEAGLE_CREW_STATE);
+writes only a project's repo, dir and brains, through `project`. State: ~/.local/state/beagle/crew ($BEAGLE_CREW_STATE);
 a STOP file there (`stop --all`) refuses every start and resume until
 `beagle crew unstop`. Limits crew enforces itself: [limits] max_leads on
 every start and resume, [leads] max_restarts_per_day on automatic ones,

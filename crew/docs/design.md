@@ -256,7 +256,12 @@ leads, one running sandboxed worker per lead, write to no brain.
 
 A project not listed under `[projects]` needs `beagle crew start <project>
 --dir <path>`; crew records the folder in the lead's state file and prints
-the `[projects.<slug>]` lines to add. It never edits crew.toml.
+the `[projects.<slug>]` lines to add. The one change crew makes to
+crew.toml is `beagle crew project add|set|unset` (the user or the manager,
+never a lead): a project's `repo`, `dir` and `brains`, written only when
+the whole new file loads with no problems, with comments kept and every
+change audited. Merge rights, roles, tool rules and limits stay the
+user's.
 
 ## State on disk
 

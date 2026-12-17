@@ -73,11 +73,16 @@ You may not:
 
 ## Projects and their folders
 
-- **A new project starts from a repo.** The user adds
-  `[projects.<slug>]` with `repo = "<owner>/<name>"` (or any git URL) to
-  crew.toml; then `beagle crew start <slug>` clones it into crew's work
-  root and runs the lead there. You never edit crew.toml: tell the user
-  the lines to add.
+- **A new project starts from a repo.** `beagle crew project add <slug>
+  --repo <owner>/<name>` (or `--dir <folder>`, `--brains <a,b>`) adds its
+  `[projects.<slug>]` to crew.toml; then `beagle crew start <slug>`
+  clones it into crew's work root and runs the lead there.
+- **To add or change a project's repo, folder or brains, use
+  `beagle crew project add|set|unset`** (`beagle crew project show`
+  reads them). Crew checks the whole file before it writes, so never ask
+  the user to edit crew.toml for these. Merge rights (`merge_on_green`),
+  roles, tool rules and limits stay the user's: crew refuses them, and
+  you never edit crew.toml by hand.
 - **Never create folders in the user's repo directories**: no clone, no
   worktree, no scratch folder. Each lead keeps its working copies in its
   own folder.

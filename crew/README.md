@@ -106,9 +106,11 @@ The sections below are the same steps by hand, and what each one means.
 
 ### 2. Write crew.toml
 
-`~/.config/beagle/crew.toml` is yours: crew reads it and never changes it
-(`beagle crew setup` writes a starter one only when there is none, after
-asking).
+`~/.config/beagle/crew.toml` is yours: crew reads it and changes only one
+thing in it, a project's `repo`, `dir` and `brains`, through `beagle crew
+project add|set|unset` (run by you or the manager, never a lead; see
+[Projects](#projects-beagle-crew-project)). `beagle crew setup` writes a
+starter one only when there is none, after asking.
 It is the only place models, folders and brain paths live. Unknown keys
 are errors; anything you leave out takes a safe default.
 
@@ -215,7 +217,8 @@ Things to know:
   task worktrees there never show as untracked files.
 - `runner` (in each `[roles.*]`) can only be `claude` today, the default.
 - A project not under `[projects]` needs `beagle crew start <project>
-  --dir <path>`; crew prints the `[projects.<slug>]` lines to add.
+  --dir <path>`; crew prints the `[projects.<slug>]` lines to add. Or add
+  it first: `beagle crew project add <slug> --repo <owner>/<name>`.
 - `auto_resume = false` is the same as `[]`. `agent_blocked`, `budget` and
   `timeout` can't be listed: a plain resume can't answer a question or
   raise a Budget.
@@ -647,8 +650,33 @@ beagle crew brain ls --brain <name> [--query <words>]    # run by a lead: its br
 beagle crew brain show --brain <name> <note>             # run by a lead: one note and its sha256
 beagle crew gh api [--repo OWNER/REPO] <gh api args…>    # a lead or the manager: an allowlisted `gh api` call (`gh api --help`)
 beagle crew gh <pr view|pr checks|…> [--repo OWNER/REPO] [args…]  # a lead or the manager: a gh read, as the repo's gh_user (`gh --help`)
+beagle crew project add|set|unset|show …                # you or the manager: a project's repo, dir and brains (below)
 beagle crew version
 ```
+
+#### Projects: `beagle crew project`
+
+```sh
+beagle crew project add <slug> [--repo OWNER/NAME] [--dir PATH] [--brains a,b]
+beagle crew project set <slug> <repo|dir|brains> <value>   # brains: a comma list; "" clears it
+beagle crew project unset <slug> <repo|dir|brains>
+beagle crew project show [<slug>]
+```
+
+The manager adds a project for you (and changes its repo, folder or
+brains) with these, so you never hand-edit crew.toml for a new project.
+`add` needs `--repo` or `--dir` and refuses a slug already there. Crew
+checks the slug, the repo's shape, that `dir` is absolute (or `~/…`) and
+that every brain is a `[[brains]]` name; then it writes the whole new file
+beside crew.toml, loads it as `config check` would, and renames it over
+crew.toml only when it has no problems (otherwise it prints every problem
+and changes nothing). It edits only that project's table: comments,
+order and formatting stay, as do the file's mode and a symlink to it.
+Each change (and each refusal) is audited as `config.project` with the
+slug, action, key and value. `merge_on_green`, roles, tool rules and
+limits are yours alone: crew refuses those keys. Leads may not run it
+(it is in their deny rules, and crew refuses a lead, the watcher and a
+sweep), and `--config` is yours alone, as everywhere.
 
 `sweep` retires leads of closed projects (and cleans their clones, see
 above; a kept worktree is reported again until it can go), resumes crashed
@@ -925,7 +953,8 @@ writes (a lead, a brain in its project's list). Audited `brain.read`
   watcher's sweep),
   `sigterm.skipped`,
   `sweep.stale_presence`, `sweep.orphan|unknown_session|unknown_window`
-  (sweeps run by hand), `config.invalid`. The actor is attribution, not
+  (sweeps run by hand), `config.invalid`, `config.project` (`{slug,
+  action, key, value}`; `problems` when refused). The actor is attribution, not
   authentication.
 
 ### Code
@@ -935,6 +964,7 @@ writes (a lead, a brain in its project's list). Audited `brain.read`
 | `tui/src/cli.rs` | Argument parsing (pure) |
 | `tui/src/authority.rs` | Who is asking, and what each caller may run |
 | `tui/src/config/` | crew.toml types, defaults, `load`, and validation (`check.rs`) |
+| `tui/src/project_cli/` | `beagle crew project add|set|unset|show`: parsing (`mod.rs`), the in-place edit of `[projects.<slug>]`, checked and audited (`edit.rs`) |
 | `tui/src/workdir.rs` | `[projects.X] repo` as a clone URL, the clone into the work root, and whether a folder is a repo's clone |
 | `tui/src/worktrees.rs`, `tui/src/lead/cleanup.rs` | Cleaning a retired lead's clone: which worktrees have nothing to lose, removing them, and when the clone itself may go |
 | `tui/src/rules.rs` | A session's tool rules, and their twins for crew's own `beagle` (`pin`) |
