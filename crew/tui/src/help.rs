@@ -82,6 +82,13 @@ beagle crew — one manager chat, a lead per scout project, and workers.
   beagle crew brain ls --brain <name> [--query Q] | show --brain <name> <note>
       run by a lead: a brain its project may write, from crew's fetched
       copy: notes and hubs (or the ones matching Q), or one note's text
+  beagle crew gh api [--repo OWNER/REPO] <gh api arguments…>
+      run by a lead or the manager instead of `gh api` (denied to crew
+      sessions): crew checks the call against a short list (GraphQL
+      queries; resolving, unresolving or replying to a review thread; GET
+      repos/<repo>/…; replying to or reacting to a PR review comment), in
+      the session's own repo (a lead's origin, else --repo: a lead's
+      repo), and runs it as that repo's gh_user. `gh api --help` lists it
   beagle crew worker run <plan.md> [--task NN] | resume <id> [--plan P]
       run by a lead: a sandboxed worker on its task (`beagle sandbox run
       --detach`, model from [roles.sandbox_worker]), or resume its own

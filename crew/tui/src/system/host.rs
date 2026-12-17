@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::run;
-use crate::ports::{Host, Presence, SandboxRun, SandboxStarted};
+use crate::ports::{GhRun, Host, Presence, SandboxRun, SandboxStarted};
 
 /// The real machine.
 #[derive(Debug, Clone, Default)]
@@ -390,5 +390,9 @@ impl Host for RealHost {
 
     fn gh_path(&self) -> Option<PathBuf> {
         super::gh::path()
+    }
+
+    fn run_gh(&self, argv: &[String], capture: bool) -> Result<GhRun, String> {
+        super::gh::run(argv, capture)
     }
 }

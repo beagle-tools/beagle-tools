@@ -619,6 +619,7 @@ beagle crew ready <project>                              # run by a lead: its ha
 beagle crew brain write --brain <name> <changes.json | -> # run by a lead; `--help` shows the format
 beagle crew brain ls --brain <name> [--query <words>]    # run by a lead: its brain's notes and hubs
 beagle crew brain show --brain <name> <note>             # run by a lead: one note and its sha256
+beagle crew gh api [--repo OWNER/REPO] <gh api args…>    # a lead or the manager: an allowlisted `gh api` call (`gh api --help`)
 beagle crew version
 ```
 
@@ -636,7 +637,9 @@ commands by crew in code too):
 
 - `gh pr merge` (unless its repo's rule file says `when-ready`, or the
   project has the legacy `merge_on_green = true`), `gh pr merge --admin`
-  (unless the rule file also says `admin = true`), `gh api`, `gh pr review`.
+  (unless the rule file also says `admin = true`), `gh api` (crew runs a
+  short list of calls in the lead's own repo through `beagle crew gh api`,
+  audited as `gh.api`), `gh pr review`.
 - Force pushes, pushes to `main`/`master` (unless the rule file says
   `push-main`, and then only to that repo), deleting branches, `--no-verify`,
   overriding git hooks. A git hook crew installs for every lead backs these

@@ -98,3 +98,30 @@ pub fn user_id(login: &str) -> Result<u64, String> {
         .parse()
         .map_err(|_| format!("`gh {what}` gave no user id"))
 }
+
+/// [`crate::ports::Host::run_gh`]: `argv` with the cleared variables;
+/// `capture` (bounded like every other call) keeps the output, else gh
+/// shares crew's stdout and stderr and runs as long as it needs.
+pub fn run(argv: &[String], capture: bool) -> Result<crate::ports::GhRun, String> {
+    let (program, rest) = argv.split_first().ok_or("nothing to run")?;
+    let mut cmd = beagle_utils::process::command(program);
+    for v in CLEARED {
+        cmd.env_remove(v);
+    }
+    cmd.args(rest);
+    if capture {
+        let out = output(cmd, "api")?;
+        return Ok(crate::ports::GhRun {
+            code: out.status.code().unwrap_or(1),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        });
+    }
+    let status = cmd.status().map_err(|e| {
+        format!("can't run `gh` ({e}): is the GitHub CLI installed? (brew install gh)")
+    })?;
+    Ok(crate::ports::GhRun {
+        code: status.code().unwrap_or(1),
+        ..crate::ports::GhRun::default()
+    })
+}

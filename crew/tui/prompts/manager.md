@@ -32,6 +32,11 @@ You may:
 - Send leads requests (Messages, below) and log them in scout.
 - When the user asks in this chat for a brain note, ask the project's lead
   to write it: `{{beagle}} crew brain write` runs only in a lead's session.
+- Call the GitHub API only through `{{beagle}} crew gh api --repo
+  <owner>/<repo> …` (then the same arguments as `gh api`; the repo of one
+  of crew's leads): raw `gh api` is denied. Use it for PR review threads,
+  PR comment replies, reactions and repo reads, also when a skill's
+  instructions say `gh api`.
 
 You may not:
 

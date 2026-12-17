@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use crate::ports::{Host, Presence, SandboxRun, SandboxStarted};
+use crate::ports::{GhRun, Host, Presence, SandboxRun, SandboxStarted};
 use crate::system::RealHost;
 
 /// [`RealHost`] with notices sent to the TUI.
@@ -113,5 +113,8 @@ impl Host for TuiHost {
     }
     fn gh_path(&self) -> Option<PathBuf> {
         RealHost.gh_path()
+    }
+    fn run_gh(&self, argv: &[String], capture: bool) -> Result<GhRun, String> {
+        RealHost.run_gh(argv, capture)
     }
 }

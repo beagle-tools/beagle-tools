@@ -189,6 +189,22 @@ pub trait Host {
     fn gh_user_id(&self, login: &str) -> Result<u64, String>;
     /// The `gh` (absolute) a lead's window gets its token from.
     fn gh_path(&self) -> Option<PathBuf>;
+    /// Runs `argv` (`gh api …`, or the token script around it) with
+    /// `GH_TOKEN`, `GITHUB_TOKEN` and `GH_HOST` cleared: `capture` keeps
+    /// its output for crew, else it goes straight to crew's own stdout and
+    /// stderr (`beagle crew gh api`).
+    fn run_gh(&self, argv: &[String], capture: bool) -> Result<GhRun, String>;
+}
+
+/// How a [`Host::run_gh`] call ended.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GhRun {
+    /// Its exit code (1 when a signal ended it).
+    pub code: i32,
+    /// Its stdout, when captured.
+    pub stdout: String,
+    /// Its stderr, when captured.
+    pub stderr: String,
 }
 
 /// A sandbox run `beagle sandbox run` started.
