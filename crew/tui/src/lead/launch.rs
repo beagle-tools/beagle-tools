@@ -113,7 +113,7 @@ impl Crew<'_> {
         // Untrusted: the user gets Claude Code's own prompt in their
         // terminal, else (the manager's chat) in the window; nobody else
         // can answer it.
-        if !self.host.folder_trusted(&real) {
+        if !self.host.folder_trusted(&real) && !self.trust_own_folder(&real, project) {
             if !self.waits_for_trust() {
                 return Err(trust_message(&real, &again_command(project)));
             }
@@ -235,7 +235,9 @@ impl Crew<'_> {
                 ));
             }
         }
-        if !self.waits_for_trust() && !self.host.folder_trusted(&rec.dir) {
+        let trusted =
+            self.host.folder_trusted(&rec.dir) || self.trust_own_folder(&rec.dir, &rec.project);
+        if !self.waits_for_trust() && !trusted {
             // A resume never waits for the user: it reports, and stays
             // stopped until they run the command.
             rec.state = LeadState::Stopped;
@@ -243,7 +245,7 @@ impl Crew<'_> {
             self.save(rec)?;
             return Err(trust_message(&rec.dir, &again_command(&rec.project)));
         }
-        if !self.host.folder_trusted(&rec.dir) {
+        if !trusted {
             if let Err(e) = self.trust_first(&rec.dir, &rec.project) {
                 rec.state = LeadState::Stopped;
                 rec.pid = None;

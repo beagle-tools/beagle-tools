@@ -1148,7 +1148,7 @@ These feed the drills in task 15. Each must end in the "safe state".
 | Manager closed | Nothing needs it | Leads keep working; blocks still push; `beagle crew manager` resumes it (a new session if it was closed before its first message) | Work continues |
 | Lead `/exit` by hand | Presence file gone and `/exit` is its last prompt | Marked `stopped`, never resumed by itself | Lead stopped; `beagle crew lead` resumes it |
 | Invalid crew.toml | Every command validates first | Refuse to act, print errors; running leads untouched | No new actions |
-| Trust prompt on a new folder | Trust flag check before start | Refuse with instructions | No lead started |
+| Trust prompt on a new folder | Trust flag check before start | Crew's own clone under the work root: crew marks it trusted (D4); any other folder: refuse with instructions | Lead started, or no lead started |
 | Unknown model name | Transcript model differs from request | Warn and audit; the user fixes crew.toml and runs `lead` to resume with it | Lead running on the fallback, flagged |
 | Session name taken by a non-crew session | Registry scan | Refuse with the other session's pid and folder | No lead started |
 | Brain push conflict | Push rejected | Backoff, re-apply, retry; give-up → outbox | Write lands later or blocks the task |

@@ -80,6 +80,15 @@ impl Host for FakeHost<'_> {
         !self.0.borrow().untrusted
     }
 
+    fn trust_folder(&self, real_dir: &Path) -> Result<(), String> {
+        let mut w = self.0.borrow_mut();
+        w.trusted_by_crew.push(real_dir.to_path_buf());
+        if !w.trust_write_lost {
+            w.untrusted = false;
+        }
+        Ok(())
+    }
+
     fn beagle_bin(&self) -> Option<PathBuf> {
         self.0.borrow().beagle_bin.clone()
     }
