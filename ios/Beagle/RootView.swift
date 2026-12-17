@@ -55,8 +55,20 @@ struct RootView: View {
     .onOpenURL(perform: open)
     .onChange(of: links.pending, initial: true) {
       guard let url = links.pending else { return }
+      let machine = links.machine
       links.pending = nil
-      open(url)
+      links.machine = nil
+      // A push from another paired Mac: show that Mac, then open its link once the switch (which
+      // empties the stack) and its tool list are in.
+      if let machine, let mac = pairing.mac(machine: machine), mac.id != pairing.selectedID {
+        pairing.select(mac.id)
+        Task {
+          await features.refresh()
+          route(url)
+        }
+      } else {
+        open(url)
+      }
     }
     // Which machine each Mac is, once per launch (fills in Macs paired before serve said so).
     .task { await pairing.refreshMachines() }

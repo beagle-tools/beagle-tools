@@ -10,17 +10,26 @@ public struct DeviceRegistration: Codable, Equatable, Sendable {
   public var topic: String
   /// The phone's name, shown nowhere but the Mac's device list.
   public var name: String
+  /// Your name for the Mac, which it puts in each push (`beagle.machine.label`).
+  ///
+  /// Nil leaves it out. Only a Mac whose `/v1/version` has `machine` accepts it
+  /// (docs/multi-mac.md).
+  public var macLabel: String?
 
   /// A registration with every field.
-  public init(apnsToken: String, environment: String, topic: String, name: String) {
+  public init(
+    apnsToken: String, environment: String, topic: String, name: String, macLabel: String? = nil
+  ) {
     self.apnsToken = apnsToken
     self.environment = environment
     self.topic = topic
     self.name = name
+    self.macLabel = macLabel
   }
 
   enum CodingKeys: String, CodingKey {
     case apnsToken = "apns_token"
+    case macLabel = "mac_label"
     case environment, topic, name
   }
 }

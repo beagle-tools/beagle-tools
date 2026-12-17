@@ -87,9 +87,10 @@ final class NotificationsTests: XCTestCase {
   /// Taps a real notification banner carrying `link` (`-demo-notification`), with the app in the
   /// background, as a push from the Mac arrives.
   @MainActor
-  private func tapNotification(_ link: String) -> XCUIApplication {
+  private func tapNotification(_ link: String, from machine: String? = nil) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-demo-server", "-demo-notification", link]
+    if let machine { app.launchArguments += ["-demo-machine", machine] }
     app.launch()
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     // The system asks for permission the first time only.
@@ -125,5 +126,17 @@ final class NotificationsTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Rate-limit the public API"].waitForExistence(timeout: 10))
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(app.navigationBars["Scout"].waitForExistence(timeout: 5))
+  }
+
+  @MainActor
+  func testANotificationFromAnotherMacShowsThatMac() {
+    let app = tapNotification("beagle://scout/projects/rate-limit-the-api", from: "demo-laptop")
+
+    XCTAssertTrue(app.navigationBars["Rate-limit the public API"].waitForExistence(timeout: 10))
+    app.navigationBars.buttons.firstMatch.tap()
+    app.navigationBars.buttons.firstMatch.tap()
+    let menu = app.buttons["home.machine"]
+    XCTAssertTrue(menu.waitForExistence(timeout: 5))
+    XCTAssertTrue(menu.label.contains("Laptop"), menu.label)
   }
 }

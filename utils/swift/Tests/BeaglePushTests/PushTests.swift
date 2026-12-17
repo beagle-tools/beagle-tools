@@ -202,6 +202,41 @@ struct PushTests {
     #expect(Array(push.states.keys) == ["preview-0"])
   }
 
+  @Test func aMacThatSaysWhichMachineItIsGetsYourNameForIt() async throws {
+    authorizer.current = .authorized
+    let version =
+      #"{"beagle":"1.0.0","api":1,"tools":["scout"],"machine":{"id":"m-1","host":"Studio"}}"#
+    stub.route { [seen] request in
+      switch request.url?.path() {
+      case "/v1/health": return .init(status: 200, body: Data(#"{"ok":true}"#.utf8))
+      case "/v1/version": return .init(status: 200, body: Data(version.utf8))
+      default:
+        seen.add(request)
+        return .init(status: 200, body: document)
+      }
+    }
+    let suite = "dev.beagletools.tests.push.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let pairing = Pairing(
+      tool: "scout", secrets: MemorySecretStore(), defaults: defaults, session: stub.session)
+    try await pairing.pair(
+      try PairingLink(server: stub.server.absoluteString, token: StubServer.token))
+    let push = Push(
+      pairing: pairing, secrets: MemorySecretStore(), authorizer: authorizer,
+      environment: "development", topic: "dev.beagletools.beagle", name: "iPhone")
+    await push.start()
+    await push.didRegister(deviceToken: Data([1, 2, 3]))
+    var sent = try JSONSerialization.jsonObject(with: seen.lastBody) as? [String: String]
+    #expect(sent?["mac_label"] == nil)
+
+    let mac = try #require(pairing.selected)
+    pairing.rename(mac.id, to: "Desk")
+    await push.sync()
+    sent = try JSONSerialization.jsonObject(with: seen.lastBody) as? [String: String]
+    #expect(sent?["mac_label"] == "Desk")
+  }
+
   @Test func theInstallIDIsMadeOnceAndKept() {
     let secrets = MemorySecretStore()
     let first = InstallID.load(from: secrets)
