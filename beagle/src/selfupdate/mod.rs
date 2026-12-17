@@ -282,7 +282,7 @@ fn restart_services() {
         Ok(true) => println!("  restarted crew's watcher on the new binary"),
         Ok(false) => {}
         Err(e) => {
-            println!("  crew's watcher not restarted ({e}); it restarts itself within a minute")
+            println!("  crew's watcher not restarted ({e}); it restarts itself within a minute");
         }
     }
 }
