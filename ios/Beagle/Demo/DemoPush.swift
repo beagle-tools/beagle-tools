@@ -137,6 +137,7 @@
   /// `-demo-notification <link>`: a real local notification carrying `link` as its `beagle.link`
   /// (as a push from the Mac does), shown a second after the app first goes to the background,
   /// so UI tests can tap its banner and go through the same delegate as a push.
+  /// `-demo-machine <id>` says it came from that demo Mac (`demo-studio` or `demo-laptop`).
   enum DemoNotification {
     static func postIfAsked() async {
       let arguments = CommandLine.arguments
@@ -144,12 +145,17 @@
         flag + 1 < arguments.count
       else { return }
       let link = arguments[flag + 1]
+      var beagle: [String: Any] = ["link": link]
+      if let at = arguments.firstIndex(of: "-demo-machine"), at + 1 < arguments.count {
+        let id = arguments[at + 1]
+        beagle["machine"] = ["id": id, "label": id.replacingOccurrences(of: "demo-", with: "")]
+      }
       let center = UNUserNotificationCenter.current()
       guard (try? await center.requestAuthorization(options: [.alert])) == true else { return }
       let content = UNMutableNotificationContent()
       content.title = "Beagle demo"
       content.body = link
-      content.userInfo = ["beagle": ["link": link]]
+      content.userInfo = ["beagle": beagle]
       // `-demo-tool <id>`: "from" that tool, drawn as the notification service extension does.
       var shown: UNNotificationContent = content
       if let tool = arguments.firstIndex(of: "-demo-tool"), tool + 1 < arguments.count {
@@ -157,7 +163,8 @@
         content.title = "\(ToolIcon.named(id)?.name ?? id) · rate-limit-the-api"
         content.subtitle = "Blocked"
         content.body = "03-pr needs you: which limit should the free tier get?"
-        content.userInfo = ["beagle": ["link": link, "tool": id]]
+        beagle["tool"] = id
+        content.userInfo = ["beagle": beagle]
         shown = ToolNotification.updating(content)
       }
       let background = NotificationCenter.default.notifications(

@@ -14,6 +14,28 @@ nonisolated enum ToolNotification {
     return ToolIcon.named(id)
   }
 
+  /// The Mac a push names in its `beagle.machine` (`beagle serve` on several Macs,
+  /// docs/multi-mac.md): its id and label; nil from an older Mac.
+  static func machine(in userInfo: [AnyHashable: Any]) -> (id: String, label: String)? {
+    guard let beagle = userInfo["beagle"] as? [String: Any],
+      let machine = beagle["machine"] as? [String: Any], let id = machine["id"] as? String,
+      !id.isEmpty
+    else { return nil }
+    let label = (machine["label"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+    return (id, label)
+  }
+
+  /// The banner's bold line with the sending Mac's label first: "Studio · rate-limit-the-api".
+  ///
+  /// - Parameters:
+  ///   - group: the conversation's name (``groupName(title:tool:)``), if any.
+  ///   - label: the Mac's label; empty or nil leaves `group` as it is.
+  /// - Returns: the labelled name, or nil when there is neither.
+  static func labelled(_ group: String?, by label: String?) -> String? {
+    guard let label, !label.isEmpty else { return group }
+    return group.map { "\(label) · \($0)" } ?? label
+  }
+
   /// The conversation's name, the banner's bold line: the push's title without a leading
   /// "<tool name> · " ("Scout · rate-limit-the-api" → "rate-limit-the-api").
   ///
@@ -81,8 +103,11 @@ nonisolated enum ToolNotification {
   /// tool. Donates the interaction (incoming) so iOS shows it as a message from the tool.
   static func updating(_ content: UNNotificationContent) -> UNNotificationContent {
     guard let tool = tool(in: content.userInfo) else { return content }
-    let conversation = content.threadIdentifier.isEmpty ? tool.id : content.threadIdentifier
-    let group = groupName(title: content.title, tool: tool)
+    let machine = machine(in: content.userInfo)
+    // The same project on two Macs is two conversations.
+    let thread = content.threadIdentifier.isEmpty ? tool.id : content.threadIdentifier
+    let conversation = machine.map { "\(thread)@\($0.id)" } ?? thread
+    let group = labelled(groupName(title: content.title, tool: tool), by: machine?.label)
     guard let intent = intent(from: tool, conversation: conversation, group: group) else {
       return content
     }
