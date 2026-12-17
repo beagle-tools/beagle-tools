@@ -10,7 +10,7 @@
     static let link: PairingLink = {
       do {
         return try PairingLink(
-          server: "https://demo.example.ts.net:8787", token: String(repeating: "d", count: 64))
+          server: "https://demo.example.ts.net", token: String(repeating: "d", count: 64))
       } catch {
         preconditionFailure("the demo pairing link is invalid: \(error)")
       }
@@ -20,7 +20,7 @@
     static let secondLink: PairingLink = {
       do {
         return try PairingLink(
-          server: "https://laptop.example.ts.net:8787", token: String(repeating: "e", count: 64))
+          server: "https://laptop.example.ts.net", token: String(repeating: "e", count: 64))
       } catch {
         preconditionFailure("the second demo pairing link is invalid: \(error)")
       }

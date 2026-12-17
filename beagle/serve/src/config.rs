@@ -5,7 +5,7 @@
 //! token = "…64 hex characters…"           # written by `beagle serve pair`
 //! token_created = 2026-01-01T00:00:00Z     # when pair made it (`beagle doctor` warns when old)
 //! host = "mac.example-tailnet.ts.net"     # MagicDNS name, for the cert and the pairing URL
-//! port = 8787
+//! # port = …                              # default: [`DEFAULT_PORT`]; set by `beagle serve pair --port <n>`
 //! # addr = "100.64.0.1"                   # default: `tailscale ip -4`
 //! # cert = "~/.config/beagle/serve/<host>.crt"
 //! # key  = "~/.config/beagle/serve/<host>.key"

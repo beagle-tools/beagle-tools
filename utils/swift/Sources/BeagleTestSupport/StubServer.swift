@@ -24,10 +24,15 @@ public final class StubServer: Sendable {
 
   /// This stub's unique host, e.g. `mac-<uuid>.example.ts.net`.
   public let host: String
-  /// `https://<host>:8787`.
+  /// `https://<host>:<port>` (``port``).
   public let server: URL
   /// A session whose requests this stub answers.
   public let session: URLSession
+
+  /// The port in every test server address.
+  ///
+  /// Any port works: the app takes the port from the pairing link, never a default of its own.
+  public static let port = 4443
 
   /// The token tests pair with: 64 obviously fake hex characters.
   public static let token = String(repeating: "0123456789abcdef", count: 4)
@@ -38,7 +43,7 @@ public final class StubServer: Sendable {
     var parts = URLComponents()
     parts.scheme = "https"
     parts.host = host
-    parts.port = 8787
+    parts.port = Self.port
     guard let url = parts.url else { preconditionFailure("bad stub URL for \(host)") }
     server = url
     let config = URLSessionConfiguration.ephemeral

@@ -13,7 +13,10 @@ USAGE
   beagle serve pair [--rotate] [--host <name>] [--port <n>]
                                   show the QR code the phone app scans (makes
                                   the token on first use; --rotate replaces it,
-                                  logging out every paired phone)
+                                  logging out every paired phone). --host and
+                                  --port are saved to serve.toml; a new port
+                                  restarts the background service, so scan the
+                                  new QR code on every phone
   beagle serve install            run it in the background (launchd agent:
                                   starts at login, restarts if it exits);
                                   run again to restart it
@@ -39,7 +42,8 @@ USAGE
 SERVER OPTIONS
   --addr <ip>      address to bind (default: `addr` in serve.toml, else
                    this Mac's Tailscale address from `tailscale ip -4`)
-  --port <n>       port (default: `port` in serve.toml, else 8787)
+  --port <n>       port (default: `port` in serve.toml, else the built-in
+                   default; `beagle serve status` shows the one in use)
   --any-addr       allow binding 0.0.0.0 / :: (every interface); refused
                    without it
   --cert <file>    TLS certificate, PEM (default: `cert` in serve.toml, else

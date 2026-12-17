@@ -6,7 +6,7 @@ import Foundation
 /// The server-wide endpoints live here; each app adds its tool's endpoints
 /// in an extension built on ``get(_:query:authorized:)``.
 public struct BeagleAPI: Sendable {
-  /// The server's origin, e.g. `https://mac.example.ts.net:8787`.
+  /// The server's origin, e.g. `https://mac.example.ts.net:<port>`, where `<port>` is serve's configured port.
   public let server: URL
   /// The bearer token from pairing; `nil` only for unauthenticated probes.
   public let token: String?

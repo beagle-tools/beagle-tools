@@ -27,7 +27,7 @@ struct KeychainTests {
       defaults.removeObject(forKey: Pairing.selectedKey)
     }
     let link = try PairingLink(
-      server: "https://mac.example.ts.net:8787", token: String(repeating: "ab", count: 32))
+      server: "https://mac.example.ts.net:4443", token: String(repeating: "ab", count: 32))
     try keychain.write(link.token, for: Pairing.legacyTokenAccount)
     defaults.set(link.server.absoluteString, forKey: Pairing.legacyServerKey)
 

@@ -28,7 +28,9 @@ notifications and keep their settings on the Mac), extending
 - **Real HTTPS.** The certificate is the one `tailscale cert` issues for the
   Mac's MagicDNS name (`<mac>.<tailnet>.ts.net`), so iOS needs no App
   Transport Security exceptions. The app connects to
-  `https://<mac>.<tailnet>.ts.net:<port>` (default port `8787`). HTTPS
+  `https://<mac>.<tailnet>.ts.net:<port>`, where `<port>` is serve's
+  configured port (`port` in `serve.toml`, else the built-in default;
+  `beagle serve status` shows it). HTTPS
   certificates must be enabled for the tailnet (admin console → DNS → HTTPS
   Certificates).
 - Plain HTTP exists only for local testing: `--no-tls` is refused unless the
@@ -51,7 +53,7 @@ notifications and keep their settings on the Mac), extending
 ```toml
 token = "4f0c…64 hex chars…"          # the bearer token (secret)
 host = "mac.example-tailnet.ts.net"   # MagicDNS name, from `tailscale status`
-port = 8787
+# port = <n>                           # default: built in; `beagle serve pair --port <n>` sets it
 # Optional overrides (defaults shown):
 # addr = "100.64.0.1"                  # the address to bind; default: `tailscale ip -4`
 # cert = "~/.config/beagle/serve/mac.example-tailnet.ts.net.crt"
@@ -90,7 +92,7 @@ Authorization: Bearer <token>
 `beagle serve pair` prints a QR code of:
 
 ```text
-beagle://pair?url=https%3A%2F%2Fmac.example-tailnet.ts.net%3A8787&token=4f0c…
+beagle://pair?url=https%3A%2F%2Fmac.example-tailnet.ts.net%3A<port>&token=4f0c…
 ```
 
 plus the URL and token as plain text. `url` and `token` are

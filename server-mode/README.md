@@ -32,7 +32,7 @@ beagle server-mode off                      # sleep again, stop beagle serve, ru
 ```text
 server mode on — awake for 4h
   ✓ step network
-  ✓ beagle serve: answering at https://mac.example-tailnet.ts.net
+  ✓ beagle serve: answering at https://mac.example-tailnet.ts.net:<port>
   ✓ certificate: 80 days left
   ✓ push: configured from the Keychain (key KEY1234567, team ABC123DEFG)
   ✓ agentd: running

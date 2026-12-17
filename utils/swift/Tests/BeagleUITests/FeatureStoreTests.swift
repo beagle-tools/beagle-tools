@@ -42,7 +42,7 @@ struct FeatureStoreTests {
 
   @Test func theLastListIsCachedPerMac() async throws {
     let other = try PairingLink(
-      server: "https://other.example.ts.net:8787", token: StubServer.token)
+      server: "https://other.example.ts.net:\(StubServer.port)", token: StubServer.token)
     let link = try PairingLink(server: stub.server.absoluteString, token: StubServer.token)
     let pairing = Pairing(tool: "scout", preview: [link, other], session: stub.session)
     stub.route { _ in .init(status: 200, body: Data(Self.list.utf8)) }
