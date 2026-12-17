@@ -1,5 +1,6 @@
 //! Reading a scout project's `log.md`: one line per entry,
-//! ``- **2026-12-11 15:31 UTC** `04-design` blocked: <reason>``.
+//! ``- **2026-12-11 15:31 UTC** `04-design` blocked: <reason>`` (or
+//! `waiting: <reason>`).
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -103,4 +104,14 @@ pub(crate) fn block_reason<'a>(lines: &'a [LogLine], task: &str) -> Option<&'a L
 /// The reason part of a block entry.
 pub(crate) fn reason(line: &LogLine) -> &str {
     line.text.strip_prefix("blocked: ").unwrap_or(&line.text)
+}
+
+/// The newest `` `<task>` waiting: <reason> `` entry for `task`'s reason
+/// (the text after `waiting: `).
+pub(crate) fn wait_reason<'a>(lines: &'a [LogLine], task: &str) -> Option<&'a str> {
+    lines
+        .iter()
+        .rev()
+        .filter(|l| l.task.as_deref() == Some(task))
+        .find_map(|l| l.text.strip_prefix("waiting: "))
 }

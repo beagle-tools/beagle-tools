@@ -171,6 +171,9 @@ pub struct World {
     pub gh_threads: BTreeMap<String, String>,
     /// The exit code `gh api` run through to the caller gives.
     pub gh_exit: i32,
+    /// What a captured `gh pr view <n> … --json …` prints, by PR number
+    /// (gh exits 1 for a number not here).
+    pub gh_prs: BTreeMap<u64, String>,
 }
 
 impl World {

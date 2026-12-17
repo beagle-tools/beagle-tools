@@ -5,7 +5,8 @@
 //!
 //! ```text
 //! crew.toml (offer a starter) ▶ claude ▶ beagle ▶ /crew skill ▶ gitleaks (offer brew)
-//!   ▶ Rex ▶ watcher (offer install) ▶ trust: manager folder, then each project
+//!   ▶ Rex ▶ watcher (offer install) ▶ gh login (warns of a repo with no gh_user)
+//!   ▶ trust: manager folder, then each project
 //!     (Claude Code's own prompt in this terminal, else in a crew window brought
 //!      to the front; the user clicks, crew never does)
 //!   ▶ summary + the next command
@@ -13,6 +14,7 @@
 
 mod clone;
 mod env;
+mod logins;
 mod steps;
 
 pub(crate) use env::run as run_cli;
@@ -151,8 +153,9 @@ impl Setup<'_> {
         self.skill_step(&mut sum);
         self.gitleaks_step(&mut sum);
         let rex = self.rex_step(&mut sum);
-        if config.is_some() {
+        if let Some(config) = &config {
             self.watcher_step(&mut sum);
+            self.gh_login_step(config);
         }
         match (&config, rex) {
             (Some(config), true) => self.trust_steps(config, &mut sum),
@@ -174,6 +177,11 @@ impl Setup<'_> {
     pub(super) fn todo(&self, step: &str, text: String, sum: &mut Summary) {
         self.env.say(&format!("✗ {step}: {text}"));
         sum.todo.push((step.to_owned(), text));
+    }
+
+    /// A warning: worth fixing, but nothing stops crew running.
+    pub(super) fn warn(&self, step: &str, text: &str) {
+        self.env.say(&format!("! {step}: {text}"));
     }
 
     pub(super) fn say_skip(&self, step: &str, why: &str) {

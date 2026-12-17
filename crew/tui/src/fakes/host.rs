@@ -243,6 +243,21 @@ impl Host for FakeHost<'_> {
                 ..GhRun::default()
             });
         }
+        // The watcher's PR check: `pr view <n>`.
+        if let Some(i) = argv.windows(2).position(|w| w[0] == "pr" && w[1] == "view") {
+            let pr = argv.get(i + 2).and_then(|n| n.parse::<u64>().ok());
+            return Ok(match pr.and_then(|n| w.gh_prs.get(&n)) {
+                Some(json) => GhRun {
+                    stdout: json.clone(),
+                    ..GhRun::default()
+                },
+                None => GhRun {
+                    code: 1,
+                    stderr: "no pull requests found\n".to_owned(),
+                    ..GhRun::default()
+                },
+            });
+        }
         // The thread lookup: its `-f id=<thread>` names the thread.
         let thread = argv.iter().find_map(|a| a.strip_prefix("id="));
         let repo = thread.and_then(|t| w.gh_threads.get(t)).cloned();

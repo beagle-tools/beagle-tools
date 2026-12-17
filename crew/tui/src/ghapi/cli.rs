@@ -1,5 +1,6 @@
 //! `beagle crew gh api [--repo OWNER/REPO] <gh api arguments…>` on the
-//! command line: its arguments, and the run on the real ports.
+//! command line: its arguments, and the run on the real ports. Every other
+//! `beagle crew gh …` is a read (`ghread/`).
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -39,15 +40,16 @@ pub struct Args {
     pub help: bool,
 }
 
-/// `gh api [--repo R] <args…>` (the words after `gh`).
+/// `gh api [--repo R] <args…>`, else a read (`gh <sub> …`, [`crate::ghread`])
+/// (the words after `gh`).
 pub(crate) fn parse(rest: &[OsString]) -> Result<Command, String> {
     let words = rest
         .iter()
         .map(|a| a.to_str().map(str::to_owned))
         .collect::<Option<Vec<_>>>()
-        .ok_or("gh api: arguments must be UTF-8")?;
+        .ok_or("gh: arguments must be UTF-8")?;
     let Some(("api", mut args)) = words.split_first().map(|(v, a)| (v.as_str(), a)) else {
-        return Err("gh: expected `gh api [--repo OWNER/REPO] <gh api arguments…>`".to_owned());
+        return crate::ghread::parse(&words);
     };
     if let [one] = args {
         if one == "--help" || one == "-h" {
@@ -88,6 +90,11 @@ pub(crate) fn run(a: &Args, out: &mut dyn Write, err: &mut dyn Write) -> ExitCod
         code = Some(crew.gh_api(a.repo.as_deref(), &a.args)?);
         Ok(Vec::new())
     });
+    exit_code(code, done)
+}
+
+/// gh's exit code when it ran, else `done` (crew's own failure).
+pub(crate) fn exit_code(code: Option<i32>, done: ExitCode) -> ExitCode {
     match code {
         Some(0) => ExitCode::SUCCESS,
         Some(c) => ExitCode::from(u8::try_from(c).unwrap_or(1).max(1)),

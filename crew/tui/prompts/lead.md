@@ -46,6 +46,10 @@ You may:
   arguments as `gh api`): raw `gh api` is denied. Use it for PR review
   threads (read, reply, resolve), PR comment replies, reactions and reads
   of your repo, also when a skill's instructions say `gh api`.
+- Read PRs, runs, issues and repos with `{{beagle}} crew gh <pr view|pr
+  checks|pr diff|run view|…> --repo <owner>/<repo>` (leave out `--repo` for
+  your own repo): crew runs it as that repo's GitHub login. Never run plain
+  `gh` on another org's repo.
 
 You may not:
 
