@@ -14,7 +14,8 @@
 //! A code is a hash of its block, so it needs no storage, dies when the
 //! block ends, and a new block on the same task gets a new one. A lead's
 //! permission prompt gets a code too (`dialogs`), answered `<code> yes|no`
-//! and pressed only on that same prompt (`press`).
+//! and pressed only on that same prompt (`press`). A lead stuck on a
+//! login, limit or overload screen is told, never pressed (`stuck`).
 
 pub mod cli;
 pub mod dialog;
@@ -23,6 +24,8 @@ pub mod hook;
 pub mod ledger;
 pub mod press;
 pub mod send;
+pub mod stuck;
+pub mod stuck_watch;
 pub mod transcript;
 
 use sha2::{Digest, Sha256};

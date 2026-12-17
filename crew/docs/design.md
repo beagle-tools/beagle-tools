@@ -896,6 +896,14 @@ good), Escape for no. The prompt must then close, or the answer is
 recorded refused. No text is ever typed for a dialog, and its code dies
 when the prompt leaves the screen.
 
+The same captures show a lead stuck on a screen that is not a prompt
+(task 20, `relay/stuck.rs`): one of Claude Code's own login, API-key,
+usage-limit or overload lines in the last 15 lines, with no prompt up and
+no turn running. Seen with the same line on two checks in a row, the
+manager hears `[crew] needs you: <project>'s lead is stuck: <line>. <what
+to do>` once (held while it is busy); a new line starts over. Crew never
+presses or types anything for these: signing in or waiting is the user's.
+
 A lead counts a `[crew relay <code>]` user turn in its own pane as the
 user's answer to that block, of any kind (yes, a pick, "done", free text).
 The same text anywhere else is data. `beagle crew relay check <code>`
@@ -921,7 +929,7 @@ and where each now lands. Task 10 of `crew-manager-relays-approvals`.
 | 8 | A command crew denies a lead (crew state, crew.toml, `gh api`) | The lead blocks; the manager or a crew command does it (`crew project`, `crew gh api`, `crew gh`) | #245, #250, #257 |
 | 9 | `max_leads` reached | The manager stops and starts leads in its own chat | (existing) |
 | 10 | Adding a project to crew.toml | `beagle crew project add` from the manager | #257 |
-| 11 | Login, auth or rate-limit screen in a lead's pane | **Open**: not detected yet (task 20) | — |
+| 11 | Login, auth or rate-limit screen in a lead's pane | The watcher tells the manager (`[crew] needs you: <project>'s lead is stuck: <line>. <what to do>`), seen on two checks in a row, once per stretch; it never presses or types there. The user signs in or waits for the reset | this PR (task 20) |
 | 12 | Dead or stuck lead | The watcher resumes dead leads; a lead stuck on a permission prompt is #4; stuck on any other screen is #11 | (existing), #259 |
 | 13 | Bot review threads (`gh api` denied) | `beagle crew gh api` | #245 |
 | 14 | Wrong GitHub account (manager reads, start-up clone, git in a clone) | The rule file's `gh_user` everywhere | #250, #258 |

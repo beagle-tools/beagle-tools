@@ -12,7 +12,9 @@
 //! ```
 //!
 //! Seeing a prompt twice keeps a screen caught mid-redraw from becoming a
-//! code. The file is what the hook reads to know a dialog code.
+//! code. The file is what the hook reads to know a dialog code. The same
+//! captures go to `stuck_watch` (a lead stuck on a login, limit or
+//! overload screen).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -20,6 +22,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::dialog::{self, Prompt};
+use super::stuck_watch::StuckScreens;
 use crate::lead::manager::Told;
 use crate::lead::Crew;
 use crate::names;
@@ -92,21 +95,26 @@ pub fn line(d: &OpenDialog) -> String {
     )
 }
 
-/// The prompt each lead showed at the last check.
+/// The prompt each lead showed at the last check, and its stuck screens.
 #[derive(Debug, Default)]
 pub struct Dialogs {
     last: BTreeMap<String, String>,
+    stuck: StuckScreens,
 }
 
 impl Dialogs {
     /// Looks at every running lead in `leads`, records the prompts seen
-    /// twice, drops the ones gone, and tells the manager about new ones.
-    /// Lines for the watcher's log.
+    /// twice, drops the ones gone, and tells the manager about new ones;
+    /// then the stuck screens. Lines for the watcher's log.
     pub fn check(&mut self, crew: &Crew<'_>, leads: &BTreeSet<String>, now: i64) -> Vec<String> {
         let mut log = Vec::new();
-        let on_screen: BTreeMap<&String, Prompt> = leads
+        let screens: BTreeMap<&String, String> = leads
             .iter()
-            .filter_map(|p| Some((p, prompt_of(crew, p)?)))
+            .filter_map(|p| Some((p, screen_of(crew, p)?)))
+            .collect();
+        let on_screen: BTreeMap<&String, Prompt> = screens
+            .iter()
+            .filter_map(|(p, s)| Some((*p, dialog::find(s)?)))
             .collect();
         let before = read(&crew.state);
         let mut open = before.clone();
@@ -153,17 +161,16 @@ impl Dialogs {
                 log.push(format!("dialog: {e}"));
             }
         }
+        log.extend(self.stuck.check(crew, &screens, now));
         log
     }
 }
 
-/// The permission prompt in `project`'s running lead's pane, if any.
-fn prompt_of(crew: &Crew<'_>, project: &str) -> Option<Prompt> {
+/// What `project`'s running lead's pane shows, if it is running.
+fn screen_of(crew: &Crew<'_>, project: &str) -> Option<String> {
     let rec = crew.state.read_lead(project).ok().flatten()?;
     crew.alive(&rec)?;
-    let screen = crew
-        .rex
+    crew.rex
         .capture(&rec.rex.session_id, &rec.rex.block_id)
-        .ok()?;
-    dialog::find(&screen)
+        .ok()
 }
