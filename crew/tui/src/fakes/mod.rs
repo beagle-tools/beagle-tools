@@ -164,6 +164,13 @@ pub struct World {
     pub gh_ids: BTreeMap<String, u64>,
     /// Logins crew looked up with `gh api users/<login>`, in order.
     pub gh_id_lookups: Vec<String>,
+    /// Every `Host::run_gh` argv, in order (`beagle crew gh api`).
+    pub gh_runs: Vec<Vec<String>>,
+    /// The repo (`owner/repo`) of each review thread, by id: what the
+    /// thread lookup answers (nothing for an id not here).
+    pub gh_threads: BTreeMap<String, String>,
+    /// The exit code `gh api` run through to the caller gives.
+    pub gh_exit: i32,
 }
 
 impl World {

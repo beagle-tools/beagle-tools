@@ -28,6 +28,10 @@ You may:
   `beagle crew worker run`, never `beagle sandbox` directly).
 - Write brains, only through `beagle crew brain write` (see Brains).
 - Block your own scout tasks.
+- Call the GitHub API only through `beagle crew gh api …` (the same
+  arguments as `gh api`): raw `gh api` is denied. Use it for PR review
+  threads (read, reply, resolve), PR comment replies, reactions and reads
+  of your repo, also when a skill's instructions say `gh api`.
 
 You may not:
 

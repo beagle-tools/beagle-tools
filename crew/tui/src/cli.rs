@@ -122,6 +122,8 @@ pub(crate) enum Command {
     Skill(crate::skill::Skill),
     /// `hook prompt` and `relay check <code>` (`relay/`).
     Relay(crate::relay::cli::Relay),
+    /// `gh api [--repo R] <args…>`: an allowlisted `gh api` call (`ghapi/`).
+    GhApi(crate::ghapi::cli::Args),
 }
 
 /// Parses the arguments after `crew`.
@@ -162,6 +164,7 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["brain", ..] => crate::brain::cli::parse(&args[1..]),
         ["skill", ..] => crate::skill::parse(&args[1..]),
         [verb @ ("hook" | "relay"), ..] => crate::relay::cli::parse(verb, &args[1..]),
+        ["gh", ..] => crate::ghapi::cli::parse(&args[1..]),
         ["watch", "uninstall"] => Ok(Command::WatchUninstall),
         ["watch", "status"] => Ok(Command::WatchStatus),
         ["watch", "install", ..] => Ok(Command::WatchInstall {

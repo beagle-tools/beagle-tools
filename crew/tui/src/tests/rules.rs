@@ -140,4 +140,13 @@ fn no_session_types_into_panes_and_leads_ask_only_through_blocks() {
     assert!(lead
         .allow
         .contains(&"Bash(beagle crew relay check:*)".to_owned()));
+    // GitHub API calls go through crew's allowlist; raw `gh api` stays
+    // denied to everyone (the manager runs any `beagle crew` command).
+    assert!(lead
+        .allow
+        .contains(&"Bash(beagle crew gh api:*)".to_owned()));
+    assert!(manager.allow.contains(&"Bash(beagle crew:*)".to_owned()));
+    for r in [&lead, &manager] {
+        assert!(r.deny.contains(&"Bash(gh api:*)".to_owned()));
+    }
 }

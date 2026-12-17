@@ -22,6 +22,7 @@
 //! watch install|uninstall|status ──▶ watch::service (launchd com.beagle.crew.watch)
 //! setup [--check] ──▶ setup::Setup::run (config, claude, beagle, skill, gitleaks, Rex, watcher, trust)
 //! skill install|status ──▶ skill (the embedded skills/crew → ~/.claude/skills/crew)
+//! gh api ──▶ ghapi (allowlist, own repo, the repo's login) ──▶ gh api, audited
 //! ```
 
 pub mod audit;
@@ -31,6 +32,7 @@ mod cli;
 pub mod config;
 #[cfg(any(test, feature = "fakes"))]
 pub mod fakes;
+pub mod ghapi;
 mod help;
 mod killswitch_cli;
 pub mod lead;
@@ -164,6 +166,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Command::Setup(a) => setup::run_cli(a.check, a.config, &mut err),
         Command::Skill(s) => skill::run(s, &mut out, &mut err),
         Command::Relay(r) => relay_cmd(r, &mut out, &mut err),
+        Command::GhApi(a) => ghapi::cli::run(&a, &mut out, &mut err),
     }
 }
 

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::FakeHost;
-use crate::ports::{Host, Presence, SandboxRun, SandboxStarted};
+use crate::ports::{GhRun, Host, Presence, SandboxRun, SandboxStarted};
 
 impl Host for FakeHost<'_> {
     fn presences(&self) -> Vec<Presence> {
@@ -232,5 +232,23 @@ impl Host for FakeHost<'_> {
 
     fn gh_path(&self) -> Option<PathBuf> {
         Some(PathBuf::from("/opt/fake/bin/gh"))
+    }
+
+    fn run_gh(&self, argv: &[String], capture: bool) -> Result<GhRun, String> {
+        let mut w = self.0.borrow_mut();
+        w.gh_runs.push(argv.to_vec());
+        if !capture {
+            return Ok(GhRun {
+                code: w.gh_exit,
+                ..GhRun::default()
+            });
+        }
+        // The thread lookup: its `-f id=<thread>` names the thread.
+        let thread = argv.iter().find_map(|a| a.strip_prefix("id="));
+        let repo = thread.and_then(|t| w.gh_threads.get(t)).cloned();
+        Ok(GhRun {
+            stdout: repo.map(|r| format!("{r}\n")).unwrap_or_default(),
+            ..GhRun::default()
+        })
     }
 }
