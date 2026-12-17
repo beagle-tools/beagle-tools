@@ -5,8 +5,8 @@
 //! rule: gh_user = X ─▶ X in `gh auth status`? no ─▶ refuse: "`X` isn't signed in to gh…"
 //!                   ─▶ git config --local user.name / user.email in the lead's clone
 //!                   ─▶ git config --local credential.https://github.com.helper = "", then
-//!                      `!'<gh>' auth git-credential` (HTTPS pushes use GH_TOKEN, not
-//!                      whatever helper the user's global git config picks)
+//!                      gh's helper with `gh auth token --user X` (git in the clone acts
+//!                      as X whoever runs it, not as gh's active account)
 //!                   ─▶ window: sh -c 'GH_TOKEN=$(gh auth token --user X) … exec claude …'
 //!                   ─▶ audit identity.applied { login }
 //! git_email unset ─▶ <id>+X@users.noreply.github.com, id from `gh api users/X`
@@ -40,12 +40,18 @@ const TOKEN_SCRIPT: &str = "t=$(env -u GH_TOKEN -u GITHUB_TOKEN -u GH_HOST \"$1\
 /// The clone's credential helper key for github.com over HTTPS.
 pub const CREDENTIAL_KEY: &str = "credential.https://github.com.helper";
 
-/// The helper crew sets for a lead with a login: gh, which answers with
-/// `GH_TOKEN` (the window's token for the rule's login). Single-quoted for
-/// the shell git runs it with.
-pub fn credential_helper(gh: &Path) -> String {
-    let quoted = gh.display().to_string().replace('\'', "'\\''");
-    format!("!'{quoted}' auth git-credential")
+/// The helper crew sets in a lead's clone (and passes to its first clone)
+/// for the rule's login: gh's own credential helper, given that login's
+/// token by gh itself each time git asks. So git in the clone pushes and
+/// fetches as `login` whoever runs it, whatever gh's active account is,
+/// and the token is never in git's config or crew. Single-quoted for the
+/// shell git runs it with; `login` is a checked GitHub login.
+pub fn credential_helper(gh: &Path, login: &str) -> String {
+    let gh = gh.display().to_string().replace('\'', "'\\''");
+    format!(
+        "!f() {{ GH_TOKEN=$('{gh}' auth token --hostname github.com --user '{login}') \
+         && export GH_TOKEN && exec '{gh}' auth git-credential \"$@\"; }}; f"
+    )
 }
 
 /// `$0` of the token script, as `ps` shows it for a moment.
@@ -154,13 +160,13 @@ impl Crew<'_> {
             crate::brain::git::git(dir, &["config", "--local", key, value])
                 .map_err(|e| format!("git config {key} in {}: {e}", dir.display()))?;
         }
-        if let Some(gh) = &gh {
+        if let (Some(gh), Some(login)) = (&gh, &login) {
             // Repo-local config is read last: an empty value drops every
             // helper the user's global or included config set for
             // github.com, so git's HTTPS pushes ask gh, which uses GH_TOKEN.
             let _ =
                 crate::brain::git::git(dir, &["config", "--local", "--unset-all", CREDENTIAL_KEY]);
-            for value in [String::new(), credential_helper(gh)] {
+            for value in [String::new(), credential_helper(gh, login)] {
                 crate::brain::git::git(
                     dir,
                     &["config", "--local", "--add", CREDENTIAL_KEY, &value],

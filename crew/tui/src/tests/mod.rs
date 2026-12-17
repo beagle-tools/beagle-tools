@@ -10,6 +10,7 @@ mod brain_land;
 mod brain_race;
 mod brain_read;
 mod cli;
+mod clone_login;
 mod config;
 mod drills;
 mod gh_logins;

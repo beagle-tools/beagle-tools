@@ -126,7 +126,10 @@ fn a_lead_runs_gh_and_git_as_its_repos_login() {
     // HTTPS pushes ask gh (GH_TOKEN), whatever the user's global helpers.
     assert_eq!(
         git_all(&alpha, crate::lead::gh_user::CREDENTIAL_KEY),
-        ["", "!'/opt/fake/bin/gh' auth git-credential"]
+        [
+            String::new(),
+            crate::lead::gh_user::credential_helper(Path::new("/opt/fake/bin/gh"), "your-login")
+        ]
     );
     let prompt = std::fs::read_to_string(&rec.role_prompt_file).unwrap();
     assert!(
