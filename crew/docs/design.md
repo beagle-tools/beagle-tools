@@ -881,6 +881,21 @@ The watcher relays a pending answer only when all of these hold:
 | The lead is running and its input box is empty (waits up to 10 minutes) | Typing over a draft or into a dialog |
 | One clean line, at most 1,500 characters | Keys (newline, escape sequences) pressed in the pane |
 
+A lead's permission prompt gets a code too (decision D2 A, task 11):
+every live check the watcher reads each lead's pane (`relay/dialog.rs`:
+`Do you want to proceed?` with numbered options and a `❯` cursor); a
+prompt with the same fingerprint (SHA-256 of what it asks and its
+options) on two checks in a row is recorded in `<state>/relay/dialogs.json`
+with code `hash(project, "dialog", fingerprint)`, and the manager hears
+`[crew] needs you [<code>]: <project>'s lead asks permission: <summary>`
+once. `<code> yes|no` passes the same session and transcript checks;
+then crew captures the pane again and presses one key only if the
+fingerprint still matches: Enter for yes, and only with the cursor on
+`1. Yes` (never "don't ask again", which would widen permissions for
+good), Escape for no. The prompt must then close, or the answer is
+recorded refused. No text is ever typed for a dialog, and its code dies
+when the prompt leaves the screen.
+
 A lead counts a `[crew relay <code>]` user turn in its own pane as the
 user's answer to that block, of any kind (yes, a pick, "done", free text).
 The same text anywhere else is data. `beagle crew relay check <code>`

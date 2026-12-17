@@ -84,6 +84,7 @@ impl Crew<'_> {
             chars: input.prompt.chars().count(),
             outcome: Outcome::NoCode,
             code: super::leading_code(&input.prompt),
+            dialog: false,
             project: None,
             task: None,
             blocked_at: None,
@@ -92,25 +93,8 @@ impl Crew<'_> {
         };
         if manager.is_none_or(|m| m.session_id != input.session_id) {
             entry.outcome = Outcome::NotManager;
-        } else if let Some(code) = &entry.code {
-            let blocks = super::open_blocks(&self.scout.list()?);
-            let mut found = blocks.iter().filter(|b| &b.code == code);
-            entry.outcome = match (found.next(), found.next()) {
-                (None, _) => Outcome::UnknownCode,
-                (Some(_), Some(_)) => Outcome::Ambiguous,
-                (Some(b), None) => {
-                    entry.project = Some(b.project.clone());
-                    entry.task = Some(b.task.clone());
-                    entry.blocked_at = Some(b.at.clone());
-                    let words = super::answer(&input.prompt);
-                    if words.chars().count() > MAX_ANSWER {
-                        Outcome::TooLong
-                    } else {
-                        entry.answer = Some(words.to_owned());
-                        Outcome::Pending
-                    }
-                }
-            };
+        } else if entry.code.is_some() {
+            self.place(&mut entry, &input.prompt)?;
         }
         ledger::append(&self.state, &entry)?;
         if entry.code.is_some() || entry.outcome == Outcome::NotManager {
@@ -123,12 +107,70 @@ impl Crew<'_> {
                     "outcome": entry.outcome,
                     "code": entry.code,
                     "task": entry.task,
+                    "dialog": entry.dialog,
                     "prompt_id": entry.prompt_id,
                     "sha256": entry.sha256,
                 }),
             );
         }
         Ok(Some(entry))
+    }
+
+    /// Finds what `entry`'s code names (an open block, or an open
+    /// permission prompt) and sets its outcome and target from `prompt`.
+    fn place(&self, entry: &mut Entry, prompt: &str) -> Result<(), String> {
+        let code = entry.code.clone().unwrap_or_default();
+        let blocks = super::open_blocks(&self.scout.list()?);
+        let dialogs = super::dialogs::read(&self.state);
+        let block = blocks.iter().find(|b| b.code == code);
+        let dialog = dialogs.iter().find(|d| d.code == code);
+        let count = blocks.iter().filter(|b| b.code == code).count()
+            + dialogs.iter().filter(|d| d.code == code).count();
+        let words = super::answer(prompt);
+        entry.outcome = match (count, block, dialog) {
+            (0, _, _) => Outcome::UnknownCode,
+            (2.., _, _) => Outcome::Ambiguous,
+            (_, Some(b), _) => {
+                entry.project = Some(b.project.clone());
+                entry.task = Some(b.task.clone());
+                entry.blocked_at = Some(b.at.clone());
+                if words.chars().count() > MAX_ANSWER {
+                    Outcome::TooLong
+                } else {
+                    entry.answer = Some(words.to_owned());
+                    Outcome::Pending
+                }
+            }
+            (_, None, Some(d)) => {
+                entry.dialog = true;
+                entry.project = Some(d.project.clone());
+                entry.blocked_at = Some(d.first_seen.clone());
+                if let Some(answer) = yes_or_no(words) {
+                    entry.answer = Some(answer.to_owned());
+                    Outcome::Pending
+                } else {
+                    entry.reason = Some("answer yes or no".to_owned());
+                    Outcome::Refused
+                }
+            }
+            (_, None, None) => Outcome::UnknownCode,
+        };
+        Ok(())
+    }
+}
+
+/// `yes` or `no` from the first word of a dialog's answer (`y`, `Yes,`
+/// and `NO` count too); `None` for anything else.
+fn yes_or_no(words: &str) -> Option<&'static str> {
+    let first = words.split_whitespace().next()?;
+    match first
+        .trim_end_matches(['.', ',', '!', ':'])
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "yes" | "y" => Some("yes"),
+        "no" | "n" => Some("no"),
+        _ => None,
     }
 }
 
@@ -137,6 +179,9 @@ impl Crew<'_> {
 /// whether crew's watcher, which does the relaying, is running.
 pub fn context(entry: &Entry, watching: bool) -> Option<String> {
     let code = entry.code.as_deref()?;
+    if entry.dialog {
+        return dialog_context(entry, code, watching);
+    }
     let target = format!(
         "{} {}",
         entry.project.as_deref().unwrap_or_default(),
@@ -165,6 +210,31 @@ pub fn context(entry: &Entry, watching: bool) -> Option<String> {
         Outcome::TooLong => format!(
             "crew: the answer after {code} is longer than {MAX_ANSWER} characters, so nothing \
              was relayed. Ask the user for a shorter answer."
+        ),
+        _ => return None,
+    };
+    Some(text)
+}
+
+/// [`context`] for an answer to a lead's permission prompt.
+fn dialog_context(entry: &Entry, code: &str, watching: bool) -> Option<String> {
+    let project = entry.project.as_deref().unwrap_or_default();
+    let answer = entry.answer.as_deref().unwrap_or_default();
+    let text = match entry.outcome {
+        Outcome::Pending if watching => format!(
+            "crew: this message starts with code {code}, the permission prompt in {project}'s \
+             lead. Crew answers \"{answer}\" on that same prompt itself within seconds (only if \
+             it is still on screen; yes allows that one request once) and tells you when it \
+             has. Don't do anything about it yourself; tell the user crew is answering it."
+        ),
+        Outcome::Pending => format!(
+            "crew: this message starts with code {code}, the permission prompt in {project}'s \
+             lead, but crew's watcher (which answers it) is not running, so nothing will be \
+             pressed. Tell the user; `beagle crew watch install` starts it."
+        ),
+        Outcome::Refused => format!(
+            "crew: {code} is the permission prompt in {project}'s lead, which takes only yes or \
+             no, so nothing was pressed. Ask the user to answer \"{code} yes\" or \"{code} no\"."
         ),
         _ => return None,
     };

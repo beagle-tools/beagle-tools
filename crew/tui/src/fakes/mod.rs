@@ -85,6 +85,11 @@ pub struct World {
     pending_exit: Option<String>,
     /// What sits in the input box (`❯ …`) of every pane.
     pub input: Option<String>,
+    /// A whole screen for one pane, by block id: `capture` answers it
+    /// first. Enter or Escape there clears it (the dialog closed).
+    pub screens: BTreeMap<String, String>,
+    /// Enter and Escape leave a pane's `screens` entry as it is.
+    pub screen_sticks: bool,
     // Knobs.
     /// `claude` dies at once: no process, no presence file.
     pub claude_fails: bool,
