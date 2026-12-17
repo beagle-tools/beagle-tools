@@ -2,13 +2,14 @@ import BeaglePairing
 import BeagleUI
 import SwiftUI
 
-/// Where the home screen navigates: a tool's screens, or Settings (and its Notifications and
-/// Features screens).
+/// Where the home screen navigates: a tool's screens, or Settings (and its Notifications,
+/// Features and per-Mac screens).
 enum HomeRoute: Hashable {
   case tool(String)
   case settings
   case notifications
   case features
+  case mac(String)
 }
 
 /// The home screen: the Mac's server mode, the tools that are on, and Settings.
@@ -69,6 +70,9 @@ struct HomeView: View {
     .refreshable { await features.refresh() }
     .serverModeExtendSheet(serverMode)
     .toolbar {
+      if pairing.current != nil {
+        ToolbarItem(placement: .topBarLeading) { MachineMenu(path: $path) }
+      }
       ToolbarItem(placement: .topBarTrailing) {
         NavigationLink(value: HomeRoute.settings) {
           Label("Settings", systemImage: "gear")
