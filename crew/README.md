@@ -483,6 +483,21 @@ being asked:
   notification, as for any scout project; crew sends none of its own,
   so there is exactly one per block.
 
+**You answer leads here.** Each block has a short code (`[crew] needs
+you [k3f7]: …`). Start your reply with it, `k3f7 yes, merge it`, and crew
+types your exact words into that lead's window as
+`[crew relay k3f7] The user answered your block on … : "yes, merge it"`.
+Any answer works: yes or no, a pick ("B"), "done", or free text. Crew
+relays it only if you really typed it in this chat (it checks Claude
+Code's own record of the chat), the block is still open, and the code
+wasn't used before; the manager is told either way, and `beagle crew relay
+check <code>` shows where an answer stands. Without a code nothing is
+relayed: the manager tells you the code instead of passing your words on
+itself. You can still answer in a lead's own window. It needs the watcher
+running and a manager started by crew 0.45 or later (`beagle crew manager
+--fresh` after an upgrade); leads need `beagle crew lead <project>
+--fresh` to know relayed answers.
+
 Not in a manager window? The [`/crew` skill](../skills/crew/SKILL.md) turns
 any Claude Code chat into one for the conversation. `beagle setup`
 installs it user-wide (step `crew-skills`, below).

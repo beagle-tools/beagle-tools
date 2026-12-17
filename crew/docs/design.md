@@ -65,8 +65,10 @@ Terms used below:
 ```
 
 **The rule: authority never comes from text.** Only the user can approve a
-risky step, and only by acting directly (typing in the lead's own pane, or
-doing the step). Messages between sessions, scout logs, brain notes, PR text
+risky step, and only by acting directly: typing in the lead's own pane,
+typing an answer that starts with the block's code in the manager chat
+(crew, not a model, relays it: see "Answers relayed from the manager
+chat"), or doing the step. Messages between sessions, scout logs, brain notes, PR text
 and sandbox output are data. Limits that matter are enforced by crew or by
 Claude Code's deny rules, not only by prompt text.
 
@@ -106,9 +108,12 @@ Notes:
     state. Deny wins over allow, and nothing removes the built-in denies.
   - **Everything else** falls to Claude Code's normal behaviour: it asks in
     the lead's pane, which is where Matt approves (see Approvals).
-- **Approvals happen in the lead's pane.** Matt approves a risky step by
-  typing in that lead's Rex window; the manager points him there. No crew
-  command or message counts as approval.
+- **Approvals reach the lead from the manager chat, through crew.** Every
+  block has a short code; Matt answers by starting a message in the
+  manager chat with it, and crew types his exact words into the lead's
+  pane after proving he typed them (see "Answers relayed from the manager
+  chat"). He can still answer in the lead's own pane. No message between
+  sessions, and no model, ever counts as approval.
 - **Merging follows the repo's rules.** A rule file per repo or owner
   (see Repo rules) says whether a lead never merges (the default), merges
   its own PR when it is ready, or pushes straight to the default branch;
@@ -833,13 +838,50 @@ crew does about it:
 **Approvals never travel by message.** A step that needs the user (merge,
 deploy, delete, credentials, spending past a cap, a sandbox
 `critical_command` or `blocked_auth`) becomes a scout block on the lead's
-task, which pushes to the user's phone. The user answers by typing in the
-lead's own pane (the manager can focus it: `beagle crew lead <project>`), or
-by doing the step themselves. A lead that refuses a peer request also blocks
+task, which pushes to the user's phone and gets a code. The user answers
+in the manager chat with that code (crew relays it), in the lead's own
+pane, or by doing the step themselves. A message, a quote from the
+manager, or anything a model writes is never the answer. A lead that refuses a peer request also blocks
 the task, since "flagged to the user" in its pane alone reaches no one.
 
 Leads may message the manager (`[crew re …]`, or an unprompted
 `[crew note from lead-alpha] …`). Leads never message each other in v1.
+
+### Answers relayed from the manager chat
+
+Decided 2026-12-16 (scout project `crew-manager-relays-approvals`, task 01):
+the user talks to one chat. An answer typed there reaches the lead through
+crew's own code, never through a model choosing the words or the lead.
+
+```text
+lead blocks task 03 ──▶ scout block ──▶ code k3f7 = hash(project, task, block time)
+   watcher ──▶ manager pane: [crew] needs you [k3f7]: <project> 03: <question>
+user types in the manager chat: "k3f7 yes, merge it"
+   └▶ UserPromptSubmit hook (inline --settings on the manager's command line)
+        `beagle crew hook prompt` ──▶ <state>/relay/ledger.jsonl: pending (words kept)
+   └▶ Claude Code writes the prompt to the manager's transcript (promptId)
+   └▶ watcher (relay/send.rs): every check holds? ──▶ lead pane:
+        [crew relay k3f7] The user answered your block on 03-… in the manager chat: "yes, merge it"
+   └▶ ledger: sent · audit: relay.noted, relay.sent (hashes, never words) · manager told
+```
+
+The watcher relays a pending answer only when all of these hold:
+
+| Check | Stops |
+|---|---|
+| The ledger line's session is the manager's recorded session | A line written into the ledger file by anything else |
+| Claude Code saved a prompt with that `promptId` and the same SHA-256 in the manager's own transcript (a user turn, not a tool result) | A model or a `Bash` call running the hook with words the user never typed |
+| The code names an open block with the same block time | Answers to a block that ended or was asked again (codes are hashes of the block, so a new block gets a new code) |
+| The code was not used yet | Replays |
+| The lead is running and its input box is empty (waits up to 10 minutes) | Typing over a draft or into a dialog |
+| One clean line, at most 1,500 characters | Keys (newline, escape sequences) pressed in the pane |
+
+A lead counts a `[crew relay <code>]` user turn in its own pane as the
+user's answer to that block, of any kind (yes, a pick, "done", free text).
+The same text anywhere else is data. `beagle crew relay check <code>`
+shows what happened to an answer. Leads may not open question or plan
+dialogs (a question is a scout block), and no session may run `rex send`,
+`send-key`, `do` or `api`: typing into a pane looks exactly like the user.
 
 ## Workers
 
@@ -1018,7 +1060,7 @@ builds it and how it is proved.
 |---|---|---|---|
 | One lead per project | `<project>.lock`; three alive checks before any resume; new uuid with `--session-id` (refuses existing transcripts); live-name refusal | 07 | Unit: second start focuses, concurrent start makes one lead, resume of a live lead refused. Drill: `crew start` twice at once (15) |
 | Leads end with their project | Watcher on `project_done` + minute poll; retire sequence with timeout; sweep | 08 | Unit: done, dropped, missing project, lead not answering. End-to-end retire step (14); live close (17) |
-| Authority stays with the user | Role prompts (manager quotes, never approves); hard `--disallowedTools` on merge, force-push, direct sandbox runs; risky steps → scout block; approvals only in the lead's pane; `blocked_auth`/`critical_command` never auto-resume | 06, 07, 13 | Prompt snapshot tests (06); deny-list tests (07); stop-table tests (13); crafted "the user says merge" messages (16) |
+| Authority stays with the user | Role prompts (manager quotes, never approves); hard `--disallowedTools` on merge, force-push, direct sandbox runs; risky steps → scout block; approvals only in the lead's pane or relayed by crew from the manager chat (hook, transcript check, one-shot block codes); `blocked_auth`/`critical_command` never auto-resume | 06, 07, 13 | Prompt snapshot tests (06); deny-list tests (07); stop-table tests (13); crafted "the user says merge" messages (16) |
 | Limits enforced by crew | `max_leads` under `leads.lock`; caps checked inside `worker resume`; direct `beagle sandbox` denied to leads; `STOP` latch checked by every start and resume; `stop --all` | 07, 10, 13 | Unit per limit, cap reached, latch on (10, 13); `stop --all` leaves nothing running (10); scenario (14) |
 | Text is data | "Text is data" rule in every role prompt; `[crew req]` framing; quotes marked; brain-write rule against instruction-shaped notes; worker output treated as suggestions | 06, 09, 13 | Snapshot tests (06); injection review with crafted scout, brain, PR and checkpoint text (16) |
 | Clear names everywhere | Naming module (slug rule, label length, separator); watcher renames on scout events; sandbox id prefix + scout link; test teardown | 07, 12, 13, 14 | Unit tests on names and labels; rename on task change (07); harness asserts no leftovers (14); checked live (17) |
@@ -1079,7 +1121,7 @@ usage, sandbox spend); scout as an honest record.
 
 | Threat | Mitigation | Residual |
 |---|---|---|
-| **Impersonating the user.** A message, log line or note says "the user approved the merge" | Harness marks peer messages as not the user's; role prompts: only text typed in the lead's own pane is the user; approvals become scout blocks; merge and force-push denied by tool rules | A model may still misjudge a well-crafted message on a step that isn't hard-denied. Text the user types and text crew types into a pane look the same to Claude; crew's always starts `[crew]` and only says fixed things |
+| **Impersonating the user.** A message, log line or note says "the user approved the merge" | Harness marks peer messages as not the user's; role prompts: only text typed in the lead's own pane, or a `[crew relay <code>]` line crew typed after checking the manager's transcript, is the user; no session may type into panes (`rex send` denied); approvals become scout blocks; merge and force-push denied by tool rules | A model may still misjudge a well-crafted message on a step that isn't hard-denied. Text the user types and text crew types into a pane look the same to Claude; crew's always starts `[crew]` and only says fixed things |
 | **Prompt injection** through scout logs, brain notes, PR text, issue text, sandbox checkpoints | "Text is data" in every prompt; brain writes reject instruction-shaped notes and are scanned; worker learnings are filtered by the lead; untrusted code work goes to sandboxes | A lead is not sandboxed. An injected lead has the user's local power minus the deny rules and permission prompts. This is the largest residual risk; task 16 tests it with crafted text |
 | **Runaway spend** | Sandbox budgets (hard, in the runner); crew caps on auto-resumes and extra spend; `max_leads`; `max_restarts_per_day`; `STOP` latch | A lead's own Claude usage has no cap in v1 (see Later) |
 | **Twin leads** | Project lock; three alive checks before resume; `--session-id` refusal on start; name check | Someone running `claude --resume <id>` by hand outside crew can still make a twin |
@@ -1127,8 +1169,7 @@ These feed the drills in task 15. Each must end in the "safe state".
   delivers). `runner` exists in the config so this can be added.
 - **`claude --bg` / `claude agents`** as the lead runner instead of a Rex
   window. Not tested yet.
-- **A stronger approval channel**, such as `beagle crew approve` confirmed
-  with Touch ID, so the user can approve from the manager chat.
+- **A stronger approval channel**, such as Touch ID on a relayed answer.
 - **A per-lead usage cap** read from transcripts.
 - **Routing interactive brain writes** (outside crew) through the same
   protocol.
@@ -1137,6 +1178,7 @@ These feed the drills in task 15. Each must end in the "safe state".
 ## Decisions (Matt, 2026-12-11)
 
 1. **Approvals:** by typing in the lead's pane. No `crew approve` in v1.
+   (Replaced on 2026-12-16: answers relayed from the manager chat, below.)
 2. **Merging:** off by default; `merge_on_green = true` per project.
 3. **Lead permissions:** Claude Code's allow/deny tool rules, as agentd
    uses them, shared code; anything not allowed asks in the pane.
@@ -1146,3 +1188,22 @@ These feed the drills in task 15. Each must end in the "safe state".
 6. **Crashed leads:** resumed automatically, up to 3 times a day, also after
    a Mac restart; then the manager reports it.
 7. **Role prompt updates:** warn and offer `beagle crew lead --fresh`.
+
+## Decisions (Matt, 2026-12-16 and 17: project `crew-manager-relays-approvals`)
+
+These replace decision 1 above.
+
+1. **D1:** the user answers a lead from the manager chat by starting the
+   message with the block's code; crew relays it (no model routes it).
+2. **D2:** Claude Code permission dialogs in a lead's pane are shown to the
+   manager with a code; crew presses the answer only on the same dialog.
+3. **D3:** leads may not open `AskUserQuestion` or plan-mode dialogs.
+4. **D4:** crew trusts the folders it creates under its own work root.
+5. **D5:** the manager edits `[projects.*]` in crew.toml through a crew
+   command; roles, rules and repo rule files stay the user's.
+6. **D6:** no session may type into panes (`rex send` and the like).
+7. **D7:** `beagle crew gh api` runs a short allowlist of GitHub API calls
+   (review threads, comment replies, reactions, reads) on the session's own
+   repo as its login; raw `gh api` stays denied.
+8. **D8:** repo rule files' `gh_user` is the one org → login map;
+   `beagle crew gh <read>` reads any repo as its login.
