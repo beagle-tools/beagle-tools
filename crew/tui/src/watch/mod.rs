@@ -11,7 +11,8 @@
 //! other spools (Hooks::tools) ──▶ Hooks::on_event          (sandbox: a worker stopped)
 //! every 10 s   leads that should be running ──▶ recover (resume under the cap)
 //!              ──▶ Hooks::on_live                          (sandbox: poll running workers)
-//!              ──▶ relay::dialogs: a lead's permission prompt ──▶ manager, with a code
+//!              ──▶ relay::dialogs: a lead's permission prompt ──▶ manager, with a code;
+//!                  a lead stuck on a login, limit or overload screen ──▶ manager
 //! scout `blocked` (a lead's project) ──▶ needs_you: one `[crew] needs you`
 //!     line typed into the manager's pane (once per block; held while the
 //!     user is typing there; retried every live check)
