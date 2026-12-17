@@ -76,7 +76,10 @@ struct RootView: View {
     .task(id: pairing.macs) { await push.sync() }
     // Which tools are on: at launch, on switching Macs, and whenever the app comes to the front.
     .task(id: RefreshKey(link: pairing.current, active: phase == .active)) {
-      if phase == .active { await features.refresh() }
+      guard phase == .active else { return }
+      // A token the Keychain couldn't give at launch (before the first unlock) is readable now.
+      pairing.reloadTokens()
+      await features.refresh()
     }
     .sheet(item: $openedLink) { opened in
       PairView(initialLink: opened.text)

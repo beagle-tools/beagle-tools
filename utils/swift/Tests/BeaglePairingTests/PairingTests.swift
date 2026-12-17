@@ -217,14 +217,55 @@ struct PairingTests {
   }
 }
 
-/// A store whose writes fail on demand, for the migration's failure path.
+extension PairingTests {
+  @Test func aKeychainThatCantBeReadNowNeverDropsAMac() async throws {
+    defer { cleanUp() }
+    let failing = FailingWrites()
+    serveMachine("m-1", on: stub)
+    let first = Pairing(tool: "scout", secrets: failing, defaults: defaults, session: stub.session)
+    try await first.pair(link)
+    let saved = first.macs
+
+    // Locked: the Mac stays listed, without a token, and the launch-time refresh saves nothing.
+    failing.failReads = true
+    let locked = Pairing(tool: "scout", secrets: failing, defaults: defaults, session: stub.session)
+    #expect(locked.macs == saved)
+    #expect(locked.current == nil)
+    await locked.refreshMachines()
+    let stored = try #require(defaults.data(forKey: Pairing.macsKey))
+    #expect(try JSONDecoder().decode([Mac].self, from: stored) == saved)
+
+    // Unlocked: the same pairing works again, in this run and the next.
+    failing.failReads = false
+    locked.reloadTokens()
+    #expect(locked.current == link)
+    #expect(
+      Pairing(tool: "scout", secrets: failing, defaults: defaults, session: stub.session)
+        .current == link)
+  }
+
+  @Test func aMacWhoseTokenIsGoneIsNoLongerPaired() async throws {
+    defer { cleanUp() }
+    serveMachine("m-1", on: stub)
+    let pairing = makePairing()
+    try await pairing.pair(link)
+    try keychain.delete(try #require(pairing.selected).tokenAccount)
+    #expect(makePairing().macs.isEmpty)
+  }
+}
+
+/// A store whose reads or writes fail on demand (a locked Keychain, a failed migration).
 final class FailingWrites: SecretStore, @unchecked Sendable {
   let store = MemorySecretStore()
   var failWrites = false
+  var failReads = false
 
   struct Refused: Error {}
 
-  func read(_ account: String) throws -> String? { try store.read(account) }
+  func read(_ account: String) throws -> String? {
+    if failReads { throw Refused() }
+    return try store.read(account)
+  }
   func write(_ value: String, for account: String) throws {
     if failWrites { throw Refused() }
     try store.write(value, for: account)
