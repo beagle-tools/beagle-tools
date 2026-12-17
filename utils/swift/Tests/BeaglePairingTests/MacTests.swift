@@ -1,4 +1,5 @@
 import BeagleAPI
+import BeagleTestSupport
 import Foundation
 import Testing
 
@@ -14,19 +15,22 @@ struct MacTests {
 
   @Test func yourNameComesFirst() throws {
     #expect(
-      try mac("https://studio.example.ts.net:8787", name: "Desk", host: "Studio").label == "Desk")
+      try mac("https://studio.example.ts.net:\(StubServer.port)", name: "Desk", host: "Studio")
+        .label == "Desk")
   }
 
   @Test func thenTheMacsOwnName() throws {
-    #expect(try mac("https://studio.example.ts.net:8787", host: "Studio").label == "Studio")
     #expect(
-      try mac("https://studio.example.ts.net:8787", name: "", host: "Studio").label == "Studio")
+      try mac("https://studio.example.ts.net:\(StubServer.port)", host: "Studio").label == "Studio")
+    #expect(
+      try mac("https://studio.example.ts.net:\(StubServer.port)", name: "", host: "Studio").label
+        == "Studio")
   }
 
   @Test func thenTheAddressesFirstLabel() throws {
-    #expect(try mac("https://studio.example.ts.net:8787").label == "studio")
-    #expect(try mac("https://100.64.0.7:8787").label == "100.64.0.7")
-    #expect(try mac("http://[::1]:8787").label.contains(":"))
+    #expect(try mac("https://studio.example.ts.net:\(StubServer.port)").label == "studio")
+    #expect(try mac("https://100.64.0.7:\(StubServer.port)").label == "100.64.0.7")
+    #expect(try mac("http://[::1]:\(StubServer.port)").label.contains(":"))
   }
 
   @Test func eachMacHasItsOwnTokenAccount() throws {

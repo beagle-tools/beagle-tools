@@ -73,12 +73,13 @@ code) and scan it with the Beagle app
 ([`ios/README.md`](../../ios/README.md), "Pair it with your Mac"). It also
 prints the server URL and token as text, if you'd rather type them.
 
-That's it. Test it from the Mac (the token is in `serve.toml`):
+That's it. Test it from the Mac (the token is in `serve.toml`; `<port>` is
+serve's configured port, which `beagle serve status` shows in its `url:` line):
 
 ```sh
-curl https://my-mac.example-tailnet.ts.net:8787/v1/health        # no token needed
+curl https://my-mac.example-tailnet.ts.net:<port>/v1/health        # no token needed
 curl -H "Authorization: Bearer <token>" \
-  https://my-mac.example-tailnet.ts.net:8787/v1/scout/projects
+  https://my-mac.example-tailnet.ts.net:<port>/v1/scout/projects
 ```
 
 ## Commands
@@ -87,7 +88,8 @@ curl -H "Authorization: Bearer <token>" \
 beagle serve [--addr <ip>] [--port <n>] [--cert <file>] [--key <file>] [--any-addr] [--no-tls]
                                      # run in the foreground (logs to stderr)
 beagle serve pair [--rotate] [--host <name>] [--port <n>]
-                                     # the QR code; --rotate makes a new token (logs out every phone)
+                                     # the QR code; --rotate makes a new token (logs out every phone);
+                                     # --host/--port are saved to serve.toml, and a new port restarts the service
 beagle serve install                 # background launchd agent, started at login; run again to restart it
 beagle serve uninstall               # stop and remove it
 beagle serve status                  # running? url, token set?, phones registered, push state
@@ -156,8 +158,15 @@ it would have sent.
 # ~/.config/beagle/serve.toml
 token = "…64 hex characters…"           # written by `beagle serve pair`
 host = "my-mac.example-tailnet.ts.net"  # MagicDNS name, for the cert and the pairing URL
-port = 8787
+# port = <n>                            # default: built in; set it with `beagle serve pair --port <n>`
 ```
+
+**Changing the port.** `beagle serve pair --port <n>` saves the new port to
+`serve.toml`, restarts the background service so it listens there, and shows
+a new QR code: scan it on every phone (the phone keeps the old port until it
+pairs again). `beagle serve status` and `beagle server-mode`'s
+health check read the same `serve.toml`, so nothing else needs changing. `--port` on `beagle serve` itself overrides it for that run
+only.
 
 The service copies your shell's store variables (`BEAGLE_SCOUT_ROOT`,
 `BEAGLE_RECAP_ROOT`, …, listed in
@@ -171,7 +180,7 @@ The service copies your shell's store variables (`BEAGLE_SCOUT_ROOT`,
 | `no token yet` | `beagle serve pair` |
 | `tailscale: … is Tailscale running and signed in?` | Start Tailscale; or set `host` (and `addr`) in `serve.toml`. MagicDNS must be on for the name. |
 | It exits naming a `tailscale cert` command | The cert or key is missing: run that command. |
-| The phone can't connect | Tailscale on, on the phone too; `beagle serve status` shows "running"; `curl …/v1/health` from the Mac works. Port `8787` unless you changed it. |
+| The phone can't connect | Tailscale on, on the phone too; `beagle serve status` shows "running"; `curl …/v1/health` from the Mac works, on the port in `beagle serve status`'s `url:` line. Changed the port? Pair the phone again. |
 | TLS errors after ~90 days | `tailscale cert` certificates expire: re-run step 2, then `beagle serve install` to restart. |
 | `beagle serve status` says it runs only while server mode is on | `beagle server-mode` manages it: `on` starts it, `off` and a reboot leave it down. `beagle serve install` makes it start at login again instead. |
 | `beagle doctor` shows `✗ beagle serve: loaded but …` | Read `~/.local/state/beagle/serve/serve.err.log`; launchd retries every 30 s. |
@@ -183,8 +192,8 @@ The service copies your shell's store variables (`BEAGLE_SCOUT_ROOT`,
 ## For agents
 
 - Local testing without Tailscale:
-  `beagle serve --no-tls --addr 127.0.0.1 --port 18787` with a throwaway
-  `XDG_CONFIG_HOME` holding a fake token
+  `beagle serve --no-tls --addr 127.0.0.1 --port <port>` (any free port)
+  with a throwaway `XDG_CONFIG_HOME` holding a fake token
   ([`ios/AGENTS.md`](../../ios/AGENTS.md), "Refreshing fixtures").
 - Never print, log or commit the token, a `.p8`, a real tailnet name, a
   Team ID or a device id. Examples use `my-mac.example-tailnet.ts.net`,

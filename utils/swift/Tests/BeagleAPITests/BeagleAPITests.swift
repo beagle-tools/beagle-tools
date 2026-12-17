@@ -69,7 +69,7 @@ struct BeagleAPITests {
   }
 
   @Test func transportErrorsAreReadable() async throws {
-    let server = try #require(URL(string: "https://unrouted.example.ts.net:8787"))
+    let server = try #require(URL(string: "https://unrouted.example.ts.net:\(StubServer.port)"))
     let api = BeagleAPI(server: server, token: StubServer.token, session: stub.session)
     let error = await #expect(throws: APIError.self) { try await api.version() }
     guard case .transport(let urlError) = error else {
@@ -82,7 +82,7 @@ struct BeagleAPITests {
 
   @Test func pathSegmentsArePercentEncoded() {
     let url = stub.api().url(["v1", "scout", "a b"], query: [.init(name: "lines", value: "5")])
-    #expect(url.absoluteString == "https://\(stub.host):8787/v1/scout/a%20b?lines=5")
+    #expect(url.absoluteString == "https://\(stub.host):\(StubServer.port)/v1/scout/a%20b?lines=5")
   }
 
   @Test func timestampsParseRFC3339() {

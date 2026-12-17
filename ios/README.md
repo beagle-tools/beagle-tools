@@ -76,7 +76,8 @@ with neutral example data, so no Mac setup is needed.
 3. In the app: the gear on the home screen → **Pair with your Mac** → **Scan
    the QR code**. Or scan it with the iPhone Camera app, which offers to open
    it in Beagle; or paste the `beagle://pair?…` link, or type the server
-   (`https://my-mac.example-tailnet.ts.net:8787`) and the token, then tap
+   (`https://my-mac.example-tailnet.ts.net:<port>`, with serve's configured
+   port: `beagle serve pair` prints the full address) and the token, then tap
    **Pair**.
 
 The app checks the server answers and accepts the token before saving

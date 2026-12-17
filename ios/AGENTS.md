@@ -162,12 +162,12 @@ must be `nonisolated`, or the hosted test crashes on an isolation check.
 Fixtures are captured from a real server, never hand-written: build a
 throwaway scout store with neutral data (`beagle scout init`, `new`,
 `task add` …), point a throwaway `XDG_CONFIG_HOME/beagle/serve.toml` at it
-with a fake token, run `beagle serve --no-tls --addr 127.0.0.1 --port 18787`,
-and `curl` each endpoint into `BeagleTests/Fixtures/`. With that server up,
+with a fake token, run `beagle serve --no-tls --addr 127.0.0.1 --port <port>`
+(any free port), and `curl` each endpoint into `BeagleTests/Fixtures/`. With that server up,
 the UI test `testPairsWithALocalServer` pairs the app with it:
 
 ```sh
-TEST_RUNNER_SCOUT_E2E_SERVER=http://127.0.0.1:18787 \
+TEST_RUNNER_SCOUT_E2E_SERVER=http://127.0.0.1:<port> \
 TEST_RUNNER_SCOUT_E2E_TOKEN=<the fake token> make check-ios
 ```
 

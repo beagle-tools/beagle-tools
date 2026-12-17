@@ -43,7 +43,7 @@ public struct PairView: View {
         }
 
         Section("Or type the server and token") {
-          TextField("https://mac.example.ts.net:8787", text: $server)
+          TextField("https://mac.example.ts.net:<port>", text: $server)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

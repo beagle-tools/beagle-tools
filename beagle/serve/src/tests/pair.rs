@@ -8,11 +8,14 @@ const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789a
 #[test]
 fn the_link_encodes_the_url_and_token() {
     let token = Token::parse(TOKEN).unwrap();
-    let url = server_url("mac.example-tailnet.ts.net", 8787);
-    assert_eq!(url, "https://mac.example-tailnet.ts.net:8787");
+    let port = crate::config::DEFAULT_PORT;
+    let url = server_url("mac.example-tailnet.ts.net", port);
+    assert_eq!(url, format!("https://mac.example-tailnet.ts.net:{port}"));
     assert_eq!(
         pair_link(&url, &token),
-        format!("beagle://pair?url=https%3A%2F%2Fmac.example-tailnet.ts.net%3A8787&token={TOKEN}")
+        format!(
+            "beagle://pair?url=https%3A%2F%2Fmac.example-tailnet.ts.net%3A{port}&token={TOKEN}"
+        )
     );
 }
 
@@ -60,14 +63,15 @@ fn scan(drawn: &str) -> String {
 #[test]
 fn the_drawn_qr_code_scans_to_the_link() {
     let token = Token::parse(TOKEN).unwrap();
-    let link = pair_link(&server_url("h.example-tailnet.ts.net", 8787), &token);
+    let port = crate::config::DEFAULT_PORT;
+    let link = pair_link(&server_url("h.example-tailnet.ts.net", port), &token);
     let drawn = qr(&link).unwrap();
     assert!(drawn
         .lines()
         .all(|l| l.starts_with(BLACK_ON_WHITE) && l.ends_with(RESET)));
     assert_eq!(
         scan(&drawn),
-        format!("beagle://pair?url=https%3A%2F%2Fh.example-tailnet.ts.net%3A8787&token={TOKEN}")
+        format!("beagle://pair?url=https%3A%2F%2Fh.example-tailnet.ts.net%3A{port}&token={TOKEN}")
     );
 }
 

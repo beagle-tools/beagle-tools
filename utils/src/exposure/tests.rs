@@ -137,7 +137,7 @@ fn launchd_states_in_both_spellings() {
 /// `lsof -F cn` output for a few made-up processes.
 const LSOF: &str = "p10\ncARDAgent\nf9\nn*:3283\n\
 p20\ncpostgres\nf5\nn*:5432\nf6\nn[::]:5432\n\
-p30\ncbeagle\nf3\nn100.64.0.1:8787\nf4\nn[fd7a:115c:a1e0::1]:8787\n\
+p30\ncbeagle\nf3\nn100.64.0.1:9000\nf4\nn[fd7a:115c:a1e0::1]:9000\n\
 p40\ncnode\nf7\nn127.0.0.1:3000\nf8\nn[::1]:3000\n\
 p50\ncwebapp\nf2\nn192.0.2.10:8080\n";
 

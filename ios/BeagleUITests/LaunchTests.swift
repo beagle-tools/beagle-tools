@@ -52,7 +52,7 @@ final class LaunchTests: XCTestCase {
 
   /// End to end against a real `beagle serve --no-tls` on this Mac's loopback.
   /// Runs only when the server is given, e.g.:
-  ///   TEST_RUNNER_SCOUT_E2E_SERVER=http://127.0.0.1:18787 TEST_RUNNER_SCOUT_E2E_TOKEN=<hex> \
+  ///   TEST_RUNNER_SCOUT_E2E_SERVER=http://127.0.0.1:<port> TEST_RUNNER_SCOUT_E2E_TOKEN=<hex> \
   ///     xcodebuild test …
   @MainActor
   func testPairsWithALocalServer() throws {

@@ -9,7 +9,7 @@ public struct Mac: Codable, Hashable, Identifiable, Sendable {
   public let id: String
   /// Your name for it; nil shows the default label.
   public var name: String?
-  /// The server's origin, e.g. `https://studio.example.ts.net:8787`.
+  /// The server's origin, e.g. `https://studio.example.ts.net:<port>`.
   public var server: URL
   /// What its `/v1/version` said it is; nil for an older `beagle serve`.
   public var machine: ServerMachine?

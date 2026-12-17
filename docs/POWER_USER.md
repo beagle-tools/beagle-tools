@@ -300,11 +300,15 @@ is logged out and must pair again:
 beagle serve pair --rotate
 ```
 
-**Check it from the Mac** (the token is in `~/.config/beagle/serve.toml`):
+**Check it from the Mac** (the token is in `~/.config/beagle/serve.toml`;
+`<port>` is serve's configured port, shown by `beagle serve status`):
 
 ```sh
-curl https://my-mac.example-tailnet.ts.net:8787/v1/health
+curl https://my-mac.example-tailnet.ts.net:<port>/v1/health
 ```
+
+**Change the port** with `beagle serve pair --port <n>`: it saves the port,
+restarts serve and shows a new QR code to scan on each phone.
 
 Everything else, including the config keys and the troubleshooting table,
 is in [`beagle/serve/README.md`](../beagle/serve/README.md). The API is
