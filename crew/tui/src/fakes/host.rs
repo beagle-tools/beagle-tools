@@ -20,6 +20,15 @@ impl Host for FakeHost<'_> {
             .map(|(_, text, at)| (text.clone(), *at))
     }
 
+    fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<String> {
+        self.0
+            .borrow()
+            .user_turns
+            .iter()
+            .find(|(s, p, _)| s == session_id && p == prompt_id)
+            .map(|(_, _, text)| text.clone())
+    }
+
     fn transcript_exists(&self, session_id: &str) -> bool {
         !self
             .0

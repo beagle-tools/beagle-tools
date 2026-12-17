@@ -74,8 +74,10 @@ impl Crew<'_> {
             return Ok(None);
         }
         let manager = self.state.read_manager()?;
+        let now = self.host.now();
         let mut entry = Entry {
-            at: rfc3339(self.host.now()),
+            at: rfc3339(now),
+            unix: now,
             session_id: input.session_id.clone(),
             prompt_id: input.prompt_id.clone(),
             sha256: crate::prompts::sha256_hex(&input.prompt),
@@ -86,6 +88,7 @@ impl Crew<'_> {
             task: None,
             blocked_at: None,
             answer: None,
+            reason: None,
         };
         if manager.is_none_or(|m| m.session_id != input.session_id) {
             entry.outcome = Outcome::NotManager;
@@ -127,4 +130,63 @@ impl Crew<'_> {
         }
         Ok(Some(entry))
     }
+}
+
+/// What the manager is told about `entry` before it answers (Claude Code
+/// adds it to the prompt as hook context), if anything. `watching`:
+/// whether crew's watcher, which does the relaying, is running.
+pub fn context(entry: &Entry, watching: bool) -> Option<String> {
+    let code = entry.code.as_deref()?;
+    let target = format!(
+        "{} {}",
+        entry.project.as_deref().unwrap_or_default(),
+        entry.task.as_deref().unwrap_or_default()
+    );
+    let text = match entry.outcome {
+        Outcome::Pending if watching => format!(
+            "crew: this message starts with code {code}, the open block on {target}. Crew \
+             relays the user's words after the code to that lead itself within seconds and \
+             tells you when it has. Don't pass them on yourself; tell the user crew is \
+             relaying them (`beagle crew relay check {code}` shows where it stands)."
+        ),
+        Outcome::Pending => format!(
+            "crew: this message starts with code {code}, the open block on {target}, but \
+             crew's watcher (which relays it) is not running, so nothing will be relayed. \
+             Tell the user; `beagle crew watch install` starts it."
+        ),
+        Outcome::UnknownCode => format!(
+            "crew: {code} is not the code of any open block (it ended, or a typo), so \
+             nothing was relayed. Tell the user, with the open codes from `beagle crew --json`."
+        ),
+        Outcome::Ambiguous => format!(
+            "crew: two open blocks share code {code}, so nothing was relayed. Tell the user \
+             to answer in the lead's window this time."
+        ),
+        Outcome::TooLong => format!(
+            "crew: the answer after {code} is longer than {MAX_ANSWER} characters, so nothing \
+             was relayed. Ask the user for a shorter answer."
+        ),
+        _ => return None,
+    };
+    Some(text)
+}
+
+/// Whether crew's watcher wrote its heartbeat in the last two minutes.
+pub fn watching(state: &crate::state::StateDir, now: i64) -> bool {
+    std::fs::read_to_string(state.root().join("watch.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("heartbeat_unix")?.as_i64())
+        .is_some_and(|beat| now - beat < 120)
+}
+
+/// The hook's stdout for `context`: Claude Code's JSON shape.
+pub fn output(context: &str) -> String {
+    json!({
+        "hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit",
+            "additionalContext": context,
+        }
+    })
+    .to_string()
 }

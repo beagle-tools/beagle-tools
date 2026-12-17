@@ -14,8 +14,11 @@
 //! A code is a hash of its block, so it needs no storage, dies when the
 //! block ends, and a new block on the same task gets a new one.
 
+pub mod cli;
 pub mod hook;
 pub mod ledger;
+pub mod send;
+pub mod transcript;
 
 use sha2::{Digest, Sha256};
 
