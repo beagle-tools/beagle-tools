@@ -14,6 +14,8 @@
 //! scout `blocked` (a lead's project) ──▶ needs_you: one `[crew] needs you`
 //!     line typed into the manager's pane (once per block; held while the
 //!     user is typing there; retried every live check)
+//! relay ledger changed, or an answer waiting (every 2 s) ──▶ relay_pending
+//!     (`relay::send`: the user's coded answer into its lead's pane)
 //! every 60 s   every lead ──▶ follow_project (not every change writes an event)
 //! every 5 min  sweep (no waiting) ──▶ Hooks::on_sweep      (brain outbox retry)
 //! ```
@@ -45,6 +47,9 @@ use crate::state::{LeadState, StateDir};
 
 /// The spool scout writes.
 pub const SCOUT_TOOL: &str = "scout";
+
+/// Seconds between looks at an answer still waiting to be relayed.
+const RELAY_RETRY: i64 = 2;
 
 /// Where later tasks plug into the watcher. Every method has a do-nothing
 /// default, so [`NoHooks`] is the whole of today's behaviour.
@@ -196,6 +201,9 @@ pub struct Watcher<H: Hooks> {
     logs: BTreeMap<String, (PathBuf, Option<LogMark>)>,
     /// Blocks to tell the manager about.
     needs_you: needs_you::NeedsYou,
+    /// The relay ledger as last seen, and when to look again for an
+    /// answer still waiting (`relay::send`).
+    relay: (Option<LogMark>, Option<i64>),
 }
 
 /// A log file's size and modification time: it changed when either did.
@@ -228,6 +236,7 @@ impl<H: Hooks> Watcher<H> {
             idle_for_stop: false,
             logs: BTreeMap::new(),
             needs_you: needs_you::NeedsYou::default(),
+            relay: (None, None),
         }
     }
 
@@ -306,6 +315,12 @@ impl<H: Hooks> Watcher<H> {
         let retry = now >= self.next_live;
         if self.needs_you.has_pending() && (retry || !events.is_empty()) {
             log.extend(self.needs_you.flush(crew, now));
+        }
+        let ledger = log_mark(&crate::relay::ledger::path(&crew.state));
+        if ledger != self.relay.0 || self.relay.1.is_some_and(|at| now >= at) {
+            let (lines, waiting) = crew.relay_pending(now);
+            log.extend(lines);
+            self.relay = (ledger, waiting.then_some(now + RELAY_RETRY));
         }
         if now >= self.next_live {
             self.next_live = now + self.every.live;

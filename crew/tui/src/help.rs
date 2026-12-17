@@ -53,8 +53,12 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       run by a lead: its handoff is written, stop may go on
   beagle crew hook prompt
       run by Claude Code in the manager chat (UserPromptSubmit), never by
-      hand: notes what the user typed in <state>/relay/ledger.jsonl, and
-      whether it starts with an open block's code (crew/docs/design.md)
+      hand: notes what the user typed in <state>/relay/ledger.jsonl; a
+      message starting with an open block's code (`k3f7 yes`) is relayed
+      to that lead by the watcher, once the transcript shows it was typed
+  beagle crew relay check <code>
+      what happened to the answers sent with a code: pending, sent (with
+      the words) or refused (with why)
   beagle crew sweep [--dry-run] [--json] [--config PATH]
       every lead against scout: retire leads of done/dropped projects
       (lessons + handoff, up to [leads] retire_timeout, then stop), resume

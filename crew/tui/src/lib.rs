@@ -163,7 +163,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Command::Brain(b) => brain::cli::run(&b, &mut out, &mut err),
         Command::Setup(a) => setup::run_cli(a.check, a.config, &mut err),
         Command::Skill(s) => skill::run(s, &mut out, &mut err),
-        Command::HookPrompt => hook_prompt(&mut err),
+        Command::Relay(r) => relay_cmd(r, &mut out, &mut err),
     }
 }
 
@@ -204,22 +204,41 @@ fn lifecycle(
     })
 }
 
-/// `beagle crew hook prompt`: notes the prompt on stdin (`relay::hook`).
-/// Exits 0 whatever happens, so a crew problem never holds up the
-/// user's prompt; problems go to stderr.
-fn hook_prompt(err: &mut dyn Write) -> ExitCode {
+/// `beagle crew hook prompt` notes the prompt on stdin (`relay::hook`)
+/// and prints the manager's context; it exits 0 whatever happens, so a
+/// crew problem never holds up the user's prompt (problems go to stderr).
+/// `beagle crew relay check <code>` reads the ledger.
+fn relay_cmd(r: relay::cli::Relay, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
+    let state = state::StateDir::default_root().map(state::StateDir::new);
+    if let relay::cli::Relay::Check { code } = r {
+        let found = state.is_some_and(|s| relay::cli::check(&s, &code, out));
+        return if found {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     let noted = relay::hook::Input::read(io::stdin().lock()).and_then(|input| {
         let path = config::default_path().ok_or("no config folder ($HOME is unset)")?;
         let loaded = config::load(&path).map_err(|p| p.join("; "))?;
-        let mut result = Ok(());
+        let mut result = Ok(None);
         with_crew(&loaded, &path, err, |crew, _| {
-            result = crew.note_prompt(&input).map(|_| ());
+            result = crew.note_prompt(&input).map(|e| {
+                let watching = relay::hook::watching(&crew.state, crew.host.now());
+                e.and_then(|e| relay::hook::context(&e, watching))
+            });
             ExitCode::SUCCESS
         });
         result
     });
-    if let Err(e) = noted {
-        let _ = writeln!(err, "{PROGRAM}: hook prompt: {e}");
+    match noted {
+        Ok(Some(context)) => {
+            let _ = writeln!(out, "{}", relay::hook::output(&context));
+        }
+        Ok(None) => {}
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: hook prompt: {e}");
+        }
     }
     ExitCode::SUCCESS
 }

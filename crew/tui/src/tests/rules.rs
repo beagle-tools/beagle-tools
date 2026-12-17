@@ -112,3 +112,32 @@ fn the_manager_edits_nothing_but_may_start_leads() {
     // The lead's config deny is not the manager's.
     assert!(!r.deny.iter().any(|d| d.contains("terraform")));
 }
+
+#[test]
+fn no_session_types_into_panes_and_leads_ask_only_through_blocks() {
+    let f = Fixture::new();
+    let c = config(&f, &f.toml());
+    let lead = tool_rules(&c, Session::Lead("alpha"), Path::new(PATH), None);
+    let manager = tool_rules(&c, Session::Manager, Path::new(PATH), None);
+    for r in [&lead, &manager] {
+        for rule in [
+            "Bash(rex send:*)",
+            "Bash(rex send-key:*)",
+            "Bash(rex do:*)",
+            "Bash(rex api:*)",
+            "Bash(rex * send *)",
+        ] {
+            assert!(r.deny.iter().any(|d| d == rule), "{rule}");
+        }
+    }
+    for tool in ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"] {
+        assert!(lead.deny.iter().any(|d| d == tool), "{tool}");
+        assert!(
+            !manager.deny.iter().any(|d| d == tool),
+            "the manager asks the user"
+        );
+    }
+    assert!(lead
+        .allow
+        .contains(&"Bash(beagle crew relay check:*)".to_owned()));
+}

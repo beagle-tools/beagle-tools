@@ -310,3 +310,17 @@ dir = "{o_dir}"
         o_dir = p(OTHER),
     )
 }
+
+/// The audit lines since the last check, with prompt hashes masked.
+pub fn audit(h: &Harness) -> Vec<String> {
+    h.audit_since()
+        .into_iter()
+        .map(|l| match l.find("\"role_prompt_sha256\":\"") {
+            Some(i) => {
+                let start = i + "\"role_prompt_sha256\":\"".len();
+                format!("{}<sha>{}", &l[..start], &l[start + 64..])
+            }
+            None => l,
+        })
+        .collect()
+}

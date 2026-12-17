@@ -27,6 +27,10 @@ pub enum Outcome {
     TooLong,
     /// The hook ran for a session that is not the manager's.
     NotManager,
+    /// The watcher typed the answer into the lead's pane.
+    Sent,
+    /// The watcher gave up on a pending answer (`reason` says why).
+    Refused,
 }
 
 /// The longest answer crew relays, in characters.
@@ -35,8 +39,11 @@ pub const MAX_ANSWER: usize = 1500;
 /// One ledger line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
-    /// When the hook ran (RFC 3339).
+    /// When the hook (or the watcher) wrote the line (RFC 3339).
     pub at: String,
+    /// The same, in Unix seconds.
+    #[serde(default)]
+    pub unix: i64,
     /// The Claude session the prompt was typed in.
     pub session_id: String,
     /// Claude Code's id for the prompt (its transcript line's `promptId`).
@@ -59,9 +66,13 @@ pub struct Entry {
     /// The block's time (scout's `changed`), for a live code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked_at: Option<String>,
-    /// The answer after the code, only for [`Outcome::Pending`].
+    /// The answer after the code, for [`Outcome::Pending`] and
+    /// [`Outcome::Sent`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
+    /// Why it was refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// The ledger's path in `state`.
