@@ -18,7 +18,7 @@ Include `beagle version` and `beagle doctor` output for CLI problems.
    `AGENTS.md` of the app you're changing. They're written for coding agents,
    and they work just as well for people.
 3. Follow [`docs/CODING_STANDARDS.md`](docs/CODING_STANDARDS.md). It is the
-   same for every app. Section 4 covers branches, commit messages and PR
+   same for every app. Section 5 covers branches, commit messages and PR
    descriptions.
 4. Add the tests [`docs/TESTING.md`](docs/TESTING.md) asks for.
 5. Run `make check-<app>` and `make standards` from the repo root. They run

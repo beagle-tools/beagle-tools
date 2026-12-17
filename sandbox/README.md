@@ -17,8 +17,8 @@ can't talk its way past.
 
 sandbox ships inside the one `beagle` binary; it has no release of its own.
 
-> **Status.** Everything below is built and tested against fakes, except
-> the phone notifications, still in review
+> **Status.** Everything below is built and tested against fakes,
+> including the phone notifications
 > ([#136](https://github.com/beagle-tools/beagle-tools/pull/136)). The
 > first live end-to-end run (real GitHub App, real token, forced block and
 > resume) is still to come. See [Known limits](#known-limits-and-gaps).
@@ -330,7 +330,7 @@ go:
    instead, and `resume` picks them up from there. If origin already has
    `HEAD` on that branch, there is nothing to push or bundle, and the log
    says the branch is up to date on origin.
-4. **Notification** (in review, #136). A push to your phone through `beagle serve`:
+4. **Notification.** A push to your phone through `beagle serve`:
    "Sandbox · blocked" with the reason and the next step, "Sandbox · done"
    with the number of draft PRs, or a failure on budget or timeout.
    `killed` sends nothing.

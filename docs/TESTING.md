@@ -239,7 +239,7 @@ From the repo root (the Makefile puts cargo and node on PATH):
 make test-affected                    # cargo tests for packages changed vs origin/main (+ dependents)
 make test-affected BASE=HEAD          # only what your uncommitted changes affect
 make check-rca                        # the full rca gate, exactly as CI
-make e2e-tandem                       # Playwright for one frontend (also e2e-rca-desktop, -rca-web, -workflows-desktop)
+make e2e-tandem                       # Playwright for one frontend (also e2e-rca-desktop, -rca-web, -agent-desktop)
 make test-scripts                     # the selection logic's own tests
 ```
 

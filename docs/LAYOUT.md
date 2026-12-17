@@ -23,8 +23,8 @@ standup/         beagle standup
   tui/
 crew/            beagle crew
   tui/           the manager, leads, workers, watcher; role prompts in prompts/
-sandbox/         beagle sandbox (in progress)
-  tui/           the plan format today; the runner comes later
+sandbox/         beagle sandbox
+  tui/           plans, image, runs (run/ls/logs/stop), net, auth, the live TUI
 rca/             beagle rca
   tui/           the beagle rca crate (TUI + CLI)
   daemon/        beagle rca agentd

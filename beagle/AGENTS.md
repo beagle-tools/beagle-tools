@@ -18,7 +18,7 @@ the tool.
 | `crew` | `beagle-crew` | `../crew/tui` (the manager, leads, workers, watcher, kill switch and audit; user guide `../crew/README.md`) |
 | `rca` | `beagle` (renamed `beagle-rca` in `Cargo.toml`), plus `beagle-agentd` for `beagle rca agentd` (routed in `tools.rs`: the daemon depends on rca, so rca can't link it) | `../rca/tui`, `../rca/daemon` — also build the standalone binaries until they are retired |
 | `recap` | `beagle-recap` | `../recap/tui` |
-| `sandbox` | `beagle-sandbox` | `../sandbox/tui` (in progress: `plan new`, `plan check`) |
+| `sandbox` | `beagle-sandbox` | `../sandbox/tui` (plans, the agent image, runs and their TUI, network and auth; user guide `../sandbox/README.md`) |
 | `scout` | `beagle-scout` | `../scout/tui` |
 | `serve` | `beagle-serve` | `serve/` — the tools' stores as a read-only HTTPS JSON API ([`../docs/serve-api.md`](../docs/serve-api.md)); it reads each store through that tool's crate |
 | `server-mode` | `beagle-server-mode` | `../server-mode/tui` (CLI only, macOS) |

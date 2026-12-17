@@ -22,7 +22,8 @@ name: release
 # main moved). Jobs GitHub never gave a runner are retried by
 # release-retry.yml.
 #
-# Secrets: TAURI_SIGNING_PRIVATE_KEY (updater signing, no password);
+# Secrets: TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+# (updater signing; _release-tauri.yml requires both);
 # HOMEBREW_TAP_DEPLOY_KEY (SSH, write) or HOMEBREW_TAP_TOKEN for the tap.
 on:
   push:
