@@ -57,6 +57,7 @@ mod tui_detail;
 mod tui_keymap;
 mod tui_screen;
 mod watch;
+mod watch_upgrade;
 mod workdir;
 mod worker_identity;
 mod worker_stops;

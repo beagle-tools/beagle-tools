@@ -168,7 +168,18 @@ pub fn watch(config: Option<OsString>, out: &mut dyn Write, err: &mut dyn Write)
     ));
     let mut config = Reloader::default();
     let mut next_beat = 0;
+    // A `brew upgrade` swaps the binary under a running watcher: exit with
+    // EXIT_UPGRADED so launchd's KeepAlive starts the new one.
+    let mut binary = beagle_utils::binwatch::Watch::this_process();
+    tell_if_upgraded(&state, &mut log);
     while !term.load(Ordering::Relaxed) {
+        if let Some(why) = binary
+            .as_mut()
+            .and_then(beagle_utils::binwatch::Watch::poll)
+        {
+            log(&format!("{why}: exiting so launchd starts the new binary"));
+            return ExitCode::from(EXIT_UPGRADED);
+        }
         let now = host.now();
         config.refresh(&path, &state, now, &mut log);
         if let Some(loaded) = &config.current {
@@ -184,6 +195,9 @@ pub fn watch(config: Option<OsString>, out: &mut dyn Write, err: &mut dyn Write)
                 timing: Timing::default(),
             };
             for line in watcher.tick(&crew, now) {
+                log(&line);
+            }
+            if let Some(line) = tell_upgrade(&crew) {
                 log(&line);
             }
         }
@@ -250,6 +264,54 @@ impl Reloader {
                 self.problems = found;
                 self.current = None;
             }
+        }
+    }
+}
+
+/// [`beagle_utils::binwatch::EXIT_UPGRADED`], as an exit code.
+const EXIT_UPGRADED: u8 = 75;
+
+/// When this watcher runs a crew version other than the last one that
+/// ran, says so in the log and leaves a note in `<state>/watch-version`
+/// for the next start; the watcher's first round tells the manager
+/// (`watch::Watcher`). Best effort.
+pub(crate) fn tell_if_upgraded(state: &crate::state::StateDir, log: &mut dyn FnMut(&str)) {
+    let path = state.root().join("watch-version");
+    let now = env!("CARGO_PKG_VERSION");
+    let before = std::fs::read_to_string(&path).unwrap_or_default();
+    let before = before.trim();
+    if before == now {
+        return;
+    }
+    if !before.is_empty() {
+        log(&format!("crew upgraded: {before} -> {now}"));
+        let _ = std::fs::write(state.root().join("upgraded-from"), before);
+    }
+    let _ = std::fs::write(&path, now);
+}
+
+/// Tells the manager once that crew was upgraded (the note
+/// [`tell_if_upgraded`] left), so it refreshes the leads and asks the
+/// user to restart it: a session keeps the role prompt it started with.
+/// The note stays while the manager is busy, and goes when it is told or
+/// there is no manager.
+pub(crate) fn tell_upgrade(crew: &Crew<'_>) -> Option<String> {
+    let note = crew.state.root().join("upgraded-from");
+    let before = std::fs::read_to_string(&note).ok()?;
+    let line = format!(
+        "[crew] crew was upgraded from {} to {}. Leads get the new rules on a fresh start: \
+         `beagle crew lead <project> --fresh` after each one's handoff. Tell the user that \
+         you need the same (`/exit` here, then `beagle crew manager --fresh`).",
+        crate::names::clean(before.trim(), 40),
+        env!("CARGO_PKG_VERSION")
+    );
+    let mut out = Vec::new();
+    match crew.tell_manager("upgrade", &line, &mut out) {
+        crate::lead::manager::Told::Busy => None,
+        told => {
+            let _ = std::fs::remove_file(&note);
+            matches!(told, crate::lead::manager::Told::Sent)
+                .then(|| "upgrade: told the manager".to_owned())
         }
     }
 }
