@@ -60,6 +60,7 @@ fn a_dead_or_unknown_session_above_changes_nothing() {
             name: None,
             cwd: None,
             file: "/x/other.json".into(),
+            idle_since: None,
         });
         w.ancestors = vec![other];
     }

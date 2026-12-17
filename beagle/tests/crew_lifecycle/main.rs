@@ -265,14 +265,16 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
         assert_ne!(new, pid);
         pid = new;
         assert_eq!(h.labels(), [idle.clone(), "manager".to_owned()]);
-        assert_eq!(
-            audit(&h),
-            [
-                rules_applied("watcher"),
-                launched("lead.resume", "watcher", pid, &idle, ",\"exit_code\":137"),
-                format!("nudge.sent ok by watcher [{P}] {{\"kind\":\"restart\"}}"),
-            ]
-        );
+        // The first round also tells the manager the task closed.
+        let mut want = vec![
+            rules_applied("watcher"),
+            launched("lead.resume", "watcher", pid, &idle, ",\"exit_code\":137"),
+            format!("nudge.sent ok by watcher [{P}] {{\"kind\":\"restart\"}}"),
+        ];
+        if n == 1 {
+            want.push("nudge.sent ok by watcher {\"kind\":\"status\"}".to_owned());
+        }
+        assert_eq!(audit(&h), want);
     }
     // A fourth crash in a day is over the cap: left dead, and the refusal
     // is audited. The user brings it back (not counted).
