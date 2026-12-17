@@ -1,5 +1,6 @@
-//! Small helpers shared by the beagle-tools apps (`tandem`, `rca`,
-//! `workflows`).
+//! Small helpers shared by the beagle-tools tools (`beagle` and `serve`,
+//! `agent`, `crew`, `rca`, `recap`, `sandbox`, `scout`, `server-mode`,
+//! `standup`, `tandem`).
 //!
 //! Everything here is std-only unless a feature says otherwise: the `log`
 //! module needs the `tracing` feature, `gh` (the GitHub CLI) the `gh`

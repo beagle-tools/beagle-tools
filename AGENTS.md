@@ -5,8 +5,9 @@ app has its own `AGENTS.md` with app-specific facts; read both before you
 change code in an app.
 
 Every tool is one top-level folder named like its `beagle` subcommand,
-with one folder per runnable part (`tui/`, `daemon/`, `desktop/`, `web/`,
-`ios/`) and its libraries in `lib/` ([`docs/LAYOUT.md`](docs/LAYOUT.md);
+with one folder per runnable part (`tui/`, `daemon/`, `desktop/`, `web/`)
+and its libraries in `lib/`. There is no per-tool `ios/`: the one iPhone
+app is `ios/` at the root ([`docs/LAYOUT.md`](docs/LAYOUT.md);
 `make standards` fails anything else).
 
 | Command | Folder | Parts | Guide |

@@ -16,8 +16,8 @@ shows it live in a terminal while the agent works.
   runs, and each task's Session tab shows the slice of the Claude Code
   session that worked it.
 - **Get pinged** on macOS when a task is blocked and needs you, and follow
-  along on your phone through [`beagle serve`](../beagle/serve/README.md)
-  (phone push notifications are on the way).
+  along on your phone through [`beagle serve`](../beagle/serve/README.md),
+  which also pushes those status changes to the phone.
 
 Everything is plain Markdown on disk, in a folder you can keep in git.
 

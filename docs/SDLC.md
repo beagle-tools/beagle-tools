@@ -37,8 +37,8 @@ You describe a feature or bug. The skill
 investigates the code, asks only the questions it can't answer from the
 code, and splits the work into **one-PR issues**:
 
-- **One app per issue** (`tandem`, `rca`, `workflows`), or `utils` for code
-  shared by two or more apps. Cross-app work becomes several issues.
+- **One app per issue** (`cli`, `tandem`, `rca`, or `agent`, whose label
+  is `app:workflows`), or `utils` for code shared by two or more apps. Cross-app work becomes several issues.
 - Each issue lists exact code paths (files, line refs, symbols), numbered
   required changes, testable acceptance criteria, the tests required, what's
   out of scope, the release impact, and the commands that verify it.
@@ -78,19 +78,25 @@ as `make check-<app>`, so a green local run predicts a green CI run.
 
 ## 4. Release: per app, on merge
 
-A merge to `main` releases **only the apps whose release-relevant paths
-changed** (`<app>/**` except Markdown and `<app>/docs/**`, plus `utils/**`
-and `rust-toolchain.toml`, which are compiled into every app). Docs-only
-merges don't release.
+There are four release apps: `cli` (the `beagle` command), `tandem`,
+`rca` and `workflows` (the `agent` stack; the release name stays for its
+tags and updaters). A merge to `main` releases **only the apps whose
+release-relevant paths changed** (`<app>/**` except Markdown and
+`<app>/docs/**`, the crates an app links from other folders, plus
+`utils/**`, the root `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml`,
+which release every app; the full rules are `scripts/release/lib.mjs`).
+Docs-only merges don't release.
 
-- The version bump comes from the merged PR's label: `release:major`,
+- The version bump is the highest `release:*` label across the PRs merged
+  since the app's last published release: `release:major`, then
   `release:minor`, otherwise patch.
-- Each app is tagged independently: `beagle-tandem-vX.Y.Z`,
-  `beagle-rca-vX.Y.Z`, `beagle-workflows-vX.Y.Z`.
-- Users install once (`brew install beagle-tools/tap/beagle-rca`,
-  `brew install --cask beagle-tools/tap/beagle-tandem`, …). Desktop apps then
-  update themselves from an **Update** button; CLIs update with
-  `brew upgrade`.
+- Each app is tagged independently: `beagle-cli-vX.Y.Z`,
+  `beagle-tandem-vX.Y.Z`, `beagle-rca-vX.Y.Z`, `beagle-workflows-vX.Y.Z`.
+- Users install once (`brew install beagle-tools/tap/beagle`, which carries
+  every tool; `brew install --cask beagle-tools/tap/beagle-tandem`, …). The
+  older `beagle-rca` and `beagle-workflows` formulas are deprecated. Desktop
+  apps then update themselves from an **Update** button; CLIs update with
+  `brew upgrade` or `beagle update`.
 
 Details — assets, the `beagle-<app>-latest` mirror, signing, the tap — are
 in [`RELEASING.md`](RELEASING.md).
@@ -121,7 +127,7 @@ wrong, fix the label before merging — after the merge, the version is cut.
 | Write issues         | review/edit the proposed list                                             | investigate code, write and create the issues           |
 | Implement + test     | optional (same flow by hand)                                              | branch, code, tests, local gate                         |
 | Review               | review PRs when branch protection requires it; can always request changes | self-review against acceptance criteria                 |
-| Merge                | approve if required                                                       | merge only on green `gate`, never `--admin` unless told |
+| Merge                | the owner merges on green; `main` needs one approval, so the owner merges with `--admin` | merge only on green `gate`, never `--admin` unless told |
 | Release              | nothing — automatic; fix failed releases via a new issue                  | report the release and watch the run                    |
 | Standards/CI changes | own them (a PR to `standards/`, `scripts/`, workflows)                    | never weaken a check to get green                       |
 

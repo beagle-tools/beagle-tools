@@ -36,7 +36,7 @@ Most rules are enforced by tooling. The configuration is shared, and
 ## 1. General
 
 1. **400-line limit on every source file.** This applies to `.rs .ts .tsx .js
-   .mjs .css .astro .sh`. Blank lines and comments count. Check it with
+   .mjs .cjs .css .astro .sh .swift`. Blank lines and comments count. Check it with
    `./scripts/check-file-length.sh`. A file that wants to grow past 400 lines
    is telling you to split out a responsibility. Split it; never raise the
    limit. For Rust, turn the module into a directory with one file per
