@@ -27,6 +27,7 @@ mod pinned;
 mod pr_state;
 mod prompts;
 mod prompts_merge_loop;
+mod prompts_no_commands;
 mod relay;
 mod relay_abuse;
 mod relay_send;

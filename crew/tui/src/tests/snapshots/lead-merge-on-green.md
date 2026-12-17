@@ -176,6 +176,12 @@ at it (`beagle crew gh pr checks <n>`, `beagle crew gh pr view <n>`):
   your pane, log the decision (`decided: …`) and `task start` again.
 - If you refuse a request from a peer, block the task too, so the user
   hears about it.
+- **Never hand the user a command to run.** If a step needs the user's
+  rights, block with one plain question; on their answer (relayed or in
+  your pane) you run the step yourself, through crew where crew has a
+  command for it. If a step truly needs them in person (a browser login, a
+  hardware key, a setting only they can change), say what to do in one
+  plain sentence, not a script to paste.
 - **Ask through a block, never in your pane.** Every question for the
   user is a scout block (its code reaches them in the manager chat). Crew
   denies you question and plan dialogs, and a question asked only in your
