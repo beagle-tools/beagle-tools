@@ -109,8 +109,8 @@ Notes:
   - **Everything else** falls to Claude Code's normal behaviour: it asks in
     the lead's pane, which is where Matt approves (see Approvals).
 - **Approvals reach the lead from the manager chat, through crew.** Every
-  block has a short code; Matt answers by starting a message in the
-  manager chat with it, and crew types his exact words into the lead's
+  block has a short code; Matt answers in the manager chat with it, or in
+  plain words ("yes to 17"), and crew types his words into the lead's
   pane after proving he typed them (see "Answers relayed from the manager
   chat"). He can still answer in the lead's own pane. No message between
   sessions, and no model, ever counts as approval.
@@ -597,7 +597,8 @@ ledger line with that code, outcome `sent` (a block, not a permission
 prompt), for the caller's project (a lead's own, found from its session
 as `brain write` does; the manager and the user name it; the watcher and a
 sweep are refused), at most 7 days old, whose answer starts with "yes" or
-says "approve" with no "not"/"don't"/"never". Each approval writes a
+says "approve" with no "not"/"don't"/"never" in that clause, and never
+starts with "no", "nope", "don't", "never" or "not". Each approval writes a
 file once: an earlier `rules.apply` ok line with the same `code` and
 `file` (and `written`, so a no-op doesn't count) in the audit log refuses
 it ("code X already applied to F; ask the user for a new approval"); the
@@ -921,14 +922,65 @@ crew's own code, never through a model choosing the words or the lead.
 ```text
 lead blocks task 03 ──▶ scout block ──▶ code k3f7 = hash(project, task, block time)
    watcher ──▶ manager pane: [crew] needs you [k3f7]: <project> 03: <question>
-user types in the manager chat: "k3f7 yes, merge it"
+user types in the manager chat: "k3f7 yes, merge it" (or "yes to 03")
    └▶ UserPromptSubmit hook (inline --settings on the manager's command line)
-        `beagle crew hook prompt` ──▶ <state>/relay/ledger.jsonl: pending (words kept)
+        `beagle crew hook prompt` ──▶ route ──▶ <state>/relay/ledger.jsonl:
+            one pending line per block it answers (words kept)
    └▶ Claude Code writes the prompt to the manager's transcript (promptId)
    └▶ watcher (relay/send.rs): every check holds? ──▶ lead pane:
         [crew relay k3f7] The user answered your block on 03-… in the manager chat: "yes, merge it"
    └▶ ledger: sent · audit: relay.noted, relay.sent (hashes, never words) · manager told
 ```
+
+**Which blocks a message answers** (task 24, `relay/route/`, rules in
+crew's code, never a model). The proof below is the same for every
+target; routing only decides the targets and each one's words.
+
+- **Codes anywhere.** If any word of the message (punctuation trimmed)
+  has a code's shape, only codes count. A message that starts with its
+  only code answers it with the words after it, exactly as before (`k3f7
+  yes` → `yes`). Any other code answers only from its own part: the
+  message splits into parts at `,` `;` and line breaks, and a code gets
+  its part plus the word-only parts after it, codes cut out (`okay, r9q9
+  yes` → `yes`; `approve the merge, k3f7 no` → `no`; `k3f7 yes, z7t2
+  no`; `yes to k3f7 and z7t2` gives both `yes`). A code that doesn't lead
+  (or share the leading code's part) is only a mention, not an answer,
+  when the message has a `?` or its part has no answer word (`did crew
+  relay k3f7 yet`, `what is k3f7 about?`): nothing is relayed or kept for
+  it. Words between two answered codes in one part, a code answered
+  twice, or a codes-only part between two answers relays nothing. Unknown
+  codes in an answer are reported, and their parts' words reach no other
+  code.
+- **No code: answer-shaped only.** Never with a `?`. Each part must be
+  answer words (`yes`, `yeah`, `yep`, `approve(d)`, `lgtm`, `go ahead`,
+  `do it`, `merge it`, `no`, `nope`, `don't`), optionally `to|for|on`
+  targets, or targets then answer words (`17 yes`, `gadgets: no`).
+  Targets are things joined by `and`/`&`/`,` (filler like `the`, `pr`,
+  `task`, `#` ignored), or `all`, `all of it`, `everything`, `both`,
+  `them`, `the rest`. A thing names a block by its task number, a PR
+  number in its question (`#41`, `PR 41`), its project or a dash piece of
+  it (`gadgets`), or a word of 4+ letters from its question, title or
+  task id; each thing must name exactly one block, or nothing is relayed
+  and the manager hears what was ambiguous or unmatched, with the
+  candidates. `ok`, `okay`, `sure` and `please` are dropped and never
+  answer on their own (`ok, thanks` is chat; `ok yes` answers). Otherwise
+  the message is chat, except that with exactly one block in view, a
+  message whose first word (besides those four) is an answer word is the
+  whole answer to it.
+- **In view.** A codeless answer reaches only the blocks whose codes the
+  manager's last reply showed (its text since the user's last prompt in
+  the manager's transcript, never tool calls; all open blocks when it
+  shows none). Permission prompts are never in view: only their code
+  answers them.
+- **Words per target.** With one part every target gets the whole
+  message; with several, each block gets only its own part, so `yes to
+  17, no to 23` never gives `no` to 17 (a block named by parts that say
+  yes and no relays nothing). Each target is its own ledger line (same
+  prompt id and hash, its own code), and keeps the whole message as
+  `message` when it says more than the answer; the lead's line then ends
+  `(their whole message: "…")`. A target closes on its own (the watcher
+  keys closing lines on prompt id and code). `rules apply --approved`
+  reads only that target's own answer.
 
 The watcher relays a pending answer only when all of these hold:
 

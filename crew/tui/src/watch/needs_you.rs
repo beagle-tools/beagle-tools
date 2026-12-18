@@ -157,8 +157,8 @@ impl NeedsYou {
                     (
                         format!(" [{c}]"),
                         format!(
-                            ", with its code. They answer here by starting a message with {c}; \
-                             crew relays it"
+                            ", with its code. They answer here in plain words (\"yes\") or with \
+                             {c}; crew relays it"
                         ),
                     )
                 });
@@ -179,8 +179,9 @@ impl NeedsYou {
                 }
                 format!(
                     "[crew] needs you: {} tasks blocked: {}. Run `beagle crew --json` and tell \
-                     the user now, one line each with its code (they answer here by starting \
-                     a message with it) and window (/crew-status has the full view).",
+                     the user now, one line each with its code (they answer here in plain \
+                     words, \"yes to 17\", or with the code) and window (/crew-status has the \
+                     full view).",
                     many.len(),
                     named.join(", ")
                 )

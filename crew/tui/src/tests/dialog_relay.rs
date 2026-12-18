@@ -6,8 +6,9 @@ use super::dialog::{on_option_two, other_command, PROMPT};
 use super::dialog_watch::{check, setup, show, told, type_in_manager, typed_in};
 use super::lead::H;
 use crate::lead::Actor;
+use crate::relay::context::context;
 use crate::relay::dialogs::{self, Dialogs};
-use crate::relay::hook::context;
+use crate::relay::hook::Noted;
 use crate::relay::ledger::{self, Entry, Outcome};
 
 /// [`setup`] with alpha's prompt open; its code.
@@ -19,6 +20,13 @@ fn open() -> (H, Dialogs, String) {
     check(&h, &mut d);
     let code = dialogs::read(&h.state())[0].code.clone();
     (h, d, code)
+}
+
+fn one(e: &Entry) -> Noted {
+    Noted {
+        entries: vec![e.clone()],
+        problem: None,
+    }
 }
 
 fn relay(h: &H) -> (Vec<String>, bool) {
@@ -43,7 +51,9 @@ fn yes_presses_enter_once_on_that_prompt_and_the_manager_is_told() {
         (e.outcome, e.answer.as_deref()),
         (Outcome::Pending, Some("yes"))
     );
-    assert!(context(&e, true).unwrap().contains("that same prompt"));
+    assert!(context(&one(&e), true)
+        .unwrap()
+        .contains("that same prompt"));
     relay(&h);
     assert_eq!(typed_in(&h, "alpha"), ["<enter>"]);
     assert_eq!(typed_in(&h, "beta"), Vec::<String>::new());
@@ -88,7 +98,7 @@ fn anything_but_yes_or_no_is_refused_and_nothing_is_pressed() {
         (e.outcome, e.reason.as_deref()),
         (Outcome::Refused, Some("answer yes or no"))
     );
-    assert!(context(&e, true).unwrap().contains("only yes or no"));
+    assert!(context(&one(&e), true).unwrap().contains("only yes or no"));
     relay(&h);
     assert_eq!(typed_in(&h, "alpha"), Vec::<String>::new());
 }

@@ -1,15 +1,19 @@
 //! Answering leads from the manager chat (`crew/docs/design.md`, "Relay"):
 //! every open block has a short code, and a prompt the user types in the
-//! manager chat that starts with one is noted by crew's own prompt hook
-//! before the manager's model sees it.
+//! manager chat that answers one is noted by crew's own prompt hook before
+//! the manager's model sees it.
 //!
 //! ```text
 //! scout list: (project, task, block time) ──▶ code  k3f7
-//! the user types "k3f7 yes" in the manager chat
+//! the user types "k3f7 yes" (or "yes to 17") in the manager chat
 //!   ──▶ Claude Code runs `beagle crew hook prompt` (UserPromptSubmit)
-//!       ──▶ hook::note: the manager's session? a [crew] line? a live code?
+//!       ──▶ hook::note: the manager's session? a [crew] line? route: which blocks?
 //!           ──▶ <state>/relay/ledger.jsonl
 //! ```
+//!
+//! The code may stand anywhere in the message, and an answer in plain
+//! words ("yes", "yes to 17", "no to the merge") needs none: `route`
+//! decides which blocks a prompt answers, by rules, never a model.
 //!
 //! A code is a hash of its block, so it needs no storage, dies when the
 //! block ends, and a new block on the same task gets a new one. A lead's
@@ -18,11 +22,13 @@
 //! login, limit or overload screen is told, never pressed (`stuck`).
 
 pub mod cli;
+pub mod context;
 pub mod dialog;
 pub mod dialogs;
 pub mod hook;
 pub mod ledger;
 pub mod press;
+pub mod route;
 pub mod send;
 pub mod stuck;
 pub mod stuck_watch;
@@ -90,15 +96,20 @@ pub fn open_blocks(rows: &[ScoutRow]) -> Vec<OpenBlock> {
 pub fn leading_code(prompt: &str) -> Option<String> {
     let word = prompt.split_whitespace().next()?;
     let word = word.trim_end_matches([':', ',']).to_ascii_lowercase();
-    let shaped = word.len() == 4
+    code_shaped(&word).then_some(word)
+}
+
+/// Whether lowercase `word` has a code's shape: letter, digit, letter,
+/// digit, from the code alphabets.
+pub fn code_shaped(word: &str) -> bool {
+    word.len() == 4
         && word.bytes().enumerate().all(|(i, b)| {
             if i % 2 == 0 {
                 LETTERS.contains(&b)
             } else {
                 DIGITS.contains(&b)
             }
-        });
-    shaped.then_some(word)
+        })
 }
 
 /// The words after the code in `prompt` (the answer itself), trimmed.

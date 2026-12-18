@@ -276,6 +276,17 @@ fn task_view(row: &ScoutRow, id: &str) -> TaskView {
     }
 }
 
+/// The question blocked `task` of `row` asks (its newest block reason in
+/// `log.md`) and the task's title, each empty when unknown: what the
+/// relay matches a plain answer's words against.
+pub(crate) fn block_text(row: &ScoutRow, task: &str) -> (String, String) {
+    let lines = log::tail(&row.dir.join("log.md"), LOG_TAIL);
+    let question =
+        log::block_reason(&lines, task).map_or_else(String::new, |l| log::reason(l).to_owned());
+    let title = task_title(&row.dir.join("tasks").join(format!("{task}.md")));
+    (question, title.unwrap_or_default())
+}
+
 /// `title` from a task file's `+++` front matter.
 fn task_title(path: &Path) -> Option<String> {
     front_matter(path)?

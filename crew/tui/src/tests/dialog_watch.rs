@@ -78,7 +78,9 @@ pub(super) fn type_in_manager(h: &H, id: &str, prompt: &str) -> Entry {
     let entry = h
         .run(Actor::Manager, |c| c.note_prompt(&input))
         .unwrap()
-        .unwrap();
+        .unwrap()
+        .entries
+        .remove(0);
     h.world
         .borrow_mut()
         .user_turns
