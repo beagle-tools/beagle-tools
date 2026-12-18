@@ -73,26 +73,37 @@ pub fn approval<'a>(
         })
 }
 
-/// Whether `answer` says yes: its first word is `yes`, or it says
+/// Whether `answer` says yes: its first word is `yes`, or one of its
+/// clauses (split at `,` `;` `:` `.` `!` `?` and line breaks) says
 /// `approve`/`approved`/`approves` with no `not`, `don't`, `never`,
-/// `cannot`, `can't` or `won't` in it. Case-insensitive.
+/// `cannot`, `can't` or `won't` in that clause. So "approve both drafts,
+/// leads never deploy" approves and "I don't approve" doesn't.
+/// Case-insensitive.
 pub fn approves(answer: &str) -> bool {
-    let words: Vec<String> = answer
-        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
-        .filter(|w| !w.is_empty())
-        .map(|w| w.to_lowercase().replace('\u{2019}', "'"))
-        .collect();
-    if words.first().is_some_and(|w| w == "yes") {
+    if words(answer).first().is_some_and(|w| w == "yes") {
         return true;
     }
-    let approve = words
-        .iter()
-        .any(|w| matches!(w.as_str(), "approve" | "approved" | "approves"));
-    let negated = words.iter().any(|w| {
-        matches!(
-            w.as_str(),
-            "not" | "don't" | "dont" | "never" | "cannot" | "can't" | "won't"
-        )
-    });
-    approve && !negated
+    answer
+        .split([',', ';', ':', '.', '!', '?', '\n'])
+        .map(words)
+        .any(|clause| {
+            let approve = clause
+                .iter()
+                .any(|w| matches!(w.as_str(), "approve" | "approved" | "approves"));
+            let negated = clause.iter().any(|w| {
+                matches!(
+                    w.as_str(),
+                    "not" | "don't" | "dont" | "never" | "cannot" | "can't" | "won't"
+                )
+            });
+            approve && !negated
+        })
+}
+
+/// The lowercase words of `text`, with a curly apostrophe made straight.
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
+        .filter(|w| !w.is_empty())
+        .map(|w| w.to_lowercase().replace('\u{2019}', "'"))
+        .collect()
 }
