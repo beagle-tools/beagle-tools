@@ -77,11 +77,15 @@ pub fn approval<'a>(
 /// clauses (split at `,` `;` `:` `.` `!` `?` and line breaks) says
 /// `approve`/`approved`/`approves` with no `not`, `don't`, `never`,
 /// `cannot`, `can't` or `won't` in that clause. So "approve both drafts,
-/// leads never deploy" approves and "I don't approve" doesn't.
-/// Case-insensitive.
+/// leads never deploy" approves and "I don't approve" doesn't. An answer
+/// whose first word says no (`no`, `nope`, `don't`, `dont`, `never`,
+/// `not`) never approves, whatever follows: "k3f7 no, approve the other
+/// one" is a no to k3f7. Case-insensitive.
 pub fn approves(answer: &str) -> bool {
-    if words(answer).first().is_some_and(|w| w == "yes") {
-        return true;
+    match words(answer).first().map(String::as_str) {
+        Some("yes") => return true,
+        Some("no" | "nope" | "don't" | "dont" | "never" | "not") => return false,
+        _ => {}
     }
     answer
         .split([',', ';', ':', '.', '!', '?', '\n'])

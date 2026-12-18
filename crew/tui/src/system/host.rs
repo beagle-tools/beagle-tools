@@ -176,6 +176,10 @@ impl Host for RealHost {
         crate::relay::transcript::user_turn(&claude_dir()?, session_id, prompt_id)
     }
 
+    fn last_reply(&self, session_id: &str, prompt_id: &str) -> Option<String> {
+        crate::relay::transcript::last_reply(&claude_dir()?, session_id, prompt_id)
+    }
+
     fn pid_alive(&self, pid: u32) -> bool {
         run(Command::new("kill").args(["-0", &pid.to_string()]), QUICK).is_ok()
     }

@@ -241,7 +241,6 @@ fn an_approval_starts_with_yes_or_says_approve() {
         "approve, no changes",
         "build the command, approve both drafts, Deploys: leads never deploy; staging on \
          merge, prod only by my approval",
-        "never mind the wording. Approved",
     ] {
         assert!(approves(yes), "{yes}");
     }
@@ -262,4 +261,33 @@ fn an_approval_starts_with_yes_or_says_approve() {
     ] {
         assert!(!approves(no), "{no}");
     }
+}
+
+#[test]
+fn an_answer_that_starts_with_no_never_approves() {
+    for no in [
+        "no, approve the other one",
+        "No. Approved drafts only after review",
+        "nope, approve it next week",
+        "don't, I approve the old one",
+        "Dont: approve later",
+        "never mind the wording. Approved",
+        "not yet; approve tomorrow",
+    ] {
+        assert!(!approves(no), "{no}");
+    }
+    // Relayed as the answer to this code, it refuses the apply.
+    let h = setup(None);
+    note(
+        &h,
+        &entry(
+            CODE,
+            "alpha",
+            Outcome::Sent,
+            60,
+            "no, approve the other one",
+        ),
+    );
+    let e = manager(&h, &alpha(&h));
+    assert!(e.contains("doesn't approve it"), "{e}");
 }

@@ -126,7 +126,9 @@ fn a_prompt_with_an_open_blocks_code_is_noted_with_its_answer() {
     let entry = h
         .run(Actor::Manager, |c| c.note_prompt(&input(&session, &prompt)))
         .unwrap()
-        .unwrap();
+        .unwrap()
+        .entries
+        .remove(0);
     assert_eq!(entry.outcome, Outcome::Pending);
     assert_eq!(entry.code.as_deref(), Some(code.as_str()));
     assert_eq!(
@@ -157,7 +159,9 @@ fn a_plain_prompt_keeps_only_its_hash() {
             c.note_prompt(&input(&session, "what's alpha doing?"))
         })
         .unwrap()
-        .unwrap();
+        .unwrap()
+        .entries
+        .remove(0);
     assert_eq!(entry.outcome, Outcome::NoCode);
     assert_eq!((entry.code, entry.answer), (None, None));
     assert_eq!(entry.chars, 19);
@@ -173,6 +177,8 @@ fn stale_ambiguous_long_and_foreign_prompts_keep_no_answer() {
         h.run(Actor::Manager, |c| c.note_prompt(&input(session, prompt)))
             .unwrap()
             .unwrap()
+            .entries
+            .remove(0)
     };
     let stale = note(&session, "z9z9 yes");
     assert_eq!(stale.outcome, Outcome::UnknownCode);
@@ -202,7 +208,9 @@ fn crews_own_lines_and_no_manager_are_handled() {
     let entry = h
         .run(Actor::Manager, |c| c.note_prompt(&input("s", "k3f7 yes")))
         .unwrap()
-        .unwrap();
+        .unwrap()
+        .entries
+        .remove(0);
     assert_eq!(entry.outcome, Outcome::NotManager);
 }
 

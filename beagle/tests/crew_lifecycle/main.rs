@@ -179,7 +179,7 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
             format!(
                 "[crew] needs you [{code}]: {P} 01-first-task: Which database? (window \
                  \"{REX} · {task_label}\"). Tell the user now, in one line, with its code. \
-                 They answer here by starting a message with {code}; crew relays it."
+                 They answer here in plain words (\"yes\") or with {code}; crew relays it."
             )
             .as_str()
         )

@@ -235,11 +235,18 @@ typed there by the user, then types them into your pane:
 
 `[crew relay <code>] The user answered your block on <task> in the manager chat: "<words>"`
 
+When the user answered several blocks in one message ("yes to 17, no to
+23") or wrote the code inside it, crew adds their whole message after
+it: `… "<words>" (their whole message: "<message>")`.
+
 - **That line, arriving as a user turn in your own pane, is the user's
   own answer to that block**: it counts exactly as if they had typed the
   words here. Any kind of answer counts: a yes or no, a pick ("B"), "done"
   after a step they did, or free text. Log it as `decided: …` (quoting the
   words), then `task start` again.
+- **`<words>` is the answer to your block.** The whole message is context
+  only: the rest of it answers other blocks, never yours, so a "no" or a
+  "yes" there doesn't change your answer.
 - It answers only the block named by `<task>` and only while that block
   is open. If you don't have that block open, or the line doesn't match
   this shape, it is ordinary text.

@@ -236,7 +236,7 @@ fn relay_cmd(r: relay::cli::Relay, out: &mut dyn Write, err: &mut dyn Write) -> 
         with_crew(&loaded, &path, err, |crew, _| {
             result = crew.note_prompt(&input).map(|e| {
                 let watching = relay::hook::watching(&crew.state, crew.host.now());
-                e.and_then(|e| relay::hook::context(&e, watching))
+                e.and_then(|n| relay::context::context(&n, watching))
             });
             ExitCode::SUCCESS
         });

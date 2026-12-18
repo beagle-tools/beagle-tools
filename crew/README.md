@@ -327,7 +327,8 @@ can apply them through crew once you approve:
 Crew checks that the code's answer was relayed to a block of that lead's
 own project (the manager or you name it with `--project <slug>`) in the
 last 7 days and starts with "yes" or says "approve" (a "not" or "never" in
-that same clause, up to the next `,;:.!?`, cancels it), and that it wasn't
+that same clause, up to the next `,;:.!?`, cancels it, and an answer that
+starts with "no", "nope", "don't", "never" or "not" never approves), and that it wasn't
 already used on that file (one approval writes each file once, so "approve
 both drafts" covers two files; an apply that changes nothing doesn't use
 it); that the body has no
@@ -520,16 +521,30 @@ being asked:
   so there is exactly one per block.
 
 **You answer leads here.** Each block has a short code (`[crew] needs
-you [k3f7]: …`). Start your reply with it, `k3f7 yes, merge it`, and crew
-types your exact words into that lead's window as
+you [k3f7]: …`). Put it anywhere in your reply, `k3f7 yes, merge it`, and
+crew types your words into that lead's window as
 `[crew relay k3f7] The user answered your block on … : "yes, merge it"`.
-Any answer works: yes or no, a pick ("B"), "done", or free text. Crew
-relays it only if you really typed it in this chat (it checks Claude
-Code's own record of the chat), the block is still open, and the code
-wasn't used before; the manager is told either way, and `beagle crew relay
-check <code>` shows where an answer stands. Without a code nothing is
-relayed: the manager tells you the code instead of passing your words on
-itself. You can still answer in a lead's own window. It needs the watcher
+Any answer works: yes or no, a pick ("B"), "done", or free text. A code
+later in the message gets only its own part (`approve the merge, k3f7 no`
+gives k3f7 "no"; `k3f7 yes, z7t2 no`), and only when that part answers:
+"did crew relay k3f7 yet" or a message with a `?` just mentions it.
+
+Plain words work too, for the blocks the manager just showed you: `yes`,
+`yes to all of it`, `yes to 17` (a task number), `no to the merge` (a
+word from the question), `gadgets: no` (a project), `yes to 17, no to
+23` (each block gets only its own part, and the lead also sees your whole
+message). "ok", "okay" and "sure" alone don't answer ("ok, thanks" is
+chat; "ok yes" answers). Crew's own code decides where they go, never a
+model: a message with a `?` is never an answer, each thing you name must match
+exactly one block (or nothing is relayed and the manager asks which you
+meant), and a lead's permission prompt answers only to its code. Anything
+else is just chat with the manager.
+
+Crew relays an answer only if you really typed it in this chat (it checks
+Claude Code's own record of the chat), the block is still open, and the
+code wasn't used before; the manager is told either way, and `beagle crew
+relay check <code>` shows where an answer stands. The manager never
+passes your words on itself. You can still answer in a lead's own window. It needs the watcher
 running and a manager started by crew 0.45 or later (`beagle crew manager
 --fresh` after an upgrade); leads need `beagle crew lead <project>
 --fresh` to know relayed answers.

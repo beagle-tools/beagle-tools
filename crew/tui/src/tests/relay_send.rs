@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use super::lead::H;
 use crate::lead::Actor;
 use crate::ports::ScoutRow;
-use crate::relay::hook::{context, Input};
+use crate::relay::context::context;
+use crate::relay::hook::{Input, Noted};
 use crate::relay::ledger::{self, Entry, Outcome};
 use crate::relay::send::{relay_line, WAIT_LEAD, WAIT_TRANSCRIPT};
 use crate::relay::{cli, code_for};
@@ -38,7 +39,7 @@ fn block_at(h: &H, at: &str) {
 /// The user types `prompt` (prompt id `id`) in the manager chat: the hook
 /// notes it, and Claude Code saves it to the transcript unless `saved` is
 /// false.
-fn type_in_manager(h: &H, session: &str, id: &str, prompt: &str, saved: bool) -> Entry {
+fn type_in_manager(h: &H, session: &str, id: &str, prompt: &str, saved: bool) -> Noted {
     let input = Input {
         session_id: session.to_owned(),
         prompt_id: id.to_owned(),
@@ -80,12 +81,13 @@ fn last(h: &H) -> Entry {
 #[test]
 fn a_coded_answer_reaches_its_lead_once_with_the_exact_words() {
     let (h, session, code) = setup();
-    let e = type_in_manager(&h, &session, "p1", &format!("{code} yes, merge it"), true);
+    let noted = type_in_manager(&h, &session, "p1", &format!("{code} yes, merge it"), true);
+    let e = &noted.entries[0];
     let (log, waiting) = relay(&h);
     assert!(!waiting, "{log:?}");
-    assert_eq!(typed_relays(&h), [relay_line(&e)]);
+    assert_eq!(typed_relays(&h), [relay_line(e)]);
     assert_eq!(
-        relay_line(&e),
+        relay_line(e),
         format!(
             "[crew relay {code}] The user answered your block on {TASK} in the manager chat: \
              \"yes, merge it\""
@@ -240,7 +242,7 @@ fn the_needs_you_line_carries_the_code_and_leads_may_check_relays() {
     let line = h.run(Actor::Watcher, |c| ny.line(c));
     assert!(line.starts_with(&format!("[crew] needs you [{code}]: alpha {TASK}: merge?")));
     assert!(
-        line.contains(&format!("starting a message with {code}")),
+        line.contains(&format!("in plain words (\"yes\") or with {code}")),
         "{line}"
     );
     assert!(crate::rules::LEAD_ALLOW.contains(&"Bash(beagle crew relay check:*)"));

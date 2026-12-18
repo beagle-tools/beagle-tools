@@ -125,6 +125,7 @@ impl Crew<'_> {
             unix: now,
             outcome,
             answer: if sent { e.answer.clone() } else { None },
+            message: None,
             reason: reason.map(str::to_owned),
             ..e.clone()
         };

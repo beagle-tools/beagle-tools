@@ -29,6 +29,16 @@ impl Host for FakeHost<'_> {
             .map(|(_, _, text)| text.clone())
     }
 
+    fn last_reply(&self, session_id: &str, _prompt_id: &str) -> Option<String> {
+        self.0
+            .borrow()
+            .replies
+            .iter()
+            .rev()
+            .find(|(s, _)| s == session_id)
+            .map(|(_, text)| text.clone())
+    }
+
     fn transcript_exists(&self, session_id: &str) -> bool {
         !self
             .0
