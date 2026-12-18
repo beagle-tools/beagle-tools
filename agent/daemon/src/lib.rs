@@ -10,6 +10,7 @@
 
 mod caps;
 mod ctlcmd;
+mod ghaccount;
 mod gitguard;
 mod loglib;
 mod monitor;

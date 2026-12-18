@@ -251,6 +251,8 @@ pub(super) fn run_at(
             image: "beagle-sandbox:test".to_owned(),
             scout_project: None,
             scout_task: None,
+            github_login: None,
+            github_why: None,
         };
         folder::create(&layout, PLAN, &toml).unwrap();
     }

@@ -34,6 +34,7 @@ pub(crate) fn build_run_script(
     root: &str,
     purpose: Option<&JobPurpose>,
     resume: Option<&str>,
+    gh_token: Option<&str>,
 ) -> Result<String> {
     let data_dir = paths::data_dir()?.join(&run.id);
     std::fs::create_dir_all(&data_dir)
@@ -82,7 +83,11 @@ pub(crate) fn build_run_script(
     };
     // Values (often secrets) go in a 0600 file the run sources and removes,
     // never on the tmux `sh -c` line where `ps` would show them.
-    let env = env_exports(spec, run, &data_dir, root, purpose)?;
+    let mut env = env_exports(spec, run, &data_dir, root, purpose)?;
+    // The run's GitHub account (ghaccount.rs), in the same private file.
+    if let Some(token) = gh_token {
+        env.add_github_token(token);
+    }
     let env_file = data_dir.join("run.env");
     write_env_file(&env_file, &env.body)?;
     Ok(format!("{KEEP_AWAKE}{}{body}", env.shell(&env_file)))

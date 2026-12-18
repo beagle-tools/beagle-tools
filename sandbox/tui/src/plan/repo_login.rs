@@ -1,9 +1,34 @@
 //! The login a plan runs as: `as <login>` in its `## Repo`
-//! (`your-user/your-repo, base main, as <login>`). It must be one of the
-//! logins stored with `beagle sandbox auth set-github-user`; a plan
-//! without one runs as the default login.
+//! (`your-user/your-repo, base main, as <login>`), else the account the
+//! user's mapping file (`~/.config/beagle/github.toml`, see
+//! `beagle_utils::gh::mapping`) gives the plan's repo. Either must be one
+//! of the logins stored with `beagle sandbox auth set-github-user`; a plan
+//! with neither runs as the default login.
+
+use beagle_utils::gh::mapping::{self, Mapping, Source};
+use beagle_utils::gh::RepoRef;
 
 use crate::github::user::valid_login;
+
+/// The account `repo` (`owner/name`) maps to in the user's mapping file,
+/// and why; `None` without a file or a match.
+///
+/// # Errors
+/// When the file exists but doesn't read: `<file>:<line>: …`, never a
+/// silent fallback to the default login.
+pub fn mapped_login(repo: &str) -> Result<Option<(String, Source)>, String> {
+    let mapping = mapping::load().map_err(|e| format!("the GitHub account mapping {e}"))?;
+    Ok(mapped_in(mapping.as_ref(), repo))
+}
+
+/// [`mapped_login`] against an already-read mapping.
+#[must_use]
+pub fn mapped_in(mapping: Option<&Mapping>, repo: &str) -> Option<(String, Source)> {
+    let repo = RepoRef::parse(repo)?;
+    mapping?
+        .resolve(&repo)
+        .map(|(login, source)| (login.to_owned(), source))
+}
 
 /// The `as <login>` in `## Repo`'s text, if any.
 ///

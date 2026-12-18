@@ -228,6 +228,7 @@ pub fn status_all(out: &mut dyn Write) -> ExitCode {
         status(&keychain(), out),
         crate::github::status(&crate::github::keychain(), out),
         crate::aws::store::status(&crate::aws::store::keychain(), out),
+        mapping_status(out),
     ];
     // Informational: only plans with an `AWS:` line need the CLI.
     let _ = writeln!(
@@ -239,6 +240,20 @@ pub fn status_all(out: &mut dyn Write) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// `auth status`'s lines on the GitHub account mapping; fails when the
+/// file doesn't read (every plan without `as` would stop).
+fn mapping_status(out: &mut dyn Write) -> ExitCode {
+    let lines = crate::plan::account::mapping_status(&crate::github::keychain());
+    for (_, _, text) in &lines {
+        let _ = writeln!(out, "{text}");
+    }
+    if lines.iter().any(|(good, required, _)| !good && *required) {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
     }
 }
 

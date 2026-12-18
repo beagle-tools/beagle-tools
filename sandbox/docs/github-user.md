@@ -9,7 +9,8 @@ that login can. Only the policy hook (below) and the repo's rulesets stand
 between the agent and that reach.
 
 You can store several logins (say a personal one and one for another
-org's repos), and each plan names the one it runs as. If `gh` on your Mac
+org's repos); a plan runs as the one its repo maps to, or the one it
+names. If `gh` on your Mac
 holds several accounts, the sandbox never uses the *active* one: it uses
 only a login you stored here and the plan picked, and refuses a token that
 GitHub says belongs to anyone else.
@@ -52,9 +53,26 @@ change writes the list and deletes the old item.
 Stored logins win over the App. `beagle sandbox auth status` and
 `beagle sandbox doctor` list them and mark the default.
 
-## 3. Pick the login in the plan
+## 3. Pick the login: by repo, or in the plan
 
-A plan names its login at the end of `## Repo`:
+The usual way is to say once which account each org (or repo) uses, in
+your own mapping file, `~/.config/beagle/github.toml`
+(`$XDG_CONFIG_HOME/beagle/github.toml`). agentd reads the same file
+([`agent/docs/configuration.md`](../../agent/docs/configuration.md)), so a
+repo gets the same account everywhere:
+
+```toml
+default = "octocat"            # optional: when no org or repo matches
+
+[orgs]                         # owner → account, for every repo of that owner
+acme = "acme-bot"
+
+[repos]                        # owner/repo → account; beats its org
+"acme/widgets" = "octocat"
+```
+
+Owners and repos match case-insensitively. A plan can still name its
+login at the end of `## Repo`, which wins over the file:
 
 ```markdown
 ## Repo
@@ -62,15 +80,32 @@ A plan names its login at the end of `## Repo`:
 <owner>/<repo>, base main, as <other-login>
 ```
 
-Without `as <login>` the run uses the default. `plan check` refuses an
-`as` with no login after it, something that isn't a login, or more than
-one `as`, so a typo never falls back to the default. At start (and on
-resume) the run refuses, as `blocked_auth`, a login that isn't on the
-stored list (whether or not the plan opens PRs, in one line: "`<login>`
-has no stored credentials in the sandbox (…): run `beagle sandbox auth
-set-github-user <login>`"), and a plan that names none when there is no
-default. Nothing is guessed. `beagle crew worker run` writes the lead's
-repo login here for you (`crew/README.md`, repo rules).
+What a run uses, first match wins:
+
+1. the plan's `as <login>`;
+2. on a resume, the login the first attempt used (kept in the run's
+   `run.toml`), so changing the file never moves a run mid-way;
+3. the file's `[repos]` entry for the plan's repo;
+4. its `[orgs]` entry for the repo's owner;
+5. its `default`;
+6. nothing: the stored default login, as without a file.
+
+`beagle sandbox plan check` prints the login and why
+(`github: runs as acme-bot (github.toml [orgs] entry for acme/widgets)`),
+and warns when a run would stop. `auth status` and `doctor` show the file,
+the accounts it names, and any that isn't a stored login. A file that
+doesn't parse is an error naming the file and line, never a silent
+fallback to the default.
+
+`plan check` refuses an `as` with no login after it, something that isn't
+a login, or more than one `as`, so a typo never falls back to the default.
+At start (and on resume) the run refuses, as `blocked_auth`, a login named
+or mapped that isn't on the stored list (whether or not the plan opens
+PRs, in one line: "`<login>` has no stored credentials in the sandbox
+(…): run `beagle sandbox auth set-github-user <login>`"; a mapped one
+also says which entry picked it), and a plan that resolves to none when
+there is no default. Nothing is guessed. `beagle crew worker run` writes
+the lead's repo login here for you (`crew/README.md`, repo rules).
 
 ## 4. Protect the default branch anyway
 
@@ -103,7 +138,9 @@ same command would push there.
 
 ## What a run does with it
 
-The run picks its login once, from the plan and the stored list, as above.
+The run picks its login once, from the plan, the mapping and the stored
+list, as above, and logs it with the reason
+(`github: as user acme-bot (github.toml [orgs] entry for acme/widgets; …)`).
 Before the clone and before every round, the runner (on your Mac, as you)
 checks that login is still on the list (so `--remove` stops the runs using
 it at their next round), then runs
