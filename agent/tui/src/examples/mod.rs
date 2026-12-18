@@ -274,18 +274,27 @@ pub(crate) fn next_steps(name: &str, dest: &str, ctl: &str, daemon_up: bool) -> 
         )
     } else if name == "pr-review" {
         steps.push((
-            format!("{ctl} -j pr-review -p pr=<url>"),
-            "review one PR (a URL or owner/repo#n)".to_owned(),
+            format!("{ctl} -j pr-review/pr-review -p pr=<url>"),
+            "review one PR (a URL or owner/repo#n); approves it on GitHub when safe".to_owned(),
         ));
         steps.push((
-            format!("{ctl} -j pr-review"),
+            format!("{ctl} -j pr-review/pr-review -p pr=<url>,dry_run=true"),
+            "the same, but only record the approval it would post (would-post.json)".to_owned(),
+        ));
+        steps.push((
+            format!("{ctl} -j pr-review/pr-review"),
             "review whatever is queued in `beagle tandem`".to_owned(),
         ));
-        "Each review ends LGTM (filed as done, with a push), mergeable with\n\
-         comments, or unmergeable (both wait in `beagle tandem` and on the phone).\n\
-         To review right after `beagle tandem add`, set in ~/.config/beagle/tandem.toml:\n  \
-         kick = [\"beagle\", \"agent\", \"run\", \"pr-review/pr-review\"]\n"
-            .to_owned()
+        format!(
+            "Each review lands in `beagle tandem` and on the phone (LGTM filed as done).\n\
+             When it is safe to merge, pr-approve approves it on GitHub, pinned to the\n\
+             reviewed commit; everything else waits for you in Tandem.\n\
+             Review guides: your own *.md in ~/.config/beagle/pr-review/guides (or\n\
+             $PR_REVIEW_GUIDES); install never touches that dir. Sample:\n  \
+             {dest}/guides/terraform.sample.md\n\
+             To review right after `beagle tandem add`, set in ~/.config/beagle/tandem.toml:\n  \
+             kick = [\"beagle\", \"agent\", \"run\", \"pr-review/pr-review\"]\n"
+        )
     } else if name == "sandboxed" {
         steps.push((
             format!("{ctl} -j issue-fix -p repo=<owner/name>,issue=<n>"),

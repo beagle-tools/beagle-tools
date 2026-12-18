@@ -1,0 +1,22 @@
+kind: Agent
+name: pr-approve
+# The only step that writes to GitHub. The reviewer starts it with its
+# decision.json; it re-reads the PR and posts an APPROVE review pinned to
+# the reviewed head commit, or nothing (Tandem outcome, the PR moved, your
+# own PR, already approved). dry_run=true writes would-post.json instead.
+# See jobs/pr-review/job-purpose.md.
+runner: script
+workdir: ~
+command: sh ~/.config/agentd/manifests/pr-review/scripts/pr-approve.sh
+params:
+  - name: pr
+    required: true
+    description: "the PR as owner/repo#n"
+  - name: dry_run
+    required: false
+    default: "false"
+    description: "true: write would-post.json and post nothing"
+allow_github_writes: true
+timeout_minutes: 5
+notify: failures
+entrypoint: false

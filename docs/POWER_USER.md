@@ -106,7 +106,7 @@ Codex prompts):
 | `/scout-build <project>` | Works an existing scout project task by task |
 | `/beagle` | Investigates an incident and writes the RCA workspace live |
 | `/beagle-review <id>` | Loads an RCA to answer questions about it |
-| `/beagle-review-pr <PR>` | Starts the `pr-review` agent job on one PR and says where to follow it |
+| `/beagle-review-pr <PR>` | Starts the `pr-review/pr-review` agent job on one PR (it approves on GitHub when safe) and says where to follow it |
 
 ## 4. One keymap for every TUI
 

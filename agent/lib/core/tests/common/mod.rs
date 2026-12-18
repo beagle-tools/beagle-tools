@@ -4,6 +4,8 @@
 
 #![allow(clippy::unwrap_used, dead_code)]
 
+pub mod pr_review;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

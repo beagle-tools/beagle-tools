@@ -231,7 +231,10 @@ fn next_steps_name_the_command_and_the_jobs() {
     }
     let review = next_steps("pr-review", "~/m/pr-review", "beagle agent", true);
     for want in [
-        "beagle agent -j pr-review -p pr=<url>",
+        "beagle agent -j pr-review/pr-review -p pr=<url>",
+        "dry_run=true",
+        "~/.config/beagle/pr-review/guides",
+        "~/m/pr-review/guides/terraform.sample.md",
         "LGTM",
         "kick = [\"beagle\", \"agent\", \"run\", \"pr-review/pr-review\"]",
     ] {

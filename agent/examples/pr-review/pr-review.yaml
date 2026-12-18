@@ -2,7 +2,9 @@ kind: Agent
 name: pr-review
 # The free gate in front of the reviewer: queues the PR you name in
 # Tandem's terminal review queue, claims it, and starts pr-reviewer. Without
-# `pr` it drains whatever is queued. No schedule: run it by hand, point
+# `pr` it drains whatever is queued. It skips drafts, merged and closed
+# PRs, a person's open "changes requested", and PRs you already approved
+# with nothing pushed since. No schedule: run it by hand, point
 # Tandem's `kick` at it, or add one. See jobs/pr-review/job-purpose.md.
 runner: script
 workdir: ~
@@ -11,6 +13,10 @@ params:
   - name: pr
     required: false
     description: "the PR to review (URL or owner/repo#n); omit to drain the queue"
+  - name: dry_run
+    required: false
+    default: "false"
+    description: "true: decide and record would-post.json, but post no approval to GitHub"
 timeout_minutes: 5
 notify: failures
 entrypoint: true

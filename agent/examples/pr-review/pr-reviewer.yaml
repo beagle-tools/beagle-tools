@@ -1,10 +1,12 @@
 kind: Agent
 name: pr-reviewer
 # Reviews one claimed PR from the context `beagle tandem claim` wrote and
-# loads the review into Tandem with `beagle tandem ingest`. The context
-# carries the PR, its comments and the diff, so it never needs GitHub, and
-# posting stays a keypress in the review TUI. Read-only on GitHub: no
-# allow_github_writes, and agentd's GitHub write guard applies on top.
+# the facts the gate read (threads, CI, mergeability, base, review guides),
+# loads the review into Tandem with `beagle tandem ingest`, writes
+# decision.json (approve / approve_with_notes / tandem) and starts
+# pr-approve, which posts any approval. It never needs GitHub itself.
+# Read-only on GitHub: no allow_github_writes, and agentd's GitHub write
+# guard applies on top.
 runner: claude
 # model: opus        # uncomment to pick a model; default is claude's own
 workdir: ~
@@ -16,6 +18,16 @@ params:
   - name: context
     required: true
     description: "the context.md `beagle tandem claim` wrote"
+  - name: facts
+    required: true
+    description: "the facts.md the gate wrote: threads, CI, mergeability, base, guides"
+  - name: pr
+    required: true
+    description: "the PR as owner/repo#n, passed on to pr-approve"
+  - name: dry_run
+    required: false
+    default: "false"
+    description: "passed on to pr-approve"
 allowed_tools:
   - Read
   - Glob
@@ -24,6 +36,8 @@ allowed_tools:
   # review file goes in the run's own data dir.
   - Edit(~/.local/state/agentd/data/**)
   - Bash(beagle tandem:*)
+  # Starts the posting step; it re-checks everything before it posts.
+  - Bash(beagle agent run pr-review/pr-approve:*)
 disallowed_tools:
   - Bash(gh:*)
   - Bash(git push:*)
@@ -34,3 +48,4 @@ timeout_minutes: 30
 max_concurrent: 2
 notify: failures
 entrypoint: false
+triggers: [pr-approve]
