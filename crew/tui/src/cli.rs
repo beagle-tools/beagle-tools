@@ -86,6 +86,12 @@ pub(crate) enum Command {
         /// JSON lines as stored.
         json: bool,
     },
+    /// `refresh <project> | --manager`: after an upgrade, the watcher moves
+    /// an idle session onto the new rules (`watch/refresh.rs`).
+    Refresh {
+        /// The lead's project; `None` for `--manager`.
+        project: Option<String>,
+    },
     /// `ready <project>`: the lead's handoff is written.
     Ready {
         /// The scout project.
@@ -162,6 +168,11 @@ pub(crate) fn parse(args: Vec<OsString>) -> Result<Command, String> {
         ["rules", ..] => crate::repo_rules::cli::parse(&args[1..]),
         ["stop", rest @ ..] if rest.contains(&"--all") => stop_all(&args[1..]),
         [verb @ ("start" | "lead" | "stop" | "ready"), ..] => lifecycle(verb, &args[1..]),
+        ["refresh", "--manager"] => Ok(Command::Refresh { project: None }),
+        ["refresh", p] if !p.starts_with('-') => Ok(Command::Refresh {
+            project: Some((*p).to_owned()),
+        }),
+        ["refresh", ..] => Err("refresh: give one project, or --manager".to_owned()),
         ["unstop", ..] => Ok(Command::Unstop {
             config: flags_with_config("unstop", &args[1..], &mut [])?,
         }),

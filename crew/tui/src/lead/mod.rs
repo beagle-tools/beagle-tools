@@ -10,7 +10,8 @@
 //! trust ──▶ untrusted: the user or manager asked? open the window anyway, focus it, say
 //!           "click Yes" once, wait for ~/.claude.json (never a key; Ctrl-C, timeout or
 //!           "No, exit" close it ▶ stopped). The watcher, sweep, a lead: refuse ▶ stopped
-//! lead  ──▶ <p>.lock ▶ alive (block, presence, pgrep) ──▶ focus, else resume
+//! lead  ──▶ <p>.lock ▶ alive (block, presence, pgrep) ──▶ focus, else resume (stopped and
+//!           its role prompt changed: a new session instead, refresh.rs)
 //! stop  ──▶ <p>.lock ▶ handoff nudge ▶ wait for `ready` ▶ /exit ▶ SIGTERM ▶ close
 //! retire ─▶ <p>.lock ▶ `· retiring` ▶ lessons + handoff nudge ▶ ready | retire_timeout
 //!             ▶ stop ▶ leads/retired/                       (retire.rs)
@@ -18,6 +19,7 @@
 //!           no transcript → a new session, fresh.rs)
 //! sweep ──▶ every record vs scout, plus unknown sessions and windows        (sweep.rs)
 //! stop --all ▶ STOP ▶ every lead (one shared handoff wait) ▶ manager ▶ sandboxes (killswitch.rs)
+//! refresh ─▶ (after an upgrade, run by the watcher) idle? ▶ handoff ▶ stop ▶ fresh  (refresh.rs)
 //! every state change ──▶ Crew::audit ──▶ audit.jsonl                       (crate::audit)
 //! ```
 
@@ -31,6 +33,7 @@ mod launch;
 mod limits;
 pub(crate) mod manager;
 mod pane;
+mod refresh;
 mod retire;
 pub(crate) mod seat;
 mod stop;
@@ -52,6 +55,7 @@ pub use killswitch::{running_sandboxes, STOP_ALL_HANDOFF};
 pub use launch::{brief_text, restart_text};
 pub use limits::caller_actor;
 pub use pane::MAX_LINE;
+pub use refresh::{carry_on_text, Refreshed};
 pub use retire::{retire_text, Retire};
 pub use stop::stop_text;
 pub use sweep::{Finding, SweepOptions};
@@ -176,7 +180,7 @@ impl Crew<'_> {
                 return self.focus(&mut rec, &scout, pid);
             }
             self.check_max_leads(project)?;
-            return self.resume(rec, &scout, None);
+            return self.resume_or_fresh(rec, &scout);
         }
         self.check_max_leads(project)?;
         self.start_new(project, dir, &scout, Vec::new())
@@ -201,21 +205,7 @@ impl Crew<'_> {
             if self.alive(&rec).is_some() {
                 out.extend(self.stop_locked(&mut rec, false)?);
             }
-            self.check_max_leads(project)?;
-            let mut previous = rec.previous_sessions.clone();
-            let old = rec.session_id.clone();
-            previous.push(old.clone());
-            let dir = rec.dir.clone();
-            let started = self.start_new(project, Some(&dir), &scout, previous);
-            let new = self.state.read_lead(project)?.map(|r| r.session_id);
-            self.audit(
-                "lead.fresh",
-                project,
-                new.as_deref(),
-                if started.is_ok() { "ok" } else { "error" },
-                serde_json::json!({ "previous_session": old }),
-            );
-            out.extend(started?);
+            out.extend(self.fresh_locked(&rec, &scout, None)?);
             return Ok(out);
         }
         if let Some(pid) = self.alive(&rec) {
@@ -228,7 +218,7 @@ impl Crew<'_> {
         self.refuse_if_stopped(project)?;
         let scout = self.open_project(project)?;
         self.check_max_leads(project)?;
-        self.resume(rec, &scout, None)
+        self.resume_or_fresh(rec, &scout)
     }
 
     /// `beagle crew stop <project> [--now]`.

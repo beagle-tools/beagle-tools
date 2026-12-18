@@ -156,6 +156,15 @@ pub trait Host {
     /// Whether the foreground child is still running (reaping it when
     /// not).
     fn foreground_running(&self) -> bool;
+    /// Starts `argv` (with `env` added) on its own, in a new process
+    /// group, with no input and its output appended to `log`: it outlives
+    /// this process (the watcher's `beagle crew refresh`). Its pid.
+    fn spawn_detached(
+        &self,
+        argv: &[String],
+        env: &[(String, String)],
+        log: &Path,
+    ) -> Result<u32, String>;
     /// Ends the foreground child: SIGTERM while it runs, up to `grace` for
     /// it to exit, then SIGKILL; reaps it and restores the terminal's
     /// saved modes. Safe to call when it already exited.

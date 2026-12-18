@@ -56,6 +56,10 @@ beagle crew — one manager chat, a lead per scout project, and workers.
       retire, rename, nudge, refusal, kill-switch change, worker run and
       brain write, who asked (user, manager, lead:<project>, watcher,
       sweep) and the result. DUR: 30m, 2h, 1d
+  beagle crew refresh <project> | --manager
+      run by the watcher after an upgrade, when the session is idle: the
+      lead's handoff, stop, and a new session on the new rules (the
+      manager: /exit, then a new one). Without a handoff the lead runs on
   beagle crew ready <project>
       run by a lead: its handoff is written, stop may go on
   beagle crew hook prompt

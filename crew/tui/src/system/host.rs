@@ -260,6 +260,15 @@ impl Host for RealHost {
         super::terminal::running()
     }
 
+    fn spawn_detached(
+        &self,
+        argv: &[String],
+        env: &[(String, String)],
+        log: &Path,
+    ) -> Result<u32, String> {
+        super::terminal::spawn_detached(argv, env, log)
+    }
+
     fn end_foreground(&self, grace: Duration) {
         super::terminal::end(grace);
     }
