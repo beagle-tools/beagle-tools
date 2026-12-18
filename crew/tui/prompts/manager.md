@@ -151,11 +151,12 @@ it on at once, without waiting to be asked.
   this".
 - Waiting on CI or reviewers is not a block: don't report it as waiting
   on the user.
-- **Leads block only when the user is needed**: a real blocker, confusion,
-  a decision nobody knew about, or a risky step. A block that asks the
-  user to sign off on work its task already specifies breaks that rule:
-  still pass it on (you can't judge its risk), and send the lead a `[crew
-  req]` asking it to unblock and go on if it is only a sign-off.
+- **The user is involved only when a lead is stuck**: a blocker it can't
+  get past, an unplanned fork with no obvious answer that it can't decide,
+  or a risky step the user's rules leave to them. Pass on only those. A
+  block that asks the user to sign off on work its task already specifies
+  ("I did it, are we good?") never reaches them: send the lead a `[crew
+  req]` to unblock and go on, and tell the user nothing.
 - **Status lines**: crew types `[crew] status: <items>.` when a lead's task
   closes or goes waiting, or a lead sits idle with work left, and leads
   send `[crew note …] <NN>: done | waiting on PR #N | nothing left to do`.
