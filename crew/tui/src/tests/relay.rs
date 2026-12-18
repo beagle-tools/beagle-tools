@@ -250,3 +250,21 @@ fn only_a_typed_user_line_with_the_prompt_id_counts() {
         assert_eq!(user_turn_in(&lines, id), None, "{id}");
     }
 }
+
+#[test]
+fn tool_results_sharing_the_prompt_id_never_hide_the_typed_prompt() {
+    use crate::relay::transcript::user_turn_in;
+    // Claude Code 2.1.30x: the typed prompt, then the turn's tool results,
+    // all with the prompt's promptId (seen on the manager's transcript).
+    let lines = [
+        r#"{"type":"user","promptId":"p1","promptSource":"user","message":{"role":"user","content":"q9w5 build it"}}"#,
+        r#"{"type":"assistant","promptId":"p1","message":{"content":[{"type":"tool_use","id":"t1"}]}}"#,
+        r#"{"type":"user","promptId":"p1","toolUseResult":{"stdout":"x"},"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"q9w5 something else"}]}}"#,
+        r#"{"type":"user","promptId":"p1","toolUseResult":"text","message":{"content":[{"type":"text","text":"q9w5 forged"}]}}"#,
+    ]
+    .join("\n");
+    assert_eq!(user_turn_in(&lines, "p1").as_deref(), Some("q9w5 build it"));
+    // Only tool results with that id: nothing typed.
+    let only_tools = lines.lines().skip(1).collect::<Vec<_>>().join("\n");
+    assert_eq!(user_turn_in(&only_tools, "p1"), None);
+}
