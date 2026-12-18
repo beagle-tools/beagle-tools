@@ -52,8 +52,9 @@ pub const MANAGER_ALLOW: &[&str] = &["Bash(beagle crew:*)"];
 /// stops them, reading and writing brains through crew (which checks the
 /// project's allowlist and scans every write), running sandboxed
 /// workers through crew (which applies the caps), GitHub API calls
-/// through crew (which allows a short list in the lead's own repo) and
-/// gh reads of any repo as its login (`beagle crew gh pr view …`).
+/// through crew (which allows a short list in the lead's own repo),
+/// gh reads of any repo as its login (`beagle crew gh pr view …`) and
+/// a rule file's body with the user's relayed approval (`rules apply`).
 pub const LEAD_ALLOW: &[&str] = &[
     "Bash(beagle crew ready:*)",
     "Bash(beagle crew relay check:*)",
@@ -63,6 +64,7 @@ pub const LEAD_ALLOW: &[&str] = &[
     "Bash(beagle crew worker run:*)",
     "Bash(beagle crew worker resume:*)",
     "Bash(beagle crew gh:*)",
+    "Bash(beagle crew rules apply:*)",
 ];
 
 /// Denied to every session, besides the GitHub write guard.

@@ -1,0 +1,98 @@
+//! The approval `beagle crew rules apply` needs: the user's own answer to
+//! a block of the caller's project, typed with its code in the manager
+//! chat and relayed by crew (`relay/ledger.rs`, outcome `sent`), at most
+//! [`MAX_AGE`] old, saying yes.
+//!
+//! ```text
+//! ledger lines with the code ─▶ sent (a block, not a permission prompt)
+//!   ─▶ the caller's project ─▶ within 7 days ─▶ the answer approves
+//! ```
+
+use crate::relay::ledger::{Entry, Outcome};
+
+/// How long a relayed approval counts, in seconds (7 days).
+pub const MAX_AGE: i64 = 7 * 86_400;
+
+/// The newest ledger line with `code` that approves a change for
+/// `project` at `now`, or one line saying why none does (never the
+/// answer's words).
+pub fn approval<'a>(
+    entries: &'a [Entry],
+    code: &str,
+    project: &str,
+    now: i64,
+) -> Result<&'a Entry, String> {
+    let with: Vec<&Entry> = entries
+        .iter()
+        .filter(|e| e.code.as_deref() == Some(code))
+        .collect();
+    if with.is_empty() {
+        return Err(format!(
+            "--approved {code}: no answer with that code in the relay ledger; the user \
+             approves by answering the block's code in the manager chat"
+        ));
+    }
+    let sent: Vec<&Entry> = with
+        .into_iter()
+        .filter(|e| e.outcome == Outcome::Sent && !e.dialog)
+        .collect();
+    if sent.is_empty() {
+        return Err(format!(
+            "--approved {code}: no answer with that code was relayed to a lead's block \
+             (`beagle crew relay check {code}` says why)"
+        ));
+    }
+    let ours: Vec<&Entry> = sent
+        .into_iter()
+        .filter(|e| e.project.as_deref() == Some(project))
+        .collect();
+    if ours.is_empty() {
+        return Err(format!(
+            "--approved {code}: that answer was to another project's block, not {project}'s"
+        ));
+    }
+    let fresh: Vec<&Entry> = ours
+        .into_iter()
+        .filter(|e| e.unix > 0 && now - e.unix <= MAX_AGE)
+        .collect();
+    if fresh.is_empty() {
+        return Err(format!(
+            "--approved {code}: that answer was relayed more than 7 days ago; block and ask \
+             the user again"
+        ));
+    }
+    fresh
+        .into_iter()
+        .rev()
+        .find(|e| approves(e.answer.as_deref().unwrap_or_default()))
+        .ok_or_else(|| {
+            format!(
+                "--approved {code}: the user's answer doesn't approve it (it must start with \
+                 \"yes\" or say \"approve\")"
+            )
+        })
+}
+
+/// Whether `answer` says yes: its first word is `yes`, or it says
+/// `approve`/`approved`/`approves` with no `not`, `don't`, `never`,
+/// `cannot`, `can't` or `won't` in it. Case-insensitive.
+pub fn approves(answer: &str) -> bool {
+    let words: Vec<String> = answer
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
+        .filter(|w| !w.is_empty())
+        .map(|w| w.to_lowercase().replace('\u{2019}', "'"))
+        .collect();
+    if words.first().is_some_and(|w| w == "yes") {
+        return true;
+    }
+    let approve = words
+        .iter()
+        .any(|w| matches!(w.as_str(), "approve" | "approved" | "approves"));
+    let negated = words.iter().any(|w| {
+        matches!(
+            w.as_str(),
+            "not" | "don't" | "dont" | "never" | "cannot" | "can't" | "won't"
+        )
+    });
+    approve && !negated
+}

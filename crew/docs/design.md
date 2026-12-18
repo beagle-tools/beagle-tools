@@ -578,12 +578,41 @@ folder).
 - Every session (manager and leads) is denied `Edit` on the rules folder,
   by its resolved absolute path and as `~/.config/beagle/crew/repos/**`,
   the same way as crew.toml.
+  The one way in is `beagle crew rules apply` (below): a body and `docs`,
+  with the user's relayed approval.
 - `rules.applied` is audited at every lead start and resume: project,
   repo, file and resulting mode (never the body).
 - Push guards per mode: a `push-main` lead gets its own hook folder,
   `<state>/githooks-main/<owner>/<repo>/`, whose hook allows `main` and
   `master` only for a remote URL ending in `<owner>/<repo>(.git)`; every
   other lead shares `<state>/githooks/`.
+
+**Applying a lead's draft (`beagle crew rules apply`).** Decided
+2026-12-18 (answer `q9w5`): a lead may write a rule file's **body** and its
+`docs` key, never its authority keys, and only with the user's own yes.
+`beagle crew rules apply <file.md> --body <path> --approved <code> [--docs
+<folder> | --no-docs] [--project <slug>]` (`repo_rules/apply.rs`) needs a
+ledger line with that code, outcome `sent` (a block, not a permission
+prompt), for the caller's project (a lead's own, found from its session
+as `brain write` does; the manager and the user name it; the watcher and a
+sweep are refused), at most 7 days old, whose answer starts with "yes" or
+says "approve" with no "not"/"don't"/"never". Each approval writes a
+file once: an earlier `rules.apply` ok line with the same `code` and
+`file` (and `written`, so a no-op doesn't count) in the audit log refuses
+it ("code X already applied to F; ask the user for a new approval"); the
+lock is held from that check through the audit line. The file must be a plain
+`<name>.md` already in the rules folder that parses. Crew keeps every
+header line but `docs` byte for byte, puts the body after it (one with a
+`+++` header is refused), parses the result (the 8 KiB body and 16 KiB
+file limits, a valid `docs`) and refuses it unless `match`, `merge`,
+`admin` and the identity are identical. Under `locks/rules-apply.lock` it
+writes `<file>.bak-<unix>` beside the real file (a symlink is resolved)
+with its mode, then a temp file renamed over it, and audits `rules.apply`
+(`file`, `code`, `docs`, both SHA-256s, `body_chars`, `written`; never the text;
+refusals with the reason). The rules folder's `Edit` deny stays for every
+session; leads are allowed `Bash(beagle crew rules apply:*)`. The lead's
+process: write the draft, block with its SHA-256 in the question, apply
+after the coded yes.
 
 **Repo identity.** Three optional header fields say which GitHub account
 a repo's work runs as:
@@ -1265,3 +1294,6 @@ These replace decision 1 above.
    repo as its login; raw `gh api` stays denied.
 8. **D8:** repo rule files' `gh_user` is the one org → login map;
    `beagle crew gh <read>` reads any repo as its login.
+9. **D9 (2026-12-18, answer `q9w5`):** a rule file's body and `docs` key
+   may be written with `beagle crew rules apply`, only with the user's
+   relayed yes (Repo rules); its other header keys stay the user's.

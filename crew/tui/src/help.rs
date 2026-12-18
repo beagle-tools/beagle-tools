@@ -27,6 +27,13 @@ beagle crew — one manager chat, a lead per scout project, and workers.
   beagle crew rules [<project>] [--config PATH]
       which repo rule file (~/.config/beagle/crew/repos/*.md) each lead
       gets, from its folder's origin, and the mode (never, when-ready, push-main)
+  beagle crew rules apply <file.md> --body <path> --approved <code>
+                         [--docs <folder> | --no-docs] [--project <slug>]
+      write a rule file's body (and its docs key) with the user's yes: the
+      code of a block the user answered in the manager chat (relayed within
+      7 days, for this project; a lead's own, else --project), once per
+      file. match, merge, admin and the identity can't change; the old
+      file is kept as <file.md>.bak-<unix>. `rules apply --help` says more
   beagle crew start <project> [--dir D] [--config PATH]
       start the project's lead: claude in a Rex window of the session
       `crew`, in the project's folder, named lead-<project>. A live lead is

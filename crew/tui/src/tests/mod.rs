@@ -46,6 +46,8 @@ mod repo_rules_launch;
 mod repo_rules_match;
 mod reports;
 mod rules;
+mod rules_apply;
+mod rules_apply_refused;
 mod sandbox_plan;
 mod security;
 mod setup;
