@@ -33,6 +33,14 @@ impl Host for TuiHost {
     fn pid_alive(&self, pid: u32) -> bool {
         RealHost.pid_alive(pid)
     }
+    fn spawn_detached(
+        &self,
+        argv: &[String],
+        env: &[(String, String)],
+        log: &Path,
+    ) -> Result<u32, String> {
+        RealHost.spawn_detached(argv, env, log)
+    }
     fn pgrep(&self, needle: &str) -> Vec<u32> {
         RealHost.pgrep(needle)
     }

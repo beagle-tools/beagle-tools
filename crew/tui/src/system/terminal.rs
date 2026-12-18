@@ -103,3 +103,41 @@ pub(super) fn end(grace: Duration) {
         let _ = out.flush();
     }
 }
+
+/// [`Host::spawn_detached`](crate::ports::Host::spawn_detached): `argv` in
+/// its own process group (a launchd job's exit doesn't take it along),
+/// stdin closed, stdout and stderr appended to `log`. A thread reaps it
+/// when it ends, so its pid never lingers as a zombie that `kill -0`
+/// would call running.
+pub(super) fn spawn_detached(
+    argv: &[String],
+    env: &[(String, String)],
+    log: &Path,
+) -> Result<u32, String> {
+    // `process_group` needs this on older toolchains (rca's runner too).
+    #[allow(unused_imports)]
+    use std::os::unix::process::CommandExt as _;
+    let (program, rest) = argv.split_first().ok_or("nothing to run")?;
+    let stdout = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .map_err(|e| format!("{}: {e}", log.display()))?;
+    let stderr = stdout
+        .try_clone()
+        .map_err(|e| format!("{}: {e}", log.display()))?;
+    let mut child = Command::new(program)
+        .args(rest)
+        .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .stdin(Stdio::null())
+        .stdout(stdout)
+        .stderr(stderr)
+        .process_group(0)
+        .spawn()
+        .map_err(|e| format!("{program}: {e}"))?;
+    let pid = child.id();
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(pid)
+}

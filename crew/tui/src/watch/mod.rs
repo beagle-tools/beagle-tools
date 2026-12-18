@@ -20,6 +20,8 @@
 //!     (`relay::send`: the user's coded answer into its lead's pane)
 //!              ──▶ reports: done, waiting and idle leads, a waiting PR merged or
 //!                  green, one `[crew] status:` line
+//!              ──▶ refresh_step: after an upgrade, the next idle session onto the
+//!                  new rules (`beagle crew refresh`, detached)
 //! every 60 s   every lead ──▶ follow_project (not every change writes an event)
 //! every 5 min  sweep (no waiting) ──▶ Hooks::on_sweep      (brain outbox retry)
 //! ```
@@ -35,6 +37,8 @@
 
 pub mod needs_you;
 pub mod pr_state;
+pub mod refresh;
+pub mod refresh_step;
 pub mod reports;
 pub mod run;
 pub mod service;
@@ -343,6 +347,7 @@ impl<H: Hooks> Watcher<H> {
                 log.extend(self.reports.check(crew, &rows, &leads, now));
             }
             log.extend(self.dialogs.check(crew, &leads, now));
+            log.extend(refresh_step::step(crew, now));
             log.extend(self.hooks.on_live(crew));
         }
         if now >= self.next_sweep {

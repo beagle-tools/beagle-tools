@@ -120,6 +120,21 @@ impl Host for FakeHost<'_> {
         Ok(())
     }
 
+    fn spawn_detached(
+        &self,
+        argv: &[String],
+        env: &[(String, String)],
+        _log: &Path,
+    ) -> Result<u32, String> {
+        let mut w = self.0.borrow_mut();
+        if let Some(e) = &w.detached_fails {
+            return Err(e.clone());
+        }
+        let pid = w.spawn(&argv.join(" "));
+        w.detached.push((argv.to_vec(), env.to_vec()));
+        Ok(pid)
+    }
+
     fn foreground_running(&self) -> bool {
         let w = self.0.borrow();
         w.foreground.is_some_and(|pid| w.alive(pid))

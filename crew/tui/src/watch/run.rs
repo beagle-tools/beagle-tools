@@ -197,7 +197,7 @@ pub fn watch(config: Option<OsString>, out: &mut dyn Write, err: &mut dyn Write)
             for line in watcher.tick(&crew, now) {
                 log(&line);
             }
-            if let Some(line) = tell_upgrade(&crew) {
+            for line in tell_upgrade(&crew) {
                 log(&line);
             }
         }
@@ -290,28 +290,33 @@ pub(crate) fn tell_if_upgraded(state: &crate::state::StateDir, log: &mut dyn FnM
     let _ = std::fs::write(&path, now);
 }
 
-/// Tells the manager once that crew was upgraded (the note
-/// [`tell_if_upgraded`] left), so it refreshes the leads and asks the
-/// user to restart it: a session keeps the role prompt it started with.
+/// Once crew was upgraded (the note [`tell_if_upgraded`] left): queues
+/// every live session for a refresh onto the new rules
+/// ([`super::refresh::queue`]; the watcher works through it, see
+/// `refresh_step.rs`) and tells the manager once that crew is doing it.
 /// The note stays while the manager is busy, and goes when it is told or
-/// there is no manager.
-pub(crate) fn tell_upgrade(crew: &Crew<'_>) -> Option<String> {
+/// there is no manager. Log lines.
+pub(crate) fn tell_upgrade(crew: &Crew<'_>) -> Vec<String> {
     let note = crew.state.root().join("upgraded-from");
-    let before = std::fs::read_to_string(&note).ok()?;
+    let Ok(before) = std::fs::read_to_string(&note) else {
+        return Vec::new();
+    };
+    let before = crate::names::clean(before.trim(), 40);
+    let now = env!("CARGO_PKG_VERSION");
+    let mut log = super::refresh::queue(crew, &before, now);
     let line = format!(
-        "[crew] crew was upgraded from {} to {}. Leads get the new rules on a fresh start: \
-         `beagle crew lead <project> --fresh` after each one's handoff. Tell the user that \
-         you need the same (`/exit` here, then `beagle crew manager --fresh`).",
-        crate::names::clean(before.trim(), 40),
-        env!("CARGO_PKG_VERSION")
+        "[crew] crew was upgraded from {before} to {now}. Crew is moving every lead onto the \
+         new rules by itself, one at a time when it is idle (handoff first), then you, once \
+         your input box is empty. Tell the user that in one line and do nothing else."
     );
-    let mut out = Vec::new();
-    match crew.tell_manager("upgrade", &line, &mut out) {
-        crate::lead::manager::Told::Busy => None,
+    match crew.tell_manager("upgrade", &line, &mut log) {
+        crate::lead::manager::Told::Busy => {}
         told => {
             let _ = std::fs::remove_file(&note);
-            matches!(told, crate::lead::manager::Told::Sent)
-                .then(|| "upgrade: told the manager".to_owned())
+            if matches!(told, crate::lead::manager::Told::Sent) {
+                log.push("upgrade: told the manager".to_owned());
+            }
         }
     }
+    log
 }
