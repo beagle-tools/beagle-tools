@@ -500,7 +500,11 @@ upgrade changed its prompt.
 **It tells you as soon as you're needed.** When a lead's task becomes
 blocked on you (a merge, an approval, a decision, a step only you can
 do), the manager says so in one line, with the window to go to, without
-being asked:
+being asked. Leads block only for a real blocker, confusion, a decision
+nobody knew about when the task was written, or a risky step their rules
+leave to you; never to have you sign off on work the task already
+specifies (the lead decides, logs it and goes on). The manager hears of a
+block two ways:
 
 - The **lead** sends it a `[crew note from lead-<project>] <project>
   <NN>: <question> — <link>` on every block, and a short `unblocked` note

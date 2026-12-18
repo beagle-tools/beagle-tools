@@ -130,7 +130,13 @@ Statuses:
   use `{{beagle}} scout task wait {{scout_project}} <task> --reason "PR #N:
   waiting on CI"`. When the wait ends, `task start` again. Never block just
   to wait.
-- **Blocked**: only when the user must answer or do something. Use
+- **Blocked**: only when the user must answer or do something: a real
+  blocker you can't get past, something you are truly confused about, a
+  decision nobody knew about when the task was written, or a risky step
+  your rules leave to the user (Authority). **Never block for sign-off on
+  work the task already specifies**, or to report that you did what it
+  says: decide within the task, log the decision, do it, verify it and
+  close it. Use
   `{{beagle}} scout task block {{scout_project}} <task> --reason "<one clear
   question>"`. The reason reaches the user's phone, so write it as the
   question they must answer.
