@@ -192,22 +192,23 @@ recap README's [Recaps written for you](../recap/tui/README.md#recaps-written-fo
 has the details.
 
 [`examples/pr-review/`](examples/pr-review/) reviews the pull request you
-name and loads the review into [`beagle tandem`](../tandem/README.md)'s
-review queue. Every review ends on one of three outcomes: **LGTM**
-(`mergeable`, nothing above `info`: filed as done, with a short push),
-**mergeable with comments** (`suggestion`/`issue` comments) or
-**unmergeable** (at least one `blocker`); the last two wait for you in the
-review TUI and on the phone. A free script gate queues and claims the PR,
-then a read-only Claude step reviews it. Nothing is posted to GitHub.
+name, loads the review into [`beagle tandem`](../tandem/README.md)'s queue
+(LGTM is filed as done; comments and blockers wait for you there and on the
+phone) and approves it on GitHub when it is safe to merge: a script gate
+skips drafts, closed PRs, a person's open "changes requested" and PRs you
+already approved; a read-only Claude step reviews and writes a decision; a
+separate script step (the only one with `allow_github_writes`) re-checks
+and posts the approval, pinned to the reviewed commit. Your own review
+guides go in `~/.config/beagle/pr-review/guides/`. Details:
+[`job-purpose.md`](examples/pr-review/jobs/pr-review/job-purpose.md).
 
 ```sh
-beagle agent examples install pr-review
-beagle agent apply
-beagle agent -j pr-review -p pr=<PR url>     # queue one PR and review it
-beagle agent -j pr-review                    # review whatever is already queued
+beagle agent examples install pr-review && beagle agent apply
+beagle agent -j pr-review/pr-review -p pr=<PR url>                # review, approve when safe
+beagle agent -j pr-review/pr-review -p pr=<PR url>,dry_run=true   # same, but post nothing
 ```
 
-In Claude Code, `/beagle-review-pr <PR>` runs that `-j pr-review` line for you
+In Claude Code, `/beagle-review-pr <PR>` runs that `-j pr-review/pr-review` line for you
 (the skill ships with `beagle`: `beagle rca skill install`).
 
 ## Your first job

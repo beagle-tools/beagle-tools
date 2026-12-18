@@ -7,6 +7,7 @@
 
 mod common;
 
+use common::pr_review::{gate, log, queue, rig, FAKE_BEAGLE};
 use common::{examples, Outcome, Rig};
 
 #[test]
@@ -28,9 +29,9 @@ fn pr_review_loads_as_a_gated_job_with_a_read_only_reviewer() {
     let gate = agent("pr-review");
     assert!(gate.purpose.is_some(), "pr-review has no job-purpose.md");
     assert_eq!(gate.triggers, ["pr-reviewer"]);
-    assert_eq!(gate.params.len(), 1);
-    assert_eq!(gate.params[0].name, "pr");
-    assert!(!gate.params[0].required);
+    let names: Vec<_> = gate.params.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["pr", "dry_run"]);
+    assert!(gate.params.iter().all(|p| !p.required));
 
     let reviewer = agent("pr-reviewer");
     assert_eq!(reviewer.entrypoint, Some(false));
@@ -46,9 +47,26 @@ fn pr_review_loads_as_a_gated_job_with_a_read_only_reviewer() {
             "the reviewer stays read-only: {tool}"
         );
         if let Some(cmd) = tool.strip_prefix("Bash(") {
-            assert!(cmd.starts_with("beagle tandem"), "unexpected Bash: {tool}");
+            assert!(
+                cmd.starts_with("beagle tandem")
+                    || cmd == "beagle agent run pr-review/pr-approve:*)",
+                "unexpected Bash: {tool}"
+            );
         }
     }
+    assert_eq!(reviewer.triggers, ["pr-approve"]);
+
+    // Only the posting step may write to GitHub, and only a script.
+    let poster = agent("pr-approve");
+    assert!(poster.allow_github_writes);
+    assert_eq!(poster.entrypoint, Some(false));
+    let writers: Vec<_> = out
+        .agents
+        .iter()
+        .filter(|a| a.project == "pr-review" && a.allow_github_writes)
+        .map(|a| a.name.as_str())
+        .collect();
+    assert_eq!(writers, ["pr-approve"]);
 }
 
 #[test]
@@ -94,64 +112,13 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     files
 }
 
-/// A rig with only a fake `beagle` on PATH, plus the system tools the gate
-/// and the fake use. The queue is `~/queue`, one `owner/repo#n` per line,
-/// oldest first; a line `! owner/repo#n` cannot be fetched. `tandem add`
-/// appends to it and to `~/add.log`; `tandem claim` pops it the way the
-/// real one does; `tandem fail` and `agent run` are recorded in
-/// `~/fail.log` and `~/ctl.log` (`agent run` exits `$RUN_EXIT`).
-fn rig() -> Rig {
-    let mut rig = Rig::new();
-    rig.isolate(&["grep", "sed", "tail", "head", "cat", "mkdir", "mv"]);
-    rig.fake(
-        "beagle",
-        r#"#!/bin/sh
-q="$HOME/queue"
-case "$1 $2" in
-    "tandem add") shift 2; echo "$*" >> "$HOME/add.log"; echo "$1" >> "$q" ;;
-    "tandem claim")
-        out=$4
-        while [ -s "$q" ]; do
-            pr=$(head -n 1 "$q")
-            tail -n +2 "$q" > "$q.new"; mv "$q.new" "$q"
-            case "$pr" in
-                "! "*) echo "could not fetch ${pr#! }: not found" >&2; continue ;;
-            esac
-            n=$(( $(cat "$HOME/claims" 2>/dev/null || echo 0) + 1 ))
-            echo "$n" > "$HOME/claims"
-            mkdir -p "$out"
-            echo "run-$n $out/context.md"
-            echo "claimed $pr" >&2
-            exit 0
-        done ;;
-    "tandem fail") shift 2; echo "$*" >> "$HOME/fail.log" ;;
-    "agent run") shift 2; echo "$*" >> "$HOME/ctl.log"; exit "${RUN_EXIT:-0}" ;;
-    *) exit 2 ;;
-esac
-"#,
-    );
-    rig
-}
-
-fn queue(rig: &Rig, prs: &[&str]) {
-    let mut body = prs.join("\n");
-    body.push('\n');
-    std::fs::write(rig.path().join("queue"), body).unwrap();
-}
-
-fn gate(rig: &mut Rig) -> Outcome {
-    rig.run_in("pr-review", "pr-review-gate.sh", "pr-review")
-}
-
-fn log(rig: &Rig, name: &str) -> Option<String> {
-    std::fs::read_to_string(rig.path().join(name)).ok()
-}
-
-/// The `agent run` line the gate writes for claim `n` of run `gate_run`.
-fn started(out: &Outcome, gate_run: &str, n: usize) -> String {
+/// The `agent run` line the gate writes for claim `n` (of `pr`) of run
+/// `gate_run`.
+fn started(out: &Outcome, gate_run: &str, n: usize, pr: &str) -> String {
+    let dir = format!("{}/review-{n}", out.data.display());
     format!(
-        "pr-review/pr-reviewer --parent {gate_run} --param run=run-{n} --param context={}/review-{n}/context.md\n",
-        out.data.display()
+        "pr-review/pr-reviewer --parent {gate_run} --param run=run-{n} --param context={dir}/context.md \
+         --param facts={dir}/facts.md --param pr={pr} --param dry_run=false\n",
     )
 }
 
@@ -165,7 +132,10 @@ fn a_named_pr_is_queued_without_a_kick_claimed_and_reviewed() {
         log(&rig, "add.log").as_deref(),
         Some("acme/widgets#12 --by pr-review --no-kick\n")
     );
-    assert_eq!(log(&rig, "ctl.log"), Some(started(&out, "pr-review-1", 1)));
+    assert_eq!(
+        log(&rig, "ctl.log"),
+        Some(started(&out, "pr-review-1", 1, "acme/widgets#12"))
+    );
     assert!(out.stdout.contains("reviewer started for acme/widgets#12"));
     assert_eq!(out.notify, None);
 }
@@ -177,7 +147,8 @@ fn older_queued_prs_are_claimed_first_and_each_gets_a_reviewer() {
     rig.set("AGENTD_PARAM_PR", "acme/widgets#12");
     let out = gate(&mut rig);
     assert!(out.ok, "{}{}", out.stdout, out.stderr);
-    let want = started(&out, "pr-review-1", 1) + &started(&out, "pr-review-1", 2);
+    let want = started(&out, "pr-review-1", 1, "acme/gears#3")
+        + &started(&out, "pr-review-1", 2, "acme/widgets#12");
     assert_eq!(log(&rig, "ctl.log"), Some(want));
 }
 
@@ -202,7 +173,8 @@ fn without_a_pr_the_queue_is_drained() {
     queue(&rig, &["acme/gears#3", "acme/widgets#12"]);
     let out = gate(&mut rig);
     assert!(out.ok, "{}{}", out.stdout, out.stderr);
-    let want = started(&out, "pr-review-1", 1) + &started(&out, "pr-review-1", 2);
+    let want = started(&out, "pr-review-1", 1, "acme/gears#3")
+        + &started(&out, "pr-review-1", 2, "acme/widgets#12");
     assert_eq!(log(&rig, "ctl.log"), Some(want));
 }
 
@@ -235,12 +207,7 @@ fn stops(rig: &mut Rig, why: &str) -> Outcome {
 fn a_named_pr_that_cannot_be_fetched_stops_the_gate() {
     let mut rig = rig();
     queue(&rig, &["! acme/widgets#12"]);
-    rig.fake(
-        "beagle",
-        &std::fs::read_to_string(rig.path().join("bin/beagle"))
-            .unwrap()
-            .replace("echo \"$1\" >> \"$q\"", ":"),
-    );
+    rig.fake("beagle", &FAKE_BEAGLE.replace("echo \"$1\" >> \"$q\"", ":"));
     rig.set("AGENTD_PARAM_PR", "acme/widgets#12");
     stops(&mut rig, "could not fetch acme/widgets#12");
     assert_eq!(log(&rig, "ctl.log"), None);

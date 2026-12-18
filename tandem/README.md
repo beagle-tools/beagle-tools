@@ -285,11 +285,13 @@ kick = ["beagle", "agent", "run", "demo/review-queue"]
 ```
 
 For a reviewer that always ends on LGTM, mergeable with comments, or
-unmergeable, install the `pr-review` example
+unmergeable, and approves on GitHub when it is safe to merge, install the
+`pr-review` example
 ([`agent/examples/pr-review/`](../agent/examples/pr-review/)):
 `beagle agent examples install pr-review`, then
-`beagle agent -j pr-review -p pr=acme/widgets#123` queues and reviews one
-PR (`kick = ["beagle", "agent", "run", "pr-review/pr-review"]` makes `add`
+`beagle agent -j pr-review/pr-review -p pr=acme/widgets#123` queues and
+reviews one PR (add `,dry_run=true` to post nothing;
+`kick = ["beagle", "agent", "run", "pr-review/pr-review"]` makes `add`
 start it).
 
 In the TUI: `j`/`k` to move, `Enter` to open a PR, `1`/`2`/`3` for Summary,

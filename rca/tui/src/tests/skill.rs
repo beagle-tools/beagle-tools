@@ -35,8 +35,8 @@ fn review_pr_skill_is_bundled_and_only_starts_the_job() {
         "the beagle-review-pr skill is embedded"
     );
     assert!(
-        md.contains("beagle agent -j pr-review -p pr=<PR>"),
-        "the skill starts the pr-review job"
+        md.contains("beagle agent -j pr-review/pr-review -p pr=<PR>"),
+        "the skill starts the qualified pr-review/pr-review job"
     );
     assert!(
         md.contains("beagle agent examples install pr-review && beagle agent apply"),
