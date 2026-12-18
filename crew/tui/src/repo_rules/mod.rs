@@ -8,12 +8,17 @@
 //! Policy::resolve(config, project, files, repo) ─▶ mode ─▶ tool rules, push guard, prompt
 //! ```
 //!
-//! Only files in the rules folder grant anything. Crew reads them, never
-//! writes them, and every session is denied edits to the folder.
+//! Only files in the rules folder grant anything. Crew reads them, and
+//! writes one only through `rules apply` (`apply.rs`: a body and `docs`,
+//! with the user's relayed approval); every session is denied edits to
+//! the folder.
 
+pub mod apply;
+pub mod approval;
 pub mod cli;
 mod file;
 mod identity;
+pub mod rewrite;
 
 use std::path::{Path, PathBuf};
 

@@ -36,6 +36,8 @@ pub(crate) enum Command {
     },
     /// `rules [<project>] [--config P]`: each lead's repo rules.
     Rules(crate::repo_rules::cli::Args),
+    /// `rules apply <file.md> --body P --approved CODE …` (`repo_rules/apply.rs`).
+    RulesApply(crate::repo_rules::apply::Args),
     /// `start <project> [--dir D] [--config P]`.
     Start {
         /// The scout project.

@@ -312,6 +312,33 @@ first task, starting at its `Home.md` (else `README.md` or `index.md`), and
 logs one `onboarded: …` line with the notes it read. `beagle crew rules`
 shows it as `reads docs/ first`.
 
+**A lead can write the body for you, with your yes.** The rules folder
+stays yours (no session may edit it), but a lead that drafts better rules
+can apply them through crew once you approve:
+
+1. It writes the draft body to a file and blocks its task with the
+   question, the file name and the draft's SHA-256
+   (`shasum -a 256 draft.md`), so you know exactly what you approve.
+2. You answer the block's code in the manager chat: `q9w5 yes` or
+   `q9w5 approve both drafts`.
+3. It runs `beagle crew rules apply widgets.md --body draft.md --approved
+   q9w5` (`--docs <folder>` sets the `docs` key, `--no-docs` removes it).
+
+Crew checks that the code's answer was relayed to a block of that lead's
+own project (the manager or you name it with `--project <slug>`) in the
+last 7 days and starts with "yes" or says "approve", and that it wasn't
+already used on that file (one approval writes each file once, so "approve
+both drafts" covers two files; an apply that changes nothing doesn't use
+it); that the body has no
+`+++` header and fits the 8 KiB limit; and that the new file parses with
+`match`, `merge`, `admin`, `gh_user`, `git_name` and `git_email` exactly
+as before. Those header keys can't change this way: every other header
+line stays byte for byte. The old file is kept beside it as
+`widgets.md.bak-<unix time>` (crew never reads it), the file keeps its
+mode (through a symlink, the real file changes), and `rules.apply` is
+audited with both SHA-256s and the body's length, never its text.
+`beagle crew rules apply --help` has the details.
+
 Crew reads the rules each time it starts or resumes a lead. A resumed lead
 keeps the prompt it started with (crew warns; `beagle crew lead <project>
 --fresh` gives it the new one), but its permissions follow the current
@@ -814,7 +841,9 @@ every launch: `crew::rules::tool_rules_for`) lift `gh pr merge` for
 with `-R`, `--repo` or a PR URL, and for `--admin` unless `admin = true`)
 and the `git push origin main|HEAD:main` denies for `push-main`; the legacy
 `merge_on_green` lifts only `gh pr merge`, only for that project's lead.
-Every session is denied `Edit` on the rules folder. A lead's git runs with
+Every session is denied `Edit` on the rules folder; a lead may run
+`beagle crew rules apply`, which writes a rule file's body only with the
+user's relayed approval. A lead's git runs with
 `core.hooksPath` set (by environment) to `<state>/githooks`, the dispatcher
 shared with agentd (`beagle_utils::githook`); a `push-main` lead gets
 `<state>/githooks-main/<owner>/<repo>/`, whose hook also allows that repo's

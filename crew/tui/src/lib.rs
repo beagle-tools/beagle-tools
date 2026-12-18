@@ -25,6 +25,7 @@
 //! gh api ──▶ ghapi (allowlist, own repo, the repo's login) ──▶ gh api, audited
 //! gh pr view|… ──▶ ghread (read commands, any repo, the repo's login) ──▶ gh, audited
 //! project add|set|unset|show ──▶ project_cli (checked, crew.toml loaded first, audited)
+//! rules apply ──▶ repo_rules::apply (the user's relayed yes, authority keys kept, backup, audited)
 //! ```
 
 pub mod audit;
@@ -132,6 +133,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         }
         Command::ConfigCheck { config } => config_check_at(config, &mut out, &mut err),
         Command::Rules(a) => repo_rules::cli::run(a, &mut out, &mut err),
+        Command::RulesApply(a) => repo_rules::apply::run(&a, &mut out, &mut err),
         Command::Start {
             project,
             dir,

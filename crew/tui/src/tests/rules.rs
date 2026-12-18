@@ -148,6 +148,16 @@ fn no_session_types_into_panes_and_leads_ask_only_through_blocks() {
     // command).
     assert!(lead.allow.contains(&"Bash(beagle crew gh:*)".to_owned()));
     assert!(manager.allow.contains(&"Bash(beagle crew:*)".to_owned()));
+    // A rule file's body goes through `rules apply` (the user's relayed
+    // approval); editing the rules folder stays denied to every session.
+    assert!(lead
+        .allow
+        .contains(&"Bash(beagle crew rules apply:*)".to_owned()));
+    for r in [&lead, &manager] {
+        assert!(r
+            .deny
+            .contains(&"Edit(~/.config/beagle/crew/repos/**)".to_owned()));
+    }
     for r in [&lead, &manager] {
         assert!(r.deny.contains(&"Bash(gh api:*)".to_owned()));
     }

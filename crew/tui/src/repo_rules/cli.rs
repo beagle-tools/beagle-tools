@@ -1,4 +1,4 @@
-//! `beagle crew rules [<project>]`, and the repo rules part of `config
+//! `beagle crew rules [<project>]` (`rules apply` is `apply.rs`), and the repo rules part of `config
 //! check`: which rule file each project's lead gets, and its mode; then a
 //! warning for each repo with no `gh_user` when gh holds several logins.
 
@@ -22,6 +22,9 @@ pub struct Args {
 
 /// Parses the words after `rules`.
 pub(crate) fn parse(rest: &[OsString]) -> Result<crate::cli::Command, String> {
+    if rest.first().is_some_and(|w| w == "apply") {
+        return super::apply::parse_args(&rest[1..]);
+    }
     let mut args = Args {
         project: None,
         config: None,
