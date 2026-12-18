@@ -239,6 +239,9 @@ fn an_approval_starts_with_yes_or_says_approve() {
         "Approved!",
         "looks good, approved",
         "approve, no changes",
+        "build the command, approve both drafts, Deploys: leads never deploy; staging on \
+         merge, prod only by my approval",
+        "never mind the wording. Approved",
     ] {
         assert!(approves(yes), "{yes}");
     }
@@ -253,6 +256,9 @@ fn an_approval_starts_with_yes_or_says_approve() {
         "disapprove",
         "wait",
         "approval pending",
+        "hmm, I won't approve those drafts",
+        "drafts: not approved; rewrite them",
+        "wait\nnever approve this",
     ] {
         assert!(!approves(no), "{no}");
     }

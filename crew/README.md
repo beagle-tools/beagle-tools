@@ -326,7 +326,8 @@ can apply them through crew once you approve:
 
 Crew checks that the code's answer was relayed to a block of that lead's
 own project (the manager or you name it with `--project <slug>`) in the
-last 7 days and starts with "yes" or says "approve", and that it wasn't
+last 7 days and starts with "yes" or says "approve" (a "not" or "never" in
+that same clause, up to the next `,;:.!?`, cancels it), and that it wasn't
 already used on that file (one approval writes each file once, so "approve
 both drafts" covers two files; an apply that changes nothing doesn't use
 it); that the body has no
