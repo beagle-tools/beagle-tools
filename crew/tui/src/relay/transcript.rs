@@ -2,8 +2,9 @@
 //! line `{"type":"user","promptId":<id>,"message":{"content":"<text>"}}`.
 //! Claude Code writes it right after the prompt hook, so a prompt the hook
 //! was handed by anything else (a `Bash` call running the hook) has none.
-//! Tool results are `user` lines too, but their content is a list of
-//! `tool_result` blocks and they carry no `promptId` of their own prompt.
+//! Tool results are `user` lines too, and carry the same `promptId` as
+//! the prompt they follow; their content is a list of `tool_result`
+//! blocks, so they never count.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -20,16 +21,19 @@ pub fn user_turn_in(text: &str, prompt_id: &str) -> Option<String> {
     if prompt_id.is_empty() {
         return None;
     }
+    // Every line of the turn carries the prompt's `promptId`, tool results
+    // included (Claude Code 2.1.30x): take the line that is the typed
+    // prompt itself, never one with a tool's result.
     text.lines()
-        .rev()
         .filter(|l| l.contains(prompt_id))
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .find(|v| {
+        .filter(|v| {
             v.get("type").and_then(Value::as_str) == Some("user")
                 && v.get("promptId").and_then(Value::as_str) == Some(prompt_id)
                 && v.get("isMeta").and_then(Value::as_bool) != Some(true)
+                && v.get("toolUseResult").is_none()
         })
-        .and_then(|v| content_text(v.get("message")?.get("content")?))
+        .find_map(|v| content_text(v.get("message")?.get("content")?))
 }
 
 fn content_text(content: &Value) -> Option<String> {
