@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 
+pub mod account;
 mod check;
 mod decisions;
 mod frontmatter;
@@ -16,7 +17,7 @@ mod repo_login;
 
 pub use check::{check, Problem};
 pub use frontmatter::{Author, EFFORTS, TOOLCHAINS};
-pub use repo_login::repo_login;
+pub use repo_login::{mapped_in, mapped_login, repo_login};
 
 /// One fixed `##` section: its heading and the example line the template
 /// puts under it.

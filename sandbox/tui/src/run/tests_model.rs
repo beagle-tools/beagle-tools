@@ -34,6 +34,8 @@ fn blocked_attempt(home: tempfile::TempDir, plan: &str) -> Run {
             image: "beagle-sandbox:test".to_owned(),
             scout_project: None,
             scout_task: None,
+            github_login: None,
+            github_why: None,
         };
         folder::create(&layout, plan, &toml).unwrap();
     }

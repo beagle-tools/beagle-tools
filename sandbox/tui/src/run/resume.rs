@@ -270,7 +270,14 @@ fn preflight_for(layout: &Layout, id: &str, req: &Request<'_>) -> Result<(), Str
     let Ok(checked) = check_plan(&file) else {
         return preflight::claude();
     };
-    preflight::check(&checked.text, &checked.repo.full(), parent.as_ref())
+    let pinned = folder::read_run_toml(layout).ok().and_then(|r| r.pinned());
+    preflight::check(
+        &checked.text,
+        &checked.repo.full(),
+        parent.as_ref(),
+        pinned.as_ref(),
+    )
+    .map(|_| ())
 }
 
 /// Runs `resume`.

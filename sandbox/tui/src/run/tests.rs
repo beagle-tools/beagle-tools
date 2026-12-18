@@ -267,6 +267,8 @@ fn made_run(home: &Path, id: &str, pid: u32, status: Status) -> Layout {
         image: "beagle-sandbox:test".into(),
         scout_project: None,
         scout_task: None,
+        github_login: None,
+        github_why: None,
     };
     folder::create(&layout, PLAN, &toml).unwrap();
     let mut state = super::initial_state(id, 30, &Limits::default());

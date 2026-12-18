@@ -106,6 +106,12 @@ pub(crate) struct RunEnv {
 }
 
 impl RunEnv {
+    /// Exports `GH_TOKEN` for the run's GitHub account (ghaccount.rs): in
+    /// the private body, never the inline prefix.
+    pub(crate) fn add_github_token(&mut self, token: &str) {
+        let _ = writeln!(self.body, "export GH_TOKEN={}", shell_quote(token));
+    }
+
     /// The run script's prefix: PATH, the secrets file, then `file` (the
     /// body, written by [`write_env_file`]) sourced and removed.
     pub(crate) fn shell(&self, file: &Path) -> String {

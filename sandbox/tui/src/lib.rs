@@ -91,7 +91,10 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             let created = now_rfc3339();
             plan_new(Path::new(&name), &created, &mut out, &mut err)
         }
-        Command::PlanCheck { file } => plan_check(Path::new(&file), &mut out, &mut err),
+        Command::PlanCheck { file } => {
+            let code = plan_check(Path::new(&file), &mut out, &mut err);
+            plan::account::plan_check_line(code, Path::new(&file), &mut out, &mut err)
+        }
         Command::ImageBuild { image } => {
             image::build(&mut image::System, image, &mut out, &mut err)
         }

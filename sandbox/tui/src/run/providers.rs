@@ -255,6 +255,7 @@ impl Credential for AwsSso<'_> {
 /// a `blocked_auth` reason.
 pub(crate) fn for_run<'a>(
     checked: &super::Checked,
+    pinned: Option<&crate::github::logins::Pick>,
     id: &str,
     http: Option<&'a crate::github::token::Reqwest>,
     log: &super::folder::Log,
@@ -270,17 +271,17 @@ pub(crate) fn for_run<'a>(
             a.name, a.email
         ));
     }
-    let named = checked.repo.login.as_deref();
-    let user =
-        crate::github::logins::for_plan(&store, named).map_err(|e| format!("github: {e}"))?;
-    if let Some(login) = user {
-        let how = if named.is_some() {
-            "named by the plan"
-        } else {
-            "the default"
-        };
+    let mapping = if checked.repo.login.is_none() && pinned.is_none() {
+        beagle_utils::gh::mapping::load().map_err(|e| format!("github: {e}"))?
+    } else {
+        None
+    };
+    let user = super::preflight::account(&store, &checked.repo, pinned, mapping.as_ref())?;
+    if let Some(crate::github::logins::Pick { login, why }) = user {
         log.line(&format!(
-            "github: as user {login} ({how}; gh's token for that login; the App is not used)"
+            "github: as user {login} ({} for {}; gh's token for that login; the App is not used)",
+            why.describe(),
+            checked.repo.full()
         ));
         list.push(Box::new(GithubUser::new(
             &crate::github::user::GhCli,

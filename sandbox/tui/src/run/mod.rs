@@ -256,10 +256,13 @@ fn start(
             return ExitCode::FAILURE;
         }
     };
-    if let Err(e) = preflight::check(&checked.text, &checked.repo.full(), None) {
-        let _ = writeln!(err, "{PROGRAM}: blocked_auth: {e}");
-        return code(crate::stop::StopReason::BlockedAuth.exit_code());
-    }
+    let pick = match preflight::check(&checked.text, &checked.repo.full(), None, None) {
+        Ok(pick) => pick,
+        Err(e) => {
+            let _ = writeln!(err, "{PROGRAM}: blocked_auth: {e}");
+            return code(crate::stop::StopReason::BlockedAuth.exit_code());
+        }
+    };
     let target = match target::for_run(opts.scout) {
         Ok(t) => t,
         Err(e) => {
@@ -284,6 +287,8 @@ fn start(
         image,
         scout_project: target.as_ref().map(|t| t.project.clone()),
         scout_task: target.map(|t| t.task),
+        github_why: pick.as_ref().map(|p| p.why.as_str().to_owned()),
+        github_login: pick.map(|p| p.login),
     };
     if let Err(e) = folder::create(&layout, &checked.text, &run) {
         let _ = writeln!(err, "{PROGRAM}: create {}: {e}", layout.root.display());
@@ -340,7 +345,8 @@ fn run_id(home: &Path, id: &str, echo: bool, err: &mut dyn Write) -> u8 {
     state.scout_project.clone_from(&run.scout_project);
     state.scout_task.clone_from(&run.scout_task);
     let http = crate::github::token::Reqwest::new();
-    let creds = match providers::for_run(&checked, id, http.as_ref().ok(), &log) {
+    let pinned = run.pinned();
+    let creds = match providers::for_run(&checked, pinned.as_ref(), id, http.as_ref().ok(), &log) {
         Ok(c) => c,
         Err(e) => {
             let _ = writeln!(err, "{PROGRAM}: blocked_auth: {e}");

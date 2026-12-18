@@ -106,6 +106,16 @@ fn spawn_one(store: &Store, run: &Run, notify_cfg: &crate::notify::NotifyConfig)
     let root = chain_root(store, run);
     let purpose = job_purpose(store, &spec, &root);
     let resume = sandbox_resume(store, &spec, run);
+    // The GitHub account the run's repo maps to (ghaccount.rs); a miss
+    // leaves gh's own account and never fails the run.
+    let signin = match paths::data_dir() {
+        Ok(dirs) => crate::ghaccount::for_spawn(&spec, run, &dirs.join(&run.id), &workdir),
+        Err(_) => crate::ghaccount::Signin::default(),
+    };
+    if let Some(line) = &signin.line {
+        info!(run = %run.id, "{line}");
+        store.insert_event(&run.id, "raw", Some(line))?;
+    }
     let built = build_run_script(
         &spec,
         run,
@@ -113,6 +123,7 @@ fn spawn_one(store: &Store, run: &Run, notify_cfg: &crate::notify::NotifyConfig)
         &root,
         purpose.as_ref(),
         resume.as_deref(),
+        signin.token.as_deref(),
     );
     let script = match built {
         Ok(script) => script,

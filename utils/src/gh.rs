@@ -17,10 +17,13 @@ use std::time::Duration;
 use crate::process;
 
 mod auth;
+pub mod mapping;
 mod pr;
+mod repo;
 
 pub use auth::{parse_status_json, parse_status_text, Account};
 pub use pr::{parse_pr_state, PrState};
+pub use repo::{valid_login, RepoRef};
 
 /// A sensible bound on one `gh` API call (`pr view`, `api`, `auth token`).
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);

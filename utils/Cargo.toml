@@ -14,8 +14,9 @@ path = "src/lib.rs"
 [features]
 default = []
 tracing = ["dep:tracing", "dep:tracing-subscriber"]
-# The GitHub CLI (`gh`): bounded runs and PR state, parsed from its JSON.
-gh = ["dep:serde", "dep:serde_json"]
+# The GitHub CLI (`gh`): bounded runs and PR state, parsed from its JSON;
+# the repo → account mapping file (`gh::mapping`, TOML).
+gh = ["dep:serde", "dep:serde_json", "dep:toml"]
 # The event spools `beagle serve` turns into phone notifications (`events`).
 events = ["dep:serde", "dep:serde_json"]
 # Self-update against GitHub releases (`update`): parses the releases feed.
