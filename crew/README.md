@@ -500,7 +500,13 @@ upgrade changed its prompt.
 **It tells you as soon as you're needed.** When a lead's task becomes
 blocked on you (a merge, an approval, a decision, a step only you can
 do), the manager says so in one line, with the window to go to, without
-being asked:
+being asked. You are involved only when a lead is stuck: a blocker it
+can't get past, an unplanned fork with no obvious answer that it can't
+decide, or a risky step your rules leave to you. A lead never blocks to
+have you sign off on work its task already specifies; when the right call
+is clear it decides, logs it and goes on, and the manager sends a
+sign-off-only block back to the lead instead of to you. The manager hears
+of a block two ways:
 
 - The **lead** sends it a `[crew note from lead-<project>] <project>
   <NN>: <question> — <link>` on every block, and a short `unblocked` note
