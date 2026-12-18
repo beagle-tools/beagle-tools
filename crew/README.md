@@ -384,8 +384,9 @@ beagle crew watch status                    # is it loaded and running; watch un
 ```
 
 The watcher keeps window labels on the current task, resumes crashed leads,
-retires leads whose project closed, handles sandboxed workers' stops and
-retries brain notes that didn't land. Without it, crew still works, but
+retires leads whose project closed, handles sandboxed workers' stops,
+retries brain notes that didn't land, and after an upgrade moves every
+session onto the new rules. Without it, crew still works, but
 nothing happens between your commands. Run `install` from a shell whose
 `BEAGLE_SCOUT_ROOT`, `XDG_*` and `BEAGLE_CREW_STATE` (if you set them) are
 the ones you use: it copies them into the agent. Run it again after moving
@@ -501,7 +502,13 @@ upgrade changed its prompt.
 **It tells you as soon as you're needed.** When a lead's task becomes
 blocked on you (a merge, an approval, a decision, a step only you can
 do), the manager says so in one line, with the window to go to, without
-being asked:
+being asked. You are involved only when a lead is stuck: a blocker it
+can't get past, an unplanned fork with no obvious answer that it can't
+decide, or a risky step your rules leave to you. A lead never blocks to
+have you sign off on work its task already specifies; when the right call
+is clear it decides, logs it and goes on, and the manager sends a
+sign-off-only block back to the lead instead of to you. The manager hears
+of a block two ways:
 
 - The **lead** sends it a `[crew note from lead-<project>] <project>
   <NN>: <question> — <link>` on every block, and a short `unblocked` note
@@ -584,8 +591,9 @@ approve anything it asks.
   `/exit`, SIGTERM if it's still running after 15 s, and closes the window.
   `--now` skips the handoff. It never uses `kill -9`.
 - **`lead --fresh`** stops the lead and starts a new session for the
-  project (the old id is kept in its record). Use it when the role prompt
-  changed after an upgrade (`lead` warns you).
+  project (the old id is kept in its record). After an upgrade crew does
+  this for every running lead by itself, and a stopped lead starts fresh
+  on its next `start` or `lead` (After an upgrade, below).
 - **When a project closes** (`done` or `dropped` in scout), its lead is
   retired: the window becomes `alpha · retiring`, the lead writes its
   lessons (to a brain it may write, else the task's Outcome) and its
@@ -594,6 +602,40 @@ approve anything it asks.
   max_restarts_per_day` times in 24 hours; after that it stays `dead` in
   `beagle crew` until you run `beagle crew lead <project>`. A lead you
   `/exit` yourself stays stopped.
+
+### After an upgrade
+
+Nothing to do. A session keeps the rules it started with, so after
+`beagle update` (or `brew upgrade`) the watcher restarts itself on the new
+binary and moves every running session onto the new rules by itself:
+
+1. It queues every running lead, then the manager, in
+   `<state>/refresh.json` (audited `refresh.queued`), and tells the
+   manager in one line, which it passes on to you.
+2. One at a time, when a lead has been idle for a minute with an empty
+   input box, it runs `beagle crew refresh <project>` in the background:
+   the lead writes its handoff, stops (`/exit`), and a new session starts
+   from scout, exactly as `beagle crew lead <project> --fresh` would. A
+   busy lead stays queued; after an hour busy it is left as it is and the
+   manager tells you.
+3. A lead that doesn't write its handoff within `[leads] stop_timeout` is
+   never stopped: it is told to carry on, keeps the old rules, and the
+   manager tells you which lead and why.
+4. Once every lead is done the manager gets one summary line. Then, when
+   you aren't typing there and it is idle, crew types `/exit` in the
+   manager and starts a new one in the same window; its first line says
+   it was restarted after an upgrade. There is no time limit: it waits as
+   long as you are busy there.
+
+Nothing is refreshed while `STOP` is set. Stopped leads aren't queued:
+they start fresh on their next start. `beagle crew start` or `lead` on a
+lead that was stopped (its handoff written) whose rules changed since its
+session started opens a new session instead of resuming, and says so
+(audited `lead.fresh`, why `role prompt changed`). A lead that crashed is
+still resumed, with a warning. A second
+upgrade during a refresh re-queues only what the newer crew hasn't
+refreshed. Every step is audited (`refresh.lead`, `refresh.manager`); the
+background command logs to `<state>/logs/refresh.log`.
 
 ### Workers
 
@@ -758,8 +800,8 @@ commands by crew in code too):
   up, so `git push origin x --force` is caught even where a prefix rule
   isn't.
 - `beagle sandbox run`/`resume` (only through `beagle crew worker`),
-  `beagle crew start`, `lead`, `manager`, `stop --all`, `unstop`, `watch`
-  and any crew command with `--config`.
+  `beagle crew start`, `lead`, `manager`, `stop --all`, `unstop`, `watch`,
+  `refresh` (the watcher's) and any crew command with `--config`.
 - Editing Claude Code's settings, crew.toml, the repo rules folder or
   crew's state folder.
 
@@ -796,6 +838,7 @@ What the rules can't catch and what backs them up: [`docs/design.md`,
 | The kill switch | `<state>/STOP` |
 | Rendered role prompts, git hooks, locks | `<state>/prompts/`, `<state>/githooks/` (`<state>/githooks-main/<owner>/<repo>/` for a `push-main` lead), `<state>/locks/` |
 | Watcher heartbeat and logs | `<state>/watch.json`, `<state>/watch-cursor.json`, `<state>/logs/watch.{out,err}.log` |
+| The refresh after an upgrade | `<state>/refresh.json`, `<state>/logs/refresh.log` |
 | Brain clones and the outbox | `<state>/brain/clone/`, `<state>/brain/outbox/` (then pushed to the brain's `remote`) |
 | Sandboxed workers' plans | `<state>/workers/plans/` |
 | Sandbox run folders | `~/.local/state/beagle/sandbox/<id>/` (host-user mode: `/Users/Shared/beagle-sandbox/runs/<id>/`) |
@@ -822,7 +865,7 @@ What the rules can't catch and what backs them up: [`docs/design.md`,
 | A command says crew.toml is invalid or not found | `beagle crew setup` (writes a starter when missing); `beagle crew config check` lists every problem by key. |
 | Not sure what's missing | `beagle crew setup --check` lists every step and the command that fixes it. |
 | "gitleaks is not installed" | `brew install gitleaks`. |
-| "the lead role prompt changed since this session started" | Crew was upgraded. The lead keeps its old rules until `beagle crew lead <project> --fresh` (best between tasks; `manager --fresh` for the manager). |
+| "the lead role prompt changed since this session started" | Crew was upgraded while this lead was dead (crashed, so it was resumed rather than started fresh), or its refresh didn't happen (the manager said why). `beagle crew lead <project> --fresh` gives it the new rules. |
 
 Still stuck: `beagle crew audit --since 1h`, `beagle crew sweep --dry-run`,
 and `<state>/logs/watch.err.log`.
@@ -950,7 +993,11 @@ you` line to the live manager per block (audited `nudge.sent`, kind
 At the live check it also reads, at most every 5 minutes, the PR a waiting
 task names (`PR #<n>` in its scout wait reason) with `gh pr view --json`
 as the lead's repo's `gh_user`, and tells the manager once in a `[crew]
-status:` line when it is merged or every check is green.
+status:` line when it is merged or every check is green. After an upgrade
+(`<state>/watch-version` changed) it queues every live session in
+`<state>/refresh.json` (`watch::refresh`) and, at the live check, spawns
+`beagle crew refresh` detached (its own process group, crew's pinned
+`beagle`) for the next idle one (`watch::refresh_step`), leads first.
 
 ### Brain writes
 

@@ -277,6 +277,7 @@ leads/retired/<project>-<date>.json
 locks/<project>.lock        flock: held during start, resume, stop, retire
 locks/leads.lock            flock: held while counting leads for max_leads
 locks/watch.lock            flock: only one watcher runs
+refresh.json                after an upgrade: the sessions to move onto the new rules (locks/_refresh.lock)
 STOP                        kill-switch latch: set by `stop --all`, cleared by `beagle crew unstop`
 prompts/<role>-<sha>.md     the rendered role prompt a session was started with
 audit.jsonl                 every crew action (rotated at 10 MB, 5 kept)
@@ -709,6 +710,9 @@ not hold.
                            │ stopped │   │ closed, record   │
                            └─────────┘   │ moved)           │
                                          └──────────────────┘
+
+   alive ──(crew upgraded, lead idle: watcher spawns `beagle crew refresh <p>`)──▶
+     handoff ▶ stop ▶ alive on a new session      no handoff ──▶ alive, as it was
 ```
 
 **Start** (`beagle crew start <project> [--dir D]`, task 07), all under
@@ -780,10 +784,14 @@ with the session id. Otherwise crew skips the signal, says so and audits
 3. Type `[crew] You were restarted (exit <code>). Re-read your current
    task's log and handoff, then continue.` A lead that died mid-turn does not
    continue by itself.
-4. If the rendered role prompt's hash differs from the recorded one, the
-   resumed lead still runs the old rules. `beagle crew lead` warns, and
-   `beagle crew lead <project> --fresh` stops it and starts a new session id
-   briefed from scout, keeping the old id in `previous_sessions`.
+4. If the rendered role prompt's hash differs from the recorded one and
+   the lead is `stopped` (it went through the stop path, so its handoff is
+   written), `start` and `lead` start a new session id briefed from scout
+   instead of resuming, keeping the old id in `previous_sessions` (audit
+   `lead.fresh`, why `role prompt changed`). A lead that died without
+   stopping is resumed and still runs the old rules: `beagle crew lead`
+   warns, and `beagle crew lead <project> --fresh` stops it and starts a
+   new session.
 
 The watcher resumes a crashed lead by itself only when `[leads] auto_resume`
 is on, the lead did not leave on purpose (a clean `/exit` was deliberate), and
@@ -814,6 +822,29 @@ closed. Write its lessons to the brain with beagle crew brain write, write
 the final handoff, then run beagle crew ready <project>.` After `ready` or
 `retire_timeout`, crew stops it as above, moves the record to
 `leads/retired/` and audits `lead.retire` (with `timed_out` if so).
+
+**Refresh** (task 26, `watch/refresh.rs`, `watch/refresh_step.rs`,
+`lead/refresh.rs`): a session keeps its first role prompt, so after an
+upgrade the watcher moves every running session onto the new rules. When
+it notes a new version (`watch-version`, `upgraded-from`) it queues every
+live lead (`alive` or `starting` with a sign of life), then a live manager,
+in `refresh.json` (under `locks/_refresh.lock`, written atomically; audit
+`refresh.queued`), and tells the manager once. Each live check without
+`STOP`, if no refresh runs, it takes the first queued lead that has been
+idle (presence file) for 60 s with an empty input box and spawns `beagle
+crew refresh <p>` detached (crew's pinned `beagle`, its own process
+group, `BEAGLE_CREW_ROLE=watcher`), recording the pid. That command holds
+`leads.lock` and `<p>.lock`, re-checks idle, sends the stop handoff nudge
+and waits for `ready` (`stop_timeout`); with no handoff it types "carry
+on" and leaves the lead running (failed, told to the manager); else
+`/exit` (stop path) and a new session as `lead --fresh`. It writes its
+result into `refresh.json`. A lead busy for 60 minutes, or a command that
+ended without a result, fails and is told. After every lead: one summary
+line, then the manager, when idle with an empty input box (no time limit):
+`/exit`, a new manager in its window, briefed that it was refreshed. A
+second upgrade keeps running items and items the newer crew already
+refreshed, and re-queues the rest. A stopped lead isn't queued: it starts
+fresh on its next start (Resume, step 4).
 
 **Sweep** (`beagle crew sweep`, by the watcher every 5 minutes and by the
 manager on demand) reports and fixes:
@@ -1016,7 +1047,7 @@ and where each now lands. Task 10 of `crew-manager-relays-approvals`.
 | 14 | Wrong GitHub account (manager reads, start-up clone, git in a clone) | The rule file's `gh_user` everywhere | #250, #258 |
 | 15 | A lead handing the user a shell command | Prompts forbid it; crew commands replace them | #255 |
 | 16 | A lead idle on finished work | The watcher tells the manager (idle, PR merged or green) | #243, #250 |
-| 17 | After an upgrade: restart the watcher and the manager by hand | **Open**: the watcher isn't restarted by `beagle update` and doesn't watch its own binary (task 21) | — |
+| 17 | After an upgrade: restart the watcher, the manager and the leads by hand | The watcher restarts on the new binary (task 21) and refreshes every running lead, then the manager, when each is idle (Lead lifecycle, Refresh) | task 21, this PR (task 26) |
 
 What stays the user's on purpose: a browser login (`gh auth login`,
 `claude /login`), hardware keys, settings only they hold (rule files,
@@ -1216,7 +1247,7 @@ spellings (`crew/tui/src/tests/security.rs`). Caught: the usual forms of
 merge, approve, force push, push to main, branch delete, `--no-verify`,
 `git -c core.hooksPath`, any `gh api`, `gh pr review`, `beagle crew
 start|lead|manager` (leads), `stop --all`, `unstop`, `manager --stop`,
-`watch install|uninstall`, `beagle sandbox run|resume`, and edits to
+`watch install|uninstall`, `refresh`, `beagle sandbox run|resume`, and edits to
 Claude's settings, crew.toml and crew's state folder. Not caught, by design
 of prefix rules:
 

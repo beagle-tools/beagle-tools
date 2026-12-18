@@ -17,6 +17,7 @@
 //! (no arguments) ──▶ a terminal? tui (refresh thread: Crew::view) : status table
 //! status [--json] ──▶ Crew::status ──▶ status::render::{table, json}
 //! sweep ──▶ lead::Crew::sweep        watch ──▶ watch::Watcher::tick, once a second
+//! refresh ──▶ Crew::refresh_cmd (run by the watcher after an upgrade: watch/refresh.rs)
 //! brain write ──▶ lead::Crew::brain_write (brain/: own clone, lock, re-apply, gitleaks, push, outbox)
 //! brain ls|show ──▶ lead::Crew::brain_read (brain/read.rs: the same clone and lock, fetched first)
 //! watch install|uninstall|status ──▶ watch::service (launchd com.beagle.crew.watch)
@@ -167,6 +168,9 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         }
         Command::WatchStatus => watch::service::step(&mut out, &mut err, watch::service::status),
         Command::Ready { project } => killswitch_cli::ready(&project, &mut out, &mut err),
+        Command::Refresh { project } => lifecycle(None, &mut out, &mut err, |crew| {
+            crew.refresh_cmd(project.as_deref())
+        }),
         Command::Worker(w) => worker::cli::run(&w, &mut out, &mut err),
         Command::Brain(b) => brain::cli::run(&b, &mut out, &mut err),
         Command::Setup(a) => setup::run_cli(a.check, a.config, &mut err),

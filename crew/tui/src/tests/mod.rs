@@ -37,6 +37,8 @@ mod prompts_dialogs;
 mod prompts_merge_loop;
 mod prompts_no_commands;
 mod prompts_stuck;
+mod refresh;
+mod refresh_watch;
 mod relay;
 mod relay_abuse;
 mod relay_plain;

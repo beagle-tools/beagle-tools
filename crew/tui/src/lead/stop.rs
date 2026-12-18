@@ -163,7 +163,7 @@ impl Crew<'_> {
 
     /// Types the handoff request and waits for `beagle crew ready`, up to
     /// `[leads] stop_timeout`.
-    fn request_handoff(&self, rec: &LeadRecord) -> String {
+    pub(super) fn request_handoff(&self, rec: &LeadRecord) -> String {
         let project = &rec.project;
         let asked = self.host.now();
         let mut out = Vec::new();

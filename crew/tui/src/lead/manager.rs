@@ -91,7 +91,7 @@ impl Crew<'_> {
         Ok(dir)
     }
 
-    fn start_manager(&self, previous: Vec<String>) -> Result<Report, String> {
+    pub(super) fn start_manager(&self, previous: Vec<String>) -> Result<Report, String> {
         let dir = self.manager_dir()?;
         let fresh = !previous.is_empty();
         let action = if fresh {

@@ -17,6 +17,9 @@ mod ports;
 
 pub use ports::{FakeHost, FakeRex, FakeScout, REMOTE_CONTROL_OFF};
 
+/// A program started on its own: (argv, env).
+pub type Detached = (Vec<String>, Vec<(String, String)>);
+
 /// A fake process.
 #[derive(Debug, Clone)]
 pub struct Proc {
@@ -152,6 +155,10 @@ pub struct World {
     pub foreground: Option<u32>,
     /// Every foreground child started: (argv, folder).
     pub foreground_runs: Vec<(Vec<String>, PathBuf)>,
+    /// Programs started on their own (`Host::spawn_detached`): (argv, env).
+    pub detached: Vec<Detached>,
+    /// `Host::spawn_detached` fails with this.
+    pub detached_fails: Option<String>,
     /// Times crew put the terminal's modes back (`Host::end_foreground`).
     pub terminal_restored: u32,
     /// The Rex app refuses actions (its Remote Control setting is off).

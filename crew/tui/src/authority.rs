@@ -16,7 +16,8 @@ pub(crate) fn caller() -> lead::Actor {
 /// What only the user may do, checked before anything is loaded:
 /// picking another crew.toml (`--config` on any command but `config
 /// check`: its runner path and rules would be run), and running or
-/// installing the watcher (it resumes leads). Crew sessions get their
+/// installing the watcher (it resumes leads), and the watcher's own
+/// `refresh`. Crew sessions get their
 /// crew.toml from crew (`BEAGLE_CREW_CONFIG`). Refusals are audited as
 /// `limit.refused` in `state` (none when there is no state folder).
 pub(crate) fn authorize(
@@ -44,8 +45,10 @@ pub(crate) fn authorize(
         | Command::Watch { config } => config.is_some(),
         _ => false,
     };
-    let watcher_only = matches!(command, Command::Watch { .. } | Command::Sweep { .. })
-        && matches!(actor, Actor::Lead | Actor::Manager);
+    let watcher_only = matches!(
+        command,
+        Command::Watch { .. } | Command::Sweep { .. } | Command::Refresh { .. }
+    ) && matches!(actor, Actor::Lead | Actor::Manager);
     let service = matches!(
         command,
         Command::WatchInstall { .. }
@@ -69,7 +72,8 @@ pub(crate) fn authorize(
         )
     } else {
         format!(
-            "only the user runs, installs or removes crew's watcher (a {} may not)",
+            "only the user runs, installs or removes crew's watcher, or does its work \
+             (`sweep`, `refresh`); a {} may not",
             actor.as_str()
         )
     })
