@@ -346,19 +346,22 @@ pub(super) fn tail(screen: &str) -> String {
 // A lead's repo rules at launch (`crew/docs/design.md`, "Repo rules").
 impl Crew<'_> {
     /// A seat's repo rules: the manager has none; a lead's come from its
-    /// folder's `origin` and the user's rule files. `Err` lists the rules
-    /// folder's problems: crew starts no lead until they are fixed.
+    /// folder's `origin` and the user's rule files. `Err`: the rules folder's
+    /// problems, or an origin that isn't the lead's repo (`origin_pin.rs`).
     pub(super) fn repo_policy(&self, seat: Seat<'_>, dir: &Path) -> Result<Policy, String> {
         let Seat::Lead(project) = seat else {
             return Ok(Policy::default());
         };
-        crate::repo_rules::resolve(self.config, self.config_path, project, dir).map_err(|p| {
-            format!(
-                "repo rules in {}: {}; `beagle crew config check` lists them",
-                crate::repo_rules::dir(self.config, self.config_path).display(),
-                p.join("; ")
-            )
-        })
+        let policy = crate::repo_rules::resolve(self.config, self.config_path, project, dir)
+            .map_err(|p| {
+                format!(
+                    "repo rules in {}: {}; `beagle crew config check` lists them",
+                    crate::repo_rules::dir(self.config, self.config_path).display(),
+                    p.join("; ")
+                )
+            })?;
+        self.check_origin(project, &policy)?;
+        Ok(policy)
     }
 
     /// Audits `rules.applied` for `project`'s launch: the repo, the rule
