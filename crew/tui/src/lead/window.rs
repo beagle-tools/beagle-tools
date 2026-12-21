@@ -387,6 +387,7 @@ impl Crew<'_> {
     ) -> Result<(crate::prompts::Role, crate::prompts::Context, Policy), String> {
         let policy = self.repo_policy(seat, dir)?;
         let (role, ctx) = seat.prompt(self.config, dir, &self.beagle(), &policy);
+        let ctx = ctx.with_manager(&names::manager_name(&self.rex_label));
         Ok((role, ctx, policy))
     }
 }

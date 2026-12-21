@@ -130,7 +130,7 @@ scout, so the same project always gets the same names.
 |---|---|---|
 | Rex session | `crew` (one, holding every crew window) | `crew` |
 | Manager window | `manager` | `manager` |
-| Manager Claude name (its message address) | `crew-manager` | `crew-manager` |
+| Manager Claude name (its message address) | `crew-manager`; in a crew with another Rex session label (`BEAGLE_CREW_REX_SESSION`: tests, dry runs) `crew-manager-<label>`, and its leads' prompts name that, since Claude names are global on the Mac | `crew-manager`, `crew-manager-crew-test` |
 | Lead window | `<project> · <NN> <task-slug>`, or `<project> · idle` / `· retiring` | `alpha · 03 add-retry` |
 | Lead Claude name (its message address) | `lead-<project>` | `lead-alpha` |
 | Sandboxed worker | `sbx-<id>`; `<id>` is `<project>-<NN>-<4 hex>` | `sbx-alpha-03-3f9a` |

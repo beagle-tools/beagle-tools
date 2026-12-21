@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use super::seat::Seat;
 use super::{Crew, Report};
 use crate::names;
-use crate::prompts::MANAGER_NAME;
 use crate::state::LeadRecord;
 
 /// The manager's lock: `_` can't start a project slug, so no project's
@@ -101,7 +100,7 @@ impl Crew<'_> {
         };
         let (rec, pid) = match self.launch_new(
             "",
-            MANAGER_NAME.to_owned(),
+            names::manager_name(&self.rex_label),
             &dir,
             names::MANAGER_WINDOW.to_owned(),
             previous,
