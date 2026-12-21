@@ -69,14 +69,14 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
     assert_eq!(h.status_of("project.md"), "active");
     assert_eq!(h.status_of("tasks/01-first-task.md"), "todo");
 
-    // 2. The manager starts: window `manager`, name crew-manager, its model.
+    // 2. The manager starts: window `manager`, name crew-manager-crew-e2e (its own crew's label), its model.
     h.crew(Actor::User, |c| c.manager(false)).unwrap();
     let manager = h.manager();
     assert_eq!(manager.state, LeadState::Alive);
-    assert_eq!(manager.name, "crew-manager");
+    assert_eq!(manager.name, "crew-manager-crew-e2e");
     let argv = h.argv(&manager.rex.window_id).join(" ");
     assert!(
-        argv.contains(" --name crew-manager --model sonnet --effort medium "),
+        argv.contains(" --name crew-manager-crew-e2e --model sonnet --effort medium "),
         "{argv}"
     );
     assert_eq!(h.labels(), ["manager"]);
