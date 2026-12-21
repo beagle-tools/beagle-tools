@@ -10,6 +10,8 @@
 //! pending dialog answer ──▶ the same first two checks, then `press.rs`
 //! ```
 
+use std::fmt::Write as _;
+
 use serde_json::json;
 
 use super::ledger::{self, Entry, Outcome, MAX_ANSWER};
@@ -37,14 +39,19 @@ pub(super) enum Step {
 }
 
 /// The line typed into the lead's pane for `e` (whose project, task and
-/// answer are set).
+/// answer are set), with the user's whole message after it when it was
+/// more than this answer.
 pub fn relay_line(e: &Entry) -> String {
-    format!(
+    let mut line = format!(
         "[crew relay {}] The user answered your block on {} in the manager chat: \"{}\"",
         e.code.as_deref().unwrap_or_default(),
         e.task.as_deref().unwrap_or_default(),
         e.answer.as_deref().unwrap_or_default()
-    )
+    );
+    if let Some(m) = &e.message {
+        let _ = write!(line, " (their whole message: \"{m}\")");
+    }
+    line
 }
 
 impl Crew<'_> {
@@ -53,13 +60,15 @@ impl Crew<'_> {
     /// is still waiting.
     pub fn relay_pending(&self, now: i64) -> (Vec<String>, bool) {
         let entries = ledger::read(&self.state);
+        // One prompt may answer several blocks: a line is closed by the
+        // line for its own prompt and code, never by another target's.
         let open: Vec<&Entry> = entries
             .iter()
             .filter(|e| e.outcome == Outcome::Pending)
             .filter(|e| {
                 !entries
                     .iter()
-                    .any(|d| is_done(d) && d.prompt_id == e.prompt_id)
+                    .any(|d| is_done(d) && d.prompt_id == e.prompt_id && d.code == e.code)
             })
             .collect();
         if open.is_empty() {
@@ -109,7 +118,8 @@ impl Crew<'_> {
         let (Some(project), Some(answer)) = (e.project.as_deref(), e.answer.as_deref()) else {
             return Step::Refuse("the ledger line is incomplete".to_owned());
         };
-        if answer.chars().count() > MAX_ANSWER {
+        let long = |t: &str| t.chars().count() > MAX_ANSWER;
+        if long(answer) || e.message.as_deref().is_some_and(long) {
             return Step::Refuse("the answer is too long".to_owned());
         }
         if let Some(step) = self.typed_by_user(e, now) {
@@ -176,7 +186,7 @@ impl Crew<'_> {
             return (self.finish(e, Outcome::Refused, Some(&why)), false);
         };
         let mut warnings = Vec::new();
-        let max = MAX_ANSWER + 200;
+        let max = 2 * MAX_ANSWER + 300;
         if self.type_text(&rec, KIND, &relay_line(e), max, &mut warnings) {
             (self.finish(e, Outcome::Sent, None), true)
         } else {
@@ -195,6 +205,11 @@ impl Crew<'_> {
             outcome,
             answer: if outcome == Outcome::Sent {
                 e.answer.clone()
+            } else {
+                None
+            },
+            message: if outcome == Outcome::Sent {
+                e.message.clone()
             } else {
                 None
             },

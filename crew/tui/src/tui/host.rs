@@ -30,6 +30,9 @@ impl Host for TuiHost {
     fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<String> {
         RealHost.user_turn(session_id, prompt_id)
     }
+    fn last_reply(&self, session_id: &str, prompt_id: &str) -> Option<String> {
+        RealHost.last_reply(session_id, prompt_id)
+    }
     fn pid_alive(&self, pid: u32) -> bool {
         RealHost.pid_alive(pid)
     }

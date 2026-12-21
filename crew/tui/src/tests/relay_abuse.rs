@@ -143,6 +143,7 @@ fn a_ledger_line_written_past_the_hook_relays_nothing() {
         task: Some("03-a".to_owned()),
         blocked_at: Some(AT.to_owned()),
         answer: Some("yes".to_owned()),
+        message: None,
         reason: None,
     };
     ledger::append(&h.state(), &forged).unwrap();

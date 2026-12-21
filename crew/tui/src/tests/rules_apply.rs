@@ -60,6 +60,7 @@ pub(super) fn entry(code: &str, project: &str, outcome: Outcome, age: i64, answe
         task: Some("17-rules-apply".to_owned()),
         blocked_at: Some("2026-12-18T09:00:00Z".to_owned()),
         answer: Some(answer.to_owned()),
+        message: None,
         reason: None,
     }
 }

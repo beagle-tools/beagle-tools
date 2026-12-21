@@ -115,6 +115,10 @@ pub trait Host {
     /// The prompt Claude Code saved in `session_id`'s transcript under
     /// `prompt_id` ([`crate::relay::transcript`]).
     fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<String>;
+    /// What the manager said in `session_id` since the user's last prompt
+    /// before `prompt_id`: the text the user saw when they typed it
+    /// ([`crate::relay::transcript::last_reply_in`]).
+    fn last_reply(&self, session_id: &str, prompt_id: &str) -> Option<String>;
     /// Whether `pid` is a running process.
     fn pid_alive(&self, pid: u32) -> bool;
     /// Pids whose command line contains `needle` (`pgrep -f`).

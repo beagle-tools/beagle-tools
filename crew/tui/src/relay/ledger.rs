@@ -1,6 +1,7 @@
 //! `<state>/relay/ledger.jsonl`: one line per prompt the manager's hook
-//! saw. Only a prompt that answers an open block keeps its words (the
-//! relay needs them); every other prompt is kept as its hash and length.
+//! saw, or one per block or permission prompt it answers (same prompt id
+//! and hash, each its own code). Only an answer keeps its words (the relay
+//! needs them); every other prompt is kept as its hash and length.
 
 use std::fs::OpenOptions;
 use std::io::Write as _;
@@ -15,12 +16,16 @@ use crate::state::StateDir;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
-    /// No code: the user talking to the manager.
+    /// No answer: the user talking to the manager.
     NoCode,
-    /// It starts with an open block's code: waiting to be relayed.
+    /// It answers an open block or permission prompt: waiting to be
+    /// relayed.
     Pending,
-    /// It starts with a code no open block has (stale or mistyped).
+    /// It names a code no open block or prompt has (stale or mistyped).
     UnknownCode,
+    /// It reads like an answer crew could not route (a part ambiguous,
+    /// unmatched or conflicting): nothing relayed.
+    Unclear,
     /// A code two open blocks share: nothing is relayed.
     Ambiguous,
     /// An answer longer than [`MAX_ANSWER`] characters.
@@ -54,7 +59,7 @@ pub struct Entry {
     pub chars: usize,
     /// What the hook made of it.
     pub outcome: Outcome,
-    /// The code it starts with, if any.
+    /// The code of the block or prompt it answers (or the unknown code).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
     /// The code names a lead's permission prompt (`relay::dialogs`), not
@@ -71,10 +76,15 @@ pub struct Entry {
     /// The block's time (scout's `changed`), for a live code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked_at: Option<String>,
-    /// The answer after the code, for [`Outcome::Pending`] and
+    /// The answer to this block (`route`), for [`Outcome::Pending`] and
     /// [`Outcome::Sent`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
+    /// The user's whole message, when it is more than `answer` (it
+    /// answered several blocks, or the code stood inside it); kept only
+    /// with `answer`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
     /// Why it was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
