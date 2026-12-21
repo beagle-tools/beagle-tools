@@ -14,10 +14,10 @@
 #      (crew's leads) it also refuses, on a guarded remote, a push that
 #      deletes a branch or is not a fast-forward of what the remote has
 #      (a force push, however it is spelled on the command line).
-#      ALLOW_MAIN (crew's `push-main` repo rule) lists owner/repo names
+#      ALLOW_MAIN (crew's `push-main` repo rule) lists host/owner/repo names
 #      whose main or master may be pushed: only when the URL git pushes to
-#      ends in one of them (with or without .git); force and delete
-#      refusals still apply.
+#      is that host (an SSH alias counts as its own host) and that path
+#      (with or without .git); force and delete refusals still apply.
 #   2. every hook: runs the repo's OWN hook of the same name afterwards —
 #      its local core.hooksPath (husky) or .git/hooks — so overriding
 #      hooksPath never skips a repo's secret scan or lint.
@@ -28,16 +28,33 @@ PROTECTED_ORGS='__GUARD_PROTECTED_ORGS__'
 REFUSE_FORCE='__GUARD_REFUSE_FORCE__'
 ALLOW_MAIN='__GUARD_ALLOW_MAIN__'
 
-# Whether pushing main or master to URL $1 is allowed by ALLOW_MAIN.
-main_allowed() {
-  [ -n "$ALLOW_MAIN" ] || return 1
+# URL $1 as host/path, lower-cased, without user, port, .git or a trailing
+# slash: https://[user@]host[:port]/path, ssh://[user@]host[:port]/path or
+# [user@]host:path (an SSH alias is its own host). Nothing for a local path.
+url_key() {
   url=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')
   url=${url%/}
   url=${url%.git}
+  case "$url" in
+    file://*|/*|.*) return 0 ;;
+    *://*/*) rest=${url#*://}; host=${rest%%/*}; path=${rest#*/} ;;
+    *://*) return 0 ;;
+    *:*) host=${url%%:*}; path=${url#*:} ;;
+    *) return 0 ;;
+  esac
+  case "$host" in */*) return 0 ;; esac
+  host=${host##*@}
+  host=${host%%:*}
+  [ -n "$host" ] && printf '%s/%s' "$host" "${path#/}"
+}
+
+# Whether pushing main or master to URL $1 is allowed by ALLOW_MAIN.
+main_allowed() {
+  [ -n "$ALLOW_MAIN" ] || return 1
+  key=$(url_key "${1:-}")
+  [ -n "$key" ] || return 1
   for repo in $ALLOW_MAIN; do
-    case "$url" in
-      *[:/]"$repo") return 0 ;;
-    esac
+    [ "$key" = "$repo" ] && return 0
   done
   return 1
 }

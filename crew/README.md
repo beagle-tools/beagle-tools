@@ -836,7 +836,7 @@ What the rules can't catch and what backs them up: [`docs/design.md`,
 | Audit log | `<state>/audit.jsonl` (mode 0600, rotated at 10 MB, 5 kept) |
 | Lead and manager records | `<state>/leads/<project>.json`, `<state>/leads/retired/`, `<state>/manager.json` |
 | The kill switch | `<state>/STOP` |
-| Rendered role prompts, git hooks, locks | `<state>/prompts/`, `<state>/githooks/` (`<state>/githooks-main/<owner>/<repo>/` for a `push-main` lead), `<state>/locks/` |
+| Rendered role prompts, git hooks, locks | `<state>/prompts/`, `<state>/githooks/` (`<state>/githooks-main/<host>/<owner>/<repo>/` for a `push-main` lead), `<state>/locks/` |
 | Watcher heartbeat and logs | `<state>/watch.json`, `<state>/watch-cursor.json`, `<state>/logs/watch.{out,err}.log` |
 | The refresh after an upgrade | `<state>/refresh.json`, `<state>/logs/refresh.log` |
 | Brain clones and the outbox | `<state>/brain/clone/`, `<state>/brain/outbox/` (then pushed to the brain's `remote`) |
@@ -905,8 +905,8 @@ Every session is denied `Edit` on the rules folder; a lead may run
 user's relayed approval. A lead's git runs with
 `core.hooksPath` set (by environment) to `<state>/githooks`, the dispatcher
 shared with agentd (`beagle_utils::githook`); a `push-main` lead gets
-`<state>/githooks-main/<owner>/<repo>/`, whose hook also allows that repo's
-`main`/`master` (fast-forward only). Every lead launch audits
+`<state>/githooks-main/<host>/<owner>/<repo>/`, whose hook also allows that
+repo's `main`/`master` on its origin's host (fast-forward only). Every lead launch audits
 `rules.applied` (repo, file, mode; never the rules' text).
 
 **The `--admin` residual.** Deny rules match how a command starts:

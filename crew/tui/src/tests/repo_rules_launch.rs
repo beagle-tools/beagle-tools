@@ -106,10 +106,12 @@ fn a_push_main_lead_gets_its_own_push_guard() {
         .find(|(k, _)| k == "GIT_CONFIG_VALUE_0")
         .unwrap()
         .1;
-    let want = h.fx.path("state").join("githooks-main/you/dotfiles");
+    let want =
+        h.fx.path("state")
+            .join("githooks-main/github.com/you/dotfiles");
     assert_eq!(PathBuf::from(hooks), want);
     let body = std::fs::read_to_string(want.join("pre-push")).unwrap();
-    assert!(body.contains("ALLOW_MAIN='you/dotfiles'"));
+    assert!(body.contains("ALLOW_MAIN='github.com/you/dotfiles'"));
     let shared = std::fs::read_to_string(h.fx.path("state").join("githooks/pre-push"));
     assert!(shared.map_or(true, |b| b.contains("ALLOW_MAIN=''")));
     let deny = flag(&spec.argv, "--disallowedTools").unwrap();

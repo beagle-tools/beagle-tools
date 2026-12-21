@@ -193,25 +193,21 @@ impl Crew<'_> {
     }
 
     /// Writes the push guard and returns its folder: `githooks/`, or for a
-    /// `push-main` lead `githooks-main/<owner>/<repo>/`, whose hook also
-    /// lets that repo's `main` and `master` be pushed (fast-forward only).
+    /// `push-main` lead `githooks-main/<host>/<owner>/<repo>/` (its
+    /// clone's `origin`), whose hook also lets that repo's `main` and
+    /// `master` on that host be pushed (fast-forward only).
     pub(super) fn install_guard(
         &self,
         policy: &crate::repo_rules::Policy,
+        clone: &Path,
     ) -> Result<PathBuf, String> {
-        let main_repo = policy
-            .repo
-            .as_deref()
-            .filter(|_| policy.push_main())
-            .and_then(|r| r.split_once('/'));
+        let main_repo = crate::repo_rules::origin_key(clone).filter(|k| {
+            policy.push_main() && policy.repo.as_deref() == k.split_once('/').map(|s| s.1)
+        });
         let (dir, allow_main) = match main_repo {
-            Some((owner, repo)) => (
-                self.state
-                    .root()
-                    .join("githooks-main")
-                    .join(owner)
-                    .join(repo),
-                vec![format!("{owner}/{repo}")],
+            Some(key) => (
+                self.state.root().join("githooks-main").join(&key),
+                vec![key],
             ),
             None => (self.state.root().join("githooks"), Vec::new()),
         };

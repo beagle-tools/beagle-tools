@@ -47,18 +47,19 @@ pub struct PushPolicy<'a> {
     pub protected: &'a [String],
     /// Also refuse branch deletes and non-fast-forward pushes.
     pub refuse_force: bool,
-    /// `owner/repo` names whose `main` or `master` may be pushed (crew's
-    /// `push-main` repo rule): a push whose URL ends in `owner/repo` or
-    /// `owner/repo.git` (any host, any case). Force and delete refusals
-    /// still apply. Empty for agentd.
+    /// `host/owner/repo` names whose `main` or `master` may be pushed
+    /// (crew's `push-main` repo rule): a push whose URL is that host (an
+    /// SSH alias is its own host; user and port ignored) and
+    /// `owner/repo(.git)`, any case. Force and delete refusals still apply.
+    /// Empty for agentd.
     pub allow_main: &'a [String],
 }
 
 /// The dispatcher with `policy` baked in. Anything but `[A-Za-z0-9._-]` is
 /// dropped from an org name, anything but `[A-Za-z0-9 ._-]` from `who`,
-/// and anything but `[A-Za-z0-9._-]` from each side of an `allow_main`
-/// name (which must have both), so config can never inject shell into the
-/// hook.
+/// and anything but `[A-Za-z0-9._-]` from each part of an `allow_main`
+/// name (which must have all three), so config can never inject shell into
+/// the hook.
 pub fn hook_body(policy: &PushPolicy<'_>) -> String {
     let clean = |s: &str, space: bool| -> String {
         s.chars()
@@ -82,10 +83,10 @@ pub fn hook_body(policy: &PushPolicy<'_>) -> String {
         .allow_main
         .iter()
         .filter_map(|r| {
-            let (owner, repo) = r.split_once('/')?;
-            let (owner, repo) = (clean(owner, false), clean(repo, false));
-            let bad = |s: &str| s.is_empty() || s == "." || s == "..";
-            (!bad(&owner) && !bad(&repo)).then(|| format!("{owner}/{repo}").to_ascii_lowercase())
+            let parts: Vec<String> = r.split('/').map(|p| clean(p, false)).collect();
+            let bad = |s: &String| s.is_empty() || s == "." || s == "..";
+            (parts.len() == 3 && !parts.iter().any(bad))
+                .then(|| parts.join("/").to_ascii_lowercase())
         })
         .collect();
     DISPATCHER

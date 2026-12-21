@@ -303,7 +303,7 @@ impl Crew<'_> {
             Seat::Lead(&project)
         };
         let token = self.apply_identity(seat, &rec.session_id, policy, &rec.dir)?;
-        let hooks = self.install_guard(policy)?;
+        let hooks = self.install_guard(policy, &rec.dir)?;
         if let Seat::Lead(p) = seat {
             self.audit_rules(p, &rec.session_id, policy);
         }
