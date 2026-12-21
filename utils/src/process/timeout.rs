@@ -47,7 +47,7 @@ pub fn output_with_input_and_timeout(
 /// `brew upgrade`.
 pub fn status_with_timeout(cmd: &mut Command, timeout: Duration) -> io::Result<ExitStatus> {
     let label = label(cmd);
-    let mut child = cmd.spawn()?;
+    let mut child = super::busy::spawn(cmd)?;
     if let Some(status) = wait_until(&mut child, Instant::now() + timeout)? {
         return Ok(status);
     }
@@ -65,11 +65,11 @@ pub fn status_with_timeout(cmd: &mut Command, timeout: Duration) -> io::Result<E
 /// # Errors
 /// Only a spawn failure; how the child ends is not reported.
 pub fn spawn_bounded(cmd: &mut Command, timeout: Duration) -> io::Result<()> {
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
+    let mut child = super::busy::spawn(
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null()),
+    )?;
     thread::spawn(move || {
         if matches!(wait_until(&mut child, Instant::now() + timeout), Ok(None)) {
             let _ = child.kill();
@@ -89,7 +89,7 @@ fn run(cmd: &mut Command, input: Option<Vec<u8>>, timeout: Duration) -> io::Resu
     })
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
-    let mut child = cmd.spawn()?;
+    let mut child = super::busy::spawn(cmd)?;
 
     if let (Some(bytes), Some(mut stdin)) = (input, child.stdin.take()) {
         // A child that exits without reading gives EPIPE; that is its call.

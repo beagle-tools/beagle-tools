@@ -11,6 +11,8 @@
 //! [`Command::output`]: every non-interactive child process in the apps
 //! goes through it (or `kill_on_drop` + `tokio::time::timeout` in async
 //! code), so a hung `gh` or `git` can never freeze a TUI or wedge a daemon.
+//! Each of them retries a spawn that finds its executable busy (`ETXTBSY`,
+//! [`text_file_busy`]).
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -18,8 +20,10 @@ use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+mod busy;
 mod timeout;
 
+pub use busy::text_file_busy;
 pub use timeout::{
     output_with_input_and_timeout, output_with_timeout, spawn_bounded, status_with_timeout,
 };
