@@ -62,6 +62,15 @@ pub fn not_signed_in(login: &str) -> String {
     format!("`{login}` isn't signed in to gh: run `gh auth login` and pick it")
 }
 
+/// `GH_REPO` for a lead that may merge (`crew/docs/design.md`, "Repo
+/// rules"): gh's "this repo" is then the matched one, never an `upstream`
+/// remote or `gh repo set-default` (a fork's parent), so `gh pr merge <n>`
+/// lands in the repo the rule file grants.
+pub fn gh_repo_env(policy: &Policy) -> Option<(String, String)> {
+    let repo = policy.repo.as_ref().filter(|_| policy.may_merge())?;
+    Some(("GH_REPO".to_owned(), repo.clone()))
+}
+
 /// `argv` run under the token script for `token`'s login (with its gh),
 /// or as it is without one.
 pub fn with_token(argv: Vec<String>, token: Option<(String, PathBuf)>) -> Vec<String> {

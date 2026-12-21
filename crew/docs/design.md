@@ -539,6 +539,7 @@ reports below match a `repo` project whose clone doesn't exist yet by its
 | `gh pr merge` deny | kept | lifted | kept (nothing to merge) |
 | `gh pr merge --admin` | denied with the rest | denied (`admin = false`) or allowed (`admin = true`) | denied |
 | `gh pr merge` on another repo (`-R`, `--repo`, a PR URL) | denied with the rest | denied (with or without `admin`) | denied |
+| `GH_REPO` in the lead's window | unset | this repo's `owner/repo`, so gh's "this repo" is never a fork's `upstream` remote or `gh repo set-default` | unset |
 | Push guard (pre-push) | no push to `main`/`master` | same | push to `main`/`master` of this repo allowed (fast-forward only) |
 | `git push origin main` denies | kept | kept | lifted (force-push denies kept) |
 
