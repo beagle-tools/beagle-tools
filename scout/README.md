@@ -34,7 +34,7 @@ beagle setup                             # skills, session hooks and the ~/.scou
 
 | What | Command | Where it goes |
 |---|---|---|
-| The `/scout` and `/scout-build` skills (plus the notifier app on macOS) | `beagle scout skill install` | `~/.claude/skills/scout*/SKILL.md`, `~/.codex/prompts/scout*.md` |
+| The `/scout` and `/scout-build` skills (plus the notifier app on macOS) | `beagle scout skill install` | `~/.claude/skills/scout*/SKILL.md`, `~/.agents/skills/scout*/SKILL.md` |
 | Session hooks, for `watch` and the Session tab | `beagle scout hook install` | `~/.claude/settings.json` (backup: `settings.json.scout-backup`) |
 | The default store | `beagle scout init ~/.scout` | `~/.scout/` |
 

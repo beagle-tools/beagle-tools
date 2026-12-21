@@ -65,8 +65,7 @@ Prefer a small ASCII diagram for any flow with more than two hops.
 
 1. **Understand the goal.** If the outcome or its scope is unclear, ask the
    user one or two sharp questions before writing anything, using the
-   **AskUserQuestion** tool with concrete options (recommended first), not
-   prose. Then continue with their answer. Otherwise go.
+   available question tool with concrete options (recommended first). Then continue with their answer. Otherwise go.
 2. **Research enough to explain it.** Read the code, configs, docs, tickets
    until you can explain how this part of the stack works in plain words.
 3. **Create the project:**
@@ -84,7 +83,7 @@ Prefer a small ASCII diagram for any flow with more than two hops.
 5. **Plan the tasks, in order** (next section), adding each with
    `beagle scout task add` and filling its file.
 6. **Show the user the plan** — run `beagle scout show <project>` and summarize it —
-   and get a go-ahead (AskUserQuestion: `Start building (Recommended)` ·
+   and get a go-ahead (using the available question tool: `Start building (Recommended)` ·
    `Change the plan` · `Stop here`) before starting the first task, unless
    they already told you to just proceed. Executing the plan task by task is the
    `/scout-build` skill (`/scout-build <project>`); mention it.
@@ -131,11 +130,10 @@ Before touching anything for a task:
 beagle scout task start <project> <task>     # task = number (3), id, or slug
 ```
 
-`start` also **attaches this Claude session** to the task: the user's TUI
-then shows your whole session (prompts, thinking, commands, output) live on
-the task's Session tab. Nothing else to do; the TUI handles the rest.
-Continuing a task in a new session (after `/clear` or a restart)? Run
-`beagle scout task attach <project> <task>` once so the new session shows up too.
+`start` automatically attaches a Claude Code session when its session ID is
+available. Codex sessions are not automatically attached by the current Scout
+hooks; use the activity log to report progress and do not promise a live
+transcript.
 
 Then, as you go:
 
@@ -168,7 +166,7 @@ Then, as you go:
 - **Blocked?** Only when the user must answer something or do something:
   `beagle scout task block <project> <task> --reason "<the question
   the user must answer>"`. The reason is logged and sent to the user's Mac
-  as a "Needs you" notification. Then ask the user with AskUserQuestion
+  as a "Needs you" notification. Then ask the user with the available question tool
   (concrete options, recommended first). When they answer, log the decision,
   `beagle scout task start` again, and keep going. Never block just to wait
   on CI or a merge: that alerts the user for nothing.
