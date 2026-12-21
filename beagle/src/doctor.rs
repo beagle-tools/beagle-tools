@@ -95,6 +95,14 @@ pub fn run() -> ExitCode {
     if let Some(warning) = server_mode::lid_warning() {
         println!("⚠ server mode: {warning}");
     }
+    let known = || {
+        beagle_utils::gh::accounts(beagle_utils::gh::DEFAULT_TIMEOUT)
+            .map(|a| a.into_iter().map(|a| a.login).collect())
+            .map_err(|e| e.to_string())
+    };
+    for line in github_lines(beagle_utils::gh::mapping::load(), &known) {
+        println!("{line}");
+    }
     if findings.is_empty() {
         println!("✓ no old standalone binaries on PATH — `beagle` is the only one");
         return if serve_ok {
@@ -163,6 +171,39 @@ pub fn firewall_lines(problems: &[beagle_utils::firewall::Problem]) -> (Vec<Stri
 fn serve_token_created() -> Option<std::time::SystemTime> {
     let path = beagle_serve::config::path().ok()?;
     beagle_serve::config::load(&path).ok()?.token_created_at()
+}
+
+/// The doctor's lines for the GitHub account mapping
+/// (`~/.config/beagle/github.toml`): nothing without one; a warning for a
+/// file that doesn't read, and for each account in it `gh` doesn't hold
+/// (`known` asks `gh auth status`, only when there is a file). Never a
+/// failure: a run mapped to a missing account uses gh's own.
+pub fn github_lines(
+    mapping: Result<Option<beagle_utils::gh::mapping::Mapping>, beagle_utils::gh::mapping::Error>,
+    known: &dyn Fn() -> Result<Vec<String>, String>,
+) -> Vec<String> {
+    let mapping = match mapping {
+        Ok(Some(m)) => m,
+        Ok(None) => return Vec::new(),
+        Err(e) => return vec![format!("⚠ github accounts: {e}")],
+    };
+    let known = match known() {
+        Ok(k) => k,
+        Err(e) => {
+            return vec![format!(
+                "⚠ github accounts: can't ask gh which accounts it holds: {e}"
+            )]
+        }
+    };
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    let missing = mapping.unknown_accounts(&known);
+    if missing.is_empty() {
+        return vec!["✓ github accounts: gh holds every account github.toml names".to_owned()];
+    }
+    missing
+        .iter()
+        .map(|a| format!("⚠ github accounts: github.toml names `{a}`, which gh doesn't hold (`gh auth status`); runs mapped to it use gh's own account until you `gh auth login` as it"))
+        .collect()
 }
 
 /// The doctor's lines for the exposure warnings: one `⚠` each, or one `✓`.

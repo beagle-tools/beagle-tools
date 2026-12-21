@@ -101,7 +101,9 @@ AWS.
    draft PRs show as you; the policy hook and the rulesets are the limits):
    `beagle sandbox auth set-github-user <your-login>`, see
    [`docs/github-user.md`](docs/github-user.md). Store more than one
-   login and a plan picks one with `as <login>` in `## Repo`.
+   login and a plan runs as its repo's account from your mapping file
+   (`~/.config/beagle/github.toml`, `[orgs]`/`[repos]`), or picks one with
+   `as <login>` in `## Repo`.
 
 5. **The AWS role** (optional), in your personal account only: a
    CloudFormation stack and one key:

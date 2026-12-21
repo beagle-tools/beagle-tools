@@ -1,7 +1,8 @@
 # Configuration and safety rails
 
 Everything you can tune that is not a manifest: where agentd keeps things,
-its two config files, the daemon's flags, and the guards every run gets.
+its two config files, the GitHub account mapping, the daemon's flags, and
+the guards every run gets.
 Manifest fields are in [manifests.md](manifests.md).
 
 ## Where things live
@@ -39,6 +40,34 @@ protected_orgs: [acme]   # narrow the push guard to these orgs (default: every r
 
 Restart the daemon after changing `agentd.yaml`
 (`beagle agent daemon restart`).
+
+## The GitHub account mapping (`github.toml`)
+
+Which GitHub account each org, or repo, uses — your own file, shared by
+every beagle tool that signs in to GitHub (agentd's runs, and the sandbox,
+see [`sandbox/docs/github-user.md`](../../sandbox/docs/github-user.md)):
+`~/.config/beagle/github.toml` (`$XDG_CONFIG_HOME/beagle/github.toml`).
+
+```toml
+default = "octocat"            # optional: when no org or repo matches
+
+[orgs]                         # owner → account, for every repo of that owner
+acme = "acme-bot"
+
+[repos]                        # owner/repo → account; beats its org
+"acme/widgets" = "octocat"
+```
+
+- A `[repos]` entry beats its owner's `[orgs]` entry, which beats
+  `default`. Owners and repos match case-insensitively.
+- Each account must be signed in to `gh` (`gh auth login`; no
+  `gh auth switch` needed). `beagle doctor` warns about one `gh auth
+  status` doesn't list.
+- No file: every run uses gh's own account, as before. A file that
+  doesn't parse is one line in each run's events (with the file and
+  line), and the run uses gh's own account.
+- agentd reads it at each spawn, so an edit applies to the next run; no
+  restart. What a run does with it: [manifests.md](manifests.md#the-runs-github-account).
 
 ## Daemon flags
 

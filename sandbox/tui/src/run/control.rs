@@ -279,6 +279,9 @@ pub(crate) fn doctor(rt: &mut dyn Runtime, home: &Path, out: &mut dyn Write) -> 
     for (good, required, text) in auth::doctor_lines(&stores.0, &stores.1, &stores.2) {
         r.line(good, required, &text);
     }
+    for (good, required, text) in crate::plan::account::mapping_status(&stores.1) {
+        r.line(good, required, &text);
+    }
     let (good, text) = crate::aws::sso::cli_line(crate::aws::sso::cli_version());
     r.line(good, false, &text);
     let folders = format!("run folders: {}", folder::sandboxes(home).display());

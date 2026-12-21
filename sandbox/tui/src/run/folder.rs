@@ -117,6 +117,24 @@ pub(crate) struct RunToml {
     /// `--scout-task`: that project's task, as its file stem.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scout_task: Option<String>,
+    /// The GitHub login the first attempt picked; every resume keeps it
+    /// (unless the plan then names one with `as`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_login: Option<String>,
+    /// Why it was picked: `as`, `repo`, `org`, `default` or `none`
+    /// (`github::logins::Why`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_why: Option<String>,
+}
+
+impl RunToml {
+    /// The login the first attempt picked, when it recorded one.
+    pub(crate) fn pinned(&self) -> Option<crate::github::logins::Pick> {
+        Some(crate::github::logins::Pick {
+            login: self.github_login.clone()?,
+            why: crate::github::logins::Why::parse(self.github_why.as_deref()?)?,
+        })
+    }
 }
 
 /// Where a run is.

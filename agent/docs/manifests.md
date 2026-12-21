@@ -153,6 +153,32 @@ Plus the manifest's `env_file` and `env`, and `~/.cargo/bin` and
 and params are handed over through a private file the run sources and
 deletes, so they never appear on a command line `ps` can show.
 
+### The run's GitHub account
+
+When your GitHub account mapping
+([configuration.md](configuration.md#the-github-account-mapping-githubtoml))
+covers the repo a run is about, the whole run is signed in as that repo's
+account: agentd exports `GH_TOKEN` (from `gh auth token --user <login>`) in
+the same private file, so every `gh` call, and git over HTTPS when gh is
+git's credential helper (`gh auth setup-git`), uses it. No manifest names
+an account. The repo is, first found:
+
+1. the first param naming one (`https://github.com/acme/widgets/pull/12`,
+   `acme/widgets#12` or `acme/widgets`), the manifest's declared params
+   first, then the rest;
+2. for a run started with `--parent` and no repo of its own, the parent's
+   account (the `github-account` file in its data dir);
+3. the workdir's `origin` remote, when it is on github.com.
+
+The run's data dir gets `github-account` (the login only, never the
+token) for the runs it starts, and its events one line,
+`github: acme-bot (org for acme/widgets)`. A manifest that sets
+`GH_TOKEN` (or `GITHUB_TOKEN`) through `env:` or `env_file:` keeps it.
+No repo, no mapping file, no match, or no token from gh: no `GH_TOKEN`,
+so gh's own account, as before; any failure is one line in the events and
+never fails the run. The gh write guard is the same whichever account
+the run uses.
+
 ## Building a DAG
 
 Branching lives in plain code. A `script` agent decides what happens

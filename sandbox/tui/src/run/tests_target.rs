@@ -152,6 +152,8 @@ fn lead_run(home: &Path) -> Layout {
         image: "beagle-sandbox:test".into(),
         scout_project: Some("alpha".into()),
         scout_task: Some("03-add-api".into()),
+        github_login: None,
+        github_why: None,
     };
     folder::create(&layout, PLAN, &toml).unwrap();
     layout

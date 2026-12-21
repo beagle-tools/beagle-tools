@@ -187,3 +187,43 @@ fn a_firewall_block_fails_and_stale_entries_only_warn() {
     assert!(!ok);
     assert_eq!(lines, ["✗ beagle serve: not allowed yet"]);
 }
+
+#[test]
+fn github_lines_flag_accounts_gh_does_not_hold() {
+    use beagle_utils::gh::mapping::{Error, Mapping};
+    let map = || {
+        Mapping::parse(
+            "default = \"octocat\"\n[orgs]\nacme = \"acme-bot\"\n",
+            Path::new("github.toml"),
+        )
+        .expect("mapping")
+    };
+    let never = || -> Result<Vec<String>, String> { Err("gh asked without a file".to_owned()) };
+    assert_eq!(github_lines(Ok(None), &never), Vec::<String>::new());
+
+    let both = || Ok(vec!["Octocat".to_owned(), "acme-bot".to_owned()]);
+    let lines = github_lines(Ok(Some(map())), &both);
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].starts_with("✓"), "{lines:?}");
+
+    let one = || Ok(vec!["octocat".to_owned()]);
+    let lines = github_lines(Ok(Some(map())), &one);
+    assert_eq!(lines.len(), 1);
+    assert!(
+        lines[0].starts_with("⚠") && lines[0].contains("`acme-bot`"),
+        "{lines:?}"
+    );
+
+    let no_gh = || Err("can't run `gh`".to_owned());
+    assert!(github_lines(Ok(Some(map())), &no_gh)[0].contains("can't ask gh"));
+
+    let bad = Error {
+        path: "/cfg/beagle/github.toml".into(),
+        line: Some(2),
+        message: "expected `=`".into(),
+    };
+    assert_eq!(
+        github_lines(Err(bad), &never),
+        ["⚠ github accounts: /cfg/beagle/github.toml:2: expected `=`"]
+    );
+}

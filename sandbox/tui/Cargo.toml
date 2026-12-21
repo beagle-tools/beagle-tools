@@ -18,7 +18,7 @@ path = "src/lib.rs"
 base64.workspace = true
 # The event spool `beagle serve` turns into phone pushes (sandbox::push),
 # and the Keychain store that survives upgrades (sandbox::auth::keychain).
-beagle-utils = { workspace = true, features = ["events", "keychain"] }
+beagle-utils = { workspace = true, features = ["events", "gh", "keychain"] }
 # The `beagle sandbox` TUI (src/tui/): the same ratatui pieces as scout
 # and agenttop.
 beagle-tui.workspace = true

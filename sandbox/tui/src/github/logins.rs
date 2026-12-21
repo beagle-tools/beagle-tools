@@ -15,10 +15,85 @@
 //!   owner/name, base main, as C    A (default), B        ─▶  refused: C is not on the list
 //!   owner/name, base main          A, B (no default)     ─▶  refused: name one
 //!   owner/name, base main          (empty)               ─▶  no login: the App, if stored
+//!
+//! with no `as`, the user's mapping file (github.toml) for owner/name first:
+//!   owner/name → B (repo, org or default entry)  A, B    ─▶  B
+//!   owner/name → C                               A, B    ─▶  refused: store C
+//!   no file, or no entry matches                         ─▶  as above
 //! ```
+
+use beagle_utils::gh::mapping::Source;
 
 use super::user::{valid_login, NEEDS_APPROVAL, USER_LOGIN};
 use super::SecretStore;
+
+/// Why a run uses its login, in the order that wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// The plan's `as <login>`.
+    As,
+    /// The mapping's `[repos]` entry for the plan's repo.
+    Repo,
+    /// The mapping's `[orgs]` entry for the repo's owner.
+    Org,
+    /// The mapping's `default`.
+    Default,
+    /// Nothing named or mapped: the stored default login.
+    None,
+}
+
+impl Why {
+    /// `as`, `repo`, `org`, `default` or `none`, as run.toml keeps it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::As => "as",
+            Self::Repo => "repo",
+            Self::Org => "org",
+            Self::Default => "default",
+            Self::None => "none",
+        }
+    }
+
+    /// Reads [`Why::as_str`].
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::As, Self::Repo, Self::Org, Self::Default, Self::None]
+            .into_iter()
+            .find(|w| w.as_str() == s)
+    }
+
+    /// Where the login came from, for a log or status line.
+    #[must_use]
+    pub fn describe(self) -> &'static str {
+        match self {
+            Self::As => "named by the plan",
+            Self::Repo => "github.toml [repos] entry",
+            Self::Org => "github.toml [orgs] entry",
+            Self::Default => "github.toml default",
+            Self::None => "the stored default",
+        }
+    }
+}
+
+impl From<Source> for Why {
+    fn from(s: Source) -> Self {
+        match s {
+            Source::Repo => Self::Repo,
+            Source::Org => Self::Org,
+            Source::Default => Self::Default,
+        }
+    }
+}
+
+/// The login a run uses and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pick {
+    /// A stored login, as stored.
+    pub login: String,
+    /// Where it came from.
+    pub why: Why,
+}
 
 /// The Keychain account (under [`super::SERVICE`]) holding the list.
 pub const USER_LOGINS: &str = "user-logins";
@@ -162,6 +237,53 @@ impl Logins {
                 self.summary()
             )),
         }
+    }
+
+    /// The login a run uses: the plan's `as <login>`, else `mapped` (the
+    /// mapping file's account for the plan's repo), else the default; see
+    /// [`Logins::for_plan`]. A mapped account must be stored too.
+    ///
+    /// # Errors
+    /// As [`Logins::for_plan`], and when the mapped account isn't stored:
+    /// one line with the `set-github-user` command that stores it.
+    pub fn pick(
+        &self,
+        named: Option<&str>,
+        mapped: Option<(&str, Source)>,
+    ) -> Result<Option<Pick>, String> {
+        if let Some(n) = named {
+            return self.listed(n, Why::As).map(Some);
+        }
+        match mapped {
+            Some((login, source)) => self.listed(login, Why::from(source)).map(Some),
+            None => Ok(self.for_plan(None)?.map(|login| Pick {
+                login,
+                why: Why::None,
+            })),
+        }
+    }
+
+    /// `login`, picked for `why`, as a [`Pick`] when it is stored.
+    ///
+    /// # Errors
+    /// When it isn't: `` `<login>` (<why>) has no stored credentials … ``
+    /// with the command that stores it.
+    pub fn listed(&self, login: &str, why: Why) -> Result<Pick, String> {
+        self.find(login)
+            .map(|l| Pick {
+                login: l.to_owned(),
+                why,
+            })
+            .ok_or_else(|| {
+                let from = match why {
+                    Why::As => String::new(),
+                    other => format!(" ({})", other.describe()),
+                };
+                format!(
+                    "`{login}`{from} has no stored credentials in the sandbox ({}): run `beagle sandbox auth set-github-user {login}`",
+                    self.summary()
+                )
+            })
     }
 
     /// `a (default), b`, or `none stored`.
