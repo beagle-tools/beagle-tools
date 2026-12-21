@@ -18,8 +18,9 @@ right Claude Code chat, re-explaining context, and checking who is doing
 what. Crew fixes that:
 
 - A **lead** is a long-lived Claude Code session in its project's folder.
-  It keeps the project's context, works its scout tasks in order, and is
-  retired when the project closes (`done` or `dropped` in scout).
+  It keeps the project's context, works its scout tasks in order, closes
+  the project itself when its goal is met, and is then retired (also when
+  you close or drop it in scout).
 - The **manager** is one chat that answers "where does everything stand",
   starts/resumes/stops leads, and passes your requests to leads quoting
   your exact words. It edits no files and approves nothing.

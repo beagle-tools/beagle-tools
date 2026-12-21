@@ -5,7 +5,8 @@
 //!
 //! ```text
 //! upgrade noted (run::tell_upgrade) ──▶ queue: every live lead, then the manager
-//!     (stopped, retiring or dead leads aren't queued); a second upgrade
+//!     (stopped, retiring or dead leads, and leads whose project is closed
+//!     or has every task closed, aren't queued); a second upgrade
 //!     re-queues what the newer crew hasn't refreshed yet
 //! refresh_step::step (every live check, never under STOP) ──▶ spawns
 //!     `beagle crew refresh <p> | --manager` ──▶ lead::Crew::refresh_*
@@ -24,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::lead::{Crew, Refreshed, Report};
+use crate::ports::ScoutRow;
 use crate::state::{LeadState, Lock, StateDir};
 
 /// The lock around `refresh.json`.
@@ -206,7 +208,10 @@ pub fn write(state: &StateDir, queue: &Queue) -> Result<(), String> {
 /// Queues every live lead, then a live manager, to move from `from` onto
 /// `version`. Nothing when a queue for `version` exists. A queue for an
 /// older version keeps what runs and what this version already
-/// refreshed, and queues the rest again. Audited `refresh.queued`.
+/// refreshed, and queues the rest again. A lead whose project is finished
+/// ([`crate::ports::ScoutRow::finished`]) isn't queued: a new session would
+/// have nothing to do (when scout can't be read, every live lead is).
+/// Audited `refresh.queued`.
 pub fn queue(crew: &Crew<'_>, from: &str, version: &str) -> Vec<String> {
     let mut log = Vec::new();
     let Ok(_lock) = lock(&crew.state).map_err(|e| log.push(format!("refresh: {e}"))) else {
@@ -223,6 +228,14 @@ pub fn queue(crew: &Crew<'_>, from: &str, version: &str) -> Vec<String> {
         return log;
     }
     let now = crew.host.now();
+    let finished: Vec<String> = crew
+        .scout
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(ScoutRow::finished)
+        .map(|r| r.id)
+        .collect();
     let mut live: Vec<String> = crew
         .state
         .lead_projects()
@@ -234,6 +247,12 @@ pub fn queue(crew: &Crew<'_>, from: &str, version: &str) -> Vec<String> {
             })
         })
         .collect();
+    for p in live.iter().filter(|p| finished.contains(p)) {
+        log.push(format!(
+            "refresh: {p}'s project has no open tasks; its lead isn't queued"
+        ));
+    }
+    live.retain(|p| !finished.contains(p));
     if let Ok(Some(m)) = crew.state.read_manager() {
         if crew.alive(&m).is_some() {
             live.push(String::new());

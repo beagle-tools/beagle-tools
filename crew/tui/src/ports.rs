@@ -299,6 +299,23 @@ impl ScoutRow {
         matches!(self.status.as_str(), "done" | "dropped")
     }
 
+    /// Tasks not done or skipped yet (`todo` included).
+    pub fn open_tasks(&self) -> u64 {
+        self.tasks_total.saturating_sub(self.tasks_closed)
+    }
+
+    /// It has tasks and every one is closed: its lead has nothing left
+    /// to work, whether or not the project itself is closed yet.
+    pub fn all_tasks_closed(&self) -> bool {
+        self.tasks_total > 0 && self.open_tasks() == 0
+    }
+
+    /// Closed, or every task in it closed: no lead should be restarted
+    /// for it.
+    pub fn finished(&self) -> bool {
+        self.is_closed() || self.all_tasks_closed()
+    }
+
     /// The task its lead is on ([`crate::names::current_task`]).
     pub fn current_task(&self) -> Option<&str> {
         let open = [

@@ -159,10 +159,18 @@ it on at once, without waiting to be asked.
   req]` to unblock and go on, and tell the user nothing.
 - **Status lines**: crew types `[crew] status: <items>.` when a lead's task
   closes or goes waiting, or a lead sits idle with work left, and leads
-  send `[crew note …] <NN>: done | waiting on PR #N | nothing left to do`.
-  Tell the user in one line. For an idle lead, nudge it with a `[crew
-  req]` (or resume it); for one waiting on a PR, check whether the PR is
-  merged or green and tell the lead.
+  send `[crew note …] <NN>: done | waiting on PR #N`. Tell the user in one
+  line. For an idle lead, nudge it with a `[crew req]` (or resume it); for
+  one waiting on a PR, check whether the PR is merged or green and tell
+  the lead.
+- **A finished project**: a lead's `[crew note …] <project>: finished — …`,
+  or crew's `[crew] <project> finished: …` (or `was dropped: …`) line,
+  means the project closed and crew retires its lead on its own. Tell the
+  user in one line; there is nothing to start or stop. A status item
+  `<project>'s lead is idle with every task closed` means crew already
+  asked the lead to finish it: just tell the user. Closing a project is
+  the lead's step, never yours: you still never change a lead's task or
+  project status.
 
 ## Authority: only the user approves
 

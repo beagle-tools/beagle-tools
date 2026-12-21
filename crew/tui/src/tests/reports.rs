@@ -1,12 +1,13 @@
 //! The watcher's status lines for the manager (`watch/reports.rs`): a task
-//! that closes or goes waiting, and a lead idle with work left.
+//! that closes or goes waiting, a lead idle with work left, and a lead idle
+//! with every task closed (asked to finish its project).
 
 use std::collections::BTreeSet;
 
 use super::lead::H;
 use crate::lead::Actor;
 use crate::ports::ScoutRow;
-use crate::watch::reports::{Reports, IDLE_AFTER};
+use crate::watch::reports::{finish_text, Reports, IDLE_AFTER};
 
 fn row(working: &[&str], waiting: &[&str], blocked: &[&str], closed: u64) -> ScoutRow {
     let ids = |v: &[&str]| v.iter().map(|t| (*t).to_owned()).collect();
@@ -112,5 +113,81 @@ fn an_idle_lead_with_work_left_is_told_once_per_idle_stretch() {
         .unwrap()
         .idle_since = Some(now - 2 * IDLE_AFTER);
     check(&h, &mut r, &[row(&[], &[], &["05-c"], 3)]);
+    assert_eq!(status_lines(&h), Vec::<String>::new());
+}
+
+/// Marks alpha's lead idle since `since`.
+fn idle_since(h: &H, since: i64) {
+    let pid = h.record("alpha").pid.unwrap();
+    let mut w = h.world.borrow_mut();
+    let p = w.presences.iter_mut().find(|p| p.pid == pid).unwrap();
+    p.idle_since = Some(since);
+}
+
+/// How often the finish line was typed into alpha's lead's pane.
+fn finish_asks(h: &H) -> usize {
+    let block = h.record("alpha").rex.block_id;
+    let text = finish_text("alpha");
+    let w = h.world.borrow();
+    w.typed
+        .iter()
+        .filter(|(b, t)| *b == block && *t == text)
+        .count()
+}
+
+#[test]
+fn an_idle_lead_with_every_task_closed_is_asked_to_finish_once_per_idle_stretch() {
+    let h = setup();
+    let mut r = Reports::default();
+    let now = h.world.borrow().clock;
+    let finished = row(&[], &[], &[], 9);
+    idle_since(&h, now - IDLE_AFTER - 60);
+    // A half-written input in the lead's pane is never typed over.
+    let block = h.record("alpha").rex.block_id;
+    h.world
+        .borrow_mut()
+        .screens
+        .insert(block.clone(), "❯ half a thought".to_owned());
+    check(&h, &mut r, std::slice::from_ref(&finished));
+    assert_eq!(finish_asks(&h), 0);
+    assert_eq!(status_lines(&h), Vec::<String>::new());
+    h.world.borrow_mut().screens.remove(&block);
+    let log = check(&h, &mut r, std::slice::from_ref(&finished));
+    assert_eq!(finish_asks(&h), 1, "{log:?}");
+    assert_eq!(
+        status_lines(&h),
+        [
+            "[crew] status: alpha's lead is idle with every task closed; asked it to finish \
+          the project. Tell the user in one line; nudge an idle lead or check its PR."
+        ]
+    );
+    assert!(
+        finish_text("alpha").contains("finish the project (see \"Finishing the project\")"),
+        "the lead prompt's section name"
+    );
+    check(&h, &mut r, std::slice::from_ref(&finished));
+    assert_eq!(finish_asks(&h), 1, "once per idle stretch");
+    assert_eq!(status_lines(&h).len(), 1);
+    // A new idle stretch asks again.
+    idle_since(&h, now - IDLE_AFTER - 30);
+    check(&h, &mut r, &[finished]);
+    assert_eq!(finish_asks(&h), 2);
+    assert_eq!(status_lines(&h).len(), 2);
+}
+
+#[test]
+fn a_closed_or_empty_project_is_never_asked_to_finish() {
+    let h = setup();
+    let mut r = Reports::default();
+    let now = h.world.borrow().clock;
+    idle_since(&h, now - 2 * IDLE_AFTER);
+    let mut done = row(&[], &[], &[], 9);
+    done.status = "done".to_owned();
+    let mut empty = row(&[], &[], &[], 0);
+    empty.tasks_total = 0;
+    for rows in [[done], [empty]] {
+        check(&h, &mut r, &rows);
+    }
+    assert_eq!(finish_asks(&h), 0);
     assert_eq!(status_lines(&h), Vec::<String>::new());
 }

@@ -18,7 +18,7 @@ impl Crew<'_> {
     /// Types `line` and Enter into the lead's pane, then makes sure it was
     /// sent. A failure is a warning in `out`; the lead runs either way.
     /// Audited as `nudge.sent` with its `kind` (`brief`, `restart`, `stop`,
-    /// `retire`), never its text.
+    /// `retire`, `finish`, …), never its text.
     ///
     /// The line is made one clean line of at most [`MAX_LINE`] characters
     /// first: a newline or escape sequence in it would press keys in the

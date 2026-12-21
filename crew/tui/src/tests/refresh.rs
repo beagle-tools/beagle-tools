@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use super::lead::H;
 use crate::cli::{parse, Command};
 use crate::lead::{carry_on_text, Actor, Refreshed};
+use crate::ports::ScoutRow;
 use crate::state::LeadState;
 use crate::watch::refresh::Status;
 
@@ -116,6 +117,33 @@ fn a_stopped_lead_or_no_manager_is_skipped() {
         h.run(Actor::Watcher, |c| c.refresh_manager("hi")),
         Refreshed::Skipped(_)
     ));
+}
+
+/// Scout says every one of `project`'s tasks is closed; the project
+/// itself is still open.
+pub(super) fn all_tasks_closed(h: &H, project: &str) {
+    h.world.borrow_mut().rows.push(ScoutRow {
+        id: project.to_owned(),
+        status: "active".to_owned(),
+        tasks_closed: 26,
+        tasks_total: 26,
+        ..ScoutRow::default()
+    });
+}
+
+#[test]
+fn a_lead_whose_tasks_are_all_closed_is_not_refreshed() {
+    let h = H::new("");
+    h.start("alpha").unwrap();
+    h.make_idle(Some("alpha"));
+    all_tasks_closed(&h, "alpha");
+    let old = h.record("alpha");
+    assert_eq!(
+        h.run(Actor::Watcher, |c| c.refresh_lead("alpha")),
+        Refreshed::Skipped("its project has no open tasks".to_owned())
+    );
+    assert_eq!(h.record("alpha").session_id, old.session_id);
+    assert!(!h.typed().iter().any(|t| t.starts_with("[crew] Stopping")));
 }
 
 #[test]

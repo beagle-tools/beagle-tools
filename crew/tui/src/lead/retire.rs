@@ -6,10 +6,12 @@
 //! The ask is remembered in the record (`retire.requested_at`), so the
 //! watcher can take one step per round instead of blocking for 20
 //! minutes, and a watcher restart carries on where it was. Once retired,
-//! its clone is cleaned ([`Crew::clean_workdir`]).
+//! its clone is cleaned ([`Crew::clean_workdir`]) and the manager is told
+//! in one line ([`retired_text`]).
 
 use serde_json::{json, Value};
 
+use super::manager::Told;
 use super::stop::READY_POLL;
 use super::{Crew, Report};
 use crate::names;
@@ -34,6 +36,39 @@ pub fn retire_text(project: &str, brains: bool, beagle: &str) -> String {
     format!(
         "[crew] The project is closed. {lessons}, write the final handoff, then run \
          `{beagle} crew ready {project}`."
+    )
+}
+
+/// How a retired lead ended, for the manager's line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ended {
+    /// It ran `crew ready` after the ask.
+    Ready,
+    /// No answer within `retire_timeout`: stopped anyway.
+    TimedOut,
+    /// It exited after the ask, before `crew ready`.
+    Exited,
+    /// It wasn't running when the project closed: never asked.
+    NotRunning,
+}
+
+/// Typed into the manager's pane once `project`'s lead is retired.
+/// `status`: the project's scout status (`done`, `dropped`).
+pub fn retired_text(project: &str, status: &str, ended: Ended) -> String {
+    let what = match status {
+        "done" => "finished",
+        "dropped" => "was dropped",
+        _ => "closed",
+    };
+    let how = match ended {
+        Ended::Ready => "wrote its lessons and retired",
+        Ended::TimedOut => "didn't answer within retire_timeout, so crew stopped and retired it",
+        Ended::Exited => "exited before its write-up and was retired",
+        Ended::NotRunning => "wasn't running, so it retired without a write-up",
+    };
+    format!(
+        "[crew] {project} {what}: its lead {how}. Tell the user in one line; nothing to start \
+         or stop."
     )
 }
 
@@ -161,6 +196,12 @@ impl Crew<'_> {
         mut out: Report,
     ) -> Result<Retire, String> {
         let project = rec.project.clone();
+        let ended = match requested {
+            None => Ended::NotRunning,
+            Some(r) if self.state.ready_at(&project).is_some_and(|t| t >= r) => Ended::Ready,
+            Some(_) if timed_out => Ended::TimedOut,
+            Some(_) => Ended::Exited,
+        };
         let stopped = self.stop_locked(&mut rec, true)?;
         // Keep stop's warnings (SIGTERM); its "resume with `lead`" lines
         // don't apply to a retired lead.
@@ -193,11 +234,20 @@ impl Crew<'_> {
             "{project}: lead retired; window closed, record moved to {}",
             path.display()
         ));
-        let done = matches!(self.scout.project(&project), Ok(Some(p)) if p.status == "done");
+        let status = match self.scout.project(&project) {
+            Ok(Some(p)) => p.status,
+            _ => String::new(),
+        };
         out.extend(
-            self.clean_workdir(&project, &rec.dir, done, false, true)
+            self.clean_workdir(&project, &rec.dir, status == "done", false, true)
                 .lines,
         );
+        let line = retired_text(&project, &status, ended);
+        if self.tell_manager("retire", &line, &mut out) == Told::Busy {
+            out.push(format!(
+                "{project}: the manager's input box isn't empty; it wasn't told of the retire"
+            ));
+        }
         Ok(Retire::Done(out))
     }
 }

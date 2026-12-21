@@ -313,7 +313,8 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
     );
 
     // 8. The project is marked done: the watcher retires the lead after
-    // its handoff (the fake lead runs `beagle crew ready`).
+    // its handoff (the fake lead runs `beagle crew ready`) and tells the
+    // manager.
     h.ok(&["scout", "status", P, "done"]);
     assert_eq!(h.status_of("project.md"), "done");
     let log = h.tick(&mut w, 1);
@@ -339,6 +340,8 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
                  \"sigterm\":false,\"exit_code\":0}}"
             ),
             format!("lead.retire ok by watcher [{P}] {{\"timed_out\":false,\"asked\":true}}"),
+            // The manager hears it in one line.
+            "nudge.sent ok by watcher {\"kind\":\"retire\"}".to_owned(),
         ]
     );
 

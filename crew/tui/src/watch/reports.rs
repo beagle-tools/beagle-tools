@@ -1,13 +1,16 @@
 //! Status reports for the manager: when a lead's task closes or goes
 //! waiting, and when a lead sits idle with work left, the watcher types one
 //! `[crew] status:` line into the manager's pane, so nothing waits
-//! unnoticed (scout's `blocked` is `needs_you`'s, not this).
+//! unnoticed (scout's `blocked` is `needs_you`'s, not this). A lead idle
+//! with every task closed in a project still open is asked to finish it.
 //!
 //! ```text
 //! every live check: scout list (lead projects) ──▶ compare with last time
 //!     a task left working|waiting|blocked and tasks_closed grew ──▶ "<p> <task> done (n/m)"
 //!     a task newly waiting ──▶ "<p> <task> waiting"
 //!     lead alive, idle ≥ IDLE_AFTER, open tasks, none blocked ──▶ "<p>'s lead idle …"
+//!     lead alive, idle ≥ IDLE_AFTER, every task closed, its input box empty
+//!         ──▶ finish_text typed into its pane ──▶ "<p>'s lead is idle with every task closed …"
 //!     a waiting task's `PR #n` merged or green (pr_state.rs) ──▶ "<p> <task>: PR #n is …"
 //! ──▶ one line, typed when the manager's input box is empty (held up to
 //!     needs_you::HOLD_FOR, then dropped: scout has it all)
@@ -20,16 +23,26 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::needs_you::HOLD_FOR;
 use super::pr_state::PrStates;
-use crate::lead::manager::Told;
+use crate::lead::manager::{prompt_is_empty, Told};
 use crate::lead::Crew;
 use crate::names;
 use crate::ports::ScoutRow;
+use crate::state::LeadRecord;
 
 /// How long a lead may sit idle with work left before the manager hears.
 pub const IDLE_AFTER: i64 = 15 * 60;
 
 /// The `nudge.sent` kind in the audit log.
 pub const KIND: &str = "status";
+
+/// Typed into the pane of a lead idle with every task closed in a project
+/// still open (`nudge.sent` kind `finish`).
+pub fn finish_text(project: &str) -> String {
+    format!(
+        "[crew] Every task in {project} is closed. If its goal is met, finish the project \
+         (see \"Finishing the project\"); else add the next task and start it."
+    )
+}
 
 /// One project as last seen.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -85,13 +98,15 @@ impl Reports {
             }
         }
         self.seen = Some(now_seen);
+        let mut log = Vec::new();
         for row in rows
             .iter()
             .filter(|r| leads.contains(&r.id) && !r.is_closed())
         {
-            self.note_idle(crew, row, now);
+            self.note_idle(crew, row, now, &mut log);
         }
-        let (items, mut log) = self.prs.check(crew, rows, leads, now);
+        let (items, prs_log) = self.prs.check(crew, rows, leads, now);
+        log.extend(prs_log);
         for item in &items {
             self.add(now, item);
         }
@@ -99,27 +114,40 @@ impl Reports {
         log
     }
 
-    fn note_idle(&mut self, crew: &Crew<'_>, row: &ScoutRow, now: i64) {
-        let open = row.tasks_total.saturating_sub(row.tasks_closed);
-        if open == 0 || !row.blocked.is_empty() {
+    fn note_idle(&mut self, crew: &Crew<'_>, row: &ScoutRow, now: i64, log: &mut Vec<String>) {
+        let open = row.open_tasks();
+        if (open == 0 && !row.all_tasks_closed()) || !row.blocked.is_empty() {
             return;
         }
-        let Ok(Some(rec)) = crew.state.read_lead(&row.id) else {
-            return;
-        };
-        let Some(pid) = crew.alive(&rec) else {
-            return;
-        };
-        let since = crew
-            .host
-            .presences()
-            .into_iter()
-            .find(|p| p.pid == pid)
-            .and_then(|p| p.idle_since);
-        let Some(since) = since.filter(|s| now - s >= IDLE_AFTER) else {
+        let Some((rec, since)) = idle_lead(crew, &row.id, now) else {
             return;
         };
         if self.idle_told.get(&row.id) == Some(&since) {
+            return;
+        }
+        if open == 0 {
+            // Never type over a half-written input or a dialog: try again
+            // on the next check.
+            let screen = crew
+                .rex
+                .capture(&rec.rex.session_id, &rec.rex.block_id)
+                .unwrap_or_default();
+            if !prompt_is_empty(&screen) {
+                return;
+            }
+            self.idle_told.insert(row.id.clone(), since);
+            crew.type_line(&rec, "finish", &finish_text(&row.id), log);
+            log.push(format!(
+                "{}: idle with every task closed; asked the lead to finish the project",
+                row.id
+            ));
+            self.add(
+                now,
+                &format!(
+                    "{}'s lead is idle with every task closed; asked it to finish the project",
+                    row.id
+                ),
+            );
             return;
         }
         self.idle_told.insert(row.id.clone(), since);
@@ -170,6 +198,21 @@ impl Reports {
         self.pending.clear();
         self.since = None;
     }
+}
+
+/// `project`'s lead record and when it went idle, when it runs and has
+/// been idle at least [`IDLE_AFTER`].
+fn idle_lead(crew: &Crew<'_>, project: &str, now: i64) -> Option<(LeadRecord, i64)> {
+    let rec = crew.state.read_lead(project).ok().flatten()?;
+    let pid = crew.alive(&rec)?;
+    let since = crew
+        .host
+        .presences()
+        .into_iter()
+        .find(|p| p.pid == pid)
+        .and_then(|p| p.idle_since)
+        .filter(|s| now - s >= IDLE_AFTER)?;
+    Some((rec, since))
 }
 
 fn seen(r: &ScoutRow) -> Seen {
