@@ -12,9 +12,9 @@ use crate::fakes::flag;
 use crate::lead::gh_user::{not_signed_in, with_token, TOKEN_ARGV0};
 use crate::repo_rules::{parse, Identity};
 
-const LOGIN: &str = "your-login";
+pub(super) const LOGIN: &str = "your-login";
 const ID: u64 = 4242;
-const NOREPLY: &str = "4242+your-login@users.noreply.github.com";
+pub(super) const NOREPLY: &str = "4242+your-login@users.noreply.github.com";
 
 pub(super) fn rule(extra: &str) -> String {
     format!("+++\nmatch = \"acme/*\"\nmerge = \"never\"\n{extra}\n+++\n- Rules.\n")
@@ -33,7 +33,7 @@ pub(super) fn harness(extra: &str, signed_in: &[&str]) -> H {
     h
 }
 
-fn git_all(dir: &Path, key: &str) -> Vec<String> {
+pub(super) fn git_all(dir: &Path, key: &str) -> Vec<String> {
     let out = std::process::Command::new("git")
         .args(["config", "--local", "--get-all", key])
         .current_dir(dir)
@@ -45,7 +45,7 @@ fn git_all(dir: &Path, key: &str) -> Vec<String> {
         .collect()
 }
 
-fn git_config(dir: &Path, key: &str) -> String {
+pub(super) fn git_config(dir: &Path, key: &str) -> String {
     let out = Command::new("git")
         .args(["config", "--local", key])
         .current_dir(dir)

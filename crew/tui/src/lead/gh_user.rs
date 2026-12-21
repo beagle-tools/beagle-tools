@@ -129,8 +129,9 @@ impl Crew<'_> {
     }
 
     /// Applies `policy`'s identity to a lead (`seat`) in `dir` before its
-    /// window opens: refuses a login gh doesn't hold, sets the clone's
-    /// repo-local `user.name`/`user.email`, audits `identity.applied`.
+    /// window opens: takes back the keys an earlier rule had crew set
+    /// (`identity_marks.rs`), refuses a login gh doesn't hold, sets the
+    /// clone's repo-local `user.name`/`user.email`, audits `identity.applied`.
     /// The login and gh's path, for [`with_token`]; `None` when the rule
     /// names no login.
     pub(super) fn apply_identity(
@@ -140,7 +141,11 @@ impl Crew<'_> {
         policy: &Policy,
         dir: &Path,
     ) -> Result<Option<(String, PathBuf)>, String> {
-        let (Seat::Lead(project), Some(id)) = (seat, policy.identity()) else {
+        let Seat::Lead(project) = seat else {
+            return Ok(None);
+        };
+        self.mark_identity(project, session, policy, dir);
+        let Some(id) = policy.identity() else {
             return Ok(None);
         };
         let login = id.gh_user.clone();
