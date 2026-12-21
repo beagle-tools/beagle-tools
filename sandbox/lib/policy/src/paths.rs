@@ -6,6 +6,7 @@ use crate::{Context, Verdict};
 /// Credential files and folders, relative to the agent's home.
 const HOME_SECRETS: &[&str] = &[
     ".aws",
+    ".codex",
     ".config/gh",
     ".git-credentials",
     ".netrc",
@@ -87,6 +88,44 @@ pub(crate) fn check_write(arg: &str, ctx: &Context) -> Verdict {
             Some(why) => Verdict::stop(format!("{why} ({p})")),
             None => Verdict::allow(),
         },
+    }
+}
+
+/// Accept canonical patch envelopes only. Unknown directives may introduce
+/// new path operands, so refuse them until the policy understands them.
+pub(crate) fn check_patch(patch: &str, ctx: &Context) -> Verdict {
+    let mut lines = patch.lines();
+    if lines.next() != Some("*** Begin Patch") || lines.next_back() != Some("*** End Patch") {
+        return Verdict::refuse("expected a complete patch envelope");
+    }
+    let mut decision = Verdict::allow();
+    let mut has_file = false;
+    for line in lines {
+        if let Some(path) = [
+            "*** Add File: ",
+            "*** Delete File: ",
+            "*** Update File: ",
+            "*** Move to: ",
+        ]
+        .iter()
+        .find_map(|prefix| line.strip_prefix(prefix))
+        {
+            if path.is_empty() || path.trim() != path || path.chars().any(char::is_control) {
+                return Verdict::refuse("invalid patch path");
+            }
+            has_file = true;
+            decision = decision.worst(check_write(path, ctx));
+        } else if !(line.starts_with(['+', '-', ' '])
+            || line.starts_with("@@")
+            || line == "*** End of File")
+        {
+            return Verdict::refuse("unrecognized patch directive");
+        }
+    }
+    if has_file {
+        decision
+    } else {
+        Verdict::refuse("patch has no files")
     }
 }
 

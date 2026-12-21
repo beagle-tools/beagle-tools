@@ -166,8 +166,8 @@ pub(crate) fn classify_nested(command: &str, ctx: &Context, depth: usize) -> Ver
     verdict
 }
 
-/// Classifies a tool call by Claude Code tool name and its `tool_input`.
-/// Tools other than Bash and the file writers are allowed.
+/// Classifies a tool call by tool name and its `tool_input`.
+/// Each file named by a Codex patch is subject to the file-write policy.
 pub fn classify_tool(tool: &str, input: &json::Value, ctx: &Context) -> Verdict {
     let field = |k: &str| input.get(k).and_then(json::Value::as_str);
     match tool {
@@ -175,6 +175,10 @@ pub fn classify_tool(tool: &str, input: &json::Value, ctx: &Context) -> Verdict 
             Some(cmd) => classify_command(cmd, ctx),
             None => Verdict::refuse("Bash call without a command"),
         },
+        "apply_patch" => field("command").map_or_else(
+            || Verdict::refuse("apply_patch requires a patch"),
+            |patch| paths::check_patch(patch, ctx),
+        ),
         "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => {
             match field("file_path").or_else(|| field("notebook_path")) {
                 Some(path) => paths::check_write(path, ctx),

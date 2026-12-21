@@ -177,6 +177,14 @@ fn image_build_puts_the_policy_in_the_context() {
     impl super::Runtime for Peek {
         fn run(&mut self, _: &str, args: &[OsString]) -> std::io::Result<Option<i32>> {
             let context = std::path::PathBuf::from(args.last().unwrap());
+            let config = fs::read_to_string(context.join("policy/requirements.toml"))?;
+            let policy: toml::Value = toml::from_str(&config).unwrap();
+            assert_eq!(policy["features"]["hooks"].as_bool(), Some(true));
+            assert_eq!(policy["allow_managed_hooks_only"].as_bool(), Some(true));
+            assert_eq!(
+                policy["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str(),
+                Some("/usr/local/bin/beagle-policy-hook")
+            );
             let settings = context.join("policy/managed-settings.json");
             self.0
                 .push(fs::read_to_string(settings).unwrap_or_default());
