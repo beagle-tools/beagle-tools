@@ -9,16 +9,16 @@ use crate::state::{LeadRecord, StateDir};
 /// The manager or a lead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Seat<'a> {
-    /// `crew-manager`, window `manager`.
+    /// `crew-manager` ([`crate::names::manager_name`]), window `manager`.
     Manager,
     /// `lead-<project>`.
     Lead(&'a str),
 }
 
 impl<'a> Seat<'a> {
-    /// The seat a record belongs to (the manager's has its fixed name).
+    /// The seat a record belongs to (the manager's has no project).
     pub(crate) fn of(rec: &'a LeadRecord) -> Self {
-        if rec.name == prompts::MANAGER_NAME {
+        if rec.project.is_empty() || rec.name == prompts::MANAGER_NAME {
             Seat::Manager
         } else {
             Seat::Lead(&rec.project)

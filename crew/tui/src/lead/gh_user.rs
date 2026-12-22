@@ -62,6 +62,15 @@ pub fn not_signed_in(login: &str) -> String {
     format!("`{login}` isn't signed in to gh: run `gh auth login` and pick it")
 }
 
+/// `GH_REPO` for a lead that may merge (`crew/docs/design.md`, "Repo
+/// rules"): gh's "this repo" is then the matched one, never an `upstream`
+/// remote or `gh repo set-default` (a fork's parent), so `gh pr merge <n>`
+/// lands in the repo the rule file grants.
+pub fn gh_repo_env(policy: &Policy) -> Option<(String, String)> {
+    let repo = policy.repo.as_ref().filter(|_| policy.may_merge())?;
+    Some(("GH_REPO".to_owned(), repo.clone()))
+}
+
 /// `argv` run under the token script for `token`'s login (with its gh),
 /// or as it is without one.
 pub fn with_token(argv: Vec<String>, token: Option<(String, PathBuf)>) -> Vec<String> {
@@ -129,8 +138,9 @@ impl Crew<'_> {
     }
 
     /// Applies `policy`'s identity to a lead (`seat`) in `dir` before its
-    /// window opens: refuses a login gh doesn't hold, sets the clone's
-    /// repo-local `user.name`/`user.email`, audits `identity.applied`.
+    /// window opens: takes back the keys an earlier rule had crew set
+    /// (`identity_marks.rs`), refuses a login gh doesn't hold, sets the
+    /// clone's repo-local `user.name`/`user.email`, audits `identity.applied`.
     /// The login and gh's path, for [`with_token`]; `None` when the rule
     /// names no login.
     pub(super) fn apply_identity(
@@ -140,7 +150,11 @@ impl Crew<'_> {
         policy: &Policy,
         dir: &Path,
     ) -> Result<Option<(String, PathBuf)>, String> {
-        let (Seat::Lead(project), Some(id)) = (seat, policy.identity()) else {
+        let Seat::Lead(project) = seat else {
+            return Ok(None);
+        };
+        self.mark_identity(project, session, policy, dir);
+        let Some(id) = policy.identity() else {
             return Ok(None);
         };
         let login = id.gh_user.clone();

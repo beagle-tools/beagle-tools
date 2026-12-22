@@ -24,7 +24,7 @@ the same way twice, treat it as real.
 | Many `release` runs cancelled with no jobs | `release` | No | Replaced in the queue; see [[Release Pipeline#Concurrency: one run at a time]]. |
 | macOS release job cancelled, no runner, no steps | `release` | No | See [[Release Retry and Runner Capacity]]. |
 | Long queue, annotation about macOS arm64 capacity | `release`, `ios` | No | Wait. |
-| `Text file busy (os error 26)` in a Rust test | `rust (.)` | Usually no | Re-run the failed job. |
+| `Text file busy (os error 26)` in a Rust test | `rust (.)` | Should not happen now | Retried inside `beagle_utils::process`; a repeat is a child spawned some other way. |
 | iOS UI test fails once then passes | `ios` | No | Already retried once by the script. |
 | A PR shows no checks at all | PR | - | It conflicts with `main`; rebase. |
 | `standards` fails on commit emails | `standards` | Yes | Fix `user.email`, rewrite the commits. |
@@ -49,15 +49,14 @@ returns `ETXTBSY`. The test then fails with a message like
 seen in the crew tests in the root workspace on a push to `main` whose PR
 was green.
 
-Launching `gh` already retries on `ETXTBSY` (`text_file_busy` in
-`utils/src/gh.rs`), and `beagle/serve/src/features.rs` does the same for
-its child process. Tests that spawn their own fake binaries may not.
-If one of those keeps flaking, the fix belongs in the test helper (retry
-the spawn, or make sure the file is closed before running it), not in a
-re-run loop.
-
-> NEEDS VERIFICATION: which tests besides the crew config tests are
-> exposed. Search the failure log for "os error 26".
+Fixed 2026-12-21: every bounded spawn in `beagle_utils::process`
+(`output_with_timeout`, `output_with_input_and_timeout`,
+`status_with_timeout`, `spawn_bounded`) retries `ETXTBSY` five times over
+about 150 ms (`utils/src/process/busy.rs`, with a Linux test that holds a
+binary open for writing). `gh`, `beagle serve`'s features switch and crew's
+`claude --version` probes all go through it. If the error comes back, find
+the child spawned some other way (a bare `Command::output` or `spawn`) and
+route it through `beagle_utils::process`, rather than re-running.
 
 ### iOS simulator and UI tests
 

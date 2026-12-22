@@ -130,6 +130,10 @@ fn bodies_lose_control_characters() {
     )
     .unwrap();
     assert_eq!(r.body, "ok]0;title");
+    // Zero-width, bidi, BOM and tag characters go too; visible text stays.
+    let hidden = "a\u{200b}b\u{202e}c\u{2066}d\u{2069}e\u{feff}f\u{e0041}g\u{2060}h";
+    assert_eq!(sanitise(hidden), "abcdefgh");
+    assert_eq!(sanitise("café → ünïcode ✓"), "café → ünïcode ✓");
 }
 
 #[test]

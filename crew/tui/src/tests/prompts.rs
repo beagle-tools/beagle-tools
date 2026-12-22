@@ -27,6 +27,7 @@ pub(super) fn ctx(merge_on_green: bool) -> Context {
             sandbox_worker: Some("model-s".into()),
         },
         beagle: String::new(),
+        manager: None,
     }
 }
 

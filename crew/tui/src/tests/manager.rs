@@ -22,7 +22,7 @@ fn the_manager_starts_as_the_first_window_of_a_new_crew_session() {
     assert!(report[0].starts_with("manager started"), "{report:?}");
     let rec = manager_record(&h);
     assert_eq!(rec.state, LeadState::Alive);
-    assert_eq!(rec.name, "crew-manager");
+    assert_eq!(rec.name, "crew-manager-crew-test");
     assert_eq!(rec.window_label, "manager");
     assert_eq!(
         (rec.model.as_str(), rec.effort.as_deref()),
@@ -40,12 +40,13 @@ fn the_manager_starts_as_the_first_window_of_a_new_crew_session() {
     assert_eq!(win.label, "manager");
     let argv = &win.spec.argv;
     assert_eq!(flag(argv, "--session-id"), Some(rec.session_id.as_str()));
-    assert_eq!(flag(argv, "--name"), Some("crew-manager"));
+    assert_eq!(flag(argv, "--name"), Some("crew-manager-crew-test"));
     assert_eq!(flag(argv, "--model"), Some("claude-sonnet-4-5"));
     assert_eq!(flag(argv, "--effort"), Some("medium"));
     let prompt = flag(argv, "--append-system-prompt-file").unwrap();
     let text = std::fs::read_to_string(prompt).unwrap();
     assert!(text.contains("beagle crew --json"), "manager prompt");
+    assert!(text.starts_with("# You are crew-manager-crew-test, the crew manager"));
     let deny = flag(argv, "--disallowedTools").unwrap();
     assert!(deny.split(',').any(|r| r == "Edit"), "{deny}");
     let env = |k: &str| {
@@ -105,7 +106,7 @@ fn a_dead_manager_is_resumed_with_the_same_session() {
     let w = h.world.borrow();
     let argv = &w.open_windows()[0].spec.argv;
     assert_eq!(flag(argv, "--resume"), Some(before.session_id.as_str()));
-    assert_eq!(flag(argv, "--name"), Some("crew-manager"));
+    assert_eq!(flag(argv, "--name"), Some("crew-manager-crew-test"));
     assert_eq!(flag(argv, "--append-system-prompt-file"), None);
 }
 
@@ -131,18 +132,21 @@ fn a_foreign_session_named_crew_manager_is_refused() {
     let h = H::new("");
     {
         let mut w = h.world.borrow_mut();
-        let pid = w.spawn("claude --name crew-manager");
+        let pid = w.spawn("claude --name crew-manager-crew-test");
         w.presences.push(Presence {
             pid,
             session_id: "someone-else".to_owned(),
-            name: Some("crew-manager".to_owned()),
+            name: Some("crew-manager-crew-test".to_owned()),
             cwd: Some("/elsewhere".to_owned()),
             file: "/fake/sessions/x.json".into(),
             idle_since: None,
         });
     }
     let err = manager(&h, false).unwrap_err();
-    assert!(err.contains("already named `crew-manager`"), "{err}");
+    assert!(
+        err.contains("already named `crew-manager-crew-test`"),
+        "{err}"
+    );
     assert_eq!(h.windows(), 0);
 }
 
@@ -177,4 +181,25 @@ fn leads_and_the_manager_share_one_rex_session() {
     let labels: Vec<&str> = w.open_windows().iter().map(|w| w.label.as_str()).collect();
     assert!(labels.contains(&"manager"), "{labels:?}");
     assert!(labels.contains(&"alpha · 03 add-retry"), "{labels:?}");
+}
+
+#[test]
+fn only_the_users_crew_names_its_manager_crew_manager() {
+    assert_eq!(crate::names::manager_name("crew"), "crew-manager");
+    assert_eq!(
+        crate::names::manager_name("crew-test"),
+        "crew-manager-crew-test"
+    );
+    // A lead in another crew (here `crew-test`) sends its notes to that
+    // crew's manager, never to the user's `crew-manager`.
+    let h = H::new("");
+    h.start("alpha").unwrap();
+    let rec = h.record("alpha");
+    let prompt = std::fs::read_to_string(&rec.role_prompt_file).unwrap();
+    assert!(
+        prompt.contains("`SendMessage` to `crew-manager-crew-test`"),
+        "{prompt}"
+    );
+    assert!(prompt.contains("[crew req r7f2a from crew-manager-crew-test]"));
+    assert!(!prompt.contains("`crew-manager`"), "{prompt}");
 }

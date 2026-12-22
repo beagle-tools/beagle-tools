@@ -187,22 +187,12 @@ impl Switcher {
         args
     }
 
-    /// Runs the child. A launch that finds the binary "busy" (ETXTBSY,
-    /// errno 26: something still had it open for writing, as right after
-    /// an upgrade) is retried a few times; it clears in milliseconds.
+    /// Runs the child. A launch that finds the binary "busy" (ETXTBSY, as
+    /// right after an upgrade) is retried by `output_with_timeout`.
     fn output(&self, req: &Request<'_>) -> std::io::Result<std::process::Output> {
-        let mut retries = 0;
-        loop {
-            let mut cmd = Command::new(&self.program);
-            cmd.args(Self::args(req)).arg(req.tool);
-            match output_with_timeout(&mut cmd, self.timeout) {
-                Err(e) if cfg!(unix) && e.raw_os_error() == Some(26) && retries < 5 => {
-                    retries += 1;
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                result => return result,
-            }
-        }
+        let mut cmd = Command::new(&self.program);
+        cmd.args(Self::args(req)).arg(req.tool);
+        output_with_timeout(&mut cmd, self.timeout)
     }
 
     /// Runs the switch and reads what it printed.
