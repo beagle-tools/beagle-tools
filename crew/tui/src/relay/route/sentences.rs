@@ -149,7 +149,7 @@ pub(super) fn may_answer(prompt: &str) -> bool {
 
 /// The sentences of `text`, each ending at a line break or at `.` `!` `?`
 /// followed by a space or the end (its mark kept).
-fn sentences(text: &str) -> Vec<Range<usize>> {
+pub(super) fn sentences(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut start = 0;
     let mut chars = text.char_indices().peekable();
