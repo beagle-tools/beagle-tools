@@ -37,17 +37,21 @@ pub fn read_optional(path: impl AsRef<Path>) -> io::Result<Option<String>> {
 }
 
 fn write_atomic_inner(path: &Path, contents: &[u8], mode: Option<u32>) -> io::Result<()> {
-    let parent = match path.parent() {
-        Some(p) if !p.as_os_str().is_empty() => p,
-        _ => Path::new("."),
-    };
-    let (file, tmp) = create_temp_sibling(parent, path, mode)?;
+    let (file, tmp) = create_temp_sibling(parent_of(path), path, mode)?;
     let result = fill_and_rename(file, &tmp, path, contents, mode);
     if result.is_err() {
         // Best effort: the original error is more useful than a cleanup one.
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+/// The directory `path` is in; `.` for a bare file name.
+fn parent_of(path: &Path) -> &Path {
+    match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    }
 }
 
 fn fill_and_rename(
@@ -143,6 +147,26 @@ mod tests {
         write_atomic(&path, b"two").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "two");
         assert_eq!(entries(dir.path()), vec!["state.json"]);
+    }
+
+    #[test]
+    fn a_bare_file_name_lives_in_the_current_dir() {
+        assert_eq!(parent_of(Path::new("f")), Path::new("."));
+        assert_eq!(parent_of(Path::new("/")), Path::new("."));
+        assert_eq!(parent_of(Path::new("/a/f")), Path::new("/a"));
+    }
+
+    #[test]
+    fn gives_up_when_every_temp_name_is_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("f");
+        for i in 0..1024 {
+            fs::write(dir.path().join(format!(".f.tmp{i}")), b"").unwrap();
+        }
+        let err = write_atomic(&path, b"new").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(err.to_string(), "no free temp file name");
+        assert!(!path.exists());
     }
 
     #[test]

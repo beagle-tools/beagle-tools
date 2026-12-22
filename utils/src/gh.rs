@@ -76,8 +76,13 @@ pub fn command() -> Command {
 /// Whether `gh` is installed and `gh --version` succeeds within `timeout`.
 #[must_use]
 pub fn available(timeout: Duration) -> bool {
-    process::which("gh").is_some_and(|gh| {
-        output_from(&gh, &["--version"], timeout).is_ok_and(|out| out.status.success())
+    available_at(process::which("gh").as_deref(), timeout)
+}
+
+/// [`available`] for the `gh` at `gh` (`None`: not installed).
+fn available_at(gh: Option<&Path>, timeout: Duration) -> bool {
+    gh.is_some_and(|gh| {
+        output_from(gh, &["--version"], timeout).is_ok_and(|out| out.status.success())
     })
 }
 

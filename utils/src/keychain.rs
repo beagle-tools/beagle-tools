@@ -235,17 +235,35 @@ impl Shared<'_> {
     }
 }
 
+/// `errSecItemNotFound`.
+const LEGACY_NOT_FOUND: i32 = -25300;
+/// `errSecInteractionNotAllowed`: the read would have shown a dialog.
+const INTERACTION_NOT_ALLOWED: i32 = -25308;
+/// `errSecAuthFailed`: the item belongs to another build of beagle.
+const AUTH_FAILED: i32 = -25293;
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// What reading an old item came to, from the framework's bytes or its
+/// error (code, text): a read that would ask says `needs_approval`.
+fn legacy_outcome(
+    read: Result<Vec<u8>, (i32, String)>,
+    service: &str,
+    needs_approval: &str,
+) -> Result<Option<String>, String> {
+    match read {
+        Ok(bytes) => String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_| format!("Keychain item {service} is not UTF-8")),
+        Err((LEGACY_NOT_FOUND, _)) => Ok(None),
+        Err((INTERACTION_NOT_ALLOWED | AUTH_FAILED, _)) => Err(needs_approval.to_owned()),
+        Err((_, text)) => Err(format!("Keychain: {text}")),
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod legacy {
     use security_framework::os::macos::keychain::SecKeychain;
     use security_framework::passwords;
-
-    /// `errSecItemNotFound`.
-    const NOT_FOUND: i32 = -25300;
-    /// `errSecInteractionNotAllowed`: the read would have shown a dialog.
-    const INTERACTION_NOT_ALLOWED: i32 = -25308;
-    /// `errSecAuthFailed`: the item belongs to another build of beagle.
-    const AUTH_FAILED: i32 = -25293;
 
     /// An item an older `beagle` stored through the framework. Shows a
     /// dialog only when `interactive`; otherwise a read that would ask
@@ -263,16 +281,9 @@ mod legacy {
         } else {
             Some(SecKeychain::disable_user_interaction().map_err(|e| format!("Keychain: {e}"))?)
         };
-        match passwords::get_generic_password(service, account) {
-            Ok(bytes) => String::from_utf8(bytes)
-                .map(Some)
-                .map_err(|_| format!("Keychain item {service} is not UTF-8")),
-            Err(e) if e.code() == NOT_FOUND => Ok(None),
-            Err(e) if e.code() == INTERACTION_NOT_ALLOWED || e.code() == AUTH_FAILED => {
-                Err(needs_approval.to_owned())
-            }
-            Err(e) => Err(format!("Keychain: {e}")),
-        }
+        let read = passwords::get_generic_password(service, account)
+            .map_err(|e| (e.code(), e.to_string()));
+        super::legacy_outcome(read, service, needs_approval)
     }
 }
 
@@ -347,3 +358,7 @@ impl Keychain {
 #[cfg(test)]
 #[path = "keychain/tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "keychain/cli_tests.rs"]
+mod cli_tests;

@@ -200,3 +200,74 @@ fn unknown_or_young_tokens_do_not_warn() {
     });
     assert!(young.is_empty(), "{young:?}");
 }
+
+#[test]
+fn the_probes_run_read_only_commands_in_order() {
+    let asked = std::cell::RefCell::new(Vec::new());
+    let run = |program: &str, args: &[&str]| {
+        asked
+            .borrow_mut()
+            .push(format!("{program} {}", args.join(" ")));
+        (program != "/usr/bin/profiles").then(|| format!("{program} said"))
+    };
+    let now = SystemTime::UNIX_EPOCH;
+    let got = probe(&run, None, now);
+    assert_eq!(
+        *asked.borrow(),
+        [
+            "/bin/launchctl print-disabled system",
+            "/usr/sbin/lsof -nP -iTCP -sTCP:LISTEN -F cn",
+            "/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode",
+            "/usr/bin/profiles status -type enrollment",
+        ]
+    );
+    assert_eq!(got.etc_ssh, PathBuf::from("/etc/ssh"));
+    assert_eq!(got.launchd_disabled.as_deref(), Some("/bin/launchctl said"));
+    assert_eq!(got.listeners.as_deref(), Some("/usr/sbin/lsof said"));
+    assert!(got.stealth.is_some());
+    assert_eq!((got.mdm, got.token_created, got.now), (None, None, now));
+}
+
+#[test]
+fn a_probe_is_its_stdout_or_nothing() {
+    let timeout = Duration::from_secs(30);
+    assert_eq!(
+        probe_stdout("echo", &["hi"], timeout).as_deref(),
+        Some("hi\n")
+    );
+    assert_eq!(probe_stdout("/beagle/no/such/probe", &[], timeout), None);
+}
+
+#[test]
+fn unreadable_lsof_addresses_are_skipped() {
+    let lsof = "cweb\nnno-port\nn*:http\nnlocalhost:80\nn*:8080\n";
+    assert_eq!(exposed_listeners(lsof), [("web".to_owned(), 8080)]);
+}
+
+#[test]
+fn includes_that_loop_or_point_nowhere_are_harmless() {
+    // A file including itself stops at the depth limit.
+    let etc = etc_ssh("Include sshd_config\nPasswordAuthentication no\n", &[]);
+    let auth = sshd::password_auth(etc.path());
+    assert_eq!(auth.password.value, "no");
+    assert!(
+        auth.password.from.ends_with("sshd_config:2"),
+        "{}",
+        auth.password.from
+    );
+    // A missing file and a pattern in a missing directory add nothing.
+    let etc = etc_ssh("Include /etc/ssh/absent.conf missing.d/*.conf\n", &[]);
+    let auth = sshd::password_auth(etc.path());
+    assert_eq!(auth.password.from, "the default");
+}
+
+#[test]
+fn listeners_without_remote_management_warn_only_for_themselves() {
+    let etc = etc_ssh("", &[]);
+    let w = warnings(&Inputs {
+        listeners: Some("cwebapp\nn*:8080\n".to_owned()),
+        ..inputs(etc.path())
+    });
+    assert_eq!(w.len(), 1, "{w:#?}");
+    assert!(w[0].starts_with("`webapp` listens on port 8080"), "{w:?}");
+}

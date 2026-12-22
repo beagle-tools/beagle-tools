@@ -158,3 +158,7 @@ fn identity_of(path: &Path) -> Option<u64> {
         Some(0)
     }
 }
+
+#[cfg(test)]
+#[path = "follow_tests.rs"]
+mod tests;

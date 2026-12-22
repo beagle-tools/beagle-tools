@@ -96,3 +96,8 @@ fn terminal_tail_keeps_the_end_from_a_whole_line() {
     assert_eq!(body.chars().count(), MAX_BODY_CHARS);
     assert!(body.starts_with("…\ny"));
 }
+
+#[test]
+fn short_escapes_and_8_bit_csi_are_stripped() {
+    assert_eq!(strip_terminal("a\u{1b}7b\u{9b}31mc\u{1b}"), "abc");
+}

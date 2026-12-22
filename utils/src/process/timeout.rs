@@ -234,11 +234,8 @@ mod tests {
             .arg(&pid_file);
         let start = Instant::now();
         let err = output_with_timeout(&mut cmd, Duration::from_millis(200)).unwrap_err();
-        assert!(
-            start.elapsed() < Duration::from_secs(2),
-            "{:?}",
-            start.elapsed()
-        );
+        let elapsed = start.elapsed();
+        assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
         assert_eq!(err.kind(), io::ErrorKind::TimedOut);
         assert_eq!(err.to_string(), "`sh` timed out after 200ms");
 
@@ -249,11 +246,8 @@ mod tests {
             .args(["-o", "stat=", "-p", pid.trim()])
             .output()
             .unwrap();
-        assert!(
-            String::from_utf8_lossy(&ps.stdout).trim().is_empty(),
-            "child still present: {}",
-            String::from_utf8_lossy(&ps.stdout)
-        );
+        let listed = String::from_utf8_lossy(&ps.stdout);
+        assert!(listed.trim().is_empty(), "child still present: {listed}");
     }
 
     #[test]
@@ -306,11 +300,8 @@ mod tests {
         cmd.args(["-c", "printf hi; sleep 5 &"]);
         let start = Instant::now();
         let out = output_with_timeout(&mut cmd, Duration::from_secs(10)).unwrap();
-        assert!(
-            start.elapsed() < Duration::from_secs(3),
-            "{:?}",
-            start.elapsed()
-        );
+        let elapsed = start.elapsed();
+        assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
         assert_eq!(out.stdout, b"hi");
     }
 
@@ -346,5 +337,11 @@ mod tests {
     fn human_durations() {
         assert_eq!(human(Duration::from_secs(20)), "20s");
         assert_eq!(human(Duration::from_millis(1500)), "1500ms");
+    }
+
+    #[test]
+    fn a_pipe_that_was_never_opened_reads_as_empty() {
+        let none = drain(None::<std::io::Empty>);
+        assert_eq!(collect(&none), Vec::<u8>::new());
     }
 }
