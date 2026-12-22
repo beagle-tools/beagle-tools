@@ -44,6 +44,7 @@ mod relay_abuse;
 mod relay_plain;
 mod relay_route;
 mod relay_send;
+mod relay_sentences;
 mod repo_identity;
 mod repo_rules;
 mod repo_rules_docs;
