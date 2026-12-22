@@ -542,10 +542,13 @@ word from the question), `gadgets: no` (a project), `yes to 17, no to
 23` (each block gets only its own part, and the lead also sees your whole
 message). "ok", "okay" and "sure" alone don't answer ("ok, thanks" is
 chat; "ok yes" answers). Crew's own code decides where they go, never a
-model: a message with a `?` is never an answer, each thing you name must match
+model: a question is never an answer, each thing you name must match
 exactly one block (or nothing is relayed and the manager asks which you
-meant), and a lead's permission prompt answers only to its code. Anything
-else is just chat with the manager.
+meant), and a lead's permission prompt answers only to its code. In a
+longer message, one sentence that names its blocks is enough ("… Can you
+check? My answer is yes to both, so they may merge."): sentences with a
+`?` and a bare "Yes." around it are ignored. Anything else is just chat
+with the manager.
 
 Crew relays an answer only if you really typed it in this chat (it checks
 Claude Code's own record of the chat; a message from a lead or another

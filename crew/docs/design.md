@@ -974,7 +974,7 @@ target; routing only decides the targets and each one's words.
   twice, or a codes-only part between two answers relays nothing. Unknown
   codes in an answer are reported, and their parts' words reach no other
   code.
-- **No code: answer-shaped only.** Never with a `?`. Each part must be
+- **No code: answer-shaped only.** Read whole, never with a `?`. Each part must be
   answer words (`yes`, `yeah`, `yep`, `approve(d)`, `lgtm`, `go ahead`,
   `do it`, `merge it`, `no`, `nope`, `don't`), optionally `to|for|on`
   targets, or targets then answer words (`17 yes`, `gadgets: no`).
@@ -990,6 +990,21 @@ target; routing only decides the targets and each one's words.
   the message is chat, except that with exactly one block in view, a
   message whose first word (besides those four) is an answer word is the
   whole answer to it.
+- **An answer sentence in a longer message** (task 28,
+  `relay/route/sentences.rs`). When the message read whole has a `?` or
+  answers nothing, crew splits it into sentences (at `.` `!` `?` and line
+  breaks; not inside `v0.51.0` or `#274`, not after `e.g.`), drops every
+  sentence with a `?`, takes a lead-in off the rest (`my answer is`,
+  `answer:`, `i say`, `so`, `actually`, `okay`, …) and a consequence
+  (`, so they …`, ` so …`, ` - …`), and reads what is left by the same
+  grammar. A sentence counts only when it names its targets (`yes to
+  both`, `no to 27`, `17: yes`, `approve both`); `Yes.` or `Okay, yes.`
+  never answers inside a mixed message. Counting sentences resolve
+  together among the blocks in view, and each block gets its own
+  sentence from the answer word on (`yes to both, so they may merge
+  those`) plus the whole message, so `rules apply --approved` sees a
+  yes. A counting sentence that names no one block in view, or two that
+  give a block a yes and a no, relay nothing and the manager hears why.
 - **In view.** A codeless answer reaches only the blocks whose codes the
   manager's last reply showed (its text since the user's last prompt in
   the manager's transcript, never tool calls; all open blocks when it
