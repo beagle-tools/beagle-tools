@@ -7,6 +7,7 @@
 //! ```text
 //! refresh <p> ──▶ watcher or user? STOP? ──▶ leads.lock ▶ <p>.lock
 //!     alive, idle (presence) and its input box empty? no ──▶ Busy (stays queued)
+//!     project closed, or every task in it closed? ──▶ Skipped
 //!     handoff nudge ▶ wait for `ready` ([leads] stop_timeout)
 //!         none ──▶ "carry on" line; left running as it was ──▶ Failed
 //!     STOP set meanwhile? ──▶ left to `stop --all`
@@ -165,6 +166,13 @@ impl Crew<'_> {
             Ok(_) => return Refreshed::Skipped("its project is closed or gone".to_owned()),
             Err(e) => return Refreshed::Failed(e),
         };
+        // Every task closed: a new session would have nothing to do (the
+        // watcher asks the lead to finish the project instead). When the
+        // list can't be read, refresh as before.
+        let rows = self.scout.list().unwrap_or_default();
+        if rows.iter().any(|r| r.id == project && r.finished()) {
+            return Refreshed::Skipped("its project has no open tasks".to_owned());
+        }
         let asked = self.host.now();
         let mut out = vec![self.request_handoff(&rec)];
         if self.state.ready_at(project).is_none_or(|t| t < asked) {

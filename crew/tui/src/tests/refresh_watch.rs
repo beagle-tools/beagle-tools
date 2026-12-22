@@ -106,6 +106,22 @@ fn an_upgrade_queues_the_live_leads_then_the_manager() {
 }
 
 #[test]
+fn a_lead_whose_project_is_finished_is_not_queued() {
+    let h = H::new("");
+    h.up(&["alpha", "beta"]);
+    super::refresh::all_tasks_closed(&h, "alpha");
+    let log = h.upgrade_now();
+    assert!(
+        log.iter()
+            .any(|l| l.contains("alpha's project has no open tasks")),
+        "{log:?}"
+    );
+    let q = h.queue_now();
+    let order: Vec<&str> = q.items.iter().map(|i| i.project.as_str()).collect();
+    assert_eq!(order, ["beta", ""]);
+}
+
+#[test]
 fn an_idle_lead_is_refreshed_while_a_busy_one_stays_queued() {
     let h = H::new("");
     h.up(&["alpha", "beta"]);

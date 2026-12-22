@@ -3,7 +3,7 @@
 //! crew doesn't own.
 
 use super::lead::H;
-use crate::lead::{Actor, Finding, SweepOptions};
+use crate::lead::{retired_text, Actor, Ended, Finding, SweepOptions};
 use crate::ports::{Presence, WindowSpec};
 use crate::state::LeadState;
 
@@ -86,6 +86,34 @@ fn a_done_project_retires_its_lead_after_the_write_up() {
     // Nothing left to sweep; scout's project is untouched.
     assert_eq!(h.sweep(WAIT), Vec::new());
     assert!(h.world.borrow().projects.contains_key("alpha"));
+}
+
+#[test]
+fn a_retired_lead_is_told_to_the_manager_in_one_line() {
+    let h = H::new("");
+    h.run(Actor::User, |c| c.manager(false)).unwrap();
+    h.start("alpha").unwrap();
+    h.close("alpha", "done");
+    h.sweep(WAIT);
+    let manager = h.state().read_manager().unwrap().unwrap().rex.block_id;
+    let told = |text: &str| {
+        let w = h.world.borrow();
+        w.typed.iter().any(|(b, t)| *b == manager && t == text)
+    };
+    let line = retired_text("alpha", "done", Ended::Ready);
+    assert_eq!(
+        line,
+        "[crew] alpha finished: its lead wrote its lessons and retired. Tell the user in one \
+         line; nothing to start or stop."
+    );
+    assert!(told(&line), "{:?}", h.typed());
+    // A dropped project whose lead wasn't running: retired without a
+    // write-up, and the manager hears that.
+    h.start("beta").unwrap();
+    h.world.borrow_mut().kill9(h.record("beta").pid.unwrap());
+    h.close("beta", "dropped");
+    h.run(Actor::Sweep, |c| c.retire("beta", true)).unwrap();
+    assert!(told(&retired_text("beta", "dropped", Ended::NotRunning)));
 }
 
 #[test]

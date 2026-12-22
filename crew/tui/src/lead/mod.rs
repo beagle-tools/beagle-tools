@@ -14,7 +14,7 @@
 //!           its role prompt changed: a new session instead, refresh.rs)
 //! stop  ──▶ <p>.lock ▶ handoff nudge ▶ wait for `ready` ▶ /exit ▶ SIGTERM ▶ close
 //! retire ─▶ <p>.lock ▶ `· retiring` ▶ lessons + handoff nudge ▶ ready | retire_timeout
-//!             ▶ stop ▶ leads/retired/                       (retire.rs)
+//!             ▶ stop ▶ leads/retired/ ▶ tell the manager    (retire.rs)
 //! recover ▶ dead? exit 0 or /exit typed → stopped; else resume under the cap (upkeep.rs;
 //!           no transcript → a new session, fresh.rs)
 //! sweep ──▶ every record vs scout, plus unknown sessions and windows        (sweep.rs)
@@ -59,7 +59,7 @@ pub use launch::{brief_text, restart_text};
 pub use limits::caller_actor;
 pub use pane::MAX_LINE;
 pub use refresh::{carry_on_text, Refreshed};
-pub use retire::{retire_text, Retire};
+pub use retire::{retire_text, retired_text, Ended, Retire};
 pub use stop::stop_text;
 pub use sweep::{Finding, SweepOptions};
 pub use trust::Trusted;

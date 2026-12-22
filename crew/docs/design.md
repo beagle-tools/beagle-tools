@@ -844,7 +844,14 @@ window label `<project> · retiring`, and crew types: `[crew] The project is
 closed. Write its lessons to the brain with beagle crew brain write, write
 the final handoff, then run beagle crew ready <project>.` After `ready` or
 `retire_timeout`, crew stops it as above, moves the record to
-`leads/retired/` and audits `lead.retire` (with `timed_out` if so).
+`leads/retired/`, audits `lead.retire` (with `timed_out` if so) and tells
+the manager in one line (`[crew] <project> finished: its lead wrote its
+lessons and retired.`, or the timed-out, exited or not-running variant;
+`was dropped` for a dropped project). A lead closes its own project when
+the goal is met and its last task is closed (its prompt, "Finishing the
+project"); a lead idle `IDLE_AFTER` (15 minutes) with every task closed
+in a project still open is asked to, once per idle stretch, when its
+input box is empty (`watch/reports.rs`).
 
 **Refresh** (task 26, `watch/refresh.rs`, `watch/refresh_step.rs`,
 `lead/refresh.rs`): a session keeps its first role prompt, so after an
@@ -867,7 +874,10 @@ line, then the manager, when idle with an empty input box (no time limit):
 `/exit`, a new manager in its window, briefed that it was refreshed. A
 second upgrade keeps running items and items the newer crew already
 refreshed, and re-queues the rest. A stopped lead isn't queued: it starts
-fresh on its next start (Resume, step 4).
+fresh on its next start (Resume, step 4). Nor is a lead whose project is
+closed or has every task closed (one `scout list`; when scout can't be
+read, every live lead is queued), and `refresh <p>` skips such a lead
+(`its project has no open tasks`): a new session would have nothing to do.
 
 **Sweep** (`beagle crew sweep`, by the watcher every 5 minutes and by the
 manager on demand) reports and fixes:
@@ -1095,7 +1105,7 @@ and where each now lands. Task 10 of `crew-manager-relays-approvals`.
 | 13 | Bot review threads (`gh api` denied) | `beagle crew gh api` | #245 |
 | 14 | Wrong GitHub account (manager reads, start-up clone, git in a clone) | The rule file's `gh_user` everywhere | #250, #258 |
 | 15 | A lead handing the user a shell command | Prompts forbid it; crew commands replace them | #255 |
-| 16 | A lead idle on finished work | The watcher tells the manager (idle, PR merged or green) | #243, #250 |
+| 16 | A lead idle on finished work | The watcher tells the manager (idle, PR merged or green); a lead closes its own finished project, crew asks an idle one with every task closed to, retires it and tells the manager; the upgrade refresh never restarts it | #243, #250, this PR (task 27) |
 | 17 | After an upgrade: restart the watcher, the manager and the leads by hand | The watcher restarts on the new binary (task 21) and refreshes every running lead, then the manager, when each is idle (Lead lifecycle, Refresh) | task 21, this PR (task 26) |
 
 What stays the user's on purpose: a browser login (`gh auth login`,

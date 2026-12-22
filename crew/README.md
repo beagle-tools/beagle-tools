@@ -598,10 +598,19 @@ approve anything it asks.
   project (the old id is kept in its record). After an upgrade crew does
   this for every running lead by itself, and a stopped lead starts fresh
   on its next `start` or `lead` (After an upgrade, below).
+- **A finished project closes itself.** When a lead closes its last task
+  and the project's goal is met, it logs a closing summary (anything left,
+  as notes in that task's next steps), runs `beagle scout status <project>
+  done` and tells the manager `<project>: finished`. It doesn't wait for
+  your sign-off. A lead that sits idle 15 minutes with every task closed
+  in a project still open is asked once per idle stretch to finish it (or
+  add the next task), and the manager hears it in a status line.
 - **When a project closes** (`done` or `dropped` in scout), its lead is
   retired: the window becomes `alpha · retiring`, the lead writes its
   lessons (to a brain it may write, else the task's Outcome) and its
-  handoff, and crew stops it, within `[leads] retire_timeout`.
+  handoff, and crew stops it, within `[leads] retire_timeout`. The manager
+  then gets one line (`[crew] alpha finished: its lead wrote its lessons
+  and retired.`) and tells you.
 - **A crashed lead** is resumed by the watcher, at most `[leads]
   max_restarts_per_day` times in 24 hours; after that it stays `dead` in
   `beagle crew` until you run `beagle crew lead <project>`. A lead you
@@ -615,7 +624,10 @@ binary and moves every running session onto the new rules by itself:
 
 1. It queues every running lead, then the manager, in
    `<state>/refresh.json` (audited `refresh.queued`), and tells the
-   manager in one line, which it passes on to you.
+   manager in one line, which it passes on to you. A lead whose project
+   is closed, or has every task closed, isn't queued: a new session would
+   have nothing to do (and `beagle crew refresh` skips it, why `its
+   project has no open tasks`).
 2. One at a time, when a lead has been idle for a minute with an empty
    input box, it runs `beagle crew refresh <project>` in the background:
    the lead writes its handoff, stops (`/exit`), and a new session starts
@@ -994,7 +1006,12 @@ event), and the brain outbox retry after each sweep. Scout `blocked`
 events for crew projects go to `watch::needs_you`: one `[crew] needs
 you` line to the live manager per block (audited `nudge.sent`, kind
 `needs_you`), retried at the live check while its input box isn't empty.
-At the live check it also reads, at most every 5 minutes, the PR a waiting
+At the live check it tells the manager when a lead's task closes or goes
+waiting, or a lead sits idle 15 minutes with work left (`[crew] status:`);
+a lead idle that long with every task closed in a project still open
+gets one `[crew] Every task in <project> is closed. …` line in its pane
+(only when its input box is empty, once per idle stretch, audited
+`nudge.sent` kind `finish`). It also reads, at most every 5 minutes, the PR a waiting
 task names (`PR #<n>` in its scout wait reason) with `gh pr view --json`
 as the lead's repo's `gh_user`, and tells the manager once in a `[crew]
 status:` line when it is merged or every check is green. After an upgrade
