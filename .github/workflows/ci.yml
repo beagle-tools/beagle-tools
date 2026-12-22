@@ -94,6 +94,7 @@ jobs:
               - "scout/tui/**"
               - "recap/**"
               - "standup/**"
+              - "digest/**"
               - "server-mode/**"
               - "sandbox/**"
               - "crew/**"

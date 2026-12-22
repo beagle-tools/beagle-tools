@@ -201,7 +201,7 @@ Two levels, both automatic:
    `standards/`, toolchain, CI files) run every app. A docs-only change
    (READMEs, `AGENTS.md`, `CHANGELOG.md`, `docs/` folders) runs no app gate
    at all, only `standards` and `gate`. Markdown that a binary embeds
-   (`skills/`, `scout/tui/skills/`, `{recap,standup}/tui/docs/`) or that a
+   (`skills/`, `scout/tui/skills/`, `{recap,standup,digest}/tui/docs/`) or that a
    frontend's prettier checks (`*/desktop/`, `rca/web/`) still counts as
    code (`scripts/ci/docs-only.mjs`).
 2. **Cargo packages:** inside a Rust gate, a pull request runs

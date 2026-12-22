@@ -215,7 +215,10 @@ impl Crew<'_> {
         let mut rec = match self.state.read_manager() {
             Ok(Some(rec)) => rec,
             Ok(None) => return None,
-            Err(e) => return Some(finding(names::MANAGER_NAME, "error", e)),
+            Err(e) => {
+                let name = names::manager_name(&self.rex_label);
+                return Some(finding(&name, "error", e));
+            }
         };
         sessions.insert(rec.session_id.clone());
         sessions.extend(rec.previous_sessions.iter().cloned());
@@ -233,7 +236,7 @@ impl Crew<'_> {
             };
             let _ = self.stop_locked(&mut rec, true);
             return Some(finding(
-                names::MANAGER_NAME,
+                &rec.name,
                 "stopped",
                 "the manager exited by itself (exit 0); marked stopped",
             ));
@@ -241,7 +244,7 @@ impl Crew<'_> {
         match self.alive(&rec) {
             Some(_) => None,
             None => Some(finding(
-                names::MANAGER_NAME,
+                &rec.name,
                 "dead",
                 "the manager is not running; crew never resumes it by itself                  (`beagle crew manager` does)",
             )),

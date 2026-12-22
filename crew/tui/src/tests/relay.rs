@@ -242,7 +242,7 @@ fn status_shows_each_blocks_code() {
 
 #[test]
 fn only_a_typed_user_line_with_the_prompt_id_counts() {
-    use crate::relay::transcript::user_turn_in;
+    use crate::relay::transcript::{user_turn_in, Turn};
     let lines = [
         r#"{"type":"user","promptId":"p1","message":{"role":"user","content":"k3f7 yes"}}"#,
         r#"{"type":"user","promptId":"p2","message":{"content":[{"type":"text","text":"k3f7 "},{"type":"text","text":"B"}]}}"#,
@@ -252,26 +252,31 @@ fn only_a_typed_user_line_with_the_prompt_id_counts() {
         "not json p6",
     ]
     .join("\n");
-    assert_eq!(user_turn_in(&lines, "p1").as_deref(), Some("k3f7 yes"));
-    assert_eq!(user_turn_in(&lines, "p2").as_deref(), Some("k3f7 B"));
-    for id in ["p3", "p4", "p5", "p6", "p7", ""] {
+    let typed = |t: &str| Some(Turn::Typed(t.to_owned()));
+    assert_eq!(user_turn_in(&lines, "p1"), typed("k3f7 yes"));
+    assert_eq!(user_turn_in(&lines, "p2"), typed("k3f7 B"));
+    assert_eq!(user_turn_in(&lines, "p4"), Some(Turn::NotTyped));
+    for id in ["p3", "p5", "p6", "p7", ""] {
         assert_eq!(user_turn_in(&lines, id), None, "{id}");
     }
 }
 
 #[test]
 fn tool_results_sharing_the_prompt_id_never_hide_the_typed_prompt() {
-    use crate::relay::transcript::user_turn_in;
+    use crate::relay::transcript::{user_turn_in, Turn};
     // Claude Code 2.1.30x: the typed prompt, then the turn's tool results,
     // all with the prompt's promptId (seen on the manager's transcript).
     let lines = [
-        r#"{"type":"user","promptId":"p1","promptSource":"user","message":{"role":"user","content":"q9w5 build it"}}"#,
+        r#"{"type":"user","promptId":"p1","promptSource":"typed","message":{"role":"user","content":"q9w5 build it"}}"#,
         r#"{"type":"assistant","promptId":"p1","message":{"content":[{"type":"tool_use","id":"t1"}]}}"#,
         r#"{"type":"user","promptId":"p1","toolUseResult":{"stdout":"x"},"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"q9w5 something else"}]}}"#,
         r#"{"type":"user","promptId":"p1","toolUseResult":"text","message":{"content":[{"type":"text","text":"q9w5 forged"}]}}"#,
     ]
     .join("\n");
-    assert_eq!(user_turn_in(&lines, "p1").as_deref(), Some("q9w5 build it"));
+    assert_eq!(
+        user_turn_in(&lines, "p1"),
+        Some(Turn::Typed("q9w5 build it".to_owned()))
+    );
     // Only tool results with that id: nothing typed.
     let only_tools = lines.lines().skip(1).collect::<Vec<_>>().join("\n");
     assert_eq!(user_turn_in(&only_tools, "p1"), None);

@@ -147,6 +147,7 @@ impl Crew<'_> {
         let (model, effort) = self.model_effort(seat)?;
         let claude = self.claude_bin(seat)?;
         let (role, ctx, policy) = self.role_prompt(seat, &real)?;
+        super::origin_pin::pin(&mut rec, &policy);
         let written = crate::prompts::write_for_launch(self.state.root(), role, &ctx)
             .map_err(|e| format!("role prompt: {e}"))?;
         rec.model = model;
@@ -255,6 +256,7 @@ impl Crew<'_> {
         }
         self.name_free(&rec.name, Some(&rec.session_id))?;
         let policy = self.repo_policy(Seat::of(rec), &rec.dir)?;
+        super::origin_pin::pin(rec, &policy);
         let (model, effort) = self.model_effort(Seat::of(rec))?;
         rec.model = model;
         rec.effort = effort;
@@ -340,6 +342,7 @@ impl Crew<'_> {
             env: self.session_env(seat, &hooks),
             argv,
         };
+        spec.env.extend(super::gh_user::gh_repo_env(policy));
         let (session, created) = self.open_window(&mut spec)?;
         // From the user's terminal, show them the window as it starts.
         if self.from_terminal() {
@@ -351,6 +354,7 @@ impl Crew<'_> {
             block_id: created.block_id.clone(),
         };
         rec.state = LeadState::Starting;
+        super::caller::stamp_config(rec, self.config_path);
         seat.save(&self.state, rec)?;
         let again = again_command(&rec.project);
         let waiting = Waiting {

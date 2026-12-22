@@ -32,6 +32,9 @@ pub enum Outcome {
     TooLong,
     /// The hook ran for a session that is not the manager's.
     NotManager,
+    /// Another Claude session's message, not the user's typing
+    /// (`hook::from_peer`): never routed.
+    Peer,
     /// The watcher typed the answer into the lead's pane.
     Sent,
     /// The watcher gave up on a pending answer (`reason` says why).

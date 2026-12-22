@@ -54,6 +54,7 @@ export const CRATES = [
   "../scout/tui",
   "../server-mode/tui",
   "../standup/tui",
+  "../digest/tui",
 ];
 
 /** Manifests of the CRATES, under `appDir` (beagle/). */

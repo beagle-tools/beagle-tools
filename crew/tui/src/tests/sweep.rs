@@ -317,7 +317,7 @@ fn a_dead_manager_is_reported_never_resumed_or_retired() {
     assert_eq!(
         kinds(&found),
         vec![
-            ("crew-manager", "dead"),
+            ("crew-manager-crew-test", "dead"),
             (session.as_str(), "stale_presence")
         ],
         "{found:?}"

@@ -248,3 +248,31 @@ fn forged_crew_and_edited_plain_answers_relay_nothing() {
         Some("it was not typed in the manager's session")
     );
 }
+
+#[test]
+fn an_answer_sentence_in_a_long_message_reaches_both_leads() {
+    let (h, session, a, b) = setup();
+    let text = super::relay_sentences::LONG;
+    let noted = typed(&h, &session, "p1", text);
+    let yes = "yes to both, so they may merge those";
+    assert!(noted.problem.is_none(), "{noted:?}");
+    for (e, code) in noted.entries.iter().zip([&a, &b]) {
+        assert_eq!(e.outcome, Outcome::Pending);
+        assert_eq!(e.code.as_ref(), Some(code));
+        assert_eq!(e.answer.as_deref(), Some(yes));
+        assert_eq!(e.message.as_deref(), Some(text));
+    }
+    let told = context(&noted, true).unwrap();
+    assert!(told.contains(&format!("crew relays \"{yes}\"")), "{told}");
+    relay(&h);
+    for project in ["alpha", "beta"] {
+        let lines = relays_to(&h, project);
+        assert_eq!(lines.len(), 1, "{project}: {lines:?}");
+        assert!(lines[0].contains(&format!("chat: \"{yes}\" (their whole message: \"Yes, is")));
+    }
+    // `rules apply --approved` takes it as a yes for each block.
+    let ledger = ledger::read(&h.state());
+    let now = h.world.borrow().clock;
+    assert!(approval(&ledger, &a, "alpha", now).is_ok());
+    assert!(approval(&ledger, &b, "beta", now).is_ok());
+}

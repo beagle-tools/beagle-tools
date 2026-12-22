@@ -25,9 +25,30 @@ pub(crate) fn authorize(
     actor: lead::Actor,
     state: Option<&state::StateDir>,
 ) -> Result<(), String> {
+    let config = crate::config::default_path();
+    authorize_with(command, actor, state, &system::RealHost, config.as_deref())
+}
+
+/// [`authorize`] with the caller's `host` (its parent processes) and the
+/// crew.toml `env_config` the command would load without `--config`
+/// (`BEAGLE_CREW_CONFIG`, else the default): a crew session may use only
+/// the one crew recorded at its launch ([`lead::caller::wrong_config`]).
+pub(crate) fn authorize_with(
+    command: &Command,
+    actor: lead::Actor,
+    state: Option<&state::StateDir>,
+    host: &dyn crate::ports::Host,
+    env_config: Option<&std::path::Path>,
+) -> Result<(), String> {
     use lead::Actor;
     if actor == Actor::User {
         return Ok(());
+    }
+    if let Some(state) = state {
+        if let Some(e) = lead::caller::wrong_config(state, host, env_config) {
+            killswitch_cli::audit_refused(state, actor, "BEAGLE_CREW_CONFIG");
+            return Err(e);
+        }
     }
     let config = match command {
         Command::Status { config, .. }

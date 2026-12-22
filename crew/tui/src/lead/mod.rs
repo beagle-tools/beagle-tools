@@ -23,15 +23,18 @@
 //! every state change ──▶ Crew::audit ──▶ audit.jsonl                       (crate::audit)
 //! ```
 
+pub(crate) mod caller;
 mod cleanup;
 mod clone;
 mod fresh;
 pub(crate) mod gh_user;
 pub mod identity;
+mod identity_marks;
 mod killswitch;
 mod launch;
 mod limits;
 pub(crate) mod manager;
+mod origin_pin;
 mod pane;
 mod refresh;
 mod retire;

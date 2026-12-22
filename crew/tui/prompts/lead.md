@@ -149,7 +149,8 @@ Statuses:
   one short follow-up: `[crew note from {{lead_name}}] {{scout_project}}
   <NN>: unblocked — <what happened>`. Waiting on CI, reviewers or a bot is
   not a block (send the note below instead). If the send fails, carry on: scout's block
-  already reaches the user.
+  already reaches the user. Never put a block's code in a message to the
+  manager; name the task number instead. Codes are for the user to type.
 - **Tell the manager when a task ends or you go quiet.** One `[crew note
   from {{lead_name}}] {{scout_project}} <NN>: <done | waiting on PR #N>`
   when you close a task or mark it waiting. With no task left to start,

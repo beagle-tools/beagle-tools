@@ -4,6 +4,7 @@
 //! ```text
 //! pending (hook) ──▶ the manager's transcript has that promptId with the same text?
 //!                      no, past WAIT_TRANSCRIPT ──▶ refused (never really typed)
+//!                      a peer message, meta or [crew …] line ──▶ refused at once
 //!                ──▶ block still open with the same time, code not used yet?
 //!                ──▶ lead alive, input box empty?   busy, past WAIT_LEAD ──▶ refused
 //!                ──▶ [crew relay <code>] …answer… typed ──▶ sent; manager told
@@ -15,6 +16,7 @@ use std::fmt::Write as _;
 use serde_json::json;
 
 use super::ledger::{self, Entry, Outcome, MAX_ANSWER};
+use super::transcript::Turn;
 use crate::lead::manager::prompt_is_empty;
 use crate::lead::Crew;
 use crate::state::rfc3339;
@@ -24,6 +26,10 @@ pub const WAIT_TRANSCRIPT: i64 = 60;
 
 /// How long an answer waits for a busy lead (seconds).
 pub const WAIT_LEAD: i64 = 600;
+
+/// Why a prompt the user did not type is refused.
+pub const NOT_TYPED: &str =
+    "it was a message from another session or from crew, not typed by the user";
 
 /// The `nudge.sent` kind for a relay.
 pub const KIND: &str = "relay";
@@ -158,7 +164,8 @@ impl Crew<'_> {
     /// `None` when the user really typed `e` in the manager chat, else
     /// what to do: the ledger is a file, so a line written past the hook
     /// could name any session's transcript, and only the manager's own
-    /// counts, with the hook's exact text.
+    /// counts, with the hook's exact text, on a line the user typed (not
+    /// another session's message or crew's own line).
     pub(super) fn typed_by_user(&self, e: &Entry, now: i64) -> Option<Step> {
         let manager = self.state.read_manager().ok().flatten();
         if manager.is_none_or(|m| m.session_id != e.session_id) {
@@ -167,14 +174,17 @@ impl Crew<'_> {
             ));
         }
         match self.host.user_turn(&e.session_id, &e.prompt_id) {
+            // Another session's message or crew's own line: refused at
+            // once, it will never become the user's typing.
+            Some(Turn::NotTyped) => Some(Step::Refuse(NOT_TYPED.to_owned())),
             None if now - e.unix > WAIT_TRANSCRIPT => Some(Step::Refuse(
                 "the prompt never reached the manager's transcript".to_owned(),
             )),
             None => Some(Step::Wait),
-            Some(text) if crate::prompts::sha256_hex(&text) != e.sha256 => Some(Step::Refuse(
-                "the transcript's prompt differs from the hook's".to_owned(),
-            )),
-            Some(_) => None,
+            Some(Turn::Typed(text)) if crate::prompts::sha256_hex(&text) != e.sha256 => Some(
+                Step::Refuse("the transcript's prompt differs from the hook's".to_owned()),
+            ),
+            Some(Turn::Typed(_)) => None,
         }
     }
 

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use super::FakeHost;
 use crate::ports::{GhRun, Host, Presence, SandboxRun, SandboxStarted};
+use crate::relay::transcript::Turn;
 
 impl Host for FakeHost<'_> {
     fn presences(&self) -> Vec<Presence> {
@@ -20,13 +21,22 @@ impl Host for FakeHost<'_> {
             .map(|(_, text, at)| (text.clone(), *at))
     }
 
-    fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<String> {
-        self.0
-            .borrow()
+    fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<Turn> {
+        let w = self.0.borrow();
+        let typed = w
             .user_turns
             .iter()
             .find(|(s, p, _)| s == session_id && p == prompt_id)
-            .map(|(_, _, text)| text.clone())
+            .map(|(_, _, text)| Turn::Typed(text.clone()));
+        typed.or_else(|| {
+            let lines: Vec<&str> = w
+                .transcript_lines
+                .iter()
+                .filter(|(s, _)| s == session_id)
+                .map(|(_, l)| l.as_str())
+                .collect();
+            crate::relay::transcript::user_turn_in(&lines.join("\n"), prompt_id)
+        })
     }
 
     fn last_reply(&self, session_id: &str, _prompt_id: &str) -> Option<String> {

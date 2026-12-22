@@ -6,12 +6,14 @@
 //! prompt ──▶ a code-shaped word that is an open block's or prompt's code?
 //!   yes ──▶ codes (`codes.rs`): one code: the message less the code;
 //!           several: parts split at , ; and line breaks, each code its part's
-//!   no  ──▶ a `?` ──▶ chat
-//!           answer-shaped, part by part (`plain.rs`): "yes", "yes to 17",
-//!           "17 yes", "no to the merge", "yes to all of it"?
+//!   no  ──▶ no `?` and answer-shaped, part by part (`plain.rs`): "yes",
+//!           "yes to 17", "17 yes", "no to the merge", "yes to all of it"?
 //!             ──▶ each named thing is exactly one block in view, or "all"
 //!           not, but one block in view and it starts with an answer word
 //!             ──▶ the whole message answers that block
+//!           else a sentence without `?` that names its targets
+//!           (`sentences.rs`): "… My answer is yes to both."
+//!             ──▶ each block it names gets that sentence
 //!           else ──▶ chat (nothing relayed)
 //! ```
 //!
@@ -23,6 +25,7 @@
 mod codes;
 mod matching;
 mod plain;
+mod sentences;
 
 use std::ops::Range;
 
@@ -98,9 +101,10 @@ pub fn in_view(reply: &str, blocks: &[OpenBlock]) -> Vec<String> {
 }
 
 /// Whether `prompt` can only be chat, so the hook needs no block list: a
-/// `?` and no code-shaped word.
+/// `?`, no code-shaped word, and no answer word in a sentence without a
+/// `?`.
 pub fn plainly_chat(prompt: &str) -> bool {
-    prompt.contains('?') && codes_in(prompt).is_empty()
+    prompt.contains('?') && codes_in(prompt).is_empty() && !sentences::may_answer(prompt)
 }
 
 /// The distinct code-shaped words of `text`, lowercase, in order.
