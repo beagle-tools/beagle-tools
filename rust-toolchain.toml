@@ -3,5 +3,6 @@
 # with lints nobody has seen yet. Bump it in its own PR.
 [toolchain]
 channel = "1.99.1"
-components = ["rustfmt", "clippy"]
+# llvm-tools-preview: cargo-llvm-cov's report-only coverage (docs/TESTING.md).
+components = ["rustfmt", "clippy", "llvm-tools-preview"]
 profile = "minimal"

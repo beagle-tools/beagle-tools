@@ -29,3 +29,6 @@ dist-ssr
 # Playwright output
 test-results
 playwright-report
+
+# vitest coverage reports (pnpm test)
+/coverage/

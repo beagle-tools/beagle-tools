@@ -2,7 +2,7 @@
 title: Testing Overview
 tags: [guides, testing]
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-22
 ---
 
 # Testing Overview
@@ -93,6 +93,21 @@ own package.** Put the test in the crate that owns the behavior.
 
 Formatting, clippy and docs always cover the whole workspace. Frontends
 always run their full suites when their gate runs.
+
+## Coverage: reported, never a blocker
+
+The goal is 100% line coverage everywhere, but CI only **reports** it: each
+Rust, frontend and iOS job writes a per-crate / per-app / per-target table to
+its job summary, with the change vs `main` once `main` has a report. A
+coverage number never fails a job (the older Swift library floors are the
+one exception). Rust runs its tests once, under `cargo llvm-cov`; vitest
+always measures; the iPhone app counts its UI tests.
+
+Only three things may be left out, each marked in the code so it is
+countable: `main()` launchers, test mocks and helpers, and the thin layer
+that really calls tmux, launchd, GitHub, the network and the like. Rust
+marks them with `// LCOV_EXCL_LINE` or `// LCOV_EXCL_START` … `STOP`;
+TypeScript with `/* v8 ignore … */`. Details in [[TESTING]] §10.
 
 ## Running tests locally
 

@@ -24,6 +24,9 @@ concurrency:
 
 permissions:
   contents: read
+  # The report-only coverage tables read main's coverage artifacts
+  # (.github/actions/coverage-report).
+  actions: read
 
 jobs:
   changes:
@@ -60,6 +63,7 @@ jobs:
               - ".github/workflows/ci.yml"
               - ".github/workflows/_rust.yml"
               - ".github/workflows/_frontend.yml"
+              - ".github/actions/**"
               - "scripts/**"
               - "standards/**"
               - "rust-toolchain.toml"
@@ -126,6 +130,9 @@ jobs:
               - "scripts/ci/ios.sh"
               - "standards/swift/**"
               - "scripts/ci/swift-coverage.mjs"
+              - "scripts/ci/coverage.mjs"
+              - "scripts/ci/coverage-lib.mjs"
+              - ".github/actions/coverage-report/**"
 
   standards:
     name: standards (400-line rule, affiliation, shared config)
@@ -263,6 +270,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: ./scripts/ci/ios.sh utils/swift
       - run: ./scripts/ci/ios.sh ios
+      # Report-only coverage tables (docs/TESTING.md, Coverage); the library
+      # floors above are the separate, failing check.
+      - uses: ./.github/actions/coverage-report
+        if: ${{ !cancelled() }}
+        with:
+          file: target/coverage/swift-utils-swift.json
+          name: coverage-swift-utils-swift
+      - uses: ./.github/actions/coverage-report
+        if: ${{ !cancelled() }}
+        with:
+          file: target/coverage/swift-ios.json
+          name: coverage-swift-ios
 
   gate:
     name: gate

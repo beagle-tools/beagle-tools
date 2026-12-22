@@ -4,3 +4,7 @@
 
 # Agent worktrees (Claude Code)
 .claude/worktrees/
+
+# Coverage profiles a test-spawned process writes where it runs when the
+# test cleared its environment (scripts/ci/rust.sh, report only).
+*.profraw
