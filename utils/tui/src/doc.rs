@@ -68,3 +68,7 @@ pub fn push_warnings(out: &mut Vec<DocLine>, heading: Option<&str>, warnings: &[
         )));
     }
 }
+
+#[cfg(test)]
+#[path = "tests/doc.rs"]
+mod tests;

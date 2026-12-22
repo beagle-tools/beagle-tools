@@ -60,3 +60,15 @@ fn the_json_lists_the_same_github_writes() {
         "standards/tui-standards.json has extra GitHub writes"
     );
 }
+
+#[test]
+fn keys_lists_a_jobs_events_in_order() {
+    assert_eq!(
+        keys(Job::Copy),
+        [
+            KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('Y'), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE),
+        ]
+    );
+}

@@ -146,3 +146,77 @@ fn tilde_paths_that_are_not_home_are_left_alone() {
     assert_eq!(expand_tilde("~bob/x"), PathBuf::from("~bob/x"));
     assert_eq!(expand_tilde("/abs"), PathBuf::from("/abs"));
 }
+
+#[test]
+fn config_path_is_under_the_config_home() {
+    // Computes a path from the environment; touches no file.
+    let path = DIRS.config_path().unwrap();
+    assert!(path.ends_with("beagle/demo.toml"), "{}", path.display());
+}
+
+#[test]
+fn the_new_env_var_wins_and_empty_values_are_skipped() {
+    let env = |pairs: &'static [(&'static str, &'static str)]| {
+        move |var: &str| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == var)
+                .map(|(_, v)| (*v).to_owned())
+        }
+    };
+    assert_eq!(DIRS.env_root_from(env(&[])), None);
+    assert_eq!(
+        DIRS.env_root_from(env(&[("DEMO_ROOT", "/old")])),
+        Some("/old".to_owned())
+    );
+    assert_eq!(
+        DIRS.env_root_from(env(&[("BEAGLE_DEMO_ROOT", "/new"), ("DEMO_ROOT", "/old")])),
+        Some("/new".to_owned())
+    );
+    assert_eq!(
+        DIRS.env_root_from(env(&[("BEAGLE_DEMO_ROOT", ""), ("DEMO_ROOT", "/old")])),
+        Some("/old".to_owned())
+    );
+}
+
+#[test]
+fn load_config_reads_the_file_under_the_config_home() {
+    let home = tempfile::tempdir().unwrap();
+    assert_eq!(
+        DIRS.load_config_in::<DemoConfig>(None),
+        (DemoConfig::default(), None)
+    );
+    assert_eq!(
+        DIRS.load_config_in::<DemoConfig>(Some(home.path())),
+        (DemoConfig::default(), None)
+    );
+    let file = home.path().join("beagle/demo.toml");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "root = \"/r\"").unwrap();
+    let (config, warning) = DIRS.load_config_in::<DemoConfig>(Some(home.path()));
+    assert_eq!((config.root.as_deref(), warning), (Some("/r"), None));
+}
+
+#[test]
+fn an_unreadable_config_is_an_io_error_and_a_warning() {
+    let tmp = tempfile::tempdir().unwrap();
+    // A directory where the file should be cannot be read as one.
+    assert!(matches!(
+        load_toml::<DemoConfig>(tmp.path()),
+        Err(ConfigError::Io { .. })
+    ));
+    let (config, warning) = load_toml_or_default::<DemoConfig>(tmp.path());
+    assert_eq!(config, DemoConfig::default());
+    assert!(warning.unwrap().ends_with("(using defaults)"));
+}
+
+#[test]
+fn env_root_reads_the_process_environment() {
+    // Variables no shell sets: reads the environment, writes nothing.
+    let unset = AppDirs {
+        app: "beagle-tui-test-never-set",
+        legacy_env: &["BEAGLE_TUI_TEST_NEVER_SET_LEGACY"],
+        ..DIRS
+    };
+    assert_eq!(unset.env_root(), None);
+}

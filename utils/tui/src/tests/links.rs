@@ -1,4 +1,5 @@
 //! Tests for `links` (moved from rca with `extract_urls`).
+#![allow(clippy::unwrap_used)] // panicking is the correct failure mode in tests
 use super::*;
 
 #[test]
@@ -25,4 +26,16 @@ fn bare_scheme_and_empty_text_yield_nothing() {
         extract_urls("https:// is not a url; httpx://nope"),
         [] as [String; 0]
     );
+}
+
+#[test]
+fn a_spawnable_opener_succeeds() {
+    assert!(open_with("true", "https://example.com").is_ok());
+}
+
+#[test]
+fn a_missing_opener_is_an_error_naming_it() {
+    let err = open_with("definitely-not-a-real-opener", "https://example.com").unwrap_err();
+    assert_eq!(err.tool, "definitely-not-a-real-opener");
+    assert!(err.message.contains("No such file"), "{}", err.message);
 }

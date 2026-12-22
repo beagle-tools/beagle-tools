@@ -170,3 +170,14 @@ fn the_chosen_width_is_held_to_a_smaller_screen() {
     pane.stop();
     assert!(!pane.is_active());
 }
+
+#[test]
+fn the_default_width_ignores_a_chosen_width() {
+    let mut pane = third();
+    assert_eq!(pane.limits(), PaneLimits::STANDARD);
+    pane.start();
+    pane.handle_key(key(KeyCode::Right), 120);
+    assert_eq!(pane.width(120), 42);
+    assert_eq!(pane.default_width(120), 40);
+    assert_eq!(pane.default_width(60), 20, "the other pane keeps its 40");
+}

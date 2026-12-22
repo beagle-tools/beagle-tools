@@ -98,3 +98,85 @@ fn visible_is_the_viewport_slice() {
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0].spans[0].content, "line 4");
 }
+
+#[test]
+fn default_is_a_fresh_view() {
+    assert_eq!(DocView::default(), DocView::new());
+}
+
+#[test]
+fn position_round_trips_and_resets() {
+    let mut view = view_of(50, 10);
+    view.set_position((7, 3, 12));
+    assert_eq!(view.position(), (7, 3, 12));
+    assert_eq!((view.scroll, view.pan, view.cursor), (7, 3, 12));
+    view.reset_position();
+    assert_eq!(view.position(), (0, 0, 0));
+}
+
+#[test]
+fn layout_at_the_same_width_keeps_the_rows() {
+    let mut view = view_of(3, 10);
+    view.laid.push(Line::raw("marker"));
+    view.layout(40);
+    assert_eq!(view.laid.len(), 4, "no re-layout at an unchanged width");
+    view.layout(41);
+    assert_eq!(view.laid.len(), 3);
+}
+
+#[test]
+fn line_and_page_keys_move_the_cursor_both_ways() {
+    let mut view = view_of(50, 10);
+    assert!(view.nav_key(KeyCode::PageDown, false));
+    assert_eq!(view.cursor, 8);
+    assert!(view.nav_key(KeyCode::Char('J'), false));
+    assert_eq!(view.cursor, 9);
+    assert!(view.nav_key(KeyCode::Char('K'), false));
+    assert_eq!(view.cursor, 8);
+    assert!(view.nav_key(KeyCode::Char('u'), true));
+    assert_eq!(view.cursor, 3);
+    assert!(view.nav_key(KeyCode::End, false));
+    assert!(view.nav_key(KeyCode::PageUp, false));
+    assert_eq!(view.cursor, 41);
+    assert!(view.nav_key(KeyCode::Char('g'), false));
+    assert_eq!(view.cursor, 0);
+    assert!(view.nav_key(KeyCode::Char('G'), false));
+    assert!(view.nav_key(KeyCode::Home, false));
+    assert_eq!(view.cursor, 0);
+}
+
+#[test]
+fn yank_copies_the_selection_and_reports_the_row_count() {
+    let mut view = view_of(5, 10);
+    let mut copied = String::new();
+    let status = view.yank_with(&mut |text| {
+        copied = text.to_owned();
+        Ok("pbcopy")
+    });
+    assert_eq!(
+        (status.as_str(), copied.as_str()),
+        ("copied 1 line", "line 0")
+    );
+
+    view.toggle_visual();
+    view.move_cursor(2);
+    let status = view.yank_with(&mut |text| {
+        copied = text.to_owned();
+        Ok("osc 52")
+    });
+    assert_eq!(status, "copied 3 lines");
+    assert_eq!(copied, "line 0\nline 1\nline 2");
+    assert_eq!(view.anchor, None, "a yank ends the selection");
+}
+
+#[test]
+fn a_failed_yank_shows_the_clipboard_error() {
+    let mut view = view_of(2, 10);
+    let status = view.yank_with(&mut |_| {
+        Err(ToolError {
+            tool: "clipboard",
+            message: "no clipboard".to_owned(),
+        })
+    });
+    assert!(status.contains("no clipboard"), "{status}");
+}

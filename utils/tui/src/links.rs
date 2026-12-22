@@ -33,6 +33,13 @@ pub fn extract_urls(text: &str) -> Vec<String> {
     urls
 }
 
+/// The platform's opener: `open` on macOS, `xdg-open` elsewhere.
+const OPENER: &str = if cfg!(target_os = "macos") {
+    "open"
+} else {
+    "xdg-open"
+};
+
 /// Opens `url` (or a file path) with `open` (macOS) or `xdg-open`.
 /// Fire-and-forget; the child is detached from our stdio so it can never
 /// corrupt the terminal.
@@ -40,16 +47,22 @@ pub fn extract_urls(text: &str) -> Vec<String> {
 /// # Errors
 /// [`ToolError`] when the opener can't be spawned.
 pub fn open_url(url: &str) -> Result<(), ToolError> {
-    let opener = if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
+    open_with(OPENER, url)
+}
+
+/// [`open_url`] with an explicit `opener` command.
+///
+/// # Errors
+/// [`ToolError`] naming `opener` when it can't be spawned.
+pub fn open_with(opener: &'static str, url: &str) -> Result<(), ToolError> {
     // Detached but reaped (and killed if it hangs past 10 s).
-    spawn_bounded(Command::new(opener).arg(url), Duration::from_secs(10)).map_err(|e| ToolError {
-        tool: opener,
-        message: e.to_string(),
-    })
+    match spawn_bounded(Command::new(opener).arg(url), Duration::from_secs(10)) {
+        Ok(()) => Ok(()),
+        Err(e) => Err(ToolError {
+            tool: opener,
+            message: e.to_string(),
+        }),
+    }
 }
 
 #[cfg(test)]

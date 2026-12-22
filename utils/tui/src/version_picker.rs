@@ -2,11 +2,12 @@
 //! list of versions; enter returns the chosen one.
 
 use beagle_utils::update::{Channel, Version};
-use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::backend::Backend;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, List, ListItem, ListState};
-use ratatui::DefaultTerminal;
+use ratatui::{Frame, Terminal};
 
 /// Runs the picker over `versions` (newest first): j/k or arrows move,
 /// enter returns the chosen version, q/esc/ctrl-c returns `None`. Sets up
@@ -23,18 +24,22 @@ pub fn pick_version(
     if versions.is_empty() {
         return Ok(None);
     }
-    let mut terminal = ratatui::init();
-    let picked = run(&mut terminal, name, channel, versions, current);
+    let mut term = ratatui::init();
+    let picked = run(&mut term, name, channel, versions, current, event::read);
     ratatui::restore();
     picked
 }
 
-fn run(
-    terminal: &mut DefaultTerminal,
+/// The picker loop over any backend and event source (the terminal and
+/// `event::read` in [`pick_version`]; a test backend and canned keys in
+/// tests). `versions` must not be empty.
+fn run<B: Backend>(
+    terminal: &mut Terminal<B>,
     name: &str,
     channel: &Channel,
     versions: &[Version],
     current: Version,
+    mut next_event: impl FnMut() -> std::io::Result<Event>,
 ) -> std::io::Result<Option<Version>> {
     let title = format!(" {name} versions — enter install · j/k move · q cancel ");
     let items: Vec<ListItem<'static>> = versions
@@ -42,43 +47,67 @@ fn run(
         .enumerate()
         .map(|(i, v)| ListItem::new(release_line(&channel.tag(*v), *v == current, i == 0)))
         .collect();
+    let last = versions.len() - 1;
     let mut selected = 0usize;
     loop {
-        terminal.draw(|frame| {
-            let block = Block::default()
-                .title(title.as_str())
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(Color::Yellow));
-            let list = List::new(items.clone()).block(block).highlight_style(
-                Style::default()
-                    .bg(Color::Rgb(40, 44, 60))
-                    .add_modifier(Modifier::BOLD),
-            );
-            let mut state = ListState::default();
-            state.select(Some(selected));
-            frame.render_stateful_widget(list, frame.area(), &mut state);
-        })?;
-        let Event::Key(key) = event::read()? else {
+        terminal.draw(|frame| draw(frame, &title, &items, selected))?;
+        let Event::Key(key) = next_event()? else {
             continue;
         };
         if key.kind != KeyEventKind::Press {
             continue;
         }
-        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
-            return Ok(None);
-        }
-        let last = versions.len() - 1;
-        match key.code {
-            KeyCode::Char('j') | KeyCode::Down => selected = (selected + 1).min(last),
-            KeyCode::Char('k') | KeyCode::Up => selected = selected.saturating_sub(1),
-            KeyCode::Char('g') | KeyCode::Home => selected = 0,
-            KeyCode::Char('G') | KeyCode::End => selected = last,
-            KeyCode::Enter => return Ok(versions.get(selected).copied()),
-            KeyCode::Char('q') | KeyCode::Esc => return Ok(None),
-            _ => {}
+        match step(key, selected, last) {
+            Step::Move(to) => selected = to,
+            Step::Pick => return Ok(versions.get(selected).copied()),
+            Step::Cancel => return Ok(None),
         }
     }
+}
+
+/// What one key press does to the picker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// Select this row (unchanged for keys the picker ignores).
+    Move(usize),
+    /// Install the selected version.
+    Pick,
+    /// Leave without choosing.
+    Cancel,
+}
+
+/// The picker's keys: j/k/arrows move, g/G/Home/End jump to the ends,
+/// enter picks, q/esc/ctrl-c cancel; anything else stays put.
+fn step(key: KeyEvent, selected: usize, last: usize) -> Step {
+    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+        return Step::Cancel;
+    }
+    match key.code {
+        KeyCode::Char('j') | KeyCode::Down => Step::Move((selected + 1).min(last)),
+        KeyCode::Char('k') | KeyCode::Up => Step::Move(selected.saturating_sub(1)),
+        KeyCode::Char('g') | KeyCode::Home => Step::Move(0),
+        KeyCode::Char('G') | KeyCode::End => Step::Move(last),
+        KeyCode::Enter => Step::Pick,
+        KeyCode::Char('q') | KeyCode::Esc => Step::Cancel,
+        _ => Step::Move(selected),
+    }
+}
+
+/// One frame: the rounded, titled list with `selected` highlighted.
+fn draw(frame: &mut Frame<'_>, title: &str, items: &[ListItem<'static>], selected: usize) {
+    let block = Block::default()
+        .title(title)
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(Color::Yellow));
+    let list = List::new(items.to_vec()).block(block).highlight_style(
+        Style::default()
+            .bg(Color::Rgb(40, 44, 60))
+            .add_modifier(Modifier::BOLD),
+    );
+    let mut state = ListState::default();
+    state.select(Some(selected));
+    frame.render_stateful_widget(list, frame.area(), &mut state);
 }
 
 /// One picker row: the tag plus `latest` / `current` markers.
@@ -118,38 +147,5 @@ pub fn plain_listing(channel: &Channel, versions: &[Version], current: Version) 
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)] // panicking is the correct failure mode in tests
-mod tests {
-    use super::*;
-
-    const CHANNEL: Channel = Channel {
-        repo: "acme/widgets",
-        tag_prefix: "widgets-v",
-        asset_prefix: "widgets",
-        binary: "widgets",
-        companions: &[],
-    };
-
-    #[test]
-    fn plain_listing_marks_latest_and_current() {
-        let versions: Vec<Version> = ["0.3.0", "0.2.0", "0.1.0"]
-            .iter()
-            .map(|s| s.parse().expect("version"))
-            .collect();
-        let current = "0.2.0".parse().expect("version");
-        assert_eq!(
-            plain_listing(&CHANNEL, &versions, current),
-            "widgets-v0.3.0  latest\nwidgets-v0.2.0  current\nwidgets-v0.1.0\n"
-        );
-    }
-
-    #[test]
-    fn rows_carry_both_markers_for_a_current_latest() {
-        let line = release_line("widgets-v1.0.0", true, true);
-        let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert!(
-            text.contains("latest") && text.contains("current"),
-            "{text}"
-        );
-    }
-}
+#[path = "tests/version_picker.rs"]
+mod tests;

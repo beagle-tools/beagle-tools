@@ -73,3 +73,20 @@ fn numbered_lists_get_a_hanging_indent() {
     let out: Vec<String> = layout(&lines, 14).iter().map(text).collect();
     assert_eq!(out, ["2. alpha beta", "   gamma delta"]);
 }
+
+#[test]
+fn an_empty_preformatted_line_copies_as_nothing() {
+    assert_eq!(plain_text(&DocLine::pre(Line::default())), "");
+}
+
+#[test]
+fn a_wrapped_row_keeps_each_style_run() {
+    let red = Style::default().fg(Color::Red);
+    let line = Line::from(vec![Span::styled("aaa ", red), Span::raw("bbb ccc ddd")]);
+    let out = layout(&[DocLine::prose(line)], 8);
+    assert_eq!(out[0].spans.len(), 2);
+    assert_eq!(out[0].spans[0].content, "aaa ");
+    assert_eq!(out[0].spans[0].style, red);
+    assert_eq!(out[0].spans[1].content, "bbb");
+    assert_eq!(out[0].spans[1].style, Style::default());
+}
