@@ -21,8 +21,12 @@ use crate::CoreError;
 /// Falls back to the bare name when tmux is nowhere on the augmented PATH,
 /// so the spawn error names the program instead of an empty path.
 pub fn command() -> Command {
-    let program = beagle_utils::process::which("tmux").unwrap_or_else(|| PathBuf::from("tmux"));
-    beagle_utils::process::command(program)
+    beagle_utils::process::command(program(beagle_utils::process::which("tmux")))
+}
+
+/// The tmux binary found on the augmented PATH, else the bare name.
+fn program(found: Option<PathBuf>) -> PathBuf {
+    found.unwrap_or(PathBuf::from("tmux"))
 }
 
 /// The `-t` target that matches the session named exactly `name` — never a
@@ -45,9 +49,7 @@ pub fn output(cmd: &mut Command) -> io::Result<Output> {
 
 /// Whether a session with exactly this name exists.
 pub fn has_session(name: &str) -> Result<bool, CoreError> {
-    let output = output(command().args(["has-session", "-t", &exact_target(name)]))
-        .map_err(|e| CoreError::io("tmux", e))?;
-    Ok(output.status.success())
+    has_session_with(&command, name)
 }
 
 /// Kill the session named exactly `name`.
@@ -55,15 +57,31 @@ pub fn has_session(name: &str) -> Result<bool, CoreError> {
 /// A session that is already gone is not an error — the run ended either
 /// way. Fails only when tmux cannot be spawned or the session survives.
 pub fn kill_session(name: &str) -> Result<(), CoreError> {
-    let output = output(command().args(["kill-session", "-t", &exact_target(name)]))
-        .map_err(|e| CoreError::io("tmux", e))?;
-    if !output.status.success() && has_session(name)? {
+    kill_session_with(&command, name)
+}
+
+/// [`has_session`] with the tmux command made by `tmux`.
+fn has_session_with(tmux: &dyn Fn() -> Command, name: &str) -> Result<bool, CoreError> {
+    let output =
+        output(tmux().args(["has-session", "-t", &exact_target(name)])).map_err(spawn_error)?;
+    Ok(output.status.success())
+}
+
+/// [`kill_session`] with the tmux command made by `tmux`.
+fn kill_session_with(tmux: &dyn Fn() -> Command, name: &str) -> Result<(), CoreError> {
+    let output =
+        output(tmux().args(["kill-session", "-t", &exact_target(name)])).map_err(spawn_error)?;
+    if !output.status.success() && has_session_with(tmux, name)? {
         return Err(CoreError::Other(format!(
             "tmux kill-session failed: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }
     Ok(())
+}
+
+fn spawn_error(e: io::Error) -> CoreError {
+    CoreError::io("tmux", e)
 }
 
 #[cfg(test)]

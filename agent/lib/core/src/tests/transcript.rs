@@ -181,3 +181,116 @@ fn plain_text_formats_multiline_bodies() {
     assert!(text.contains("state"));
     assert!(text.contains("running"));
 }
+
+fn one(kind: &str, payload: &str) -> (String, String) {
+    let out = prettify(&event(kind, payload));
+    assert_eq!(out.len(), 1);
+    (out[0].tag.clone(), out[0].body.clone())
+}
+
+fn pair(tag: &str, body: &str) -> (String, String) {
+    (tag.to_owned(), body.to_owned())
+}
+
+#[test]
+fn events_without_a_known_shape_still_show_something() {
+    let bare = Event {
+        payload: None,
+        ..event("note", "")
+    };
+    assert_eq!(prettify(&bare)[0].tag, "note");
+    assert_eq!(prettify(&bare)[0].body, "");
+    assert_eq!(
+        one("user", r#"{"clipped":true}"#),
+        pair("clipped", "event too large to store")
+    );
+    assert_eq!(one("custom", r#"{"a":1}"#), pair("custom", r#"{"a":1}"#));
+    // A message with no content blocks is shown as its JSON.
+    assert_eq!(
+        one("assistant", r#"{"message":{}}"#),
+        pair("assistant", r#"{"message":{}}"#)
+    );
+}
+
+#[test]
+fn system_events_show_the_model_failed_hooks_and_other_subtypes() {
+    let init = r#"{"subtype":"init","cwd":"/w","model":"opus","tools":[]}"#;
+    assert_eq!(one("system", init), pair("init", "cwd /w · opus · 0 tools"));
+    let hook = r#"{"subtype":"hook_response","exit_code":2,"hook_name":"lint","stderr":"bad"}"#;
+    assert_eq!(one("system", hook), pair("hook", "lint exit 2 bad"));
+    let unnamed = r#"{"subtype":"hook_response","exit_code":1}"#;
+    assert_eq!(one("system", unnamed), pair("hook", "hook exit 1 "));
+    assert_eq!(
+        one("system", r#"{"subtype":"compact_boundary"}"#),
+        pair("system", "compact_boundary")
+    );
+}
+
+#[test]
+fn message_blocks_cover_thinking_inputs_and_result_shapes() {
+    let msg = r#"{"message":{"content":[
+        {"type":"thinking","thinking":"hmm"},
+        {"type":"image"},
+        {"type":"tool_use"},
+        {"type":"tool_use","name":"Read","input":{"file_path":"/a.rs"}},
+        {"type":"tool_use","name":"Odd","input":{"n":1}},
+        {"type":"tool_result","content":"plain"},
+        {"type":"tool_result","content":7}
+    ]}}"#;
+    let out: Vec<(String, String)> = prettify(&event("assistant", msg))
+        .into_iter()
+        .map(|e| (e.tag, e.body))
+        .collect();
+    assert_eq!(
+        out,
+        [
+            pair("thinking", "hmm"),
+            pair("tool_use", "? "),
+            pair("tool_use", "Read /a.rs"),
+            pair("tool_use", r#"Odd {"n":1}"#),
+            pair("tool_result", "plain"),
+            pair("tool_result", ""),
+        ]
+    );
+}
+
+#[test]
+fn plain_text_indents_a_multi_line_body_under_its_tag() {
+    let result = r#"{"subtype":"success","result":"line one\nline two"}"#;
+    let text = plain_text(&[event("result", result)]);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 4);
+    assert!(lines[0].ends_with(" result"));
+    assert_eq!(lines[1..], ["    success", "    line one", "    line two"]);
+}
+
+#[test]
+fn codex_items_without_a_known_type_show_their_json() {
+    let no_item = r#"{"type":"item.completed"}"#;
+    assert_eq!(
+        one("item.completed", no_item),
+        pair("item", r#"{"type":"item.completed"}"#)
+    );
+    let thought = r#"{"item":{"type":"reasoning","text":"plan it"}}"#;
+    assert_eq!(one("item.completed", thought), pair("thinking", "plan it"));
+    let blank = r#"{"item":{"type":"reasoning","text":""}}"#;
+    assert_eq!(
+        prettify(&event("item.completed", blank)),
+        [] as [PrettyEvent; 0]
+    );
+    let quiet = r#"{"item":{"type":"command_execution","command":"true","exit_code":0}}"#;
+    assert_eq!(
+        prettify(&event("item.completed", quiet)).len(),
+        1,
+        "a silent, successful command has no result line"
+    );
+    // One key besides `type`, so the JSON reads the same whatever order
+    // serde_json keeps keys in.
+    let todo = r#"{"item":{"type":"todo_list"}}"#;
+    assert_eq!(
+        one("item.completed", todo),
+        pair("todo_list", r#"{"type":"todo_list"}"#)
+    );
+    let untyped = r#"{"item":{"x":1}}"#;
+    assert_eq!(one("item.completed", untyped), pair("item", r#"{"x":1}"#));
+}

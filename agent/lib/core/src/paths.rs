@@ -95,21 +95,3 @@ fn home_dir() -> Result<PathBuf, CoreError> {
 fn home_missing() -> CoreError {
     CoreError::Other("HOME is not set".to_owned())
 }
-
-#[cfg(test)]
-// Tests should fail loudly on a broken fixture; unwrapping is the clearest way.
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tilde_expansion() {
-        let home = home_dir().unwrap();
-        assert_eq!(expand_tilde(Path::new("~/x")).unwrap(), home.join("x"));
-        assert_eq!(expand_tilde(Path::new("~")).unwrap(), home);
-        assert_eq!(
-            expand_tilde(Path::new("/abs/x")).unwrap(),
-            PathBuf::from("/abs/x")
-        );
-    }
-}

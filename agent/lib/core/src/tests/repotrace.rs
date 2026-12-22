@@ -130,3 +130,43 @@ fn no_protected_orgs_guards_every_repo() {
     assert!(is_protected_main("ACME/widgets", Some("master"), &acme()));
     assert!(!is_protected_main("acme/widgets", Some("abc-1"), &acme()));
 }
+
+fn event(payload: Option<&str>) -> Event {
+    Event {
+        id: 1,
+        run_id: "r".to_owned(),
+        ts: chrono::Utc::now(),
+        kind: "assistant".to_owned(),
+        payload: payload.map(str::to_owned),
+    }
+}
+
+#[test]
+fn only_bash_tool_calls_with_a_command_are_collected() {
+    let events = [
+        event(None),
+        event(Some("not json")),
+        event(Some(r#"{"type":"system"}"#)),
+        event(Some(
+            r#"{"message":{"content":[
+                {"type":"text","text":"git push"},
+                {"type":"tool_use","name":"Read","input":{"file_path":"/a"}},
+                {"type":"tool_use","name":"Bash","input":{}},
+                {"type":"tool_use","name":"Bash","input":{"command":"git push"}}
+            ]}}"#,
+        )),
+    ];
+    assert_eq!(bash_commands(&events), ["git push"]);
+}
+
+#[test]
+fn other_programs_and_a_dangling_dash_c_are_not_misread() {
+    assert_eq!(verbs("make deploy; ls -la"), Vec::new());
+    // `-C` with nothing after it: the workdir, and no verb to record.
+    assert_eq!(verbs("git -C"), Vec::new());
+    // Other global flags are skipped on the way to the verb.
+    assert_eq!(
+        verbs("git --no-pager push"),
+        [(Target::Local("/work".into()), "push".to_owned())]
+    );
+}

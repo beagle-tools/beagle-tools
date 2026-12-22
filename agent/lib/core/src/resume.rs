@@ -256,4 +256,74 @@ mod tests {
         assert_eq!(again.params.as_deref(), Some(r#"{"w":"12"}"#));
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    #[test]
+    fn a_missing_run_or_job_is_refused_by_name() {
+        let (dir, mut store) = setup("missing");
+        let data = dir.join("data");
+        let err = resume_run(&store, "ghost", &data).unwrap_err();
+        assert_eq!(err.to_string(), "run ghost not found");
+        let (_, step) = chain(&store, &data, RunState::Failed);
+        store.reconcile_agents(&[spec("gate")]).unwrap();
+        let err = resume_run(&store, &step.id, &data).unwrap_err();
+        assert_eq!(err.to_string(), "job p/step no longer exists");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_step_whose_parent_run_is_gone_starts_over() {
+        let (dir, store) = setup("orphan");
+        let step = store
+            .create_pending_run("p", "step", Trigger::Manual, Some("gone-1"), None, None)
+            .unwrap();
+        store.finish_run(&step.id, RunState::Failed, None).unwrap();
+        let err = resume_run(&store, &step.id, &dir.join("data")).unwrap_err();
+        assert!(err
+            .to_string()
+            .starts_with("run gone-1 earlier in the chain is gone"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_deep_step_needs_its_parent_and_the_chain_root() {
+        let (dir, store) = setup("deep");
+        let data = dir.join("data");
+        let root = store
+            .create_pending_run("p", "gate", Trigger::Cron, None, None, None)
+            .unwrap();
+        let (_, step) = chain(&store, &data, RunState::Failed);
+        // Hang the chain's gate under `root`, whose handover is missing.
+        store
+            .conn
+            .execute(
+                "UPDATE runs SET parent_run_id = ?1 WHERE id = ?2",
+                rusqlite::params![root.id, step.parent_run_id],
+            )
+            .unwrap();
+        let err = resume_run(&store, &step.id, &data).unwrap_err();
+        assert!(err
+            .to_string()
+            .contains(&format!("the handover from {} is gone", root.id)));
+        std::fs::create_dir_all(data.join(&root.id)).unwrap();
+        assert_eq!(resume_run(&store, &step.id, &data).unwrap().agent, "step");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_refused_write_is_an_error() {
+        for table in ["runs", "events"] {
+            let (dir, store) = setup(&format!("refused-{table}"));
+            let data = dir.join("data");
+            let (_, step) = chain(&store, &data, RunState::Failed);
+            store
+                .conn
+                .execute_batch(&format!(
+                    "CREATE TRIGGER no BEFORE INSERT ON {table} BEGIN SELECT RAISE(FAIL, 'refused'); END;"
+                ))
+                .unwrap();
+            let err = resume_run(&store, &step.id, &data).unwrap_err();
+            assert!(err.to_string().contains("refused"));
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
 }

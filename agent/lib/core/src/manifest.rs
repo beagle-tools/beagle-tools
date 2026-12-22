@@ -123,9 +123,10 @@ pub fn load_root(root: &Path) -> Result<LoadOutcome, CoreError> {
 }
 
 fn load_project_dir(dir: &Path, out: &mut LoadOutcome) {
-    let Some(project_name) = dir.file_name().and_then(|n| n.to_str()).map(str::to_owned) else {
-        return;
-    };
+    // A name that is not UTF-8 fails the slug check below and is reported.
+    let project_name = dir
+        .file_name()
+        .map_or(String::new(), |n| n.to_string_lossy().into_owned());
     if let Err(message) = validate_slug(&project_name) {
         out.issues.push(ManifestIssue {
             path: dir.to_path_buf(),
@@ -362,3 +363,8 @@ use crate::manifest_util::{
 #[allow(clippy::unwrap_used)]
 #[path = "tests/manifest.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "tests/manifest_errors.rs"]
+mod error_tests;

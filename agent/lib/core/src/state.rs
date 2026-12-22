@@ -35,9 +35,9 @@ impl Store {
     ///
     /// Enables WAL and a 5s busy timeout so readers never block the daemon.
     pub fn open(path: &Path) -> Result<Self, CoreError> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| CoreError::io(parent, e))?;
-        }
+        // `create_dir_all("")` is a no-op, so a bare file name needs no case.
+        let parent = path.parent().unwrap_or(Path::new(""));
+        std::fs::create_dir_all(parent).map_err(|e| CoreError::io(parent, e))?;
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "busy_timeout", "5000")?;
@@ -372,3 +372,7 @@ impl Store {
 #[allow(clippy::unwrap_used)]
 #[path = "tests/state.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/store_errors.rs"]
+mod store_errors;
