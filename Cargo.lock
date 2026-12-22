@@ -231,6 +231,7 @@ dependencies = [
  "beagle",
  "beagle-agentd",
  "beagle-crew",
+ "beagle-digest",
  "beagle-recap",
  "beagle-sandbox",
  "beagle-scout",
@@ -263,6 +264,23 @@ dependencies = [
  "toml",
  "toml_edit",
  "uuid",
+]
+
+[[package]]
+name = "beagle-digest"
+version = "0.1.0"
+dependencies = [
+ "beagle-tui",
+ "beagle-utils",
+ "crossterm",
+ "notify",
+ "ratatui",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "toml",
 ]
 
 [[package]]

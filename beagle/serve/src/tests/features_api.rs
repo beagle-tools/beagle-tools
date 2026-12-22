@@ -68,7 +68,7 @@ fn get_lists_every_tool_as_the_file_says() {
     assert_eq!(rca["on"], false);
     assert_eq!(rca["name"], "RCA");
     assert_eq!(rca["uses"], json!(["agent"]));
-    let scout = &r.body["features"][6];
+    let scout = &r.body["features"][7];
     assert_eq!(
         (&scout["id"], &scout["needed_by"]),
         (&json!("scout"), &json!(["crew"]))

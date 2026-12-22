@@ -24,7 +24,7 @@ const DOC_NAMES = new Set(["README.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md"
 const FRONTENDS = ["tandem/desktop/", "rca/desktop/", "rca/web/", "agent/desktop/"];
 
 /** Markdown compiled into a binary with include_str!: code, not docs. */
-const EMBEDDED = ["skills/", "scout/tui/skills/", "recap/tui/docs/", "standup/tui/docs/"];
+const EMBEDDED = ["skills/", "scout/tui/skills/", "recap/tui/docs/", "standup/tui/docs/", "digest/tui/docs/"];
 
 /** Whether one changed path is prose docs. */
 export function isDoc(path) {
