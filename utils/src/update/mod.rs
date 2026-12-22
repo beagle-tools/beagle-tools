@@ -106,10 +106,24 @@ impl Channel {
     /// [`Error::Tool`] if `curl` is missing or the request fails,
     /// [`Error::ParseReleases`] if the response is not the expected JSON.
     pub fn fetch_releases(&self) -> Result<Vec<Version>> {
-        let url = format!(
+        self.fetch_releases_from(&self.releases_api_url())
+    }
+
+    /// The GitHub API listing of the newest 100 releases of the repository.
+    #[must_use]
+    pub fn releases_api_url(&self) -> String {
+        format!(
             "https://api.github.com/repos/{}/releases?per_page=100",
             self.repo
-        );
+        )
+    }
+
+    /// [`Self::fetch_releases`] from `url` (any URL curl reads, so tests
+    /// use `file://`).
+    ///
+    /// # Errors
+    /// As [`Self::fetch_releases`].
+    pub fn fetch_releases_from(&self, url: &str) -> Result<Vec<Version>> {
         let json = curl_stdout(
             &[
                 "-fsSL",
@@ -117,7 +131,7 @@ impl Channel {
                 "Accept: application/vnd.github+json",
                 "-H",
                 "User-Agent: beagle",
-                &url,
+                url,
             ],
             install::LISTING_MAX_SECS,
         )?;
@@ -159,11 +173,24 @@ impl Channel {
     /// [`Error::UnsupportedTarget`] on platforms without prebuilt binaries,
     /// else as for [`install`].
     pub fn update_to(&self, version: Version, exe: &Path) -> Result<()> {
-        let target = release_target().ok_or(Error::UnsupportedTarget)?;
+        self.update_from(release_target(), exe, &|asset| {
+            self.asset_url(version, asset)
+        })
+    }
+
+    /// [`Self::update_to`] for `target`, downloading each asset from
+    /// `url(asset)` (tests serve them from `file://`).
+    fn update_from(
+        &self,
+        target: Option<&str>,
+        exe: &Path,
+        url: &dyn Fn(&str) -> String,
+    ) -> Result<()> {
+        let target = target.ok_or(Error::UnsupportedTarget)?;
         let asset = self.asset_name(target);
         install(
-            &self.asset_url(version, &asset),
-            &self.asset_url(version, &format!("{asset}.sha256")),
+            &url(&asset),
+            &url(&format!("{asset}.sha256")),
             exe,
             self.binary,
             self.companions,
@@ -230,14 +257,18 @@ impl FromStr for Version {
 /// its assets. `None` on platforms the release workflow does not build for.
 #[must_use]
 pub fn release_target() -> Option<&'static str> {
-    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        Some("aarch64-apple-darwin")
-    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-        Some("x86_64-apple-darwin")
-    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        Some("x86_64-unknown-linux-musl")
-    } else {
-        None
+    release_target_for(std::env::consts::OS, std::env::consts::ARCH)
+}
+
+/// [`release_target`] for an `os` and `arch` as [`std::env::consts`] names
+/// them.
+#[must_use]
+pub fn release_target_for(os: &str, arch: &str) -> Option<&'static str> {
+    match (os, arch) {
+        ("macos", "aarch64") => Some("aarch64-apple-darwin"),
+        ("macos", "x86_64") => Some("x86_64-apple-darwin"),
+        ("linux", "x86_64") => Some("x86_64-unknown-linux-musl"),
+        _ => None,
     }
 }
 

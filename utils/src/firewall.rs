@@ -24,10 +24,7 @@
 //! [`problems`] is pure; [`gather`] runs the (read-only, rootless) probes.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
-
-use crate::process;
 
 /// The macOS firewall's command-line tool.
 const SOCKETFILTERFW: &str = "/usr/libexec/ApplicationFirewall/socketfilterfw";
@@ -148,12 +145,15 @@ pub fn gather(binary: &Path) -> Vec<Problem> {
     if !cfg!(target_os = "macos") {
         return Vec::new();
     }
-    let run = |arg: &str| {
-        let out =
-            process::output_with_timeout(Command::new(SOCKETFILTERFW).arg(arg), PROBE_TIMEOUT)
-                .ok()?;
-        Some(String::from_utf8_lossy(&out.stdout).into_owned())
-    };
+    probe(
+        &|arg| crate::exposure::probe_stdout(SOCKETFILTERFW, &[arg], PROBE_TIMEOUT),
+        binary,
+    )
+}
+
+/// [`problems`] for `binary` (resolved through symlinks), asking
+/// `socketfilterfw` through `run` (its stdout for one argument).
+fn probe(run: &dyn Fn(&str) -> Option<String>, binary: &Path) -> Vec<Problem> {
     let binary = std::fs::canonicalize(binary).unwrap_or_else(|_| binary.to_path_buf());
     problems(
         run("--getglobalstate").as_deref(),

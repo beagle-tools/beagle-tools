@@ -175,17 +175,14 @@ impl Switches {
                 problem: self.problems.first().cloned().unwrap_or_default(),
             });
         }
-        let text = self.render().map_err(|e| SaveError::Io {
-            path: path.to_path_buf(),
-            source: io::Error::other(e),
-        })?;
         let io_err = |source| SaveError::Io {
             path: path.to_path_buf(),
             source,
         };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(io_err)?;
-        }
+        let text = self.render().map_err(|e| io_err(io::Error::other(e)))?;
+        path.parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .map_err(io_err)?;
         crate::fs::write_atomic(path, text.as_bytes()).map_err(io_err)
     }
 }
@@ -273,3 +270,7 @@ fn read_capped(path: &Path) -> io::Result<Option<String>> {
         Err(e) => Err(e),
     }
 }
+
+#[cfg(test)]
+#[path = "file_tests.rs"]
+mod tests;

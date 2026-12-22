@@ -209,3 +209,35 @@ esac"#,
         assert!(matches!(err, Error::Unexpected(_)), "{err:?}");
     }
 }
+
+#[test]
+fn every_error_reads_as_a_sentence() {
+    let launch = Error::Launch(io::Error::from(io::ErrorKind::PermissionDenied));
+    assert!(
+        launch.to_string().starts_with("can't run `gh`: "),
+        "{launch}"
+    );
+    let unexpected = Error::Unexpected("{}".into());
+    assert_eq!(unexpected.to_string(), "unexpected output from gh: {}");
+    assert_eq!(Error::Failed("HTTP 404".into()).to_string(), "HTTP 404");
+}
+
+#[cfg(unix)]
+#[test]
+fn gh_is_available_only_when_installed_and_answering() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let script = |name: &str, body: &str| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    let timeout = Duration::from_secs(30);
+    assert!(available_at(
+        Some(&script("gh", "echo 'gh version 2.0.0'")),
+        timeout
+    ));
+    assert!(!available_at(Some(&script("broken-gh", "exit 1")), timeout));
+    assert!(!available_at(None, timeout));
+}

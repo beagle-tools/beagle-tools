@@ -146,19 +146,7 @@ pub(super) fn curl_stdout(args: &[&str], max_secs: u64) -> Result<String> {
     cmd.args(["--connect-timeout", &connect, "--max-time", &max])
         .args(args);
     let bound = Duration::from_secs(max_secs + 15);
-    let output = output_with_timeout(&mut cmd, bound).map_err(|e| {
-        let message = if e.kind() == std::io::ErrorKind::NotFound {
-            "curl not found on PATH; install curl to update".to_owned()
-        } else if e.kind() == std::io::ErrorKind::TimedOut {
-            format!("{e} — is GitHub reachable?")
-        } else {
-            e.to_string()
-        };
-        Error::Tool {
-            tool: "curl",
-            message,
-        }
-    })?;
+    let output = output_with_timeout(&mut cmd, bound).map_err(|e| curl_error(&e))?;
     if !output.status.success() {
         return Err(Error::Tool {
             tool: "curl",
@@ -166,6 +154,21 @@ pub(super) fn curl_stdout(args: &[&str], max_secs: u64) -> Result<String> {
         });
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// What a curl that could not run (or overran its bound) says.
+fn curl_error(e: &std::io::Error) -> Error {
+    let message = if e.kind() == std::io::ErrorKind::NotFound {
+        "curl not found on PATH; install curl to update".to_owned()
+    } else if e.kind() == std::io::ErrorKind::TimedOut {
+        format!("{e} — is GitHub reachable?")
+    } else {
+        e.to_string()
+    };
+    Error::Tool {
+        tool: "curl",
+        message,
+    }
 }
 
 /// Runs a local tool (`tar`, `shasum`) bounded by [`LOCAL_TOOL_TIMEOUT`].
@@ -207,12 +210,16 @@ fn parse_sha(line: &str) -> Option<String> {
 /// Computes a file's sha256 via `shasum -a 256` (macOS) or `sha256sum`
 /// (Linux), whichever exists.
 fn sha256_of(path: &Path) -> Result<String> {
+    sha256_with(path, &[("shasum", &["-a", "256"]), ("sha256sum", &[])])
+}
+
+/// [`sha256_of`] with the first of `tools` (program, arguments before the
+/// path) that exists.
+fn sha256_with(path: &Path, tools: &[(&str, &[&str])]) -> Result<String> {
     let path_str = path.to_string_lossy();
-    let attempts: [(&str, Vec<&str>); 2] = [
-        ("shasum", vec!["-a", "256", &path_str]),
-        ("sha256sum", vec![&path_str]),
-    ];
-    for (tool, args) in attempts {
+    for (tool, before) in tools {
+        let mut args = before.to_vec();
+        args.push(&path_str);
         match local_tool(tool, &args) {
             Ok(output) if output.status.success() => {
                 let stdout = String::from_utf8_lossy(&output.stdout);

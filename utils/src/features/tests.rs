@@ -230,3 +230,21 @@ fn the_off_message_names_both_ways_back() {
     assert!(m.contains("`beagle features on rca`"));
     assert!(m.contains("Settings → Features"));
 }
+
+#[test]
+fn a_registry_entry_is_an_optional_tool() {
+    let f = feature("demo", "Demo", "A demo tool", &["scout"], &["agent"]);
+    assert_eq!(
+        (f.id, f.name, f.summary, f.core),
+        ("demo", "Demo", "A demo tool", false)
+    );
+    assert_eq!((f.needs, f.uses), (&["scout"][..], &["agent"][..]));
+}
+
+#[test]
+fn an_unknown_tool_refusal_points_to_the_list() {
+    assert_eq!(
+        Refusal::Unknown("nope".into()).to_string(),
+        "unknown tool `nope` — run `beagle features` for the list"
+    );
+}

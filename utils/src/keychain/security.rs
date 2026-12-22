@@ -44,48 +44,59 @@ pub struct Cli;
 
 impl Tool for Cli {
     fn run(&self, args: &[&str], stdin: Option<&str>) -> Result<Ran, String> {
-        let mut child = Command::new("/usr/bin/security")
-            .args(args)
-            .stdin(if stdin.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("Keychain: could not run /usr/bin/security: {e}"))?;
-        if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
-            pipe.write_all(input.as_bytes())
-                .map_err(|e| format!("Keychain: writing to security: {e}"))?;
-        }
-        let mut pipe = child.stdout.take();
-        let reader = std::thread::spawn(move || {
-            let mut out = String::new();
-            if let Some(p) = pipe.as_mut() {
-                let _ = p.read_to_string(&mut out);
-            }
-            out
-        });
-        let deadline = Instant::now() + TIMEOUT;
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                Ok(None) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(TIMED_OUT.to_owned());
-                }
-                Err(e) => return Err(format!("Keychain: waiting for security: {e}")),
-            }
-        };
-        let stdout = reader.join().unwrap_or_default();
-        Ok(Ran {
-            code: status.code(),
-            stdout,
-        })
+        run_program("/usr/bin/security", TIMEOUT, args, stdin)
     }
+}
+
+/// Runs `program` as [`Cli`] runs `security`, given up on after `timeout`
+/// (tests run a fixture script in its place).
+pub(crate) fn run_program(
+    program: &str,
+    timeout: Duration,
+    args: &[&str],
+    stdin: Option<&str>,
+) -> Result<Ran, String> {
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Keychain: could not run {program}: {e}"))?;
+    if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
+        pipe.write_all(input.as_bytes())
+            .map_err(|e| format!("Keychain: writing to security: {e}"))?;
+    }
+    let mut pipe = child.stdout.take();
+    let reader = std::thread::spawn(move || {
+        let mut out = String::new();
+        if let Some(p) = pipe.as_mut() {
+            let _ = p.read_to_string(&mut out);
+        }
+        out
+    });
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        let waited = child.try_wait();
+        match waited.map_err(|e| format!("Keychain: waiting for security: {e}"))? {
+            Some(status) => break status,
+            None if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            None => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(TIMED_OUT.to_owned());
+            }
+        }
+    };
+    let stdout = reader.join().unwrap_or_default();
+    Ok(Ran {
+        code: status.code(),
+        stdout,
+    })
 }

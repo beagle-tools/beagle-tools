@@ -101,3 +101,75 @@ fn asset_names_and_urls_follow_the_release_contract() {
         "https://github.com/acme/widgets/releases"
     );
 }
+
+#[test]
+fn release_targets_follow_the_release_workflow() {
+    assert_eq!(
+        release_target_for("macos", "aarch64"),
+        Some("aarch64-apple-darwin")
+    );
+    assert_eq!(
+        release_target_for("macos", "x86_64"),
+        Some("x86_64-apple-darwin")
+    );
+    assert_eq!(
+        release_target_for("linux", "x86_64"),
+        Some("x86_64-unknown-linux-musl")
+    );
+    assert_eq!(release_target_for("linux", "aarch64"), None);
+    assert_eq!(
+        release_target(),
+        release_target_for(std::env::consts::OS, std::env::consts::ARCH)
+    );
+}
+
+#[test]
+fn releases_are_listed_from_the_github_api() {
+    assert_eq!(
+        CHANNEL.releases_api_url(),
+        "https://api.github.com/repos/acme/widgets/releases?per_page=100"
+    );
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let feed = tmp.path().join("releases.json");
+    std::fs::write(
+        &feed,
+        r#"[{"tag_name":"widgets-cli-v0.1.0"},{"tag_name":"widgets-cli-v0.2.0"}]"#,
+    )
+    .expect("feed");
+    let url = format!("file://{}", feed.display());
+    assert_eq!(
+        CHANNEL.fetch_releases_from(&url).unwrap(),
+        [v("0.2.0"), v("0.1.0")]
+    );
+    let gone = format!("file://{}", tmp.path().join("gone").display());
+    let err = CHANNEL.fetch_releases_from(&gone).unwrap_err();
+    assert!(matches!(err, Error::Tool { tool: "curl", .. }), "{err:?}");
+}
+
+#[test]
+fn an_update_downloads_this_targets_tarball_and_checksum() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let exe = tmp.path().join("widgets");
+    let err = CHANNEL
+        .update_from(None, &exe, &|_| unreachable!())
+        .unwrap_err();
+    assert!(matches!(err, Error::UnsupportedTarget), "{err:?}");
+
+    let asked = std::cell::RefCell::new(Vec::new());
+    let url = |asset: &str| {
+        asked.borrow_mut().push(asset.to_owned());
+        format!("file://{}", tmp.path().join(asset).display())
+    };
+    // Nothing is served, so the download fails after both URLs were built.
+    let err = CHANNEL
+        .update_from(Some("x86_64-apple-darwin"), &exe, &url)
+        .unwrap_err();
+    assert!(matches!(err, Error::Tool { tool: "curl", .. }), "{err:?}");
+    assert_eq!(
+        *asked.borrow(),
+        [
+            "widgets-cli-x86_64-apple-darwin.tar.gz",
+            "widgets-cli-x86_64-apple-darwin.tar.gz.sha256"
+        ]
+    );
+}

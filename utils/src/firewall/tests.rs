@@ -96,3 +96,55 @@ fn a_firewall_that_is_off_or_unreadable_is_no_problem() {
     assert_eq!(problems(None, None, Path::new(NEW), &|_| true), []);
     assert_eq!(problems(Some(ON), None, Path::new(NEW), &|_| true), []);
 }
+
+#[cfg(unix)]
+#[test]
+fn the_probe_asks_socketfilterfw_about_the_resolved_binary() {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let real = dir.path().join("beagle-real");
+    std::fs::write(&real, "").unwrap_or_else(|e| panic!("{e}"));
+    let link = dir.path().join("beagle");
+    std::os::unix::fs::symlink(&real, &link).unwrap_or_else(|e| panic!("{e}"));
+    let real = std::fs::canonicalize(&real).unwrap_or_else(|e| panic!("{e}"));
+    let old = dir.path().join("Cellar/0.1.0/bin/beagle");
+    let apps = listapps(&[
+        (&real.to_string_lossy(), false),
+        (&old.to_string_lossy(), true),
+    ]);
+    let run = |arg: &str| match arg {
+        "--getglobalstate" => Some(ON.to_owned()),
+        "--listapps" => Some(apps.clone()),
+        other => panic!("unexpected probe {other}"),
+    };
+    let found = probe(&run, &link);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found[1]
+            .text()
+            .contains("1 beagle version that no longer exist"),
+        "{found:?}"
+    );
+    assert!(
+        found[0].text().contains("blocks incoming connections"),
+        "{found:?}"
+    );
+    assert!(found[0].text().contains(&*real.to_string_lossy()));
+    // A binary that can't be resolved is looked up as given.
+    let gone = dir.path().join("gone");
+    let found = probe(&|_| Some(ON.to_owned()), &gone);
+    assert!(
+        found[0].text().contains(&*gone.to_string_lossy()),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_stale_problem_reads_as_its_text() {
+    assert_eq!(Problem::Stale("old builds".into()).text(), "old builds");
+}
+
+#[test]
+fn listapps_lines_that_are_not_entries_are_skipped() {
+    let out = format!("ALF : on\n1 : {NEW}\n  (code signed)\n  (Allow incoming connections)\n");
+    assert_eq!(entries(&out), [(std::path::PathBuf::from(NEW), true)]);
+}

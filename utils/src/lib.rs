@@ -36,3 +36,10 @@ pub mod shell;
 pub mod text;
 #[cfg(feature = "update")]
 pub mod update;
+
+#[cfg(test)]
+#[path = "tests/env.rs"]
+mod env_tests;
+#[cfg(test)]
+#[path = "tests/child.rs"]
+mod test_child;

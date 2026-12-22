@@ -158,9 +158,7 @@ mod tests {
             deny_github(&mut cmd, &dir.join("gh")).unwrap();
             cmd.output().unwrap()
         };
-        if !git(&["init", "-q"]).status.success() {
-            return; // no git on this machine: nothing to prove here
-        }
+        assert!(git(&["init", "-q"]).status.success(), "git init failed");
         let helper = git(&["config", "--get-all", "credential.helper"]);
         let helper = String::from_utf8_lossy(&helper.stdout);
         assert!(helper.lines().last().unwrap_or("").is_empty(), "{helper:?}");

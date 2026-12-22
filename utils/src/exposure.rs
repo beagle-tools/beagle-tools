@@ -234,14 +234,20 @@ pub fn token_age_days(created: Option<SystemTime>, now: SystemTime) -> Option<u6
 pub fn gather(token_created: Option<SystemTime>) -> Vec<String> {
     let mac = cfg!(target_os = "macos");
     let run = |program: &str, args: &[&str]| {
-        if !mac {
-            return None;
-        }
-        let out =
-            process::output_with_timeout(Command::new(program).args(args), PROBE_TIMEOUT).ok()?;
-        Some(String::from_utf8_lossy(&out.stdout).into_owned())
+        mac.then(|| probe_stdout(program, args, PROBE_TIMEOUT))
+            .flatten()
     };
-    warnings(&Inputs {
+    warnings(&probe(&run, token_created, SystemTime::now()))
+}
+
+/// The [`Inputs`] from running each probe through `run` (its stdout, or
+/// `None` when it could not tell).
+fn probe(
+    run: &dyn Fn(&str, &[&str]) -> Option<String>,
+    token_created: Option<SystemTime>,
+    now: SystemTime,
+) -> Inputs {
+    Inputs {
         etc_ssh: PathBuf::from("/etc/ssh"),
         launchd_disabled: run("/bin/launchctl", &["print-disabled", "system"]),
         listeners: run(
@@ -251,8 +257,15 @@ pub fn gather(token_created: Option<SystemTime>) -> Vec<String> {
         stealth: run(SOCKETFILTERFW, &["--getstealthmode"]),
         mdm: run("/usr/bin/profiles", &["status", "-type", "enrollment"]),
         token_created,
-        now: SystemTime::now(),
-    })
+        now,
+    }
+}
+
+/// What a read-only probe printed; `None` when it could not run within
+/// `timeout`.
+pub(crate) fn probe_stdout(program: &str, args: &[&str], timeout: Duration) -> Option<String> {
+    let out = process::output_with_timeout(Command::new(program).args(args), timeout).ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(test)]

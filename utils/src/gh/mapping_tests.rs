@@ -145,3 +145,20 @@ fn source_prints_as_commands_show_it() {
     assert_eq!(Source::Org.as_str(), "org");
     assert_eq!(Source::Default.as_str(), "default");
 }
+
+#[test]
+fn a_mapping_that_cant_be_read_names_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    // A directory where the file should be.
+    let err = load_from(dir.path()).unwrap_err();
+    assert_eq!((err.path.as_path(), err.line), (dir.path(), None));
+    assert!(
+        err.message.starts_with("can't read it: "),
+        "{}",
+        err.message
+    );
+    assert_eq!(
+        err.to_string(),
+        format!("{}: {}", dir.path().display(), err.message)
+    );
+}

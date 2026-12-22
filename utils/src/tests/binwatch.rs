@@ -70,3 +70,25 @@ fn a_watch_checks_only_when_due() {
     assert_eq!(eager.launched(), launched.as_path());
     assert!(Watch::new(dir.path().join("missing"), Duration::ZERO).is_none());
 }
+
+#[test]
+fn a_deferred_watch_waits_out_the_delay() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = cellar(dir.path(), "0.28.0", "old");
+    let launched = link(dir.path(), &old);
+    let mut watch = Watch::new(launched, Duration::ZERO).unwrap();
+    let new = cellar(dir.path(), "0.29.0", "new");
+    link(dir.path(), &new);
+    watch.defer(Duration::from_secs(3600));
+    assert_eq!(watch.poll(), None, "deferred");
+    watch.defer(Duration::ZERO);
+    assert!(watch.poll().unwrap().contains("0.29.0"));
+}
+
+#[test]
+fn this_process_watches_the_test_binary() {
+    let launched = launched_as().unwrap();
+    assert!(launched.is_absolute(), "{}", launched.display());
+    let watch = Watch::this_process().unwrap();
+    assert_eq!(watch.launched(), launched.as_path());
+}
