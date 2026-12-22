@@ -342,6 +342,7 @@ impl Crew<'_> {
             env: self.session_env(seat, &hooks),
             argv,
         };
+        spec.env.extend(super::gh_user::gh_repo_env(policy));
         let (session, created) = self.open_window(&mut spec)?;
         // From the user's terminal, show them the window as it starts.
         if self.from_terminal() {
