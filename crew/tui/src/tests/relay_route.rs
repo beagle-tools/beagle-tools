@@ -186,8 +186,11 @@ fn several_codes_split_by_part_and_a_no_never_reaches_another_code() {
     assert_eq!(targets(&r), [(A, "yes"), (B, "yes")]);
     let r = go(&format!("yes to {A}, {B}"), &[]);
     assert_eq!(targets(&r), [(A, "yes"), (B, "yes")]);
+    // No comma: each code takes the words up to the next (`spaced.rs`).
+    let r = go(&format!("{A} yes {B} no"), &[]);
+    assert_eq!(targets(&r), [(A, "yes"), (B, "no")]);
     for unclear in [
-        format!("{A} yes {B} no"),
+        format!("{A} yes {B} no {C}"),
         format!("{A} yes, {B}, {C} no"),
         format!("{A} yes, {A} no"),
         format!("{A}, {B}"),

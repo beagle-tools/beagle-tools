@@ -547,14 +547,18 @@ gives k3f7 "no"; `k3f7 yes, z7t2 no`; parts end at `,` `;`, line breaks
 and sentence ends), and only when that part answers: a question elsewhere
 in the message doesn't stop it ("will this help? k3f7 yes" answers), but
 "did crew relay k3f7 yet" or "k3f7 should I merge?" just mentions it, and
-the manager tells you which codes it didn't relay and why.
+the manager tells you which codes it didn't relay and why. No commas
+needed: `k4z7 yes d2u8 yes y7v6 no` gives each code the words after it,
+up to the next code (`k4z7 d2u8 yes` still gives both "yes").
 
 Plain words work too, for the blocks the manager just showed you: `yes`,
-`yes to all of it`, `yes to 17` (a task number), `no to the merge` (a
+`yes to all` (or `yes all`, `all yes`, `approve everything`, `just yes to
+all`, even inside prose: "I can't copy codes right now, so please just
+yes to all."), `yes to 17` (a task number), `no to the merge` (a
 word from the question), `gadgets: no` (a project), `yes to 17, no to
 23` (each block gets only its own part, and the lead also sees your whole
-message). "ok", "okay" and "sure" alone don't answer ("ok, thanks" is
-chat; "ok yes" answers). Crew's own code decides where they go, never a
+message). "ok", "okay", "sure" and "just" alone don't answer ("ok,
+thanks" is chat; "ok yes" answers); "don't say yes to all" never does. Crew's own code decides where they go, never a
 model: a question is never an answer, each thing you name must match
 exactly one block (or nothing is relayed and the manager asks which you
 meant), and a lead's permission prompt answers only to its code. In a

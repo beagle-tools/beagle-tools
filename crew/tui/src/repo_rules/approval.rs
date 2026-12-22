@@ -80,9 +80,13 @@ pub fn approval<'a>(
 /// leads never deploy" approves and "I don't approve" doesn't. An answer
 /// whose first word says no (`no`, `nope`, `don't`, `dont`, `never`,
 /// `not`) never approves, whatever follows: "k3f7 no, approve the other
-/// one" is a no to k3f7. Case-insensitive.
+/// one" is a no to k3f7. The first word is the first that says something
+/// (`NEUTRAL` skipped), so "ok yes to all" and "all yes" approve and
+/// "ok no" doesn't. Case-insensitive.
 pub fn approves(answer: &str) -> bool {
-    match words(answer).first().map(String::as_str) {
+    let said = words(answer);
+    let first = said.iter().find(|w| !NEUTRAL.contains(&w.as_str()));
+    match first.map(String::as_str) {
         Some("yes") => return true,
         Some("no" | "nope" | "don't" | "dont" | "never" | "not") => return false,
         _ => {}
@@ -103,6 +107,24 @@ pub fn approves(answer: &str) -> bool {
             approve && !negated
         })
 }
+
+/// Leading words that say neither yes nor no, skipped when looking for
+/// an answer's first word: the ones relay drops (`ok`, `please`, `just`)
+/// and those naming every block (`all of them yes`).
+const NEUTRAL: &[&str] = &[
+    "ok",
+    "okay",
+    "sure",
+    "please",
+    "just",
+    "all",
+    "both",
+    "everything",
+    "of",
+    "them",
+    "the",
+    "rest",
+];
 
 /// The lowercase words of `text`, with a curly apostrophe made straight.
 fn words(text: &str) -> Vec<String> {
