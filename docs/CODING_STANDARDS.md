@@ -352,10 +352,16 @@ Swift gets the same bar as Rust. `scripts/ci/ios.sh` runs it all for each app
   throwing tests. (Newer swift-format skips these rules in test files, but the
   pinned CI toolchain does not, and one rule for both is simpler.)
 - **Coverage floors only go up.** Measured on Xcode 27.2 when they were
-  set: BeagleAPI 81.8% (floor 80), BeaglePairing 62.1% (60; the Keychain is
-  tested by the app, which has a host), BeagleUI 17.9% (15; mostly SwiftUI views,
-  covered by the apps' UI tests). Raise a floor when coverage rises; never
-  lower one to get green.
+  last raised: BeagleAPI 99.6% (floor 99), BeaglePairing 97.1% (97), BeaglePush
+  92.5% (92), BeagleUI 17.9% (15; mostly SwiftUI views, covered by the apps' UI
+  tests). Raise a floor when coverage rises; never lower one to get green.
+- **What the 100% leaves out is marked.** The thin layer that calls the OS for
+  real (the Keychain's `SecItem*` calls, `UNUserNotificationCenter`,
+  `UIApplication`) carries a `// coverage: excluded (real OS adapter)` comment,
+  stays one call per line, and holds no logic: the logic around it takes the
+  calls as a parameter and is tested with fakes (`Keychain.Calls`,
+  `PushPermission.init(_:)`). xccov can't skip lines, so these still count
+  against the floor.
 - **Main actor by default in apps, explicit in packages.** App targets set
   `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`; anything a unit test calls
   synchronously must be `nonisolated`. Package code marks UI types
