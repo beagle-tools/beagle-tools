@@ -14,7 +14,6 @@
 //! ```
 
 use super::{set_workers, workers};
-use crate::lead::manager::prompt_is_empty;
 use crate::lead::{Crew, Report};
 use crate::relay::ledger;
 use crate::state::LeadRecord;
@@ -43,10 +42,6 @@ impl Crew<'_> {
         if self.alive(rec).is_none() || ledger::pending_for(&self.state, &rec.project) {
             return false;
         }
-        let screen = self
-            .rex
-            .capture(&rec.rex.session_id, &rec.rex.block_id)
-            .unwrap_or_default();
-        prompt_is_empty(&screen)
+        self.input_empty(rec)
     }
 }
