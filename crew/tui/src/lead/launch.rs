@@ -354,6 +354,7 @@ impl Crew<'_> {
             block_id: created.block_id.clone(),
         };
         rec.state = LeadState::Starting;
+        super::caller::stamp_config(rec, self.config_path);
         seat.save(&self.state, rec)?;
         let again = again_command(&rec.project);
         let waiting = Waiting {

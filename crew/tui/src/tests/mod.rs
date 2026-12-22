@@ -12,6 +12,7 @@ mod brain_read;
 mod cli;
 mod clone_login;
 mod config;
+mod config_env;
 mod dialog;
 mod dialog_relay;
 mod dialog_watch;

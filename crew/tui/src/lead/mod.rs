@@ -23,6 +23,7 @@
 //! every state change ──▶ Crew::audit ──▶ audit.jsonl                       (crate::audit)
 //! ```
 
+pub(crate) mod caller;
 mod cleanup;
 mod clone;
 mod fresh;
