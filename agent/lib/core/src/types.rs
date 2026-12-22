@@ -295,3 +295,7 @@ mod tests {
         assert!(RunState::TimedOut.is_terminal());
     }
 }
+
+#[cfg(test)]
+#[path = "tests/types.rs"]
+mod enum_tests;

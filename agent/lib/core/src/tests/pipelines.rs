@@ -199,3 +199,64 @@ fn running_pipelines_sort_above_idle_ones() {
     let pipes = pipelines(&specs, &runs);
     assert_eq!(pipes[0].entry.name, "busy");
 }
+
+#[test]
+fn idle_pipelines_sort_by_key_and_declared_steps_are_not_jobs() {
+    let mut gate = spec("gate", None, None);
+    gate.triggers = vec!["writer".to_owned()];
+    let specs = vec![spec("zeta", None, None), gate, spec("writer", None, None)];
+    let pipes = pipelines(&specs, &[]);
+    let keys: Vec<String> = pipes.iter().map(Pipeline::key).collect();
+    assert_eq!(keys, ["p/gate", "p/zeta"]);
+}
+
+#[test]
+fn a_step_seen_at_two_depths_takes_the_shallower() {
+    let specs = vec![
+        spec("root", None, None),
+        spec("a", None, None),
+        spec("x", None, None),
+    ];
+    let runs = vec![
+        run("r1", "root", None, 0, RunState::Succeeded),
+        run("r2", "x", Some("r1"), 1, RunState::Succeeded),
+        run("r3", "a", Some("r2"), 2, RunState::Succeeded),
+        run("r4", "a", Some("r1"), 3, RunState::Succeeded),
+    ];
+    let pipes = pipelines(&specs, &runs);
+    assert_eq!(pipes[0].steps, ["a", "x"]);
+}
+
+#[test]
+fn a_step_two_jobs_share_is_listed_under_the_first() {
+    let specs = vec![
+        spec("j1", None, None),
+        spec("j2", None, None),
+        spec("s", None, None),
+    ];
+    let runs = vec![
+        run("r1", "j1", None, 0, RunState::Succeeded),
+        run("r2", "s", Some("r1"), 1, RunState::Succeeded),
+        run("r3", "j2", None, 2, RunState::Succeeded),
+        run("r4", "s", Some("r3"), 3, RunState::Succeeded),
+    ];
+    let order: Vec<String> = display_order(&specs, &runs)
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+    assert_eq!(order, ["j1", "s", "j2"]);
+}
+
+#[test]
+fn a_step_with_no_manifest_left_is_not_listed() {
+    let specs = vec![spec("root", None, None)];
+    let runs = vec![
+        run("r1", "root", None, 0, RunState::Succeeded),
+        run("r2", "removed", Some("r1"), 1, RunState::Succeeded),
+    ];
+    let order: Vec<String> = display_order(&specs, &runs)
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+    assert_eq!(order, ["root"]);
+}

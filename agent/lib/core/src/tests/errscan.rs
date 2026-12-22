@@ -155,3 +155,111 @@ fn signatures_mask_what_changes_between_occurrences() {
     );
     assert_eq!(signature("waited 30s, then 600s"), "waited <id>, then <id>");
 }
+
+#[test]
+fn a_group_names_its_job_purpose_and_step_manifest() {
+    let (mut store, dir) = temp_store("specs");
+    let spec = |name: &str| -> crate::types::AgentSpec {
+        serde_json::from_str(&format!(
+            r#"{{"project":"p","name":"{name}","runner":"script","workdir":"/w",
+                "source":"/m/{name}.yaml","purpose":"/m/jobs/{name}/job-purpose.md"}}"#
+        ))
+        .unwrap()
+    };
+    store
+        .reconcile_agents(&[spec("gate"), spec("step")])
+        .unwrap();
+    let gate = run(&store, "gate", None, RunState::Succeeded, &[]);
+    run(
+        &store,
+        "step",
+        Some(&gate.id),
+        RunState::Failed,
+        &["ERROR step: broke"],
+    );
+    // Still queued: not finished, so not an error yet.
+    store
+        .create_pending_run("p", "step", Trigger::Manual, None, None, None)
+        .unwrap();
+
+    let (since, now) = window();
+    let groups = scan(&store, since, now, &dir.join("data")).unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(
+        groups[0].purpose.as_deref(),
+        Some(Path::new("/m/jobs/gate/job-purpose.md"))
+    );
+    assert_eq!(
+        groups[0].manifest.as_deref(),
+        Some(Path::new("/m/step.yaml"))
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A failed run that logged no ERROR line, ended with `exit`, and carried
+/// these extra events.
+fn quiet_failure(store: &Store, agent: &str, exit: Option<i32>, events: &[(&str, Option<&str>)]) {
+    let r = store
+        .create_pending_run("p", agent, Trigger::Manual, None, None, None)
+        .unwrap();
+    for (kind, payload) in events {
+        store.insert_event(&r.id, kind, *payload).unwrap();
+    }
+    store.finish_run(&r.id, RunState::Failed, exit).unwrap();
+}
+
+fn message_of(groups: &[ErrorGroup], step: &str) -> String {
+    let group = groups.iter().find(|g| g.step == step).unwrap();
+    group.message.clone()
+}
+
+#[test]
+fn the_reason_falls_back_through_result_subtype_exit_code_and_nothing() {
+    let (store, dir) = temp_store("fallbacks");
+    let ok_result = r#"{"is_error":false,"result":"fine"}"#;
+    quiet_failure(
+        &store,
+        "exit",
+        Some(2),
+        &[
+            ("raw", None),
+            ("assistant", Some("{}")),
+            ("result", Some(ok_result)),
+        ],
+    );
+    quiet_failure(&store, "none", None, &[]);
+    let subtype = r#"{"is_error":true,"subtype":"error_max_turns"}"#;
+    quiet_failure(&store, "subtype", None, &[("result", Some(subtype))]);
+    quiet_failure(
+        &store,
+        "bare",
+        None,
+        &[("result", Some(r#"{"is_error":true}"#))],
+    );
+
+    let (since, now) = window();
+    let groups = scan(&store, since, now, &dir.join("data")).unwrap();
+    assert_eq!(
+        message_of(&groups, "p/exit"),
+        "exited 2 (no ERROR line logged)"
+    );
+    assert_eq!(
+        message_of(&groups, "p/none"),
+        "failed (no ERROR line logged)"
+    );
+    assert_eq!(message_of(&groups, "p/subtype"), "error_max_turns");
+    assert_eq!(message_of(&groups, "p/bare"), "runner reported an error");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_long_error_line_is_clipped() {
+    let (store, dir) = temp_store("clip");
+    let long = format!("ERROR {}", "x".repeat(700));
+    run(&store, "loud", None, RunState::Failed, &[&long]);
+    let (since, now) = window();
+    let groups = scan(&store, since, now, &dir.join("data")).unwrap();
+    assert_eq!(groups[0].message.chars().count(), 601);
+    assert!(groups[0].message.ends_with('…'));
+    let _ = std::fs::remove_dir_all(dir);
+}

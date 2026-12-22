@@ -75,11 +75,8 @@ impl std::fmt::Display for ParamError {
                 unknown,
                 declared,
             } => {
-                writeln!(
-                    f,
-                    "job {job:?} does not declare parameter(s): {}\n",
-                    unknown.join(", ")
-                )?;
+                let names = unknown.join(", ");
+                writeln!(f, "job {job:?} does not declare parameter(s): {names}\n")?;
                 write!(f, "{}", usage(job, declared))
             }
         }
@@ -268,5 +265,20 @@ mod tests {
         let text = err.to_string();
         assert!(text.contains("does not declare"));
         assert!(text.contains("typo"));
+    }
+
+    #[test]
+    fn a_malformed_pair_and_a_bare_optional_param_read_plainly() {
+        assert_eq!(
+            ParamError::Malformed("x".to_owned()).to_string(),
+            r#"parameter "x" is not KEY=VALUE"#
+        );
+        let bare = ParamSpec {
+            name: "note".to_owned(),
+            required: false,
+            default: None,
+            description: None,
+        };
+        assert_eq!(describe(&bare), "  note        (optional)");
     }
 }

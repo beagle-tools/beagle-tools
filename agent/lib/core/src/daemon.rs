@@ -307,4 +307,33 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn banners_say_how_long_ago_in_the_largest_fitting_unit() {
+        let now = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
+        let ago = |secs: i64| Utc.timestamp_opt(1_700_000_000 - secs, 0).unwrap();
+        let stopped = |secs| {
+            DaemonStatus::Stopped {
+                last: Some(ago(secs)),
+            }
+            .banner(now)
+            .unwrap()
+        };
+        assert_eq!(
+            stopped(30),
+            "agentd STOPPED (last seen 30s ago) — nothing scheduled, nothing starts"
+        );
+        assert!(stopped(600).contains("last seen 10m ago"));
+        assert!(stopped(3 * 3600).contains("last seen 3h ago"));
+        assert!(stopped(5 * 86400).contains("last seen 5d ago"));
+        // A beat from the future reads as just now.
+        assert!(stopped(-60).contains("last seen 0s ago"));
+        assert_eq!(
+            DaemonStatus::Stalled { last: ago(300) }
+                .banner(now)
+                .unwrap(),
+            "agentd STALLED — no tick for 5m; runs are not being started"
+        );
+        assert!(!DaemonStatus::Stalled { last: now }.is_running());
+    }
 }

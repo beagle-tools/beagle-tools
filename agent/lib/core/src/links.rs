@@ -129,6 +129,8 @@ pub fn pr_created_in(events: &[crate::types::Event]) -> Option<String> {
 }
 
 #[cfg(test)]
+// Tests should fail loudly on a broken fixture; unwrapping is the clearest way.
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -220,5 +222,78 @@ mod tests {
             ),
         ];
         assert_eq!(pr_created_in(&events), None);
+    }
+
+    #[test]
+    fn urls_are_read_from_files_and_a_missing_file_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("result.md");
+        std::fs::write(
+            &file,
+            format!("see https://tracker.example.com/x and {PR}.\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            first_url_in_file(&file, "tracker").as_deref(),
+            Some("https://tracker.example.com/x")
+        );
+        assert_eq!(pr_url_in_file(&file).as_deref(), Some(PR));
+        let missing = dir.path().join("missing.md");
+        assert_eq!(first_url_in_file(&missing, "/pull/"), None);
+        assert_eq!(pr_url_in_file(&missing), None);
+        // A pull URL off GitHub is not a PR link.
+        std::fs::write(&file, "https://git.example.com/a/b/pull/3\n").unwrap();
+        assert_eq!(pr_url_in_file(&file), None);
+    }
+
+    #[test]
+    fn the_pr_is_found_across_result_shapes_and_skipped_blocks() {
+        let bare = crate::types::Event {
+            payload: None,
+            ..event("")
+        };
+        let events = vec![
+            bare,
+            event(r#"{"message":{"content":[{"type":"text","text":"opening a PR"}]}}"#),
+            event(
+                r#"{"message":{"content":[{"type":"tool_use","id":"t1","input":{"command":"gh pr create"}}]}}"#,
+            ),
+            // The first try printed no URL; the second did, in parts.
+            event(
+                r#"{"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"error: no commits"}]}}"#,
+            ),
+            event(
+                r#"{"message":{"content":[{"type":"tool_use","id":"t2","input":{"command":"gh pr create --fill"}}]}}"#,
+            ),
+            event(
+                r#"{"message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":[{"type":"text","text":"Created"},{"type":"text","text":"https://github.com/acme/widgets/pull/8"}]}]}}"#,
+            ),
+        ];
+        assert_eq!(
+            pr_created_in(&events).as_deref(),
+            Some("https://github.com/acme/widgets/pull/8")
+        );
+        // A result with neither a string nor parts has no URL.
+        let odd = vec![
+            events[2].clone(),
+            event(
+                r#"{"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":5}]}}"#,
+            ),
+        ];
+        assert_eq!(pr_created_in(&odd), None);
+    }
+
+    #[test]
+    fn a_run_with_events_is_judged_by_them_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = crate::state::Store::open(&dir.path().join("s.db")).unwrap();
+        store
+            .insert_event(
+                "r-1",
+                "assistant",
+                Some(r#"{"message":{"content":[{"type":"text","text":"hi"}]}}"#),
+            )
+            .unwrap();
+        assert_eq!(run_pr(&store, "r-1"), None);
     }
 }

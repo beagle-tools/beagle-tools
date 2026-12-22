@@ -181,4 +181,12 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn a_config_path_that_cannot_be_read_is_an_error_naming_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = UiConfig::try_load_from(dir.path()).unwrap_err();
+        assert!(err.starts_with(&dir.path().display().to_string()));
+        assert_eq!(UiConfig::load_from(dir.path()), UiConfig::default());
+    }
 }

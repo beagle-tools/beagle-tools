@@ -256,4 +256,30 @@ mod tests {
     fn sanitize_strips_terminal_control_but_keeps_newlines() {
         assert_eq!(sanitize("a\u{1b}[31mred\u{1b}[0m\r\nb"), "ared\nb");
     }
+
+    #[test]
+    fn every_level_has_its_lowercase_name() {
+        let names: Vec<&str> = [
+            Level::Debug,
+            Level::Info,
+            Level::Step,
+            Level::Ok,
+            Level::Warn,
+            Level::Error,
+            Level::Out,
+        ]
+        .into_iter()
+        .map(Level::as_str)
+        .collect();
+        assert_eq!(
+            names,
+            ["debug", "info", "step", "ok", "warn", "error", "out"]
+        );
+    }
+
+    #[test]
+    fn done_reads_as_ok_and_a_two_char_escape_is_dropped() {
+        assert_eq!(inferred_level("Done, all 3 synced"), Level::Ok);
+        assert_eq!(sanitize("a\u{1b}7b\u{1b}"), "ab");
+    }
 }

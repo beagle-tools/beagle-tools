@@ -197,3 +197,45 @@ fn logins_and_repos() {
     assert!(!is_repo("acme/"));
     assert!(!is_repo("acme/widgets/x"));
 }
+
+#[test]
+fn empty_fields_a_known_effort_and_an_open_author_are_checked() {
+    for field in ["repo", "base", "goal"] {
+        let mut p = plan();
+        match field {
+            "repo" => p.repo = " ".to_owned(),
+            "base" => p.base = String::new(),
+            _ => p.goal = String::new(),
+        }
+        assert_eq!(
+            p.validate(&[]).unwrap_err(),
+            format!("plan.{field} must not be empty")
+        );
+    }
+    let mut p = plan();
+    p.effort = Some(EFFORTS[0].to_owned());
+    p.validate(&[]).unwrap();
+    p.author = Some("Pat <pat@example.com".to_owned());
+    assert!(p.validate(&[]).unwrap_err().contains("plan.author"));
+    assert!(substitute("{{open", &|_| None)
+        .unwrap_err()
+        .contains("unclosed"));
+}
+
+#[test]
+fn only_the_sandbox_runner_takes_a_plan_and_it_takes_no_worktree() {
+    let p = plan();
+    let check =
+        |runner, plan: Option<&SandboxPlan>, isolation| check_agent(runner, plan, isolation, &[]);
+    assert!(check(Runner::Sandbox, None, Isolation::None)
+        .unwrap_err()
+        .contains("requires a plan"));
+    assert!(check(Runner::Sandbox, Some(&p), Isolation::Worktree)
+        .unwrap_err()
+        .contains("takes no isolation"));
+    assert_eq!(check(Runner::Sandbox, Some(&p), Isolation::None), Ok(()));
+    assert!(check(Runner::Claude, Some(&p), Isolation::None)
+        .unwrap_err()
+        .contains("only for runner: sandbox"));
+    assert_eq!(check(Runner::Script, None, Isolation::None), Ok(()));
+}

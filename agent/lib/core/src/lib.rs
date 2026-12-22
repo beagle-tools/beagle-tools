@@ -50,3 +50,10 @@ pub mod types;
 pub mod ui;
 
 pub use error::CoreError;
+
+#[cfg(test)]
+#[path = "tests/env.rs"]
+mod env_tests;
+#[cfg(test)]
+#[path = "tests/child.rs"]
+mod test_child;

@@ -65,10 +65,9 @@ pub(crate) fn create_and_migrate(conn: &Connection) -> Result<(), CoreError> {
         "ALTER TABLE runs ADD COLUMN num_turns INTEGER",
         "ALTER TABLE runs ADD COLUMN usage_json TEXT",
     ] {
-        if let Err(e) = conn.execute(ddl, []) {
-            if !e.to_string().contains("duplicate column name") {
-                return Err(e.into());
-            }
+        match conn.execute(ddl, []) {
+            Err(e) if !e.to_string().contains("duplicate column name") => return Err(e.into()),
+            _ => {}
         }
     }
     Ok(())

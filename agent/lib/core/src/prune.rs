@@ -108,6 +108,9 @@ mod tests {
             .unwrap();
         store.insert_event(&run.id, "message", Some("hi")).unwrap();
         store
+            .insert_event(&run.id, "state", Some("succeeded"))
+            .unwrap();
+        store
             .finish_run(&run.id, RunState::Succeeded, Some(0))
             .unwrap();
         run
@@ -125,11 +128,13 @@ mod tests {
 
         store.prune_run_artifacts(&run.id).unwrap();
         // Only the evidence kinds are left — here, the state changes.
-        assert!(store
+        let kinds: Vec<String> = store
             .events_after(&run.id, 0, 10)
             .unwrap()
-            .iter()
-            .all(|e| e.kind == "state"));
+            .into_iter()
+            .map(|e| e.kind)
+            .collect();
+        assert_eq!(kinds, ["state"]);
         let kept = store.get_run(&run.id).unwrap().unwrap();
         assert_eq!(kept.state, RunState::Succeeded);
         assert!(kept.log_path.is_none());
