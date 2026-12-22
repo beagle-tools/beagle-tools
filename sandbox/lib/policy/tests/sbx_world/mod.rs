@@ -28,6 +28,8 @@ if [ "$n" -gt 0 ]; then
   echo $((n - 1)) > "$d/deny"; echo "$1 $2 denied" >> "$d/calls"
   echo 'Post "https://api.github.com/graphql": Forbidden' >&2; exit 1
 fi
+# `fail` makes every call fail for a reason other than the proxy.
+if [ -f "$d/fail" ]; then echo "$1 $2 failed" >> "$d/calls"; echo "gh: boom" >&2; exit 1; fi
 cmd="$1 $2"; shift 2
 num=""; base=""; head=""; body=""
 if [ "$cmd" = "pr edit" ]; then num="$1"; shift; fi
@@ -45,8 +47,12 @@ case "$cmd" in
     n=$(( $(cat "$d/count" 2>/dev/null || echo 100) + 1 )); echo "$n" > "$d/count"
     printf '%s' "$body" > "$d/body-$n.md"
     echo "https://github.com/acme/widgets/pull/$n" ;;
-  "pr edit") printf '%s' "$body" > "$d/body-$num.md" ;;
-  "pr list") echo "" ;;
+  "pr edit")
+    # `edit-fail` refuses body edits only.
+    if [ -f "$d/edit-fail" ]; then echo "edit refused" >&2; exit 1; fi
+    printf '%s' "$body" > "$d/body-$num.md" ;;
+  # `list` holds the URL of an already-open PR, if any.
+  "pr list") cat "$d/list" 2>/dev/null; echo "" ;;
 esac
 "#;
 
@@ -134,9 +140,15 @@ impl World {
 
     /// Runs sbx-pr; (success, stdout + stderr).
     pub fn sbx(&self, args: &[&str]) -> (bool, String) {
+        self.sbx_with(args, &[])
+    }
+
+    /// Runs sbx-pr with `vars` set on top of the world's environment.
+    pub fn sbx_with(&self, args: &[&str], vars: &[(&str, &str)]) -> (bool, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_sbx-pr"));
         cmd.current_dir(self.work()).args(args);
         self.env(&mut cmd);
+        cmd.envs(vars.iter().copied());
         let out = cmd.output().unwrap();
         let text = format!(
             "{}{}",

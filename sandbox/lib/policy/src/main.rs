@@ -108,8 +108,8 @@ fn context(input: Option<&Value>) -> Context {
         ctx.cwd = repo;
     }
     ctx.sandbox_id = var("BEAGLE_SANDBOX_ID");
-    let plan = var("BEAGLE_SANDBOX_PLAN").unwrap_or_else(|| "/sandbox/plan.md".to_owned());
-    let text = std::fs::read_to_string(plan).ok();
+    let plan = var("BEAGLE_SANDBOX_PLAN");
+    let text = std::fs::read_to_string(plan.as_deref().unwrap_or("/sandbox/plan.md")).ok();
     ctx.gh_repo = text
         .as_deref()
         .and_then(beagle_sandbox_policy::stack::plan_repo);

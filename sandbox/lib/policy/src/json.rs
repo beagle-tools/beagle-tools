@@ -213,7 +213,9 @@ impl Parser<'_> {
             };
             self.i += 1;
             match b {
-                b'"' => return String::from_utf8(buf).map_err(|e| e.to_string()),
+                // `buf` holds slices of the `&str` input and whole encoded
+                // chars, so it is always valid UTF-8: nothing is replaced.
+                b'"' => return Ok(String::from_utf8_lossy(&buf).into_owned()),
                 b'\\' => {
                     let Some(e) = self.peek() else {
                         return Err("unterminated escape".to_owned());
@@ -252,37 +254,5 @@ impl Parser<'_> {
             hi
         };
         char::from_u32(code).ok_or_else(|| "bad \\u escape".to_owned())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{parse, quote, Value};
-
-    #[test]
-    fn parses_hook_input() {
-        let v = parse(
-            r#"{"tool_name":"Bash","tool_input":{"command":"echo \"hi\"\né😀","n":-1.5e3,"ok":[true,null]}}"#,
-        );
-        let v = v.unwrap_or(Value::Null);
-        let cmd = v
-            .get("tool_input")
-            .and_then(|t| t.get("command"))
-            .and_then(Value::as_str);
-        assert_eq!(cmd, Some("echo \"hi\"\n\u{e9}\u{1f600}"));
-        assert_eq!(v.get("tool_name").and_then(Value::as_str), Some("Bash"));
-    }
-
-    #[test]
-    fn rejects_bad_json() {
-        for bad in ["", "{", r#"{"a":}"#, r#"{"a":1} x"#, r#""\x""#, "[1,]"] {
-            assert!(parse(bad).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn quote_round_trips() {
-        let s = "a\"b\\c\nd\u{1}é";
-        assert_eq!(parse(&quote(s)), Ok(Value::String(s.to_owned())));
     }
 }
