@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use super::lead::H;
 use crate::lead::Actor;
 use crate::ports::ScoutRow;
-use crate::watch::reports::{finish_text, Reports, IDLE_AFTER};
+use crate::watch::reports::{finish_text, status_text, Reports, IDLE_AFTER};
 
 fn row(working: &[&str], waiting: &[&str], blocked: &[&str], closed: u64) -> ScoutRow {
     let ids = |v: &[&str]| v.iter().map(|t| (*t).to_owned()).collect();
@@ -63,10 +63,7 @@ fn a_closed_task_and_a_new_wait_are_told_once_after_the_first_look() {
     check(&h, &mut r, &[row(&[], &["04-b"], &[], 3)]);
     assert_eq!(
         status_lines(&h),
-        [
-            "[crew] status: alpha 03-a done (3/9); alpha 04-b waiting. Tell the user in one \
-          line; nudge an idle lead or check its PR."
-        ]
+        [status_text("alpha 03-a done (3/9); alpha 04-b waiting")]
     );
     check(&h, &mut r, &[row(&[], &["04-b"], &[], 3)]);
     assert_eq!(status_lines(&h).len(), 1, "nothing new, nothing told");
@@ -156,10 +153,9 @@ fn an_idle_lead_with_every_task_closed_is_asked_to_finish_once_per_idle_stretch(
     assert_eq!(finish_asks(&h), 1, "{log:?}");
     assert_eq!(
         status_lines(&h),
-        [
-            "[crew] status: alpha's lead is idle with every task closed; asked it to finish \
-          the project. Tell the user in one line; nudge an idle lead or check its PR."
-        ]
+        [status_text(
+            "alpha's lead is idle with every task closed; asked it to finish the project"
+        )]
     );
     assert!(
         finish_text("alpha").contains("finish the project (see \"Finishing the project\")"),

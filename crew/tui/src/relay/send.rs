@@ -300,7 +300,9 @@ impl Crew<'_> {
                 format!("[crew] relayed {code} to {project} {task}: the lead has the user's words.")
             }
             Some(r) => format!(
-                "[crew] not relayed {code} ({project} {task}): {r}. Tell the user in one line."
+                "[crew] not relayed {code} ({project} {task}): {r}. Tell the user plainly, in \
+                 one line, that this answer did not reach the lead and why; they answer again \
+                 only if the block is still open."
             ),
         };
         let mut out = Vec::new();

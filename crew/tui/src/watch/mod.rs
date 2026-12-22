@@ -14,8 +14,9 @@
 //!              ──▶ relay::dialogs: a lead's permission prompt ──▶ manager, with a code;
 //!                  a lead stuck on a login, limit or overload screen ──▶ manager
 //! scout `blocked` (a lead's project) ──▶ needs_you: one `[crew] needs you`
-//!     line typed into the manager's pane (once per block; held while the
-//!     user is typing there; retried every live check)
+//!     line typed into the manager's pane listing every open block, new
+//!     ones marked (once per new block; held while the user is typing
+//!     there; retried every live check)
 //! relay ledger changed, or an answer waiting (every 2 s) ──▶ relay_pending
 //!     (`relay::send`: the user's coded answer into its lead's pane)
 //!              ──▶ reports: done, waiting and idle leads, a waiting PR merged or
@@ -330,7 +331,7 @@ impl<H: Hooks> Watcher<H> {
         // retried at the live check.
         let retry = now >= self.next_live;
         if self.needs_you.has_pending() && (retry || !events.is_empty()) {
-            log.extend(self.needs_you.flush(crew, now));
+            log.extend(self.needs_you.flush(crew, &leads, now));
         }
         let ledger = log_mark(&crate::relay::ledger::path(&crew.state));
         if ledger != self.relay.0 || self.relay.1.is_some_and(|at| now >= at) {

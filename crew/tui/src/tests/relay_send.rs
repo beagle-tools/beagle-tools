@@ -361,11 +361,16 @@ fn the_needs_you_line_carries_the_code_and_leads_may_check_relays() {
     let mut ny = crate::watch::needs_you::NeedsYou::default();
     let event = super::needs_you::blocked("alpha", TASK, AT, "merge?");
     ny.note(&event, &["alpha".to_owned()].into(), 0);
-    let line = h.run(Actor::Watcher, |c| ny.line(c));
-    assert!(line.starts_with(&format!("[crew] needs you [{code}]: alpha {TASK}: merge?")));
+    let leads = ["alpha".to_owned()].into();
+    let line = h.run(Actor::Watcher, |c| ny.line(c, &leads)).unwrap();
     assert!(
-        line.contains(&format!("in plain words (\"yes\") or with {code}")),
+        line.contains(&format!("new: alpha {TASK}: merge? [{code}]")),
         "{line}"
     );
+    assert!(
+        line.contains(&format!("\"Answer with: {code} <answer>\"")),
+        "{line}"
+    );
+    assert!(line.contains("in plain words or with the codes"), "{line}");
     assert!(crate::rules::LEAD_ALLOW.contains(&"Bash(beagle crew relay check:*)"));
 }

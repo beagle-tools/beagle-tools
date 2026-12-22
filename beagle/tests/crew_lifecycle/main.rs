@@ -177,9 +177,11 @@ fn a_project_runs_from_config_check_to_retired_lead_and_kill_switch() {
             .map(String::as_str),
         Some(
             format!(
-                "[crew] needs you [{code}]: {P} 01-first-task: Which database? (window \
-                 \"{REX} · {task_label}\"). Tell the user now, in one line, with its code. \
-                 They answer here in plain words (\"yes\") or with {code}; crew relays it."
+                "[crew] needs you: 1 block waits on the user: new: {P} 01-first-task \"First \
+                 task\": Which database? [{code}]. Ask the user once, in one message: one \
+                 plain line per block (project, task, question), the codes at the end, as \
+                 \"Answer with: {code} <answer>\". Never one message per block. They answer \
+                 here in plain words or with the codes; crew relays each."
             )
             .as_str()
         )

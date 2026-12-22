@@ -172,10 +172,18 @@ fn tell_failures(crew: &Crew<'_>, q: &mut Queue, log: &mut Vec<String>) -> bool 
     if parts.is_empty() {
         return false;
     }
-    let line = format!(
-        "[crew] refresh: {}. Tell the user in one line.",
-        parts.join("; ")
-    );
+    // Only a manager crew couldn't restart needs the user (`/exit`); a
+    // lead left on the old rules runs on as it was.
+    let ask = if q
+        .items
+        .iter()
+        .any(|i| !i.is_lead() && i.status == Status::Failed && !i.told)
+    {
+        "Tell the user in one line: only they can restart you."
+    } else {
+        "Nothing to do, and nothing to tell the user."
+    };
+    let line = format!("[crew] refresh: {}. {ask}", parts.join("; "));
     let told = tell(crew, &line, log);
     if told {
         for item in q.items.iter_mut().filter(|i| i.status == Status::Failed) {
@@ -201,9 +209,12 @@ fn tell(crew: &Crew<'_>, line: &str, log: &mut Vec<String>) -> bool {
 /// done, then the manager.
 fn start_next(crew: &Crew<'_>, q: &mut Queue, now: i64, log: &mut Vec<String>) {
     if q.items.iter().any(|i| i.is_lead() && i.open()) {
+        // A lead a user's answer is being relayed to waits: the handoff
+        // nudge would make it busy and could keep the answer out.
         let idle = q.items.iter_mut().find(|i| {
             i.is_lead()
                 && i.status == Status::Queued
+                && !crate::relay::ledger::pending_for(&crew.state, &i.project)
                 && matches!(crew.state.read_lead(&i.project), Ok(Some(r))
                     if crew.session_idle(&r, SETTLE).is_ok())
         });
@@ -224,7 +235,7 @@ fn start_next(crew: &Crew<'_>, q: &mut Queue, now: i64, log: &mut Vec<String>) {
             ""
         };
         let line = format!(
-            "[crew] refresh done (crew {}): {}.{next} Tell the user in one line.",
+            "[crew] refresh done (crew {}): {}.{next} Nothing to tell the user.",
             q.version,
             q.summary()
         );

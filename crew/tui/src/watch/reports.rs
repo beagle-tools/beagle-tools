@@ -16,8 +16,12 @@
 //!     needs_you::HOLD_FOR, then dropped: scout has it all)
 //! ```
 //!
-//! The first look only learns how things stand. An idle stretch is told
-//! once (keyed by when it began).
+//! The line is the manager's own work list: it checks the PR or gives the
+//! idle lead its next task, and tells the user nothing (only a finished
+//! project, `lead/retire.rs`, reaches them). The first look only learns
+//! how things stand. An idle stretch is told once (keyed by when it
+//! began), and not while a user's answer waits to be relayed to that lead
+//! (`relay::ledger::pending_for`): the answer is its next turn.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,6 +45,15 @@ pub fn finish_text(project: &str) -> String {
     format!(
         "[crew] Every task in {project} is closed. If its goal is met, finish the project \
          (see \"Finishing the project\"); else add the next task and start it."
+    )
+}
+
+/// The status line for the manager's pane: routine work it handles
+/// itself, never forwarded to the user.
+pub fn status_text(items: &str) -> String {
+    format!(
+        "[crew] status: {items}. Handle these yourself (check a waiting PR, give an idle lead \
+         its next task with a [crew req]); tell the user nothing about them."
     )
 }
 
@@ -122,6 +135,11 @@ impl Reports {
         let Some((rec, since)) = idle_lead(crew, &row.id, now) else {
             return;
         };
+        // The user's answer is on its way to this lead: it has work, and
+        // a line typed now could keep the answer out. Look again later.
+        if crate::relay::ledger::pending_for(&crew.state, &row.id) {
+            return;
+        }
         if self.idle_told.get(&row.id) == Some(&since) {
             return;
         }
@@ -170,10 +188,7 @@ impl Reports {
         if self.pending.is_empty() {
             return Vec::new();
         }
-        let line = format!(
-            "[crew] status: {}. Tell the user in one line; nudge an idle lead or check its PR.",
-            self.pending.join("; ")
-        );
+        let line = status_text(&self.pending.join("; "));
         let mut log = Vec::new();
         match crew.tell_manager(KIND, &line, &mut log) {
             Told::Sent => {
