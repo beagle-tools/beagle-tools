@@ -23,6 +23,7 @@ mod ghapi_graphql;
 mod ghapi_run;
 mod ghread;
 mod ghread_run;
+mod identity_cleared;
 mod killswitch;
 mod lead;
 mod manager;

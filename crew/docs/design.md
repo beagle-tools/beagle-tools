@@ -669,6 +669,14 @@ window opens, crew:
    token in between ends the window with the same one line;
 4. audits `identity.applied` (`login`, `repo`; never a token).
 
+Crew marks what it set in the clone's repo-local `beagle-crew.identity`
+(`author` for `user.name`/`user.email`, `credential` for the helper). At
+every launch, before the steps above, it unsets each marked key the
+current rule no longer sets (the file removed, or `gh_user` or the author
+dropped), rewrites the mark and audits `identity.cleared` (`keys`, `repo`).
+Keys crew never marked, such as the user's own `user.email`, are left
+alone; so are keys a clone got before crew started marking them.
+
 The lead's prompt says it runs as that login and never to run `gh auth
 switch`/`login`/`token`, change git's `user.*` or print the token. `gh` and
 git's HTTPS pushes (through the clone's gh credential helper) use `GH_TOKEN`; an SSH

@@ -29,6 +29,7 @@ mod clone;
 mod fresh;
 pub(crate) mod gh_user;
 pub mod identity;
+mod identity_marks;
 mod killswitch;
 mod launch;
 mod limits;
