@@ -70,6 +70,13 @@ pub fn rewrite(old: &str, docs: &Docs, body: &str) -> Result<String, String> {
         out.push('\n');
     }
     let body = body.trim();
+    // The user approves the text they can see: nothing hidden in it.
+    if let Some(c) = body.chars().find(|&c| c != '\r' && super::hidden(c)) {
+        return Err(format!(
+            "the rules hold a hidden character, U+{:04X}; remove it",
+            u32::from(c)
+        ));
+    }
     if !body.is_empty() {
         out.push('\n');
         out.push_str(body);

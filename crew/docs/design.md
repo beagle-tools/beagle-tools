@@ -518,8 +518,12 @@ admin = false              # optional; only with when-ready
   (skipping a required review it can't get). With any other mode it is an
   error. Default `false`.
 - Unknown header keys, a missing `match` or `merge`, a body over 8 KiB or a
-  file over 16 KiB are errors. Control characters (bar newline and tab) are
-  dropped from the body.
+  file over 16 KiB are errors. Characters that can hide or reorder text in
+  a prompt are dropped from the body: control characters (bar newline and
+  tab), zero-width and bidi format characters (U+200B-U+200F,
+  U+202A-U+202E, U+2060-U+2064, U+2066-U+2069), the BOM and Unicode tags
+  (U+E0000-U+E007F). `rules apply` refuses a body holding any of them, so
+  the text the user approves is the text they see.
 
 **Matching.** A lead's repo is its folder's `origin` remote
 (`git config --get remote.origin.url`), any of
