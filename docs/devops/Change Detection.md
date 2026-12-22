@@ -50,7 +50,7 @@ Markdown that is **not** docs (it runs gates as usual):
 - anything inside a frontend package (its `prettier --check` formats
   markdown too);
 - markdown compiled into a binary with `include_str!`, such as `skills/`,
-  `scout/tui/skills/`, `recap/tui/docs/`, `standup/tui/docs/`.
+  `scout/tui/skills/`, `recap/tui/docs/`, `standup/tui/docs/`, `digest/tui/docs/`.
 
 The rule list is deliberately narrow; anything not listed is treated as
 code. On a push to `main` the diff base is the push's `before`; on a PR it
@@ -68,7 +68,7 @@ its flag is set.
 | `tandem` | shared, `tandem/**` | `rust`, tandem shell + frontend |
 | `rca` | shared, `rca/**`, `skills/**`, `.claude/skills/**` | `rust`, rca shell, desktop, web, web image |
 | `agent` | shared, `agent/**` | `rust`, Agentdesk shell + frontend |
-| `beagle` | shared, `beagle/**`, the tools living only in `beagle` (`scout/tui`, `recap`, `standup`, `server-mode`, `sandbox`, `crew`) and every crate `beagle` links from other apps | `rust` |
+| `beagle` | shared, `beagle/**`, the tools living only in `beagle` (`scout/tui`, `recap`, `standup`, `digest`, `server-mode`, `sandbox`, `crew`) and every crate `beagle` links from other apps | `rust` |
 | `ios` | `ios/**`, `utils/swift/**`, `scripts/ci/ios.sh`, `standards/swift/**`, `scripts/ci/swift-coverage.mjs` | `ios` (macOS runner) |
 
 The exact lists are in the `filters:` block of `.github/workflows/ci.yml`.

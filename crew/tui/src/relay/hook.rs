@@ -80,14 +80,14 @@ pub struct Noted {
 
 impl Crew<'_> {
     /// Notes `input` in the ledger and returns its lines; `None` for crew's
-    /// own `[crew …]` lines, which arrive as prompts too. Anything about a
-    /// code or an answer is also audited as `relay.noted`, without the
-    /// words.
+    /// own `[crew …]` lines, which arrive as prompts too. Another
+    /// session's message is noted as [`Outcome::Peer`] and never routed.
+    /// Anything about a code or an answer is also audited as
+    /// `relay.noted`, without the words.
     pub fn note_prompt(&self, input: &Input) -> Result<Option<Noted>, String> {
         if input.prompt.trim_start().starts_with("[crew") {
             return Ok(None);
         }
-        let manager = self.state.read_manager()?;
         let now = self.host.now();
         let base = Entry {
             at: rfc3339(now),
@@ -106,6 +106,18 @@ impl Crew<'_> {
             message: None,
             reason: None,
         };
+        if from_peer(&input.prompt) {
+            let entry = Entry {
+                outcome: Outcome::Peer,
+                ..base
+            };
+            ledger::append(&self.state, &entry)?;
+            return Ok(Some(Noted {
+                entries: vec![entry],
+                problem: None,
+            }));
+        }
+        let manager = self.state.read_manager()?;
         let mut noted = Noted {
             entries: Vec::new(),
             problem: None,
@@ -204,6 +216,18 @@ impl Crew<'_> {
         }
         Ok(())
     }
+}
+
+/// Whether `prompt` is another Claude session's message, as Claude Code
+/// hands it to the hook: a first line `Another Claude session sent a
+/// message:`, then the body in a `<cross-session-message …>` tag (older
+/// Claude Code: `<agent-message …>`). It arrives in the manager's pane
+/// like a prompt, but a lead wrote it, so it never answers a block, even
+/// when it names the block's code.
+pub fn from_peer(prompt: &str) -> bool {
+    let first = prompt.lines().find(|l| !l.trim().is_empty());
+    first.is_some_and(|l| l.trim() == "Another Claude session sent a message:")
+        || prompt.contains("<cross-session-message")
 }
 
 /// The ledger line for `answer` to `code` (an open block, or an open

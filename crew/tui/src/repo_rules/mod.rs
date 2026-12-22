@@ -27,8 +27,8 @@ use crate::config::Config;
 pub use identity::{noreply, valid_email, valid_login, Identity};
 
 pub use file::{
-    find, host_of_url, load_dir, origin, origin_key, parse, repo_of_url, sanitise, valid_docs,
-    Merge, RuleFile, MAX_BODY, MAX_FILE,
+    find, hidden, host_of_url, load_dir, origin, origin_key, parse, repo_of_url, sanitise,
+    valid_docs, Merge, RuleFile, MAX_BODY, MAX_FILE,
 };
 
 /// The rules folder beside the default crew.toml.

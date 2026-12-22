@@ -120,7 +120,8 @@ Statuses:
   one short follow-up: `[crew note from lead-alpha] alpha
   <NN>: unblocked — <what happened>`. Waiting on CI, reviewers or a bot is
   not a block (send the note below instead). If the send fails, carry on: scout's block
-  already reaches the user.
+  already reaches the user. Never put a block's code in a message to the
+  manager; name the task number instead. Codes are for the user to type.
 - **Tell the manager when a task ends or you go quiet.** One `[crew note
   from lead-alpha] alpha <NN>: <done | waiting on PR #N | nothing
   left to do>` when you close a task, mark it waiting, or stop with no

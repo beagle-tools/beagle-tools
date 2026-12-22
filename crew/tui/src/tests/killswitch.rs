@@ -246,7 +246,7 @@ fn a_manager_closed_with_exit_shows_stopped_not_dead() {
     assert!(
         found
             .iter()
-            .any(|f| f.kind == "stopped" && f.subject == "crew-manager"),
+            .any(|f| f.kind == "stopped" && f.subject == "crew-manager-crew-test"),
         "{found:?}"
     );
     let rec = h.state().read_manager().unwrap().unwrap();

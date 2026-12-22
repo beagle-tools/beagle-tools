@@ -35,6 +35,7 @@ const EMBEDDED_PREFIXES = {
     ...RCA_SKILLS,
     "recap/tui/docs/",
     "standup/tui/docs/",
+    "digest/tui/docs/",
     "scout/tui/skills/",
     // `beagle agent examples install` (agent/tui/src/examples/files.rs).
     "agent/examples/",
@@ -69,6 +70,7 @@ export const LINKED_PREFIXES = {
     "scout/tui/",
     "recap/",
     "standup/",
+    "digest/",
     "server-mode/",
     "sandbox/",
     "crew/",

@@ -81,6 +81,12 @@ fn a_lead_starts_under_its_repos_rules() {
     let env = &w.open_windows()[0].spec.env;
     let hooks = env.iter().find(|(k, _)| k == "GIT_CONFIG_VALUE_0").unwrap();
     assert_eq!(PathBuf::from(&hooks.1), h.fx.path("state").join("githooks"));
+    // gh's "this repo" is the matched one, not a fork's upstream.
+    assert_eq!(env_var(env, "GH_REPO"), Some("acme/widgets"));
+}
+
+pub(super) fn env_var<'a>(env: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    env.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
 #[test]
@@ -135,6 +141,7 @@ fn an_unmatched_repo_and_a_folder_without_origin_get_the_default() {
     for win in w.open_windows() {
         let deny = flag(&win.spec.argv, "--disallowedTools").unwrap();
         assert!(deny.split(',').any(|d| d == GH_MERGE_DENY), "{}", win.label);
+        assert_eq!(env_var(&win.spec.env, "GH_REPO"), None, "{}", win.label);
     }
     let modes: Vec<_> = audit_lines(&h)
         .into_iter()

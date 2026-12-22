@@ -112,6 +112,9 @@ pub struct Context {
     /// How the session runs `beagle`: crew's own binary's absolute path,
     /// or empty for plain `beagle` ([`Context::with_beagle`]).
     pub beagle: String,
+    /// The manager's Claude name in this crew, when it isn't
+    /// [`MANAGER_NAME`] ([`Context::with_manager`]).
+    pub manager: Option<String>,
 }
 
 impl Context {
@@ -148,6 +151,7 @@ impl Context {
             repo,
             models: Models::from_config(config),
             beagle: String::new(),
+            manager: None,
         }
     }
 
@@ -168,6 +172,14 @@ impl Context {
         self
     }
 
+    /// This context with the manager named `name`
+    /// ([`crate::names::manager_name`]).
+    #[must_use]
+    pub fn with_manager(mut self, name: &str) -> Self {
+        self.manager = Some(name.to_owned());
+        self
+    }
+
     /// The lead's Claude name, `lead-<project>`.
     pub fn lead_name(&self) -> String {
         lead_name(&self.project)
@@ -183,7 +195,10 @@ impl Context {
             "beagle" if self.beagle.is_empty() => "beagle".to_owned(),
             "beagle" => self.beagle.clone(),
             "lead_name" => self.lead_name(),
-            "manager_name" => MANAGER_NAME.to_owned(),
+            "manager_name" => self
+                .manager
+                .clone()
+                .unwrap_or_else(|| MANAGER_NAME.to_owned()),
             "manager_model" => model(&self.models.manager),
             "lead_model" => model(&self.models.lead),
             "worker_model" => model(&self.models.worker),

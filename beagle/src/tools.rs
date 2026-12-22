@@ -32,6 +32,11 @@ pub const TOOLS: &[Tool] = &[
         run: crew::run,
     },
     Tool {
+        name: "digest",
+        about: digest::ABOUT,
+        run: digest::run,
+    },
+    Tool {
         name: "rca",
         about: beagle_rca::ABOUT,
         run: rca,
@@ -171,6 +176,7 @@ mod tests {
         for name in [
             "agent",
             "crew",
+            "digest",
             "rca",
             "recap",
             "sandbox",

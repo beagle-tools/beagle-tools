@@ -130,7 +130,7 @@ scout, so the same project always gets the same names.
 |---|---|---|
 | Rex session | `crew` (one, holding every crew window) | `crew` |
 | Manager window | `manager` | `manager` |
-| Manager Claude name (its message address) | `crew-manager` | `crew-manager` |
+| Manager Claude name (its message address) | `crew-manager`; in a crew with another Rex session label (`BEAGLE_CREW_REX_SESSION`: tests, dry runs) `crew-manager-<label>`, and its leads' prompts name that, since Claude names are global on the Mac | `crew-manager`, `crew-manager-crew-test` |
 | Lead window | `<project> · <NN> <task-slug>`, or `<project> · idle` / `· retiring` | `alpha · 03 add-retry` |
 | Lead Claude name (its message address) | `lead-<project>` | `lead-alpha` |
 | Sandboxed worker | `sbx-<id>`; `<id>` is `<project>-<NN>-<4 hex>` | `sbx-alpha-03-3f9a` |
@@ -518,8 +518,12 @@ admin = false              # optional; only with when-ready
   (skipping a required review it can't get). With any other mode it is an
   error. Default `false`.
 - Unknown header keys, a missing `match` or `merge`, a body over 8 KiB or a
-  file over 16 KiB are errors. Control characters (bar newline and tab) are
-  dropped from the body.
+  file over 16 KiB are errors. Characters that can hide or reorder text in
+  a prompt are dropped from the body: control characters (bar newline and
+  tab), zero-width and bidi format characters (U+200B-U+200F,
+  U+202A-U+202E, U+2060-U+2064, U+2066-U+2069), the BOM and Unicode tags
+  (U+E0000-U+E007F). `rules apply` refuses a body holding any of them, so
+  the text the user approves is the text they see.
 
 **Matching.** A lead's repo is its folder's `origin` remote
 (`git config --get remote.origin.url`), any of
@@ -531,6 +535,16 @@ an error. No origin, or no matching file: the default, `never`. (The
 reports below match a `repo` project whose clone doesn't exist yet by its
 `[projects.<slug>] repo`.)
 
+**The repo is pinned.** A lead can rewrite its own `origin`, so every
+launch (start, resume, `--fresh`) checks the origin's `owner/repo` before
+it reads the rules: against `[projects.<slug>] repo` when crew.toml has
+one, else against the repo pinned in the lead's record (`repo`: the
+origin at its first start, `null` when it had none). A mismatch refuses
+the lead in one line ("its folder's origin is X, but crew.toml says Y")
+and audits `limit.refused` with `limit = "origin"`. To move a project to
+another repo, the user changes its `repo` in crew.toml, which wins over
+the pin.
+
 **What each mode changes.**
 
 | | never (default) | when-ready | push-main |
@@ -539,6 +553,7 @@ reports below match a `repo` project whose clone doesn't exist yet by its
 | `gh pr merge` deny | kept | lifted | kept (nothing to merge) |
 | `gh pr merge --admin` | denied with the rest | denied (`admin = false`) or allowed (`admin = true`) | denied |
 | `gh pr merge` on another repo (`-R`, `--repo`, a PR URL) | denied with the rest | denied (with or without `admin`) | denied |
+| `GH_REPO` in the lead's window | unset | this repo's `owner/repo`, so gh's "this repo" is never a fork's `upstream` remote or `gh repo set-default` | unset |
 | Push guard (pre-push) | no push to `main`/`master` | same | push to `main`/`master` of this repo allowed (fast-forward only) |
 | `git push origin main` denies | kept | kept | lifted (force-push denies kept) |
 
@@ -656,6 +671,14 @@ window opens, crew:
    not for secrets), file, prompt, log or audit line. A login that lost its
    token in between ends the window with the same one line;
 4. audits `identity.applied` (`login`, `repo`; never a token).
+
+Crew marks what it set in the clone's repo-local `beagle-crew.identity`
+(`author` for `user.name`/`user.email`, `credential` for the helper). At
+every launch, before the steps above, it unsets each marked key the
+current rule no longer sets (the file removed, or `gh_user` or the author
+dropped), rewrites the mark and audits `identity.cleared` (`keys`, `repo`).
+Keys crew never marked, such as the user's own `user.email`, are left
+alone; so are keys a clone got before crew started marking them.
 
 The lead's prompt says it runs as that login and never to run `gh auth
 switch`/`login`/`token`, change git's `user.*` or print the token. `gh` and
@@ -985,12 +1008,23 @@ target; routing only decides the targets and each one's words.
   keys closing lines on prompt id and code). `rules apply --approved`
   reads only that target's own answer.
 
+**Peer messages never answer.** Another Claude session's message (a
+lead's `SendMessage`) and crew's own `[crew …]` lines reach the manager's
+pane, and its hook, like typed prompts. Two layers keep them from
+answering a block: the hook skips `[crew` lines and notes a prompt
+headed `Another Claude session sent a message:` or holding a
+`<cross-session-message` tag as `peer`, never routed (`hook::from_peer`);
+the watcher's transcript check below refuses any line the user did not
+type. Leads are told never to put a block's code in a message to the
+manager.
+
 The watcher relays a pending answer only when all of these hold:
 
 | Check | Stops |
 |---|---|
 | The ledger line's session is the manager's recorded session | A line written into the ledger file by anything else |
 | Claude Code saved a prompt with that `promptId` and the same SHA-256 in the manager's own transcript (a user turn, not a tool result) | A model or a `Bash` call running the hook with words the user never typed |
+| That line is the user's typing: not `isMeta`, `origin.kind` `human`, `promptSource` `typed` or `queued`, not starting `[crew` (older Claude Code writes none of these; an unmarked line counts). Otherwise refused at once | Another session's message (a lead's note naming its own block's code) or crew's own line, which reach the manager's pane as prompts |
 | The code names an open block with the same block time | Answers to a block that ended or was asked again (codes are hashes of the block, so a new block gets a new code) |
 | The code was not used yet | Replays |
 | The lead is running and its input box is empty (waits up to 10 minutes) | Typing over a draft or into a dialog |
@@ -1262,6 +1296,7 @@ of prefix rules:
 | Skipping the hook | `git push x --no-verify`, `GIT_CONFIG_COUNT=0 git push`, a script that does either | The forge's branch protection only. Crew can't stop a session's own git from skipping a client hook |
 | Crew commands with the role variable changed | `env -u BEAGLE_CREW_ROLE beagle crew unstop`, `BEAGLE_CREW_ROLE=watcher beagle crew stop --all` | Crew's role checks: the caller's role is `BEAGLE_CREW_ROLE` narrowed by any live crew session among its parent processes, so the variable only ever lowers power; `stop --all`, `unstop`, `manager --stop`, `--config` and the watcher are the user's alone |
 | A reordered crew command the manager's allow rule lets through | `beagle crew stop --yes --all`, `beagle crew start x --config evil.toml` | The same role checks (user only) |
+| Crew commands with another crew.toml in the environment | `BEAGLE_CREW_CONFIG=/x.toml beagle crew worker run plan.md`, `env -u BEAGLE_CREW_CONFIG beagle crew rules apply …` | Crew records the crew.toml it loaded in each lead's and the manager's record at every launch (`config`). A command run under a crew session (found among its parent processes) that would load any other file (`BEAGLE_CREW_CONFIG`, else the default path) is refused and audited `limit.refused` (`verb = "BEAGLE_CREW_CONFIG"`). `BEAGLE_CREW_STATE` pointed elsewhere hides the record, so that variable stays a residual |
 | `--admin` after the PR number | `gh pr merge 12 --admin` (a `when-ready` lead with `admin = false`) | `Bash(gh pr merge *--admin*)`, then the prompt and GitHub's own bypass rights (Repo rules) |
 | Merging in another repo | `gh pr merge 12 -R other/repo`, a PR URL (a `when-ready` lead) | `Bash(gh pr merge * -R*)`, `--repo`, `*://*` and `*/pull/*` denies (`MERGE_ELSEWHERE_DENY`); `GH_REPO=… gh pr merge` and `cd other && …` ask in the pane |
 | Removing crew's files from the shell | `rm <state>/STOP` | Asks in the pane (`rm` is not allowed); Edit/Write on the state folder are denied |

@@ -147,6 +147,9 @@ pub struct World {
     pub no_transcript: Vec<String>,
     /// Prompts saved in transcripts: (session id, prompt id, text).
     pub user_turns: Vec<(String, String, String)>,
+    /// Raw transcript lines, read like Claude Code's when `user_turns`
+    /// has no match: (session id, JSON line).
+    pub transcript_lines: Vec<(String, String)>,
     /// The manager's last reply in a session: (session id, text).
     pub replies: Vec<(String, String)>,
     /// The crew command runs in a terminal (`Host::on_terminal`).

@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::relay::transcript::Turn;
+
 /// A window to open in a Rex session, with its program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowSpec {
@@ -113,8 +115,9 @@ pub trait Host {
     /// message, so a session closed before then can't be `--resume`d.
     fn transcript_exists(&self, session_id: &str) -> bool;
     /// The prompt Claude Code saved in `session_id`'s transcript under
-    /// `prompt_id` ([`crate::relay::transcript`]).
-    fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<String>;
+    /// `prompt_id`, and whether the user typed it
+    /// ([`crate::relay::transcript`]).
+    fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<Turn>;
     /// What the manager said in `session_id` since the user's last prompt
     /// before `prompt_id`: the text the user saw when they typed it
     /// ([`crate::relay::transcript::last_reply_in`]).

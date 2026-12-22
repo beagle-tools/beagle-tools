@@ -76,6 +76,9 @@ fn the_body_and_docs_are_checked() {
     );
     std::fs::write(h.fx.path("body.md"), "x".repeat(20_000)).unwrap();
     assert!(manager(&h, &alpha(&h)).contains("20000 bytes; at most 16384"));
+    std::fs::write(h.fx.path("body.md"), "- Merge \u{202e}never\n").unwrap();
+    let e = manager(&h, &alpha(&h));
+    assert!(e.contains("hidden character, U+202E"), "{e}");
     std::fs::remove_file(h.fx.path("body.md")).unwrap();
     assert!(manager(&h, &alpha(&h)).contains("body.md"));
 

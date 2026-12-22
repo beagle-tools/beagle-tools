@@ -25,8 +25,20 @@ pub fn scout_env(get: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> 
 /// The first window of a new crew session (the manager's, task 09).
 pub const MANAGER_WINDOW: &str = "manager";
 
-/// The manager's Claude name (its message address).
+/// The manager's Claude name (its message address) in the user's crew.
 pub use crate::prompts::MANAGER_NAME;
+
+/// The manager's Claude name in the crew whose Rex session is `label`:
+/// [`MANAGER_NAME`] for the user's crew, `crew-manager-<label>` for any
+/// other (tests, dry runs). Claude names are global on the Mac, so a lead
+/// in another crew never sends its notes to the user's manager.
+pub fn manager_name(label: &str) -> String {
+    if label == REX_SESSION {
+        MANAGER_NAME.to_owned()
+    } else {
+        format!("{MANAGER_NAME}-{label}")
+    }
+}
 
 /// Window labels are cut to this many characters.
 pub const MAX_LABEL: usize = 48;

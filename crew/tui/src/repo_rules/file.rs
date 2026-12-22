@@ -153,15 +153,29 @@ fn split_header(rest: &str) -> Option<(&str, &str)> {
     None
 }
 
-/// `text` without control characters (bar newline and tab), `\r\n` as
-/// `\n`, trimmed.
+/// `text` without [`hidden`] characters, `\r\n` as `\n`, trimmed.
 pub fn sanitise(text: &str) -> String {
     text.replace("\r\n", "\n")
         .chars()
-        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .filter(|&c| !hidden(c))
         .collect::<String>()
         .trim()
         .to_owned()
+}
+
+/// A character that can hide or reorder text in a prompt: a control
+/// character (bar newline and tab), a zero-width or bidi format character
+/// (U+200B-U+200F, U+202A-U+202E, U+2060-U+2064, U+2066-U+2069), a BOM
+/// (U+FEFF) or a Unicode tag (U+E0000-U+E007F).
+pub fn hidden(c: char) -> bool {
+    (c.is_control() && !matches!(c, '\n' | '\t'))
+        || matches!(c,
+            '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{feff}'
+            | '\u{e0000}'..='\u{e007f}')
 }
 
 /// A GitHub-style owner or repo name: `A-Z a-z 0-9 . _ -`, not `.` or `..`.
