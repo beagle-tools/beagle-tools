@@ -973,17 +973,24 @@ target; routing only decides the targets and each one's words.
   has a code's shape, only codes count. A message that starts with its
   only code answers it with the words after it, exactly as before (`k3f7
   yes` → `yes`). Any other code answers only from its own part: the
-  message splits into parts at `,` `;` and line breaks, and a code gets
-  its part plus the word-only parts after it, codes cut out (`okay, r9q9
-  yes` → `yes`; `approve the merge, k3f7 no` → `no`; `k3f7 yes, z7t2
-  no`; `yes to k3f7 and z7t2` gives both `yes`). A code that doesn't lead
-  (or share the leading code's part) is only a mention, not an answer,
-  when the message has a `?` or its part has no answer word (`did crew
-  relay k3f7 yet`, `what is k3f7 about?`): nothing is relayed or kept for
-  it. Words between two answered codes in one part, a code answered
-  twice, or a codes-only part between two answers relays nothing. Unknown
-  codes in an answer are reported, and their parts' words reach no other
-  code.
+  message splits into parts at sentence ends (`.` `!` `?` before a space,
+  as for answer sentences below), `,` `;` and line breaks, and a code
+  gets its part plus the word-only parts after it, codes cut out (`okay,
+  r9q9 yes` → `yes`; `approve the merge, k3f7 no` → `no`; `k3f7 yes,
+  z7t2 no`; `yes to k3f7 and z7t2` gives both `yes`). The `?` rule is
+  per part (task 31): a word-only part with a `?` is chat around the
+  answers, reaching and blocking no code (`… will it be better? d3v3
+  yes, v8t7 yes` gives both `yes`; word-only parts after it continue
+  nothing). A code that doesn't lead (or share the leading code's part)
+  is only a mention, not an answer, when its own part has a `?` or no
+  answer word (`k3f7 should I merge?`, `did crew relay k3f7 yet`):
+  nothing is relayed for it. When the message names open codes and
+  relays nothing, it is never silent: the ledger line is `unclear` and
+  the manager hears each code and why (`k3f7: its part asks a
+  question`). Words between two answered codes in one part, a code
+  answered twice, or a codes-only part between two answers relays
+  nothing. Unknown codes in an answer are reported (only mentioned, they
+  are not), and their parts' words reach no other code.
 - **No code: answer-shaped only.** Read whole, never with a `?`. Each part must be
   answer words (`yes`, `yeah`, `yep`, `approve(d)`, `lgtm`, `go ahead`,
   `do it`, `merge it`, `no`, `nope`, `don't`), optionally `to|for|on`

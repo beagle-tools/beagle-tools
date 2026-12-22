@@ -5,15 +5,21 @@
 //!   (`k3f7 yes, merge it` → `yes, merge it`; `k3f7 what does B mean?`
 //!   relays too).
 //! - **Any other code** answers only from its own part: the message splits
-//!   at `,` `;` and line breaks, and a code gets its part plus the
+//!   at sentence ends (`.` `!` `?` before a space, as `sentences.rs`
+//!   splits), `,` `;` and line breaks, and a code gets its part plus the
 //!   word-only parts after it, with the codes cut out. Words before it
 //!   reach nothing, so `approve the merge, k3f7 no` gives k3f7 `no` and
 //!   `k3f7 yes, z7t2 no` never gives `no` to k3f7.
-//! - **A code that doesn't lead is only mentioned, not answered,** when
-//!   the message has a `?` or its part has no answer word (`did crew relay
-//!   k3f7 yet`, `what is k3f7 about?`): nothing is relayed for it and, if
-//!   it is unknown, nothing is said. Codes in the leading code's own part
-//!   count as leading (`k3f7, z7t2: B`).
+//! - **The `?` rule is per part.** A word-only part with a `?` is chat
+//!   around the answers: it reaches no code and blocks none (`can you
+//!   check the PR? k3f7 yes` gives k3f7 `yes`), and the word-only parts
+//!   after it continue nothing. A code that doesn't lead is only
+//!   mentioned, not answered, when its own part has a `?` or no answer
+//!   word (`k3f7 should I merge?`, `did crew relay k3f7 yet`). Codes in
+//!   the leading code's own part count as leading (`k3f7, z7t2: B`).
+//! - **Never silent.** When the message names open codes and relays
+//!   nothing, the manager hears each one and why (`k3f7: its part asks a
+//!   question`). An unknown code only mentioned is not reported.
 //!
 //! Grouping, for messages with codes in several parts:
 //!
@@ -32,7 +38,7 @@
 use std::ops::Range;
 
 use super::matching::has_answer;
-use super::{parts, tidy, tokens, Routing, Tok};
+use super::{clauses, tidy, tokens, Routing, Tok};
 
 /// Words that join codes or lead into them, and say nothing themselves.
 const JOINERS: &[&str] = &["and", "&", "to", "for", "on", "please"];
@@ -51,9 +57,16 @@ enum Part {
     Both(Range<usize>, Vec<String>, bool),
     /// Words only.
     Words(Range<usize>),
+    /// Words only, with a `?`: chat around the answers.
+    Chat,
     /// Codes only.
     Codes(Range<usize>, Vec<String>),
 }
+
+/// Why a code that doesn't lead was not answered.
+const ASKS: &str = "its part asks a question";
+/// The same, for a part with no answer word.
+const NO_ANSWER: &str = "its part has no answer word";
 
 /// Routes `prompt`, whose code-shaped words are `shaped`, among the
 /// `known` codes (open blocks and permission prompts).
@@ -78,26 +91,27 @@ pub(super) fn route(prompt: &str, shaped: &[String], known: &[&str]) -> Routing 
             };
         }
     }
-    let question = prompt.contains('?');
-    let words: Vec<String> = tokens(prompt, 0..prompt.len())
-        .into_iter()
-        .map(|t| t.core)
-        .collect();
-    if lead.is_none() && (question || !has_answer(&words)) {
-        return Routing::default();
-    }
     let mut routing = Routing::default();
+    let answering = clauses(prompt)
+        .into_iter()
+        .any(|c| answers_alone(prompt, c));
+    if lead.is_none() && !answering {
+        routing.problem = unanswered(&mentioned(prompt, known));
+        return routing;
+    }
+    let mut skipped: Vec<(String, &'static str)> = Vec::new();
     let answered = groups(prompt).and_then(|groups| {
         answers(
             prompt,
             &groups,
             known,
             lead.as_deref(),
-            question,
             &mut routing.unknown,
+            &mut skipped,
         )
     });
     match answered {
+        Ok(targets) if targets.is_empty() => routing.problem = unanswered(&skipped),
         Ok(targets) => routing.targets = targets,
         Err(why) => {
             routing.problem = Some(format!(
@@ -107,6 +121,48 @@ pub(super) fn route(prompt: &str, shaped: &[String], known: &[&str]) -> Routing 
         }
     }
     routing
+}
+
+/// Whether part `range` of `prompt` could answer on its own: no `?`, and
+/// an answer word.
+fn answers_alone(prompt: &str, range: Range<usize>) -> bool {
+    let words: Vec<String> = tokens(prompt, range.clone())
+        .into_iter()
+        .map(|t| t.core)
+        .collect();
+    !prompt[range].contains('?') && has_answer(&words)
+}
+
+/// Each known code of `prompt`, once, with why its own part doesn't
+/// answer it (for a message where no part answers).
+fn mentioned(prompt: &str, known: &[&str]) -> Vec<(String, &'static str)> {
+    let mut out: Vec<(String, &'static str)> = Vec::new();
+    for c in clauses(prompt) {
+        let why = if prompt[c.clone()].contains('?') {
+            ASKS
+        } else {
+            NO_ANSWER
+        };
+        for code in tokens(prompt, c).iter().filter_map(Tok::code) {
+            if known.contains(&code.as_str()) && out.iter().all(|(k, _)| *k != code) {
+                out.push((code, why));
+            }
+        }
+    }
+    out
+}
+
+/// The problem for open codes the message names but answers none of
+/// (`skipped`: each code and why); `None` when there are none.
+fn unanswered(skipped: &[(String, &'static str)]) -> Option<String> {
+    let (first, _) = skipped.first()?;
+    let why: Vec<String> = skipped.iter().map(|(c, r)| format!("{c}: {r}")).collect();
+    Some(format!(
+        "the message names open codes but answers none of them ({}), so nothing was relayed. \
+         If the user meant to answer, ask them to give each code its answer in a part of its \
+         own with no `?`, like \"{first} yes\"",
+        why.join("; ")
+    ))
 }
 
 /// `text[range]` with its code-shaped words cut out, and the `and`, `&`
@@ -141,7 +197,7 @@ pub(super) fn strip(text: &str, range: Range<usize>) -> String {
 /// The parts of `prompt`, grouped by the rules above.
 fn groups(prompt: &str) -> Result<Vec<Group>, String> {
     let mut seq: Vec<Part> = Vec::new();
-    for span in parts(prompt) {
+    for span in clauses(prompt) {
         let toks = tokens(prompt, span.clone());
         let at: Vec<usize> = (0..toks.len())
             .filter(|&i| toks[i].code().is_some())
@@ -158,12 +214,15 @@ fn groups(prompt: &str) -> Result<Vec<Group>, String> {
         };
         seq.push(match (codes.is_empty(), words) {
             (true, false) => continue,
+            (true, true) if prompt[span.clone()].contains('?') => Part::Chat,
             (true, true) => Part::Words(span),
             (false, true) => Part::Both(span, codes, apart),
             (false, false) => Part::Codes(span, codes),
         });
     }
     let mut groups: Vec<Group> = Vec::new();
+    // Whether a word-only part continues the last group (no chat since).
+    let mut open = false;
     let mut waiting: Vec<(Range<usize>, Vec<String>)> = Vec::new();
     let unclear = |waiting: &[(Range<usize>, Vec<String>)], what: &str| {
         let named: Vec<&str> = waiting
@@ -176,6 +235,10 @@ fn groups(prompt: &str) -> Result<Vec<Group>, String> {
         let (span, codes, apart) = match part {
             Part::Codes(span, codes) => {
                 waiting.push((span, codes));
+                continue;
+            }
+            Part::Chat => {
+                open = false;
                 continue;
             }
             Part::Words(span) => (span, Vec::new(), false),
@@ -193,14 +256,16 @@ fn groups(prompt: &str) -> Result<Vec<Group>, String> {
                 codes: all,
                 apart,
             });
+            open = true;
         } else if !codes.is_empty() {
             groups.push(Group { span, codes, apart });
-        } else if let Some(g) = groups.last_mut() {
+            open = true;
+        } else if let Some(g) = groups.last_mut().filter(|_| open) {
             g.span.end = span.end;
         }
     }
     if !waiting.is_empty() {
-        let Some(g) = groups.last_mut() else {
+        let Some(g) = groups.last_mut().filter(|_| open) else {
             return Err(unclear(&waiting, "gives no answer for"));
         };
         g.span.end = waiting.last().map_or(g.span.end, |(s, _)| s.end);
@@ -210,15 +275,16 @@ fn groups(prompt: &str) -> Result<Vec<Group>, String> {
 }
 
 /// `(code, answer)` for each known code in the groups that answer (one
-/// with the leading code `lead`, or with an answer word and no `?` in
-/// the message); unknown codes there go to `unknown`.
+/// with the leading code `lead`, or with an answer word and no `?` in its
+/// own parts); unknown codes there go to `unknown`, and known codes in a
+/// group that doesn't answer go to `skipped`, with why.
 fn answers(
     prompt: &str,
     groups: &[Group],
     known: &[&str],
     lead: Option<&str>,
-    question: bool,
     unknown: &mut Vec<String>,
+    skipped: &mut Vec<(String, &'static str)>,
 ) -> Result<Vec<(String, String)>, String> {
     let mut out: Vec<(String, String)> = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
@@ -229,7 +295,14 @@ fn answers(
             .into_iter()
             .map(|t| t.core)
             .collect();
-        if !leading && (question || !has_answer(&words)) {
+        let asks = prompt[g.span.clone()].contains('?');
+        if !leading && (asks || !has_answer(&words)) {
+            let why = if asks { ASKS } else { NO_ANSWER };
+            for code in &g.codes {
+                if known.contains(&code.as_str()) && skipped.iter().all(|(k, _)| k != code) {
+                    skipped.push((code.clone(), why));
+                }
+            }
             continue;
         }
         if g.apart {

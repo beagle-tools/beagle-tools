@@ -4,8 +4,11 @@
 //!
 //! ```text
 //! prompt ──▶ a code-shaped word that is an open block's or prompt's code?
-//!   yes ──▶ codes (`codes.rs`): one code: the message less the code;
-//!           several: parts split at , ; and line breaks, each code its part's
+//!   yes ──▶ codes (`codes.rs`): one leading code: the message less the code;
+//!           else parts split at sentence ends, , ; and line breaks: each
+//!           code its own part's words, when that part has no `?` and an
+//!           answer word; open codes that none of that reaches ──▶ the
+//!           manager hears which and why (never silent)
 //!   no  ──▶ no `?` and answer-shaped, part by part (`plain.rs`): "yes",
 //!           "yes to 17", "17 yes", "no to the merge", "yes to all of it"?
 //!             ──▶ each named thing is exactly one block in view, or "all"
@@ -57,8 +60,9 @@ pub struct Routing {
     /// code.
     pub unknown: Vec<String>,
     /// Why nothing was relayed although the prompt reads like an answer
-    /// (a part ambiguous, unmatched or conflicting), with the candidates,
-    /// for the manager to ask the user.
+    /// (a part ambiguous, unmatched or conflicting) or names open codes it
+    /// doesn't answer, with the candidates or codes, for the manager to
+    /// ask the user.
     pub problem: Option<String>,
 }
 
@@ -178,6 +182,24 @@ pub(super) fn parts(text: &str) -> Vec<Range<usize>> {
         }
     }
     out.push(start..text.len());
+    out
+}
+
+/// The parts code mode reads: the sentences of `text` (`sentences.rs`:
+/// at `.` `!` `?` before a space or the end, and line breaks), each split
+/// again at `,` and `;`.
+pub(super) fn clauses(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    for s in sentences::sentences(text) {
+        let mut start = s.start;
+        for (i, ch) in text[s.clone()].char_indices() {
+            if matches!(ch, ',' | ';') {
+                out.push(start..s.start + i);
+                start = s.start + i + ch.len_utf8();
+            }
+        }
+        out.push(start..s.end);
+    }
     out
 }
 

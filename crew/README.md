@@ -533,8 +533,11 @@ crew types your words into that lead's window as
 `[crew relay k3f7] The user answered your block on … : "yes, merge it"`.
 Any answer works: yes or no, a pick ("B"), "done", or free text. A code
 later in the message gets only its own part (`approve the merge, k3f7 no`
-gives k3f7 "no"; `k3f7 yes, z7t2 no`), and only when that part answers:
-"did crew relay k3f7 yet" or a message with a `?` just mentions it.
+gives k3f7 "no"; `k3f7 yes, z7t2 no`; parts end at `,` `;`, line breaks
+and sentence ends), and only when that part answers: a question elsewhere
+in the message doesn't stop it ("will this help? k3f7 yes" answers), but
+"did crew relay k3f7 yet" or "k3f7 should I merge?" just mentions it, and
+the manager tells you which codes it didn't relay and why.
 
 Plain words work too, for the blocks the manager just showed you: `yes`,
 `yes to all of it`, `yes to 17` (a task number), `no to the merge` (a

@@ -44,6 +44,7 @@ mod refresh;
 mod refresh_watch;
 mod relay;
 mod relay_abuse;
+mod relay_codes;
 mod relay_peer;
 mod relay_plain;
 mod relay_route;
