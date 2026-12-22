@@ -51,3 +51,23 @@ impl serde::Serialize for TandemError {
         serializer.serialize_str(&self.to_string())
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::TandemError;
+
+    #[test]
+    fn serializes_as_its_display_message() {
+        let err = TandemError::GithubApi {
+            status: 404,
+            message: "Not Found".to_owned(),
+        };
+        assert_eq!(
+            serde_json::to_string(&err).unwrap(),
+            r#""GitHub API error (404): Not Found""#
+        );
+        let io = TandemError::from(std::io::Error::other("disk full"));
+        assert_eq!(serde_json::to_value(&io).unwrap(), "io error: disk full");
+    }
+}

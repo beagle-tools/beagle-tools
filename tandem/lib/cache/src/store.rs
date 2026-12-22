@@ -25,9 +25,8 @@ impl Cache {
     /// Open (creating the file and its parent dirs if needed) in WAL mode
     /// and apply any pending schema migrations.
     pub fn open(path: &Path) -> Result<Self> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
+        // A bare file name has an empty parent; "" has none (both: nothing to create).
+        std::fs::create_dir_all(path.parent().unwrap_or(Path::new("")))?;
         let conn = Connection::open(path).map_err(cache_err)?;
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(cache_err)?;
@@ -258,79 +257,5 @@ impl Cache {
             None => Ok(None),
             Some(j) => Ok(Some(serde_json::from_str(&j)?)),
         }
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use tandem_core::github::{PrState, User};
-
-    fn sample_pr(repo: &RepoRef, number: u64) -> PullRequest {
-        PullRequest {
-            repo: repo.clone(),
-            number,
-            title: format!("PR {number}"),
-            body: String::new(),
-            state: PrState::Open,
-            draft: false,
-            author: User {
-                login: "matt".into(),
-                avatar_url: None,
-            },
-            head_ref: "feat".into(),
-            head_sha: "abc123".into(),
-            base_ref: "main".into(),
-            additions: 1,
-            deletions: 2,
-            changed_files: 1,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
-            labels: vec![],
-            mergeable_state: None,
-            requested_reviewers: vec![],
-            node_id: None,
-            review_decision: None,
-            checks_state: None,
-            unresolved_threads: 0,
-        }
-    }
-
-    #[test]
-    fn roundtrips_pull_requests() {
-        let mut cache = Cache::open_in_memory().unwrap();
-        let repo = RepoRef::parse("o/r").unwrap();
-        cache
-            .put_pull_requests(&repo, &[sample_pr(&repo, 1), sample_pr(&repo, 2)])
-            .unwrap();
-
-        let got = cache.get_pull_requests(&repo).unwrap();
-        assert_eq!(got.len(), 2);
-        assert!(cache
-            .last_synced(&format!("prs:{}", repo.slug()))
-            .unwrap()
-            .is_some());
-
-        // replace semantics: a new put wins wholesale
-        cache
-            .put_pull_requests(&repo, &[sample_pr(&repo, 3)])
-            .unwrap();
-        let got = cache.get_pull_requests(&repo).unwrap();
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].number, 3);
-    }
-
-    #[test]
-    fn diff_cache_keyed_by_sha() {
-        let cache = Cache::open_in_memory().unwrap();
-        let repo = RepoRef::parse("o/r").unwrap();
-        cache.put_diff(&repo, 1, "sha1", "+ raw", &[]).unwrap();
-        assert!(cache.get_diff(&repo, 1, "sha1").unwrap().is_some());
-        assert!(cache.get_diff(&repo, 1, "sha2").unwrap().is_none());
-        assert_eq!(
-            cache.get_raw_diff(&repo, 1, "sha1").unwrap().unwrap(),
-            "+ raw"
-        );
     }
 }

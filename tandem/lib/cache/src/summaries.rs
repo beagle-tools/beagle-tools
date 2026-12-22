@@ -65,3 +65,41 @@ impl SummaryStore for Cache {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use chrono::{TimeZone, Utc};
+
+    fn summary(body: &str) -> PrSummary {
+        PrSummary {
+            repo: RepoRef::parse("o/r").unwrap(),
+            pr_number: 3,
+            body: body.into(),
+            agent_name: "claude".into(),
+            run_id: "run-1".into(),
+            head_sha: "abc".into(),
+            updated_at: Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap(),
+            thread_root_id: None,
+        }
+    }
+
+    #[test]
+    fn a_rereview_replaces_the_summary_and_delete_removes_it() {
+        let cache = Cache::open_in_memory().unwrap();
+        let repo = RepoRef::parse("o/r").unwrap();
+        assert!(cache.get_pr_summary(&repo, 3).unwrap().is_none());
+
+        cache.put_pr_summary(&summary("first take")).unwrap();
+        cache.put_pr_summary(&summary("revised")).unwrap();
+        let got = cache.get_pr_summary(&repo, 3).unwrap().unwrap();
+        assert_eq!(got.body, "revised");
+        assert_eq!(got.updated_at, summary("").updated_at);
+
+        cache.delete_pr_summary(&repo, 3).unwrap();
+        assert!(cache.get_pr_summary(&repo, 3).unwrap().is_none());
+        // Deleting what isn't there is a no-op.
+        cache.delete_pr_summary(&repo, 3).unwrap();
+    }
+}

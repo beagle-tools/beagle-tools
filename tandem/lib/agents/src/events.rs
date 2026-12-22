@@ -139,33 +139,7 @@ pub fn extract_embedded_comments(payload: &str) -> Vec<AgentComment> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(payload) else {
         return Vec::new();
     };
-    let mut texts: Vec<&str> = Vec::new();
-    match value.get("type").and_then(|t| t.as_str()) {
-        Some("assistant") => {
-            let items = value.pointer("/message/content").and_then(|c| c.as_array());
-            for item in items.into_iter().flatten() {
-                if item.get("type").and_then(|t| t.as_str()) == Some("text") {
-                    if let Some(text) = item.get("text").and_then(|t| t.as_str()) {
-                        texts.push(text);
-                    }
-                }
-            }
-        }
-        Some("result") => {
-            if let Some(text) = value.get("result").and_then(|t| t.as_str()) {
-                texts.push(text);
-            }
-        }
-        // Grok Build streaming-json: model text arrives as top-level
-        // `{"type":"text","text":"..."}` events.
-        Some("text") => {
-            if let Some(text) = value.get("text").and_then(|t| t.as_str()) {
-                texts.push(text);
-            }
-        }
-        _ => {}
-    }
-    texts
+    envelope_texts(&value)
         .into_iter()
         .flat_map(str::lines)
         .filter_map(parse_comment)
@@ -176,157 +150,38 @@ pub fn extract_embedded_comments(payload: &str) -> Vec<AgentComment> {
 /// `tandem_summary` line. Takes the last one if the agent emitted more
 /// than one — that's its latest word on the PR.
 pub fn extract_embedded_summary(payload: &str) -> Option<AgentSummary> {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(payload) else {
-        return None;
-    };
-    let mut texts: Vec<&str> = Vec::new();
-    match value.get("type").and_then(|t| t.as_str()) {
-        Some("assistant") => {
-            let items = value.pointer("/message/content").and_then(|c| c.as_array());
-            for item in items.into_iter().flatten() {
-                if item.get("type").and_then(|t| t.as_str()) == Some("text") {
-                    if let Some(text) = item.get("text").and_then(|t| t.as_str()) {
-                        texts.push(text);
-                    }
-                }
-            }
-        }
-        Some("result") => {
-            if let Some(text) = value.get("result").and_then(|t| t.as_str()) {
-                texts.push(text);
-            }
-        }
-        Some("text") => {
-            if let Some(text) = value.get("text").and_then(|t| t.as_str()) {
-                texts.push(text);
-            }
-        }
-        _ => {}
-    }
-    texts
+    let value = serde_json::from_str::<serde_json::Value>(payload).ok()?;
+    envelope_texts(&value)
         .into_iter()
         .flat_map(str::lines)
         .filter_map(parse_summary)
         .next_back()
 }
 
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn classifies_lines() {
-        assert_eq!(classify_line("plain text"), RunEventKind::Raw);
-        assert_eq!(classify_line("{not json"), RunEventKind::Raw);
-        assert_eq!(
-            classify_line(r#"{"type":"assistant","message":"hi"}"#),
-            RunEventKind::Runner
-        );
-        assert_eq!(
-            classify_line(r#"{"type":"tandem_comment","path":"a.rs","line":1,"body":"x"}"#),
-            RunEventKind::Comment
-        );
-    }
-
-    #[test]
-    fn parses_comment_with_defaults() {
-        let c = parse_comment(r#"{"type":"tandem_comment","path":"a.rs","line":7,"body":"nit"}"#)
-            .unwrap();
-        assert_eq!(c.path, "a.rs");
-        assert_eq!(c.line, 7);
-        assert_eq!(c.side, "new");
-        assert_eq!(c.severity, "suggestion");
-    }
-
-    #[test]
-    fn rejects_non_comment_json() {
-        assert!(parse_comment(r#"{"type":"assistant"}"#).is_none());
-        assert!(parse_comment(r#"{"type":"tandem_comment","path":"a.rs"}"#).is_none());
-    }
-
-    #[test]
-    fn extracts_comments_from_assistant_text() {
-        let comment = r#"{"type":"tandem_comment","path":"a.rs","line":3,"body":"off by one"}"#;
-        let envelope = serde_json::json!({
-            "type": "assistant",
-            "message": { "content": [
-                { "type": "text", "text": format!("Here you go:\n{comment}\ndone") },
-                { "type": "tool_use", "name": "Read" }
-            ]}
-        })
-        .to_string();
-        let found = extract_embedded_comments(&envelope);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].path, "a.rs");
-        assert_eq!(found[0].line, 3);
-    }
-
-    #[test]
-    fn extracts_comments_from_result_text() {
-        let comment = r#"{"type":"tandem_comment","path":"b.ts","line":9,"body":"nit"}"#;
-        let envelope = serde_json::json!({
-            "type": "result",
-            "subtype": "success",
-            "result": format!("summary\n{comment}")
-        })
-        .to_string();
-        let found = extract_embedded_comments(&envelope);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].path, "b.ts");
-    }
-
-    #[test]
-    fn parses_summary_and_rejects_empty_or_wrong_type() {
-        let line =
-            r#"{"type":"tandem_summary","body":"Solid refactor. See [a.rs:3](tandem://a.rs#L3)."}"#;
-        assert_eq!(classify_line(line), RunEventKind::Summary);
-        assert!(parse_summary(line)
-            .unwrap()
-            .body
-            .contains("tandem://a.rs#L3"));
-        // A blank summary is worse than none — it would blank out the
-        // text a previous run wrote.
-        assert!(parse_summary(r#"{"type":"tandem_summary","body":"   "}"#).is_none());
-        assert!(
-            parse_summary(r#"{"type":"tandem_comment","path":"a","line":1,"body":"x"}"#).is_none()
-        );
-    }
-
-    #[test]
-    fn extracts_summary_from_result_text() {
-        let summary = r#"{"type":"tandem_summary","body":"overall: fine"}"#;
-        let envelope = serde_json::json!({
-            "type": "result",
-            "subtype": "success",
-            "result": format!("here you go\n{summary}")
-        })
-        .to_string();
-        assert_eq!(
-            extract_embedded_summary(&envelope).unwrap().body,
-            "overall: fine"
-        );
-    }
-
-    #[test]
-    fn extracts_comments_from_grok_text_events() {
-        let comment = r#"{"type":"tandem_comment","path":"c.go","line":4,"body":"leak"}"#;
-        let envelope = serde_json::json!({
-            "type": "text",
-            "text": format!("analysis:\n{comment}")
-        })
-        .to_string();
-        let found = extract_embedded_comments(&envelope);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].path, "c.go");
-    }
-
-    #[test]
-    fn payload_roundtrips_and_dedupes() {
-        let c = parse_comment(r#"{"type":"tandem_comment","path":"a.rs","line":7,"body":"x"}"#)
-            .unwrap();
-        let again = parse_comment(&c.to_payload()).unwrap();
-        assert_eq!(c, again);
-        assert_eq!(c.dedupe_key(), again.dedupe_key());
+/// The model text inside a runner envelope: claude's assistant text
+/// blocks or final `result`, or a Grok Build streaming-json
+/// `{"type":"text","text":"..."}` event. Empty for anything else.
+fn envelope_texts(value: &serde_json::Value) -> Vec<&str> {
+    match str_at(value, "type") {
+        Some("assistant") => value
+            .pointer("/message/content")
+            .and_then(|c| c.as_array())
+            .into_iter()
+            .flatten()
+            .filter(|item| str_at(item, "type") == Some("text"))
+            .filter_map(|item| str_at(item, "text"))
+            .collect(),
+        Some("result") => str_at(value, "result").into_iter().collect(),
+        Some("text") => str_at(value, "text").into_iter().collect(),
+        _ => Vec::new(),
     }
 }
+
+/// `value[key]` when it is a string.
+fn str_at<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    value.get(key).and_then(|t| t.as_str())
+}
+
+#[cfg(test)]
+#[path = "events_tests.rs"]
+mod tests;

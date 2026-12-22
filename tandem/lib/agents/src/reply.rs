@@ -149,4 +149,21 @@ mod tests {
         assert!(prompt.contains("already fixed in 3823133"));
         assert!(prompt.contains("src/other.rs:3 (github)"));
     }
+
+    #[test]
+    fn an_empty_pr_description_reads_as_none() {
+        let ctx = ReplyContext {
+            run_id: "run-3".into(),
+            comments_file: "/tmp/run-3/comments.jsonl".into(),
+            parent_id: "root-1".into(),
+            path: String::new(),
+            side: "new".into(),
+            line: 0,
+            diff_text: String::new(),
+            conversation: String::new(),
+            pr_body: "  \n ".into(),
+        };
+        let prompt = build_reply_prompt(&ctx, &fixture_pr(), &[], "go");
+        assert!(prompt.contains("## Pull request description\n(none)\n\n"));
+    }
 }

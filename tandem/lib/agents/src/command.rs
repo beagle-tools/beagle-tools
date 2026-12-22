@@ -191,4 +191,15 @@ mod tests {
         assert_eq!(cmd.program, "/bin/sh");
         assert_eq!(cmd.args, vec!["-c", "my-agent | tee log"]);
     }
+
+    #[test]
+    fn claude_appends_the_extra_system_prompt_last() {
+        let mut spec = spec(RunnerKind::ClaudeHeadless);
+        spec.append_system_prompt = Some("be brief".into());
+        let cmd = build_command(&spec);
+        assert_eq!(
+            cmd.args[cmd.args.len() - 2..],
+            ["--append-system-prompt", "be brief"]
+        );
+    }
 }

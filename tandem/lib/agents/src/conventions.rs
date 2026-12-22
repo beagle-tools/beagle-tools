@@ -137,4 +137,34 @@ mod tests {
         assert_eq!(block(&[]), "");
         std::fs::remove_dir_all(dir).ok();
     }
+
+    #[test]
+    fn empty_files_are_skipped() {
+        let dir = scratch();
+        std::fs::write(dir.join("AGENTS.md"), " \n\t\n").unwrap();
+        std::fs::write(dir.join("STYLE.md"), "tabs").unwrap();
+        let docs = collect(&dir);
+        assert_eq!(docs.len(), 1);
+        assert_eq!(docs[0].path, "STYLE.md");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn stops_reading_once_the_total_budget_is_spent() {
+        let dir = scratch();
+        for name in [
+            "AGENTS.md",
+            "CLAUDE.md",
+            "CONTRIBUTING.md",
+            "CONVENTIONS.md",
+        ] {
+            std::fs::write(dir.join(name), "y".repeat(PER_FILE_CHARS)).unwrap();
+        }
+        let docs = collect(&dir);
+        let paths: Vec<_> = docs.iter().map(|d| d.path.as_str()).collect();
+        assert_eq!(paths, ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md"]);
+        let total: usize = docs.iter().map(|d| d.text.chars().count()).sum();
+        assert_eq!(total, TOTAL_CHARS);
+        std::fs::remove_dir_all(dir).ok();
+    }
 }

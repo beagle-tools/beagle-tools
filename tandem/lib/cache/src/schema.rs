@@ -130,14 +130,12 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         .map_err(cache_err)?;
     let applied = usize::try_from(applied).unwrap_or(0);
 
-    for (idx, sql) in MIGRATIONS.iter().enumerate().skip(applied) {
+    // Migration N (1-based) brings the database to `user_version` N.
+    for (version, sql) in (1_i64..).zip(MIGRATIONS).skip(applied) {
         conn.execute_batch(sql).map_err(cache_err)?;
-        // PRAGMA doesn't support parameter binding; idx comes from
-        // enumerate() so the interpolation is safe.
-        let version = i64::try_from(idx + 1).map_err(|e| TandemError::Cache(e.to_string()))?;
         conn.pragma_update(None, "user_version", version)
             .map_err(cache_err)?;
-        tracing::info!(migration = idx + 1, "applied cache migration");
+        tracing::info!(migration = version, "applied cache migration");
     }
     Ok(())
 }
