@@ -12,23 +12,19 @@ public struct MacDetailView: View {
   @Environment(Pairing.self) private var pairing
   @Environment(Push.self) private var push: Push?
   @Environment(\.dismiss) private var dismiss
-  @State private var name = ""
-  @State private var showPair = false
-  @State private var confirmRemove = false
-  @State private var status: Status = .unknown
-  @State private var problem: String?
+  @State private var model: MacDetail
 
   /// The Mac shown (its id).
   let id: String
 
-  enum Status: Equatable {
-    case unknown, checking
-    case connected(ServerVersion)
-    case failed(String)
-  }
-
   /// The screen for Mac `id`; checks the connection whenever the Mac changes.
-  public init(id: String) { self.id = id }
+  public init(id: String) { self.init(id: id, model: MacDetail()) }
+
+  /// The screen for Mac `id`, drawn from `model` (tests hand in their own).
+  init(id: String, model: MacDetail) {
+    self.id = id
+    _model = State(initialValue: model)
+  }
 
   /// The view's content.
   public var body: some View {
@@ -40,12 +36,13 @@ public struct MacDetailView: View {
   }
 
   private func form(_ mac: Mac) -> some View {
-    Form {
+    @Bindable var model = model
+    return Form {
       Section {
-        TextField(mac.defaultLabel, text: $name)
+        TextField(mac.defaultLabel, text: $model.name)
           .autocorrectionDisabled()
           .submitLabel(.done)
-          .onSubmit { pairing.rename(id, to: name) }
+          .onSubmit(rename)
           .accessibilityIdentifier("mac.name")
       } header: {
         Text("Name")
@@ -56,35 +53,39 @@ public struct MacDetailView: View {
         LabeledContent("Address", value: pairing.link(for: mac)?.displayName ?? "")
           .accessibilityIdentifier("settings.server")
         statusRow
-        Button("Check again") { Task { await check(mac) } }
+        Button("Check again") { Task { await model.check(mac, in: pairing) } }
+          .accessibilityIdentifier("mac.check")
         // The sheet hangs off a row: a .sheet on a Section inside a Form never shows.
-        Button("Pair again") { showPair = true }
-          .sheet(isPresented: $showPair) { PairView() }
+        Button("Pair again") { model.showPair = true }
+          .accessibilityIdentifier("mac.pairAgain")
+          .sheet(isPresented: $model.showPair) { PairView() }
       }
       Section {
-        Button("Remove this Mac", role: .destructive) { confirmRemove = true }
+        Button("Remove this Mac", role: .destructive) { model.confirmRemove = true }
           .accessibilityIdentifier("mac.remove")
           .confirmationDialog(
-            "Remove \(mac.label)?", isPresented: $confirmRemove, titleVisibility: .visible
+            "Remove \(mac.label)?", isPresented: $model.confirmRemove, titleVisibility: .visible
           ) {
+            // A dialog's buttons are pressed by the app's UI tests (MachinesTests); a package
+            // test window can't finish presenting one. The work is `MacDetail.remove`, tested.
             Button("Remove", role: .destructive) { Task { await remove(mac) } }
               .accessibilityIdentifier("mac.remove.confirm")
           } message: {
             Text("It stops sending notifications to this phone, and its token is deleted.")
           }
       }
-      if let problem {
-        Text(problem).foregroundStyle(.red)
+      if let problem = model.problem {
+        Text(problem).foregroundStyle(.red).accessibilityIdentifier("mac.problem")
       }
     }
     .navigationTitle(mac.label)
-    .onAppear { name = mac.name ?? "" }
-    .onDisappear { pairing.rename(id, to: name) }
-    .task(id: mac.server) { await check(mac) }
+    .onAppear { model.name = mac.name ?? "" }
+    .onDisappear(perform: rename)
+    .task(id: mac.server) { await model.check(mac, in: pairing) }
   }
 
   @ViewBuilder private var statusRow: some View {
-    switch status {
+    switch model.status {
     case .unknown, .checking:
       LabeledContent("Status") { ProgressView() }
     case .connected(let version):
@@ -97,7 +98,36 @@ public struct MacDetailView: View {
     }
   }
 
-  private func check(_ mac: Mac) async {
+  /// Saves the name typed (on Return, and on leaving the screen).
+  private func rename() { pairing.rename(id, to: model.name) }
+
+  private func remove(_ mac: Mac) async {
+    if await model.remove(mac, from: pairing, push: push) { dismiss() }
+  }
+}
+
+/// What the screen for one Mac knows and does, apart from drawing it.
+@Observable @MainActor final class MacDetail {
+  /// Whether the Mac answers.
+  enum Status: Equatable {
+    case unknown, checking
+    case connected(ServerVersion)
+    case failed(String)
+  }
+
+  /// The name being typed.
+  var name = ""
+  /// The pair screen is showing.
+  var showPair = false
+  /// Remove is waiting for its confirmation.
+  var confirmRemove = false
+  /// Whether the Mac answers, as last checked.
+  private(set) var status: Status = .unknown
+  /// Why the last remove failed.
+  private(set) var problem: String?
+
+  /// Checks `mac` answers `/v1/version` with its token; without a token it is unknown.
+  func check(_ mac: Mac, in pairing: Pairing) async {
     guard let api = pairing.api(for: mac) else {
       status = .unknown
       return
@@ -110,14 +140,16 @@ public struct MacDetailView: View {
     }
   }
 
-  private func remove(_ mac: Mac) async {
+  /// Has `mac` forget this phone (best effort), then forgets it and its token; true when gone.
+  func remove(_ mac: Mac, from pairing: Pairing, push: Push?) async -> Bool {
     await push?.forget(mac)
     do {
       try pairing.remove(mac.id)
       problem = nil
-      dismiss()
+      return true
     } catch {
       problem = error.localizedDescription
+      return false
     }
   }
 }

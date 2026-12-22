@@ -353,8 +353,16 @@ Swift gets the same bar as Rust. `scripts/ci/ios.sh` runs it all for each app
   pinned CI toolchain does not, and one rule for both is simpler.)
 - **Coverage floors only go up.** Measured on Xcode 27.2 when they were
   last raised: BeagleAPI 99.6% (floor 99), BeaglePairing 97.1% (97), BeaglePush
-  92.5% (92), BeagleUI 17.9% (15; mostly SwiftUI views, covered by the apps' UI
-  tests). Raise a floor when coverage rises; never lower one to get green.
+  92.5% (92), BeagleUI 98.8% (98). Raise a floor when coverage rises; never
+  lower one to get green.
+- **BeagleUI's views are unit-tested on screen.** `Screen`
+  (`utils/swift/Tests/BeagleUITests/Screen.swift`) lays a view out in a window
+  and reads and taps it through the accessibility tree, by identifier or label,
+  as the app's UI tests do. A test window has no scene, so a sheet or dialog
+  never finishes presenting: keep a presented view's buttons to one call into
+  tested code (a model such as `PairForm` or `MacDetail`, or a method passed as
+  the action), test that code directly, and leave pressing them to the app's UI
+  tests.
 - **What the 100% leaves out is marked.** The thin layer that calls the OS for
   real (the Keychain's `SecItem*` calls, `UNUserNotificationCenter`,
   `UIApplication`) carries a `// coverage: excluded (real OS adapter)` comment,
