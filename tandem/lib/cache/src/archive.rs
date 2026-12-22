@@ -20,13 +20,13 @@ fn eastern(date: NaiveDate) -> FixedOffset {
     let nth_sunday = |month: u32, n: u8| {
         NaiveDate::from_weekday_of_month_opt(date.year(), month, Weekday::Sun, n)
     };
-    let dst = match (nth_sunday(3, 2), nth_sunday(11, 1)) {
-        (Some(start), Some(end)) => date >= start && date < end,
-        _ => false,
-    };
+    // Both Sundays exist in every year, so the `false` fallback can't fire.
+    let dst = nth_sunday(3, 2)
+        .zip(nth_sunday(11, 1))
+        .is_some_and(|(start, end)| date >= start && date < end);
     let hours = if dst { 4 } else { 5 };
     // -4h/-5h are always valid offsets; the UTC fallback can't fire.
-    FixedOffset::west_opt(hours * 3600).unwrap_or_else(|| Utc.fix())
+    FixedOffset::west_opt(hours * 3600).unwrap_or(Utc.fix())
 }
 
 /// Purge deadline: 11:59:59 PM US Eastern (EST or EDT, whichever is in
@@ -39,14 +39,12 @@ pub fn purge_deadline(archived_at: DateTime<Utc>) -> DateTime<Utc> {
         .date_naive();
     let eod = NaiveTime::from_hms_opt(23, 59, 59).unwrap_or(NaiveTime::MIN);
     let deadline_day = day + Duration::days(3);
-    match eastern(deadline_day)
+    // Fixed offsets never produce ambiguous local times, so the fallback
+    // can't fire.
+    eastern(deadline_day)
         .from_local_datetime(&deadline_day.and_time(eod))
         .single()
-    {
-        Some(dt) => dt.with_timezone(&Utc),
-        // Fixed offsets never produce ambiguous local times.
-        None => archived_at + Duration::days(3),
-    }
+        .map_or(archived_at + Duration::days(3), |dt| dt.with_timezone(&Utc))
 }
 
 /// What `purge_expired` deleted from the DB, for the caller to mirror
@@ -210,115 +208,5 @@ pub(crate) fn parse_ts(s: &str) -> Result<DateTime<Utc>> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    fn utc(year: i32, month: u32, day: u32, hour: u32, min: u32, sec: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(year, month, day, hour, min, sec)
-            .unwrap()
-    }
-
-    #[test]
-    fn deadline_is_est_eod_three_days_out_in_winter() {
-        // 2026-01-14 10:00 EST (15:00 UTC) → 2026-01-17 23:59:59 EST.
-        let deadline = purge_deadline(utc(2026, 1, 14, 15, 0, 0));
-        assert_eq!(deadline, utc(2026, 1, 18, 4, 59, 59));
-    }
-
-    #[test]
-    fn deadline_is_edt_eod_in_summer() {
-        // 2026-09-16 11:00 EDT (15:00 UTC) → 2026-09-19 23:59:59 EDT,
-        // an hour earlier in UTC than a fixed UTC-5 gave.
-        let deadline = purge_deadline(utc(2026, 9, 16, 15, 0, 0));
-        assert_eq!(deadline, utc(2026, 9, 20, 3, 59, 59));
-    }
-
-    #[test]
-    fn deadline_handles_eastern_date_rollover() {
-        // 2026-09-17 03:30 UTC is still 2026-09-16 23:30 EDT, so the
-        // purge lands on the 19th.
-        let deadline = purge_deadline(utc(2026, 9, 17, 3, 30, 0));
-        assert_eq!(deadline, utc(2026, 9, 20, 3, 59, 59));
-    }
-
-    #[test]
-    fn deadline_follows_the_switch_days() {
-        // DST 2026 runs from Sun 8 March to Sun 1 November.
-        // Archived in EST, purged on the first EDT day.
-        assert_eq!(
-            purge_deadline(utc(2026, 3, 5, 15, 0, 0)),
-            utc(2026, 3, 9, 3, 59, 59)
-        );
-        // Archived in EDT, purged on the first EST day.
-        assert_eq!(
-            purge_deadline(utc(2026, 10, 29, 15, 0, 0)),
-            utc(2026, 11, 2, 4, 59, 59)
-        );
-    }
-
-    #[test]
-    fn purge_expired_reports_repo_and_log_path_for_checkout_cleanup() {
-        use crate::ReviewStore;
-        use tandem_core::agent::{AgentRun, RunStatus};
-        use tandem_core::github::{PrState, User};
-
-        let mut cache = Cache::open_in_memory().unwrap();
-        let repo = RepoRef::parse("o/r").unwrap();
-        let pr = PullRequest {
-            repo: repo.clone(),
-            number: 7,
-            title: "PR 7".into(),
-            body: String::new(),
-            state: PrState::Merged,
-            draft: false,
-            author: User {
-                login: "matt".into(),
-                avatar_url: None,
-            },
-            head_ref: "feat".into(),
-            head_sha: "abc123".into(),
-            base_ref: "main".into(),
-            additions: 1,
-            deletions: 2,
-            changed_files: 1,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
-            labels: vec![],
-            mergeable_state: None,
-            requested_reviewers: vec![],
-            node_id: None,
-            review_decision: None,
-            checks_state: None,
-            unresolved_threads: 0,
-        };
-        // Archived well past its 3-day deadline, so it's due for purge.
-        cache
-            .archive_pr(&pr, Utc::now() - Duration::days(10))
-            .unwrap();
-        cache
-            .put_agent_run(&AgentRun {
-                run_id: "run1".into(),
-                agent_name: "claude".into(),
-                repo_slug: repo.slug(),
-                pr_number: pr.number,
-                head_sha: "abc123".into(),
-                status: RunStatus::Succeeded,
-                started_at: Utc::now(),
-                finished_at: Some(Utc::now()),
-                log_path: "/tmp/tandem-test-run1/events.jsonl".into(),
-                comment_count: 0,
-                purpose: "pr review".into(),
-                target_comment_id: None,
-                error: None,
-            })
-            .unwrap();
-
-        let purged = cache.purge_expired(Utc::now()).unwrap();
-        assert_eq!(purged.repos, vec![(repo.slug(), pr.number)]);
-        assert_eq!(
-            purged.log_paths,
-            vec!["/tmp/tandem-test-run1/events.jsonl".to_owned()]
-        );
-    }
-}
+#[path = "archive_tests.rs"]
+mod tests;

@@ -219,4 +219,22 @@ mod tests {
             .unwrap();
         assert!(mark.reviewed_at.is_some() && mark.approved_at.is_some());
     }
+
+    #[test]
+    fn a_job_another_claimer_took_first_is_skipped() {
+        let cache = Cache::open_in_memory().unwrap();
+        cache.enqueue_review("o/r", 1, None, "tui").unwrap();
+        cache.enqueue_review("o/r", 2, None, "tui").unwrap();
+        // Stand-in for a second process winning the race on PR 1: its
+        // conditional update changes no row.
+        cache
+            .conn
+            .execute_batch(
+                "CREATE TEMP TRIGGER lost_race BEFORE UPDATE ON review_jobs
+                 WHEN OLD.number = 1 BEGIN SELECT RAISE(IGNORE); END;",
+            )
+            .unwrap();
+        assert_eq!(cache.claim_review_job().unwrap().unwrap().number, 2);
+        assert!(cache.claim_review_job().unwrap().is_none());
+    }
 }

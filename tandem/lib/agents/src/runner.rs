@@ -164,23 +164,11 @@ async fn run_process(
             }
         })?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        if !cmd.prompt_in_argv {
-            // A runner that never reads stdin — or one that finishes
-            // before we get here — closes the pipe on us. That's its
-            // prerogative, not a failed run, so swallow the EPIPE.
-            match stdin.write_all(req.prompt.as_bytes()).await {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {
-                    tracing::debug!(
-                        run_id = %req.run_id,
-                        "agent closed stdin before the prompt was written"
-                    );
-                }
-                Err(e) => return Err(TandemError::Io(e)),
-            }
-        }
-        drop(stdin);
+    // stdin is piped, so it is always there; the prompt goes in unless the
+    // runner took it as an argument. Dropping the pipe sends EOF.
+    if let (Some(mut stdin), false) = (child.stdin.take(), cmd.prompt_in_argv) {
+        let written = stdin.write_all(req.prompt.as_bytes()).await;
+        tolerate_closed_stdin(written, &req.run_id)?;
     }
 
     // Fan both output streams into one internal channel; a single loop
@@ -242,6 +230,19 @@ async fn run_process(
     }))
 }
 
+/// A runner that never reads stdin — or one that finishes before the
+/// prompt is written — closes the pipe on us. That's its prerogative, not
+/// a failed run, so a broken pipe is fine; any other write error is.
+fn tolerate_closed_stdin(written: std::io::Result<()>, run_id: &str) -> Result<()> {
+    match written {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {
+            tracing::debug!(run_id, "agent closed stdin before the prompt was written");
+            Ok(())
+        }
+        other => other.map_err(TandemError::Io),
+    }
+}
+
 /// Classify one output line, forwarding it plus any comments embedded in
 /// structured runner envelopes (claude stream-json wraps model text).
 fn emit_line(emitter: &mut Emitter, seen: &mut std::collections::HashSet<String>, line: String) {
@@ -278,106 +279,14 @@ fn spawn_line_reader(
 ) {
     tokio::spawn(async move {
         let mut lines = BufReader::new(stream).lines();
+        // The receiver outlives both readers (the run loop only ends once
+        // they close), so a send can't fail; stop at EOF or a read error.
         while let Ok(Some(line)) = lines.next_line().await {
-            if tx.send(line).is_err() {
-                break;
-            }
+            let _ = tx.send(line);
         }
     });
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
-mod tests {
-    use super::*;
-    use std::collections::BTreeMap;
-    use tandem_core::agent::AuthMode;
-
-    fn spec_with_command(command: &str) -> AgentSpec {
-        AgentSpec {
-            name: "echo-agent".into(),
-            runner: RunnerKind::Custom {
-                command: command.to_owned(),
-            },
-            auth: AuthMode::CliSession,
-            model: None,
-            allowed_tools: vec![],
-            append_system_prompt: None,
-            prompt: String::new(),
-            env: BTreeMap::new(),
-            network_allowlist: vec![],
-            timeout_minutes: 1,
-            summary: true,
-        }
-    }
-
-    async fn collect(handle: &mut RunHandle) -> Vec<RunEvent> {
-        let mut events = Vec::new();
-        while let Some(e) = handle.events.recv().await {
-            events.push(e);
-        }
-        events
-    }
-
-    #[tokio::test]
-    async fn custom_agent_emits_comment_from_stdout() {
-        let dir = std::env::temp_dir().join(format!("tandem-test-{}", uuid::Uuid::new_v4()));
-        let cmd = r#"printf '%s\n' '{"type":"tandem_comment","path":"a.rs","line":1,"body":"hi"}'"#;
-        let req = RunRequest {
-            spec: spec_with_command(cmd),
-            prompt: "ignored".into(),
-            run_id: "run-test".into(),
-            run_dir: dir.clone(),
-            workdir: None,
-        };
-        let mut handle = LocalProcessRunner.start(req).unwrap();
-        let events = collect(&mut handle).await;
-
-        assert!(events.iter().any(|e| e.kind == RunEventKind::Comment));
-        let last = events.last().expect("events");
-        assert_eq!(last.kind, RunEventKind::Lifecycle);
-        assert!(last.payload.contains("succeeded"));
-        assert!(dir.join("events.jsonl").exists());
-        std::fs::remove_dir_all(dir).ok();
-    }
-
-    /// A runner that ignores stdin and exits immediately leaves us
-    /// writing into a closed pipe. With a prompt past the ~64KB pipe
-    /// buffer the EPIPE is guaranteed rather than a race, and the run
-    /// must still be reported on its exit status.
-    #[tokio::test]
-    async fn prompt_write_to_a_closed_stdin_is_not_a_failure() {
-        let dir = std::env::temp_dir().join(format!("tandem-test-{}", uuid::Uuid::new_v4()));
-        let req = RunRequest {
-            spec: spec_with_command("exit 0"),
-            prompt: "x".repeat(512 * 1024),
-            run_id: "run-epipe".into(),
-            run_dir: dir.clone(),
-            workdir: None,
-        };
-        let mut handle = LocalProcessRunner.start(req).unwrap();
-        let events = collect(&mut handle).await;
-
-        let last = events.last().expect("events");
-        assert_eq!(last.kind, RunEventKind::Lifecycle);
-        assert!(last.payload.contains("succeeded"), "got {}", last.payload);
-        std::fs::remove_dir_all(dir).ok();
-    }
-
-    #[tokio::test]
-    async fn failing_agent_reports_failure() {
-        let dir = std::env::temp_dir().join(format!("tandem-test-{}", uuid::Uuid::new_v4()));
-        let req = RunRequest {
-            spec: spec_with_command("exit 3"),
-            prompt: String::new(),
-            run_id: "run-fail".into(),
-            run_dir: dir.clone(),
-            workdir: None,
-        };
-        let mut handle = LocalProcessRunner.start(req).unwrap();
-        let events = collect(&mut handle).await;
-        let last = events.last().expect("events");
-        assert!(last.payload.contains("failed"));
-        std::fs::remove_dir_all(dir).ok();
-    }
-}
+#[path = "runner_tests.rs"]
+mod tests;

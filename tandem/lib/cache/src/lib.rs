@@ -22,7 +22,11 @@ mod schema;
 #[cfg(test)]
 mod schema_tests;
 mod store;
+#[cfg(test)]
+mod store_tests;
 mod summaries;
+#[cfg(test)]
+mod test_fixtures;
 mod triage;
 
 pub use archive::{purge_deadline, ArchiveStore, PurgedRuns};

@@ -58,18 +58,19 @@ impl FileBuilder {
     fn feed(&mut self, line: &str) -> Result<(), TandemError> {
         if let Some(header) = line.strip_prefix("@@") {
             self.flush_hunk();
-            self.hunk = Some(parse_hunk_header(header)?);
-            if let Some(h) = &self.hunk {
-                self.old_cursor = h.old_start;
-                self.new_cursor = h.new_start;
+            let hunk = parse_hunk_header(header)?;
+            self.old_cursor = hunk.old_start;
+            self.new_cursor = hunk.new_start;
+            self.hunk = Some(hunk);
+            return Ok(());
+        }
+        match self.hunk.take() {
+            None => self.feed_file_header(line),
+            Some(mut hunk) => {
+                self.feed_hunk_line(&mut hunk, line);
+                self.hunk = Some(hunk);
             }
-            return Ok(());
         }
-        if self.hunk.is_none() {
-            self.feed_file_header(line);
-            return Ok(());
-        }
-        self.feed_hunk_line(line);
         Ok(())
     }
 
@@ -94,10 +95,7 @@ impl FileBuilder {
         }
     }
 
-    fn feed_hunk_line(&mut self, line: &str) {
-        let Some(hunk) = self.hunk.as_mut() else {
-            return;
-        };
+    fn feed_hunk_line(&mut self, hunk: &mut Hunk, line: &str) {
         let (kind, content) = match line.split_at_checked(1) {
             Some(("+", rest)) => (LineKind::Added, rest),
             Some(("-", rest)) => (LineKind::Removed, rest),
@@ -202,77 +200,5 @@ fn parse_range(s: &str) -> Option<(u64, u64)> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    const SAMPLE: &str = "\
-diff --git a/src/main.rs b/src/main.rs
-index 1234567..89abcde 100644
---- a/src/main.rs
-+++ b/src/main.rs
-@@ -1,4 +1,5 @@ fn main
- fn main() {
--    println!(\"hello\");
-+    println!(\"hello, tandem\");
-+    println!(\"yip yip\");
- }
-diff --git a/README.md b/README.md
-new file mode 100644
-index 0000000..e69de29
---- /dev/null
-+++ b/README.md
-@@ -0,0 +1,1 @@
-+# Tandem
-";
-
-    #[test]
-    fn parses_two_files() {
-        let files = parse_unified_diff(SAMPLE).unwrap();
-        assert_eq!(files.len(), 2);
-
-        let main = &files[0];
-        assert_eq!(main.new_path, "src/main.rs");
-        assert_eq!(main.status, FileStatus::Modified);
-        assert_eq!(main.additions, 2);
-        assert_eq!(main.deletions, 1);
-        assert_eq!(main.hunks[0].section, "fn main");
-
-        let readme = &files[1];
-        assert_eq!(readme.status, FileStatus::Added);
-        assert_eq!(readme.new_path, "README.md");
-        assert_eq!(readme.additions, 1);
-    }
-
-    #[test]
-    fn line_numbers_advance_correctly() {
-        let files = parse_unified_diff(SAMPLE).unwrap();
-        let lines = &files[0].hunks[0].lines;
-        // context "fn main() {" occupies old 1 / new 1
-        assert_eq!(lines[0].old_line, Some(1));
-        assert_eq!(lines[0].new_line, Some(1));
-        // removed println is old line 2
-        assert_eq!(lines[1].kind, LineKind::Removed);
-        assert_eq!(lines[1].old_line, Some(2));
-        // added lines are new 2 and 3
-        assert_eq!(lines[2].new_line, Some(2));
-        assert_eq!(lines[3].new_line, Some(3));
-        // closing brace context: old 3 / new 4
-        assert_eq!(lines[4].old_line, Some(3));
-        assert_eq!(lines[4].new_line, Some(4));
-    }
-
-    #[test]
-    fn binary_files_flagged() {
-        let diff = "diff --git a/img.png b/img.png\nBinary files a/img.png and b/img.png differ\n";
-        let files = parse_unified_diff(diff).unwrap();
-        assert!(files[0].is_binary);
-        assert!(files[0].hunks.is_empty());
-    }
-
-    #[test]
-    fn malformed_hunk_header_errors() {
-        let diff = "diff --git a/x b/x\n@@ nonsense @@\n";
-        assert!(parse_unified_diff(diff).is_err());
-    }
-}
+#[path = "diff_parse_tests.rs"]
+mod tests;

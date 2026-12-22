@@ -30,3 +30,15 @@ fn removed_auth_modes_load_as_cli_login() {
         assert_eq!(spec.auth, AuthMode::CliSession, "{old}");
     }
 }
+
+#[test]
+fn run_rows_saved_before_purpose_existed_default_to_pr_review() {
+    let json = r#"{"run_id":"r1","agent_name":"a","repo_slug":"acme/widgets",
+        "pr_number":7,"head_sha":"abc","status":"succeeded",
+        "started_at":"2026-01-02T03:04:05Z","finished_at":null,
+        "log_path":"/tmp/r1.jsonl","comment_count":0}"#;
+    let run: super::AgentRun = serde_json::from_str(json).unwrap();
+    assert_eq!(run.purpose, "pr review");
+    assert_eq!(run.target_comment_id, None);
+    assert_eq!(run.error, None);
+}

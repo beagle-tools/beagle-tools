@@ -113,4 +113,38 @@ mod tests {
         let out = render(&threads);
         assert!(out.contains("3 older thread(s) not shown"));
     }
+
+    fn long_thread(anchor: &str, messages: usize) -> ConversationThread {
+        ConversationThread {
+            anchor: anchor.to_owned(),
+            messages: (0..messages)
+                .map(|_| ThreadMessage {
+                    author: "a".to_owned(),
+                    body: "z".repeat(PER_MESSAGE_CHARS),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn the_first_thread_is_always_shown_even_past_the_budget() {
+        // 11 full messages cost more than the whole budget on their own.
+        let out = render(&[long_thread("big", 11), thread("next", "hm")]);
+        assert!(out.contains("thread on big"));
+        assert!(!out.contains("thread on next"));
+        assert!(out.contains("[1 older thread(s) not shown"));
+    }
+
+    #[test]
+    fn a_thread_that_would_overflow_the_budget_ends_the_list() {
+        let out = render(&[
+            long_thread("first", 6),
+            long_thread("second", 6),
+            thread("third", "hm"),
+        ]);
+        assert!(out.contains("thread on first"));
+        assert!(!out.contains("thread on second"));
+        assert!(!out.contains("thread on third"));
+        assert!(out.contains("[2 older thread(s) not shown"));
+    }
 }

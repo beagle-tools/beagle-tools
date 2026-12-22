@@ -190,9 +190,7 @@ impl ReviewStore for Cache {
             let root_id = new_root.id.clone();
             self.mutate_comment(&root_id, |c| c.parent_id = None)?;
             for reply in rest {
-                self.mutate_comment(&reply.id, |c| {
-                    c.parent_id = Some(root_id.clone());
-                })?;
+                self.mutate_comment(&reply.id, |c| c.parent_id = Some(root_id.clone()))?;
             }
         }
         self.conn
