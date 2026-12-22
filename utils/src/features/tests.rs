@@ -194,7 +194,7 @@ fn the_document_pins_its_json() {
     let s = Switches::parse("[features]\nrca = false\nwidget = 1\n");
     let doc = document(&s);
     let json = serde_json::to_value(&doc).unwrap();
-    let rca = &json["features"][2];
+    let rca = &json["features"][3];
     assert_eq!(
         *rca,
         serde_json::json!({
@@ -203,7 +203,7 @@ fn the_document_pins_its_json() {
         })
     );
     assert_eq!(
-        json["features"][6]["needed_by"],
+        json["features"][7]["needed_by"],
         serde_json::json!(["crew"])
     );
     assert_eq!(json["problems"].as_array().unwrap().len(), 1);

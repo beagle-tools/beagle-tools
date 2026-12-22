@@ -20,6 +20,7 @@ members = [
   "scout/tui",
   "recap/tui",
   "standup/tui",
+  "digest/tui",
   "server-mode/tui",
   "sandbox/tui",
   "sandbox/lib/policy",
@@ -55,6 +56,7 @@ beagle-scout = { path = "scout/tui" }
 beagle-serve = { path = "beagle/serve" }
 beagle-server-mode = { path = "server-mode/tui" }
 beagle-standup = { path = "standup/tui" }
+beagle-digest = { path = "digest/tui" }
 # rca's crate is named `beagle`, so it is renamed here to say which tool it is.
 beagle-rca = { package = "beagle", path = "rca/tui" }
 # rca's daemon, run as `beagle rca agentd run`.

@@ -64,6 +64,13 @@ pub const FEATURES: &[Feature] = &[
         &["scout"],
         &["sandbox"],
     ),
+    feature(
+        "digest",
+        "Digest",
+        "Daily digests from agent jobs",
+        &[],
+        &[],
+    ),
     feature("rca", "RCA", "Root-cause write-ups", &[], &["agent"]),
     feature(
         "recap",

@@ -199,7 +199,7 @@ already in the lockfile (the root `Cargo.lock`, or a Tauri shell's own).
 
 ### Terminal UIs
 Every beagle TUI with a side pane (a list or sidebar beside a main pane):
-rca, scout, recap, standup and Tandem's review TUI, binds **`w`** to resize mode through `beagle_tui::pane_resize` (`SideResize`), and
+rca, scout, recap, standup, digest and Tandem's review TUI, binds **`w`** to resize mode through `beagle_tui::pane_resize` (`SideResize`), and
 binds `w` to nothing else. Arrows or `h`/`l` change the width in 2-column
 steps within 20–100 columns while the main pane keeps 40, `0` restores the
 default, `Esc`/`Enter`/`w`/`q` leave (never quit), and every other key is
@@ -209,7 +209,7 @@ ignored while resizing. The width is not saved. The footer shows
 and its `w` reads a step's write-up. Details in
 [`utils/README.md`](../utils/README.md).
 
-**One keymap for every TUI.** rca, scout, recap, standup, agenttop and
+**One keymap for every TUI.** rca, scout, recap, standup, digest, agenttop and
 Tandem's review TUI use the same key for the same job, so a key never refreshes in one tool
 and writes to GitHub in another:
 
