@@ -89,15 +89,23 @@ test("vitestUnit reads the line totals of a json-summary report", () => {
   assert.deepEqual(vitestUnit(summary), { covered: 7, total: 10, excluded: 0 });
 });
 
-test("xccovUnits drops test bundles and the .app suffix", () => {
+test("xccovUnits drops test bundles, test support and the bundle suffix", () => {
   const report = [
     { name: "Beagle.app", coveredLines: 9, executableLines: 10 },
+    { name: "BeagleNotificationService.appex", coveredLines: 1, executableLines: 2 },
     { name: "BeagleTests.xctest", coveredLines: 5, executableLines: 5 },
     { name: "BeagleUITests.xctest", coveredLines: 5, executableLines: 5 },
+    { name: "BeagleTestSupport", coveredLines: 5, executableLines: 5 },
     { name: "BeagleAPI", coveredLines: 1, executableLines: 2 },
     { name: "BeagleAPITests", coveredLines: 1, executableLines: 1 },
   ];
-  assert.deepEqual(Object.keys(xccovUnits(report)), ["Beagle", "BeagleAPI"]);
+  assert.deepEqual(Object.keys(xccovUnits(report)), [
+    "Beagle",
+    "BeagleNotificationService",
+    "BeagleAPI",
+  ]);
+  // An app's report: only the app and its extensions.
+  assert.deepEqual(Object.keys(xccovUnits(report, true)), ["Beagle", "BeagleNotificationService"]);
 });
 
 const cov = {

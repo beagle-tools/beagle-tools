@@ -72,7 +72,12 @@ function collect(kind, dir, input, opts) {
       dir === "ios"
         ? "The app's number counts its unit and UI tests together (decision: the UI tests count)."
         : "Libraries are measured by their unit tests. The floors in standards/swift/coverage.json are a separate, failing check.";
-    return { title: `swift (${dir})`, partial: false, note, units: xccovUnits(readJson(input)) };
+    return {
+      title: `swift (${dir})`,
+      partial: false,
+      note,
+      units: xccovUnits(readJson(input), dir === "ios"),
+    };
   }
   throw new Error(usage);
 }

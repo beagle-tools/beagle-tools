@@ -97,8 +97,10 @@ report_coverage() {
     echo "    coverage report failed (report only: the gate does not fail on it)"
 }
 
-echo "==> [$dir] build for testing"
-xcodebuild build-for-testing "${common[@]}" -quiet
+echo "==> [$dir] build for testing (instrumented for coverage)"
+# Coverage needs instrumented binaries: -enableCodeCoverage on the test runs
+# alone records nothing after a plain build-for-testing.
+xcodebuild build-for-testing "${common[@]}" -enableCodeCoverage YES -quiet
 
 # One simulator, no clones: parallel clones are a frequent source of launch
 # failures on CI and the suite is small.

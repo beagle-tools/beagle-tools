@@ -113,13 +113,16 @@ export function vitestUnit(summary) {
 
 /**
  * One unit per code target of an `xccov view --report --only-targets --json`
- * report; test bundles (…Tests, …UITests) are not code under test.
+ * report. Test bundles (…Tests) and test-support targets are not code under
+ * test. With `appOnly` (an app's report) only the app and its extensions
+ * count: the libraries it links get their own report from their package.
  */
-export function xccovUnits(report) {
+export function xccovUnits(report, appOnly = false) {
   const units = {};
   for (const t of report) {
-    const name = t.name.replace(/\.(app|framework)$/, "");
-    if (/Tests(\.xctest)?$/.test(name)) continue;
+    if (appOnly && !/\.(app|appex)$/.test(t.name)) continue;
+    const name = t.name.replace(/\.(app|appex|framework)$/, "");
+    if (/Tests(\.xctest)?$|TestSupport$/.test(name)) continue;
     units[name] = { covered: t.coveredLines, total: t.executableLines, excluded: 0 };
   }
   return units;
