@@ -184,25 +184,10 @@ impl Crew<'_> {
         if self.alive(&rec).is_none() {
             return Told::Absent;
         }
-        let screen = self
-            .rex
-            .capture(&rec.rex.session_id, &rec.rex.block_id)
-            .unwrap_or_default();
-        if !prompt_is_empty(&screen) {
+        if !self.input_empty(&rec) {
             return Told::Busy;
         }
         self.type_text(&rec, kind, line, max, out);
         Told::Sent
     }
-}
-
-/// Whether `screen` ends on Claude Code's empty input line (`❯` and
-/// nothing after it). No input line at all (a permission dialog, a
-/// menu) counts as not empty: typing there could pick an option.
-pub(crate) fn prompt_is_empty(screen: &str) -> bool {
-    screen
-        .lines()
-        .rev()
-        .find_map(|l| l.trim_start().strip_prefix('❯'))
-        .is_some_and(|input| input.trim().is_empty())
 }

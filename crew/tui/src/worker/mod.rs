@@ -13,6 +13,7 @@
 //!   (a cap refusal: limit.refused, and the task is blocked for the user)
 //! watcher: sandbox spool event or a 10 s poll ▶ state.json says stopped at attempt N
 //!   ▶ (id, N) not handled yet ▶ audit worker.stop_seen ▶ the stop table (stops.rs)
+//!   ▶ the lead's line saved in untold[] ▶ typed once the lead is free (tell.rs)
 //! ```
 //!
 //! Each worker is one entry in its lead's record (`workers[]`), written
@@ -22,6 +23,7 @@
 pub(crate) mod cli;
 mod start;
 mod stops;
+mod tell;
 
 use std::collections::BTreeMap;
 
@@ -79,6 +81,11 @@ pub struct Worker {
     /// Attempts whose stop crew has handled (de-duplication).
     #[serde(default)]
     pub handled: Vec<u32>,
+    /// `[crew] Worker …` lines for the lead not typed yet: they wait for
+    /// the lead to be running with an empty input box and no relayed
+    /// answer pending to it (`tell.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub untold: Vec<String>,
     /// Who asked it to stop (`stop --all`), so its `killed` is expected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_requested: Option<String>,

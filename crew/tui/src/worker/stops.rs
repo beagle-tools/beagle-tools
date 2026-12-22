@@ -14,7 +14,9 @@
 //! | anything else | tell the lead (reason, summary, checkpoint); it decides |
 //!
 //! Each stop is handled once per (sandbox id, attempt). Every text from the
-//! run is cleaned and cut before it reaches a pane or scout.
+//! run is cleaned and cut before it reaches a pane or scout. The lead's
+//! line is saved with the stop and typed only when the lead is free
+//! (`tell.rs`).
 
 use beagle_utils::events::Record;
 use serde_json::json;
@@ -152,7 +154,6 @@ impl Crew<'_> {
             return out;
         };
         let mut all = workers(&rec);
-        let mut lines = Vec::new();
         for i in 0..all.len() {
             let w = &all[i];
             if w.status != RUNNING || only.is_some_and(|id| id != w.sandbox_id) {
@@ -172,16 +173,16 @@ impl Crew<'_> {
                 attempt,
                 reason: &reason,
             };
-            lines.extend(self.handle_stop(project, &mut all, i, &stop, &mut out));
-            // Saved after each stop, so a later failure can't repeat it.
+            let line = self.handle_stop(project, &mut all, i, &stop, &mut out);
+            all[i].untold.extend(line);
+            // Saved after each stop, with its line for the lead, so a
+            // later failure can't repeat the stop or lose the line.
             set_workers(&mut rec, &all);
             if let Err(e) = self.state.write_lead(&rec) {
                 out.push(format!("{project}: {e}"));
             }
         }
-        for line in lines {
-            self.type_line(&rec, "worker", &line, &mut out);
-        }
+        self.tell_lead(&mut rec, &mut out);
         out
     }
 

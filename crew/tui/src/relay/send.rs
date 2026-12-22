@@ -6,7 +6,9 @@
 //!                      no, past WAIT_TRANSCRIPT ──▶ refused (never really typed)
 //!                      a peer message, meta or [crew …] line ──▶ refused at once
 //!                ──▶ block still open with the same time, code not used yet?
-//!                ──▶ lead alive, input box empty?   busy, past WAIT_LEAD ──▶ refused
+//!                ──▶ lead alive, input box empty?   busy: stays pending
+//!                      busy past WAIT_LEAD ──▶ manager told once: queued (ledger `queued`)
+//!                      busy past WAIT_BUSY ──▶ refused
 //!                ──▶ [crew relay <code>] …answer… typed ──▶ sent; manager told
 //! pending dialog answer ──▶ the same first two checks, then `press.rs`
 //! ```
@@ -17,15 +19,20 @@ use serde_json::json;
 
 use super::ledger::{self, Entry, Outcome, MAX_ANSWER};
 use super::transcript::Turn;
-use crate::lead::manager::prompt_is_empty;
+use crate::lead::manager::Told;
 use crate::lead::Crew;
 use crate::state::rfc3339;
 
 /// How long the hook's prompt may take to reach the transcript (seconds).
 pub const WAIT_TRANSCRIPT: i64 = 60;
 
-/// How long an answer waits for a busy lead (seconds).
+/// How long an answer waits for a busy lead before the manager hears
+/// it is queued (seconds).
 pub const WAIT_LEAD: i64 = 600;
+
+/// The longest an answer waits for a busy lead (seconds): a day. The
+/// block closing or the lead stopping refuses it sooner.
+pub const WAIT_BUSY: i64 = 24 * 3600;
 
 /// Why a prompt the user did not type is refused.
 pub const NOT_TYPED: &str =
@@ -38,6 +45,9 @@ pub const KIND: &str = "relay";
 pub(super) enum Step {
     /// Not yet: look again later.
     Wait,
+    /// Not yet, and the lead has been busy past [`WAIT_LEAD`]: the
+    /// manager hears once that the answer is queued.
+    Busy,
     /// Give up, for this reason.
     Refuse(String),
     /// Send (or press) it now.
@@ -89,6 +99,17 @@ impl Crew<'_> {
             };
             match step {
                 Step::Wait => waiting = true,
+                Step::Busy => {
+                    waiting = true;
+                    let told = entries.iter().any(|d| {
+                        d.outcome == Outcome::Queued
+                            && d.prompt_id == e.prompt_id
+                            && d.code == e.code
+                    });
+                    if !told {
+                        log.extend(self.tell_queued(e));
+                    }
+                }
                 Step::Refuse(reason) if e.dialog => {
                     log.push(self.finish_dialog(e, Outcome::Refused, Some(&reason)));
                 }
@@ -138,17 +159,58 @@ impl Crew<'_> {
                 "{project}'s lead is not running (`beagle crew lead {project}`)"
             ));
         }
-        let screen = self
-            .rex
-            .capture(&rec.rex.session_id, &rec.rex.block_id)
-            .unwrap_or_default();
-        if prompt_is_empty(&screen) {
+        if self.input_empty(&rec) {
             Step::Send
+        } else if age > WAIT_BUSY {
+            Step::Refuse(format!(
+                "it waited {} h for {project}'s lead to be free",
+                WAIT_BUSY / 3600
+            ))
         } else if age > WAIT_LEAD {
-            Step::Refuse(format!("{project}'s lead stayed busy"))
+            Step::Busy
         } else {
             Step::Wait
         }
+    }
+
+    /// Tells the manager, once, that `e` waits for its busy lead, and
+    /// writes a `queued` ledger line so a restarted watcher doesn't tell
+    /// it again. A busy or absent manager is tried again next round.
+    fn tell_queued(&self, e: &Entry) -> Option<String> {
+        let (project, task) = (
+            e.project.as_deref().unwrap_or_default(),
+            e.task.as_deref().unwrap_or_default(),
+        );
+        let code = e.code.as_deref().unwrap_or_default();
+        let line = format!(
+            "[crew] queued {code}: {project} {task} is busy; crew gives it the user's answer as \
+             soon as it is free. Nothing for the user to do."
+        );
+        let mut out = Vec::new();
+        if self.tell_manager(KIND, &line, &mut out) != Told::Sent {
+            return None;
+        }
+        let now = self.host.now();
+        let queued = Entry {
+            at: rfc3339(now),
+            unix: now,
+            outcome: Outcome::Queued,
+            answer: None,
+            message: None,
+            reason: Some("the lead is busy".to_owned()),
+            ..e.clone()
+        };
+        if let Err(err) = ledger::append(&self.state, &queued) {
+            eprintln!("beagle crew: warning: relay ledger: {err}");
+        }
+        self.audit(
+            "relay.queued",
+            project,
+            Some(&e.session_id),
+            "ok",
+            json!({ "code": code, "task": task, "prompt_id": e.prompt_id }),
+        );
+        Some(format!("relay: {}", line.trim_start_matches("[crew] ")))
     }
 
     /// `None` when the user really typed `e` in the manager chat, else

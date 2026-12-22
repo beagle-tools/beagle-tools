@@ -39,6 +39,10 @@ pub enum Outcome {
     Sent,
     /// The watcher gave up on a pending answer (`reason` says why).
     Refused,
+    /// The watcher told the manager a pending answer waits for its busy
+    /// lead. The answer stays pending: this line closes nothing, it only
+    /// keeps the manager from being told twice (across watcher restarts).
+    Queued,
 }
 
 /// The longest answer crew relays, in characters.

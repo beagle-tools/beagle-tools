@@ -30,6 +30,7 @@ mod fresh;
 pub(crate) mod gh_user;
 pub mod identity;
 mod identity_marks;
+pub(crate) mod input;
 mod killswitch;
 mod launch;
 mod limits;

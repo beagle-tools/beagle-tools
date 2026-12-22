@@ -152,6 +152,19 @@ impl Rex for FakeRex<'_> {
         })
     }
 
+    fn capture_vt(&self, session: &str, block: &str) -> Result<String, String> {
+        {
+            let w = self.0.borrow();
+            if w.vt_fails {
+                return Err("rex: unknown flag: --format".to_owned());
+            }
+            if let Some(vt) = w.vt_screens.get(block) {
+                return Ok(vt.clone());
+            }
+        }
+        self.capture(session, block) // plain text is VT without styling
+    }
+
     fn focus_window(&self, _session: &str, window: &str) -> Result<(), String> {
         self.0.borrow_mut().focused.push(window.to_owned());
         Ok(())

@@ -293,3 +293,82 @@ fn the_real_sandbox_output_and_state_are_read_strictly() {
     assert_eq!(run.prs, ["https://github.com/acme/widgets/pull/7"]);
     assert!(run_from_state_json("{}").is_none());
 }
+
+/// A ledger line for an answer to alpha's lead: `outcome` `Pending` opens
+/// it, `Sent` closes it.
+fn relay_line(h: &super::lead::H, outcome: crate::relay::ledger::Outcome) {
+    let e = crate::relay::ledger::Entry {
+        at: String::new(),
+        unix: 0,
+        session_id: "s".to_owned(),
+        prompt_id: "p1".to_owned(),
+        sha256: String::new(),
+        chars: 0,
+        outcome,
+        code: Some("k3f7".to_owned()),
+        dialog: false,
+        project: Some("alpha".to_owned()),
+        task: Some("03-add-retry".to_owned()),
+        blocked_at: None,
+        answer: None,
+        message: None,
+        reason: None,
+    };
+    crate::relay::ledger::append(&h.state(), &e).unwrap();
+}
+
+#[test]
+fn a_stop_line_waits_for_an_empty_box_and_a_pending_relay_then_is_typed_once() {
+    use crate::relay::ledger::{pending_for, Outcome};
+    let h = lead_h("");
+    run(&h).unwrap();
+    let block = h.record("alpha").rex.block_id;
+    h.world
+        .borrow_mut()
+        .screens
+        .insert(block.clone(), "❯ the user's draft".to_owned());
+    h.world
+        .borrow_mut()
+        .sandbox_stops("run-1", "timeout", "4h used");
+    poll(&h);
+    assert_eq!(crew_lines(&h), Vec::<String>::new(), "never over a draft");
+    assert_eq!(worker(&h).status, "timeout", "the stop itself is handled");
+    assert_eq!(worker(&h).untold.len(), 1, "its line is kept");
+    poll(&h);
+    assert_eq!(crew_lines(&h), Vec::<String>::new());
+    // The box empties, but the user's answer to the lead is still pending.
+    relay_line(&h, Outcome::Pending);
+    assert!(pending_for(&h.state(), "alpha"));
+    assert!(!pending_for(&h.state(), "beta"));
+    h.world.borrow_mut().screens.remove(&block);
+    poll(&h);
+    assert_eq!(
+        crew_lines(&h),
+        Vec::<String>::new(),
+        "the answer goes first"
+    );
+    // Relayed: the stop's line is typed, once.
+    relay_line(&h, Outcome::Sent);
+    assert!(!pending_for(&h.state(), "alpha"));
+    poll(&h);
+    poll(&h);
+    let lines = crew_lines(&h);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].starts_with("[crew] Worker sbx-run-1 stopped: timeout."));
+    assert_eq!(worker(&h).untold, Vec::<String>::new());
+    assert_eq!(actions(&h), ["worker.run ok", "worker.stop_seen ok"]);
+}
+
+#[test]
+fn a_stop_line_waits_while_the_lead_is_not_running() {
+    let h = lead_h("");
+    run(&h).unwrap();
+    let pid = h.record("alpha").pid.unwrap();
+    h.world.borrow_mut().kill9(pid);
+    h.world
+        .borrow_mut()
+        .sandbox_stops("run-1", "timeout", "4h used");
+    poll(&h);
+    assert_eq!(crew_lines(&h), Vec::<String>::new());
+    assert_eq!(worker(&h).untold.len(), 1);
+}

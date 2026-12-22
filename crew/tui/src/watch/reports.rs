@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::needs_you::HOLD_FOR;
 use super::pr_state::PrStates;
-use crate::lead::manager::{prompt_is_empty, Told};
+use crate::lead::manager::Told;
 use crate::lead::Crew;
 use crate::names;
 use crate::ports::ScoutRow;
@@ -146,11 +146,7 @@ impl Reports {
         if open == 0 {
             // Never type over a half-written input or a dialog: try again
             // on the next check.
-            let screen = crew
-                .rex
-                .capture(&rec.rex.session_id, &rec.rex.block_id)
-                .unwrap_or_default();
-            if !prompt_is_empty(&screen) {
+            if !crew.input_empty(&rec) {
                 return;
             }
             self.idle_told.insert(row.id.clone(), since);
