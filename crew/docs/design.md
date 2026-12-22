@@ -1049,7 +1049,7 @@ The watcher relays a pending answer only when all of these hold:
 | That line is the user's typing: not `isMeta`, `origin.kind` `human`, `promptSource` `typed` or `queued`, not starting `[crew` (older Claude Code writes none of these; an unmarked line counts). Otherwise refused at once | Another session's message (a lead's note naming its own block's code) or crew's own line, which reach the manager's pane as prompts |
 | The code names an open block with the same block time | Answers to a block that ended or was asked again (codes are hashes of the block, so a new block gets a new code) |
 | The code was not used yet | Replays |
-| The lead is running and its input box is empty (waits up to 10 minutes) | Typing over a draft or into a dialog |
+| The lead is running and its input box is empty (a busy lead is waited for; see below) | Typing over a draft or into a dialog |
 | One clean line, at most 1,500 characters | Keys (newline, escape sequences) pressed in the pane |
 
 "Input box empty" is one check for every line crew types into a session
@@ -1062,6 +1062,21 @@ an inverse cell right before it, `─`-style borders and blanks. No `❯`
 line (a dialog, a menu) is never empty. If the VT capture fails (an
 older Rex), crew falls back to the text screen, where a suggestion still
 reads as typed and the line waits.
+
+A busy lead never costs the user a second answer (task 30). The answer
+stays pending while its lead is busy, and is typed the first time the
+lead's input box is empty:
+
+| While the answer waits | Crew does |
+|---|---|
+| Lead busy, under 10 minutes (`WAIT_LEAD`) | Keeps it pending; looks again every 2 s |
+| Lead busy past 10 minutes | Keeps it pending; tells the manager once: `[crew] queued <code>: <project> <task> is busy; crew gives it the user's answer as soon as it is free. Nothing for the user to do.` A `queued` ledger line (which closes nothing) records that it was told, so a restarted watcher doesn't say it again; a busy manager hears it later |
+| The input box is empty | Types the relay line: `sent` |
+| The block closes, the lead stops or has no record, or the code was used | Refused with that reason; the manager is told |
+| Lead busy past 24 hours (`WAIT_BUSY`) | Refused: "it waited 24 h for <project>'s lead to be free" |
+
+While any answer to a lead is pending, crew types nothing else into it:
+a worker's `[crew] Worker sbx-…` line (Stop handling) waits for it.
 
 A lead's permission prompt gets a code too (decision D2 A, task 11):
 every live check the watcher reads each lead's pane (`relay/dialog.rs`:
@@ -1219,6 +1234,12 @@ resume can't answer a question or make room in the Budget. Summaries and
 paths come from the run (partly the agent's text): crew strips control,
 bidi and escape characters, cuts them (120 characters for a summary) and
 types one line of at most 400 characters. The audit log never holds them.
+
+The line is saved with the stop (the worker's `untold` in the lead's
+record) and typed only when the lead is free: running, its input box
+empty, and no relayed answer pending to it (`relay::ledger::pending_for`).
+Until then every check (a spool event or the 10 s poll) tries again; a
+line is never dropped, and once typed it is cleared, so it is typed once.
 
 ## Brains
 

@@ -39,6 +39,10 @@ pub enum Outcome {
     Sent,
     /// The watcher gave up on a pending answer (`reason` says why).
     Refused,
+    /// The watcher told the manager a pending answer waits for its busy
+    /// lead. The answer stays pending: this line closes nothing, it only
+    /// keeps the manager from being told twice (across watcher restarts).
+    Queued,
 }
 
 /// The longest answer crew relays, in characters.
@@ -124,4 +128,30 @@ pub fn read(state: &StateDir) -> Vec<Entry> {
         .lines()
         .filter_map(|l| serde_json::from_str(l).ok())
         .collect()
+}
+
+/// The pending lines in `entries` that no closing line (sent or refused,
+/// for the same prompt and code) answers yet: one prompt may answer
+/// several blocks, so a line is closed only by its own prompt and code.
+pub fn open_pending(entries: &[Entry]) -> Vec<&Entry> {
+    entries
+        .iter()
+        .filter(|e| e.outcome == Outcome::Pending)
+        .filter(|e| {
+            !entries.iter().any(|d| {
+                matches!(d.outcome, Outcome::Sent | Outcome::Refused)
+                    && d.prompt_id == e.prompt_id
+                    && d.code == e.code
+            })
+        })
+        .collect()
+}
+
+/// Whether a user's answer to `project`'s lead waits to be relayed (or
+/// pressed): crew types nothing else into that lead meanwhile, since a
+/// lead made busy could leave the answer to be refused.
+pub fn pending_for(state: &StateDir, project: &str) -> bool {
+    open_pending(&read(state))
+        .iter()
+        .any(|e| e.project.as_deref() == Some(project))
 }

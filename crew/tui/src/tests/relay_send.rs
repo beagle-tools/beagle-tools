@@ -10,7 +10,7 @@ use crate::ports::ScoutRow;
 use crate::relay::context::context;
 use crate::relay::hook::{Input, Noted};
 use crate::relay::ledger::{self, Entry, Outcome};
-use crate::relay::send::{relay_line, WAIT_LEAD, WAIT_TRANSCRIPT};
+use crate::relay::send::{relay_line, WAIT_BUSY, WAIT_LEAD, WAIT_TRANSCRIPT};
 use crate::relay::{cli, code_for};
 
 const AT: &str = "2026-12-16T22:41:17Z";
@@ -162,23 +162,125 @@ fn an_answer_to_a_block_that_ended_or_was_reblocked_is_refused() {
     );
 }
 
+/// Alpha's lead's input box holds `text` (`None`: empty); the manager's
+/// stays empty.
+fn lead_input(h: &H, text: Option<&str>) {
+    let block = h.state().read_lead("alpha").unwrap().unwrap().rex.block_id;
+    let mut w = h.world.borrow_mut();
+    match text {
+        Some(t) => w.screens.insert(block, format!("❯ {t}")),
+        None => w.screens.remove(&block),
+    };
+}
+
+fn queued_lines(h: &H) -> Vec<String> {
+    h.world
+        .borrow()
+        .typed
+        .iter()
+        .filter(|(_, t)| t.starts_with("[crew] queued"))
+        .map(|(_, t)| t.clone())
+        .collect()
+}
+
 #[test]
-fn a_busy_lead_is_waited_for_then_given_up_on() {
+fn a_busy_lead_keeps_the_answer_until_its_box_is_empty() {
     let (h, session, code) = setup();
     type_in_manager(&h, &session, "p1", &format!("{code} B"), true);
-    h.world.borrow_mut().input = Some("half a sentence".to_owned());
+    lead_input(&h, Some("half a sentence"));
     assert!(relay(&h).1, "waits while the lead's input box is busy");
     assert_eq!(typed_relays(&h), Vec::<String>::new());
-    h.world.borrow_mut().input = None;
-    relay(&h);
+    assert_eq!(queued_lines(&h), Vec::<String>::new(), "not yet told");
+    // Past WAIT_LEAD: still pending, and the manager is told once, even
+    // by a watcher started again (each round builds crew from the state).
+    h.world.borrow_mut().clock += WAIT_LEAD + 1;
+    assert!(relay(&h).1);
+    assert!(relay(&h).1);
+    h.world.borrow_mut().clock += 3600;
+    assert!(relay(&h).1);
+    assert_eq!(
+        queued_lines(&h),
+        [format!(
+            "[crew] queued {code}: alpha {TASK} is busy; crew gives it the user's answer as soon \
+             as it is free. Nothing for the user to do."
+        )]
+    );
+    assert_eq!(last(&h).outcome, Outcome::Queued);
+    assert_eq!(typed_relays(&h), Vec::<String>::new());
+    // The box empties: sent once, and the ledger closes it.
+    lead_input(&h, None);
+    assert!(!relay(&h).1);
     assert_eq!(typed_relays(&h).len(), 1, "sent once the box is empty");
+    assert_eq!(last(&h).outcome, Outcome::Sent);
+    assert_eq!(relay(&h), (vec![], false));
+    assert_eq!(queued_lines(&h).len(), 1);
+}
+
+#[test]
+fn a_busy_manager_hears_the_queued_line_later() {
+    let (h, session, code) = setup();
+    type_in_manager(&h, &session, "p1", &format!("{code} B"), true);
+    lead_input(&h, Some("typing"));
+    h.world.borrow_mut().clock += WAIT_LEAD + 1;
+    let manager = h.state().read_manager().unwrap().unwrap().rex.block_id;
+    h.world
+        .borrow_mut()
+        .screens
+        .insert(manager.clone(), "❯ the user's draft".to_owned());
+    relay(&h);
+    assert_eq!(queued_lines(&h), Vec::<String>::new(), "never over a draft");
+    assert_eq!(last(&h).outcome, Outcome::Pending);
+    h.world.borrow_mut().screens.remove(&manager);
+    relay(&h);
+    relay(&h);
+    assert_eq!(queued_lines(&h).len(), 1);
+}
+
+#[test]
+fn a_queued_answer_is_refused_when_its_block_ends_or_its_lead_stops() {
+    let (h, session, code) = setup();
+    type_in_manager(&h, &session, "p1", &format!("{code} B"), true);
+    lead_input(&h, Some("typing"));
+    h.world.borrow_mut().clock += WAIT_LEAD + 1;
+    relay(&h);
+    block_at(&h, "2026-12-17T09:00:00Z");
+    assert!(!relay(&h).1);
+    assert_eq!(last(&h).outcome, Outcome::Refused);
+    assert_eq!(
+        last(&h).reason.as_deref(),
+        Some("the block is no longer open")
+    );
 
     let (h, session, code) = setup();
     type_in_manager(&h, &session, "p1", &format!("{code} B"), true);
-    h.world.borrow_mut().input = Some("typing".to_owned());
+    lead_input(&h, Some("typing"));
     h.world.borrow_mut().clock += WAIT_LEAD + 1;
     relay(&h);
-    assert_eq!(last(&h).reason.as_deref(), Some("alpha's lead stayed busy"));
+    let pid = h.state().read_lead("alpha").unwrap().unwrap().pid.unwrap();
+    h.world.borrow_mut().kill9(pid);
+    assert!(!relay(&h).1);
+    assert_eq!(
+        last(&h).reason.as_deref(),
+        Some("alpha's lead is not running (`beagle crew lead alpha`)")
+    );
+    assert_eq!(typed_relays(&h), Vec::<String>::new());
+}
+
+#[test]
+fn an_answer_waits_at_most_a_day_for_a_busy_lead() {
+    let (h, session, code) = setup();
+    type_in_manager(&h, &session, "p1", &format!("{code} B"), true);
+    lead_input(&h, Some("typing"));
+    h.world.borrow_mut().clock += WAIT_BUSY;
+    assert!(relay(&h).1, "still waiting at exactly a day");
+    h.world.borrow_mut().clock += 1;
+    assert!(!relay(&h).1);
+    assert_eq!(last(&h).outcome, Outcome::Refused);
+    assert_eq!(
+        last(&h).reason.as_deref(),
+        Some("it waited 24 h for alpha's lead to be free")
+    );
+    assert_eq!(typed_relays(&h), Vec::<String>::new());
 }
 
 #[test]
