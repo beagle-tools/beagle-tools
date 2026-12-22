@@ -270,15 +270,21 @@ fn the_last_reply_is_the_managers_text_since_the_users_last_prompt() {
 
 #[test]
 fn a_code_mentioned_but_not_answered_relays_nothing() {
-    for chat in [
-        format!("did crew relay {A} yet"),
-        format!("what is {A} about?"),
-        format!("yes, but what about {A}?"),
-        format!("okay, {A}"),
-        "upgrade to h2c4 later".to_owned(),
+    // An open code only mentioned relays nothing, and the manager hears why.
+    for (chat, why) in [
+        (format!("did crew relay {A} yet"), "has no answer word"),
+        (format!("what is {A} about?"), "asks a question"),
+        (format!("yes, but what about {A}?"), "asks a question"),
+        (format!("okay, {A}"), "has no answer word"),
     ] {
-        assert_eq!(go(&chat, &[A, B]), Routing::default(), "{chat}");
+        let told = nothing(&go(&chat, &[A, B]));
+        assert!(
+            told.contains(&format!("{A}: its part {why}")),
+            "{chat}: {told}"
+        );
     }
+    // An unknown code only mentioned is not reported.
+    assert_eq!(go("upgrade to h2c4 later", &[A, B]), Routing::default());
     // Words before a code reach nothing; its own part answers it.
     assert_eq!(
         targets(&go(&format!("approve the merge, {A} no"), &[])),
