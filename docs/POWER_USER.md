@@ -86,6 +86,7 @@ map.
 | `beagle events emit …` | Write a push event to the spool (today only `--tool rex`; [§12](#12-beagle-events-emit)) |
 | `beagle agent` | agentd: `top` (the default), `apply`, `get`, `run`, `logs`, `resume`, `kill`, `attach`, `status`, `errors`, `daemon`, `examples list`/`examples install <name>` (ready-made projects: demo, baseline, recap); `-j <job> -p k=v` runs a job |
 | `beagle crew` | The live TUI with no arguments on a terminal (else the status table; `status [--json]`), plus `manager`, `start`/`lead`/`stop`, `stop --all`/`unstop`, `audit`, `watch` (`install`/`uninstall`/`status`), `sweep`, `config check`; leads run `ready`, `brain write`, `worker run`/`resume` ([§14](#run-one-chat-over-every-project-crew)) |
+| `beagle digest` | The TUI, plus `new`, `section`, `show`, `list`, `path`, `guide` |
 | `beagle rca` | The TUI, plus `new`, `list`, `status`, `log`, `pr`, `ticket`, `handoff`, `archive`, `export`, `skill`, `agent`, `agentd` and more |
 | `beagle recap` | The TUI, plus `new`, `refresh`, `list`, `sync`, `show`, `comments`, `path`, `archive`, `merge-check`, `guide` |
 | `beagle scout` | The TUI, plus `list`, `show`, `root`, `init`, `new`, `task …`, `log`, `watch`, `hook`, `notify`, `skill` |
@@ -136,6 +137,7 @@ The extras worth learning per tool:
 | scout | `F` follow the working task, `space` page; tabs Task · Outcome · Session · Project · Log | [`scout/tui/README.md`](../scout/tui/README.md#keys) |
 | recap | `n`/`N` next file or thread, `v` select, `t` ticket, `a` archive, `s` show the archive | [`recap/tui/README.md`](../recap/tui/README.md#keys) |
 | standup | `d` pick a day, `[`/`]` older or newer, `p` PRs, `v` select | [`standup/tui/README.md`](../standup/tui/README.md#keys) |
+| digest | `enter` collection → days → digest, `[`/`]` older or newer day, `o` link, `i` id | [`digest/tui/README.md`](../digest/tui/README.md#keys) |
 | rca | `f` filter, `F` follow, `\` find everywhere, `t` status, `m` agents, `S` settings, `x` export | [`rca/docs/reference.md`](../rca/docs/reference.md#tui-keys) |
 | tandem | `P` post, `A` approve, `x` dismiss, `e` re-review, `z` full-width diff | [`tandem/docs/CLI.md`](../tandem/docs/CLI.md#the-review-tui) |
 | agenttop | `R` run or resume (confirms), `x` kill, `t` open the tmux session, `w` the write-up, `f` running only | [`agent/README.md`](../agent/README.md#watching-and-steering) |

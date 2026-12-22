@@ -21,6 +21,8 @@ server-mode/     beagle server-mode
   tui/           CLI only (macOS): on, off, status, log, lock
 standup/         beagle standup
   tui/
+digest/          beagle digest
+  tui/
 crew/            beagle crew
   tui/           the manager, leads, workers, watcher; role prompts in prompts/
 sandbox/         beagle sandbox

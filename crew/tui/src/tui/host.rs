@@ -9,6 +9,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use crate::ports::{GhRun, Host, Presence, SandboxRun, SandboxStarted};
+use crate::relay::transcript::Turn;
 use crate::system::RealHost;
 
 /// [`RealHost`] with notices sent to the TUI.
@@ -27,7 +28,7 @@ impl Host for TuiHost {
     fn transcript_exists(&self, session_id: &str) -> bool {
         RealHost.transcript_exists(session_id)
     }
-    fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<String> {
+    fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<Turn> {
         RealHost.user_turn(session_id, prompt_id)
     }
     fn last_reply(&self, session_id: &str, prompt_id: &str) -> Option<String> {

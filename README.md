@@ -43,6 +43,7 @@ o'')}____//     beagle setup     # skills, hooks and stores, all in one go
 | <img src="docs/assets/agentdesk-logo.svg" alt="" width="28"> | **[agent](agent/README.md)** (agentd) | Schedule coding agents from YAML. Each run gets its own tmux session and is recorded in SQLite | CLI/TUI, daemon, macOS desktop, iPhone |
 | <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[recap](recap/README.md)** | A PR's diff next to a plain-language write-up of what it fixes and why | CLI/TUI |
 | <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[standup](standup/README.md)** | Your standup, written for you: one overview, then a short write-up per ticket | CLI/TUI |
+| <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[digest](digest/README.md)** | Daily digests any agent job writes: one titled doc per day, an overview, then tagged sections with links | CLI/TUI |
 | <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[server-mode](server-mode/README.md)** | Get a Mac ready to serve the phone app in one command: your own setup steps, beagle serve up and checked, awake and locked | CLI (macOS), iPhone |
 | <img src="docs/assets/beagle-logo.png" alt="" width="28"> | **[Beagle for iPhone](ios/README.md)** | Scout, Agent, Rex sessions and server mode in your pocket, read-only, served from your Mac by `beagle serve`, with push notifications when an agent needs you | iOS |
 
@@ -182,6 +183,7 @@ one folder per part you can run ([`docs/LAYOUT.md`](docs/LAYOUT.md)).
 | `beagle` | [`beagle/`](beagle/README.md) | the command itself (help, update, doctor, setup) · [`serve/`](beagle/serve/) (`beagle serve`, the phone API) |
 | `beagle agent` | [`agent/`](agent/README.md) | [`tui/`](agent/tui/) agentctl · [`daemon/`](agent/daemon/) agentd · [`desktop/`](agent/desktop/README.md) Agentdesk · [`lib/core`](agent/lib/core/) · [`lib/top`](agent/lib/top/) agenttop · [`examples/demo`](agent/examples/demo/) |
 | `beagle crew` | [`crew/`](crew/README.md) | [`tui/`](crew/tui/) · [`docs/design.md`](crew/docs/design.md) |
+| `beagle digest` | [`digest/`](digest/README.md) | [`tui/`](digest/tui/README.md) |
 | `beagle rca` | [`rca/`](rca/README.md) | [`tui/`](rca/tui/) · [`daemon/`](rca/daemon/) `beagle rca agentd` · [`desktop/`](rca/desktop/README.md) Beagle app · [`web/`](rca/web/README.md) postmortem site · [`lib/agent`](rca/lib/agent/) · [`examples/rcas`](rca/examples/rcas/) |
 | `beagle recap` | [`recap/`](recap/README.md) | [`tui/`](recap/tui/README.md) |
 | `beagle sandbox` | [`sandbox/`](sandbox/README.md) | [`tui/`](sandbox/tui/) · [`deploy/Containerfile`](sandbox/deploy/Containerfile) · [`docs/design.md`](sandbox/docs/design.md) · [`examples/plan.md`](sandbox/examples/plan.md) |

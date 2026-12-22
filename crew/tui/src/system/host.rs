@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use super::run;
 use crate::ports::{GhRun, Host, Presence, SandboxRun, SandboxStarted};
+use crate::relay::transcript::Turn;
 
 /// The real machine.
 #[derive(Debug, Clone, Default)]
@@ -172,7 +173,7 @@ impl Host for RealHost {
         })
     }
 
-    fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<String> {
+    fn user_turn(&self, session_id: &str, prompt_id: &str) -> Option<Turn> {
         crate::relay::transcript::user_turn(&claude_dir()?, session_id, prompt_id)
     }
 

@@ -32,6 +32,7 @@ test("markdown compiled into the binary is not docs", () => {
     "scout/tui/skills/scout/SKILL.md",
     "recap/tui/docs/AGENT_GUIDE.md",
     "standup/tui/docs/AGENT_GUIDE.md",
+    "digest/tui/docs/AGENT_GUIDE.md",
   ]) {
     assert.ok(!isDoc(p), p);
   }

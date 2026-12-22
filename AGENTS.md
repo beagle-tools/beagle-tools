@@ -15,6 +15,7 @@ app is `ios/` at the root ([`docs/LAYOUT.md`](docs/LAYOUT.md);
 | `beagle` | `beagle/` | the command (help, update, doctor, setup); `serve/` (`beagle serve`) | `beagle/AGENTS.md` |
 | `beagle agent` | `agent/` | `tui/` agentctl, `daemon/` agentd, `desktop/` Agentdesk, `lib/core`, `lib/top` agenttop, `examples/{demo,baseline,recap,pr-review}` | `agent/AGENTS.md` |
 | `beagle crew` | `crew/` | `tui/` (status with no arguments, `setup [--check]`, `manager`, `start`/`lead`/`stop`/`ready`, `sweep`, `watch` (+ launchd install), `stop --all`/`unstop`/`audit`, `brain ls`/`show`/`write`, `worker run`/`resume`, `config check`; crew.toml, tool rules, role prompts in `tui/prompts/`), `docs/` (design, research); the `/crew` skill is `skills/crew/`, embedded and copied to `~/.claude/skills` by `skill install` | `crew/README.md` |
+| `beagle digest` | `digest/` | `tui/` (one titled digest per day per collection; `new`/`section`/`show`/`list`/`path`/`guide`) | `digest/tui/README.md` |
 | `beagle rca` | `rca/` | `tui/`, `daemon/` (`beagle rca agentd`), `desktop/` Beagle app, `web/` postmortem site, `lib/agent`, `examples/rcas` | `rca/AGENTS.md` |
 | `beagle recap` | `recap/` | `tui/` | `recap/tui/README.md` |
 | `beagle sandbox` | `sandbox/` | `tui/` (plan, image, run/ls/logs/stop/doctor, net, auth; no arguments: the live TUI), `deploy/Containerfile` (agent image), `deploy/Containerfile.browser` (its Playwright variant), `deploy/Containerfile.toolchains` (its toolchain variants: go, pnpm, python, rust, terraform), `deploy/proxy/` (squid egress proxy), `deploy/policy/` + `lib/policy` (the command-policy hook and `sbx-pr`, the stacked draft PRs), `docs/` (design, reference, GitHub and AWS setup), `examples/plan.md` | `sandbox/README.md` |
@@ -104,7 +105,7 @@ The scripts behind these:
 ## Cargo workspaces and frontends (all gated in CI)
 
 - **Rust:**
-  - `.` (the root `Cargo.toml`): `utils`, `beagle`, `beagle/serve`, `scout/tui`, `recap/tui`, `standup/tui`, `server-mode/tui`, `sandbox/tui`, `sandbox/lib/policy`, `crew/tui`, `rca/tui`,
+  - `.` (the root `Cargo.toml`): `utils`, `beagle`, `beagle/serve`, `scout/tui`, `recap/tui`, `standup/tui`, `digest/tui`, `server-mode/tui`, `sandbox/tui`, `sandbox/lib/policy`, `crew/tui`, `rca/tui`,
     `rca/daemon`, `rca/lib/agent`, `tandem/tui`, `tandem/lib/*`, `agent/tui`, `agent/daemon`, `agent/lib/*`
   - `tandem/desktop/src-tauri`
   - `rca/desktop/src-tauri`

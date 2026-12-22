@@ -8,6 +8,7 @@ tools:
 |---|---|
 | `beagle agent` | Schedule and run coding agents (agentd): the live dashboard (bare, or `top`), the control CLI (`apply`, `get`, `-j <job>`, `logs`, `errors`, …) and the daemon (`daemon run`, `daemon install`) ([`../agent/`](../agent/README.md)) |
 | `beagle crew` | One manager chat, a lead per open scout project, and workers under one set of rules ([`../crew/`](../crew/README.md)) |
+| `beagle digest` | Daily digests any agent job writes into: one titled doc per day, in sections ([`../digest/`](../digest/README.md)) |
 | `beagle rca` | Root-cause analysis workspaces: a live TUI plus commands for agents, and the daemon that implements handed-off RCAs (`rca agentd run`, installed by `rca agent install`) ([`../rca/`](../rca/README.md)) |
 | `beagle recap` | PR recaps: the diff plus a plain-language write-up ([`../recap/`](../recap/README.md)) |
 | `beagle sandbox` | Run an agent on one plan in a locked container until it is done ([`../sandbox/`](../sandbox/README.md)) |

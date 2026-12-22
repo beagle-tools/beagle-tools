@@ -64,7 +64,7 @@ Release-relevant, in the order `isReleaseRelevant` checks:
 2. The app's own Homebrew formula or cask in `packaging/homebrew/`
    releases it, so packaging edits reach the tap.
 3. Markdown the app embeds with `include_str!` releases it (the rca skills;
-   for `cli` also recap, standup and scout docs/skills and
+   for `cli` also recap, standup, digest and scout docs/skills and
    `agent/examples/`).
 4. Any other `*.md` releases nothing.
 5. Root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `utils/**`

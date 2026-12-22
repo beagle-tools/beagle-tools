@@ -551,8 +551,9 @@ check? My answer is yes to both, so they may merge."): sentences with a
 with the manager.
 
 Crew relays an answer only if you really typed it in this chat (it checks
-Claude Code's own record of the chat), the block is still open, and the
-code wasn't used before; the manager is told either way, and `beagle crew
+Claude Code's own record of the chat; a message from a lead or another
+Claude session never counts, even with a code in it), the block is still
+open, and the code wasn't used before; the manager is told either way, and `beagle crew
 relay check <code>` shows where an answer stands. The manager never
 passes your words on itself. You can still answer in a lead's own window. It needs the watcher
 running and a manager started by crew 0.45 or later (`beagle crew manager
