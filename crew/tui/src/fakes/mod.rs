@@ -93,6 +93,11 @@ pub struct World {
     pub screens: BTreeMap<String, String>,
     /// Enter and Escape leave a pane's `screens` entry as it is.
     pub screen_sticks: bool,
+    /// A pane's screen with its control sequences, by block id: what
+    /// `capture_vt` answers first (else the text screen, unstyled).
+    pub vt_screens: BTreeMap<String, String>,
+    /// `capture_vt` fails (an older Rex): crew falls back to the text.
+    pub vt_fails: bool,
     // Knobs.
     /// `claude` dies at once: no process, no presence file.
     pub claude_fails: bool,
