@@ -7,15 +7,18 @@
 //!   yes ──▶ codes (`codes.rs`): one leading code: the message less the code;
 //!           else parts split at sentence ends, , ; and line breaks: each
 //!           code its own part's words, when that part has no `?` and an
-//!           answer word; open codes that none of that reaches ──▶ the
-//!           manager hears which and why (never silent)
+//!           answer word ("k3f7 yes z7t2 no": each code the words up to
+//!           the next, `spaced.rs`); open codes that none of that reaches
+//!           ──▶ the manager hears which and why (never silent)
 //!   no  ──▶ no `?` and answer-shaped, part by part (`plain.rs`): "yes",
-//!           "yes to 17", "17 yes", "no to the merge", "yes to all of it"?
+//!           "yes to 17", "17 yes", "no to the merge", "yes to all of it",
+//!           "yes all", "all yes", "just yes to all"?
 //!             ──▶ each named thing is exactly one block in view, or "all"
 //!           not, but one block in view and it starts with an answer word
 //!             ──▶ the whole message answers that block
-//!           else a sentence without `?` that names its targets
-//!           (`sentences.rs`): "… My answer is yes to both."
+//!           else a sentence (or a clause of one) without `?` that names
+//!           its targets (`sentences.rs`): "… My answer is yes to both.",
+//!           "I can't copy codes, so please just yes to all."
 //!             ──▶ each block it names gets that sentence
 //!           else ──▶ chat (nothing relayed)
 //! ```
@@ -29,6 +32,7 @@ mod codes;
 mod matching;
 mod plain;
 mod sentences;
+mod spaced;
 
 use std::ops::Range;
 

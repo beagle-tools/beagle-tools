@@ -4,9 +4,11 @@
 //!
 //! ```text
 //! part    := ANSWER+ [ (to|for|on) TARGETS ]      "yes", "yes to 17", "no to the merge"
-//!          | TARGETS ANSWER+                       "17 yes", "gadgets: no"
+//!          | ANSWER+ ALL                           "yes all", "approve everything"
+//!          | TARGETS ANSWER+                       "17 yes", "gadgets: no", "all yes"
 //!          | TARGETS                               joins the answer next to it ("yes to 17, 23")
-//! TARGETS := thing (and|& thing)*  |  all | all of it | everything | both | them | the rest
+//! TARGETS := thing (and|& thing)*  |  ALL | the rest
+//! ALL     := all | all of it | all of them | everything | both | them
 //! thing   := words naming one block in view (`matching::names`), filler ignored
 //! ```
 //!
@@ -16,10 +18,10 @@
 //! every target gets the whole message; with several, each block gets
 //! only its own part, so `yes to 17, no to 23` never gives `no` to 17. A
 //! message that doesn't fit, while exactly one block is in view and its
-//! first word besides `ok`, `okay`, `sure` and `please` is an answer
-//! word, is the whole answer to that block. Those four are dropped
+//! first word besides `ok`, `okay`, `sure`, `please` and `just` is an
+//! answer word, is the whole answer to that block. Those five are dropped
 //! everywhere and never answer on their own (`ok, thanks` is chat; `ok
-//! yes` and `ok, do it` answer). A message that, read whole, has a `?` or
+//! yes`, `ok, do it` and `just yes to all` answer). A message that, read whole, has a `?` or
 //! answers nothing may still hold an answer sentence (`sentences.rs`).
 
 use std::ops::Range;
@@ -244,7 +246,10 @@ fn parse(words: &[String], blocks: &[Named]) -> Option<Kind> {
             return Some(Kind::Answer(pol));
         }
         if !matches!(words[n].as_str(), "to" | "for" | "on") {
-            return None;
+            // `yes all`, `approve everything`: only "all" may follow
+            // without a `to`.
+            let all = targets(&words[n..]).filter(|s| *s == Spec::All);
+            return all.map(|s| Kind::To(pol, s, false));
         }
         return targets(&words[n + 1..]).map(|s| Kind::To(pol, s, false));
     }

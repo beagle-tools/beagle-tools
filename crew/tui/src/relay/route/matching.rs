@@ -31,9 +31,10 @@ const YES: &[&[&str]] = &[
 /// The answer phrases that say no.
 const NO: &[&[&str]] = &[&["no"], &["nope"], &["don't"], &["dont"]];
 
-/// Words that soften an answer but are none (`ok yes`, `sure, do it`):
-/// dropped from a codeless message, never enough on their own.
-pub(super) const SOFT: &[&str] = &["ok", "okay", "sure", "please"];
+/// Words that soften an answer but are none (`ok yes`, `sure, do it`,
+/// `just yes to all`): dropped from a codeless message, never enough on
+/// their own.
+pub(super) const SOFT: &[&str] = &["ok", "okay", "sure", "please", "just"];
 
 /// Words ignored among targets (`yes to the PR #17`).
 const FILLER: &[&str] = &["the", "a", "an", "pr", "task", "#", "of", "it", "please"];

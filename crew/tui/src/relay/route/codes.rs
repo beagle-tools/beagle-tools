@@ -24,8 +24,12 @@
 //! Grouping, for messages with codes in several parts:
 //!
 //! - a part with codes and words answers those codes (`yes to k3f7 and
-//!   z7t2` gives both `yes`); the codes in an answering part must stand
-//!   together, so `k3f7 yes z7t2 no` (no comma) relays nothing;
+//!   z7t2` gives both `yes`; `k3f7 z7t2 yes` too); with words between
+//!   its codes and no comma (`spaced.rs`), a part that starts with a code
+//!   gives each code the words after it, up to the next code (`k3f7 yes
+//!   z7t2 no`), and one that ends with a code the words before it (`yes
+//!   to k3f7 no to z7t2`); any other part with words between its codes
+//!   relays nothing;
 //! - a part with only words continues the part before it (`k3f7 yes,
 //!   merge it, z7t2 no`); words before the first code answer nothing;
 //! - parts with only codes at the start join the first part with words
@@ -41,7 +45,7 @@ use super::matching::has_answer;
 use super::{clauses, tidy, tokens, Routing, Tok};
 
 /// Words that join codes or lead into them, and say nothing themselves.
-const JOINERS: &[&str] = &["and", "&", "to", "for", "on", "please"];
+pub(super) const JOINERS: &[&str] = &["and", "&", "to", "for", "on", "please"];
 
 /// A run of parts answered together.
 struct Group {
@@ -212,6 +216,12 @@ fn groups(prompt: &str) -> Result<Vec<Group>, String> {
                 .any(|t| t.code().is_none() && !matches!(t.core.as_str(), "and" | "&" | "")),
             _ => false,
         };
+        if apart {
+            if let Some(subs) = super::spaced::split(prompt, span.clone()) {
+                seq.extend(subs.into_iter().map(|(s, c)| Part::Both(s, c, false)));
+                continue;
+            }
+        }
         seq.push(match (codes.is_empty(), words) {
             (true, false) => continue,
             (true, true) if prompt[span.clone()].contains('?') => Part::Chat,

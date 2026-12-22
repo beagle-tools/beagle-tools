@@ -1011,40 +1011,55 @@ target; routing only decides the targets and each one's words.
   nothing is relayed for it. When the message names open codes and
   relays nothing, it is never silent: the ledger line is `unclear` and
   the manager hears each code and why (`k3f7: its part asks a
-  question`). Words between two answered codes in one part, a code
-  answered twice, or a codes-only part between two answers relays
-  nothing. Unknown codes in an answer are reported (only mentioned, they
+  question`). Codes need no commas between them (task 35,
+  `relay/route/spaced.rs`): in a part that starts with a code, each code
+  (or run of codes side by side, `k3f7 z7t2 yes` sharing `yes` as
+  before) takes the words after it up to the next code (`k4z7 yes d2u8
+  yes y7v6 no` → yes, yes, no); in a part that ends with a code, the
+  words before it (`yes to k3f7 no to z7t2`). Words at both ends of such
+  a part, a code with no words of its own, a code answered twice, or a
+  codes-only part between two answers relays nothing. Unknown codes in an answer are reported (only mentioned, they
   are not), and their parts' words reach no other code.
 - **No code: answer-shaped only.** Read whole, never with a `?`. Each part must be
   answer words (`yes`, `yeah`, `yep`, `approve(d)`, `lgtm`, `go ahead`,
   `do it`, `merge it`, `no`, `nope`, `don't`), optionally `to|for|on`
-  targets, or targets then answer words (`17 yes`, `gadgets: no`).
-  Targets are things joined by `and`/`&`/`,` (filler like `the`, `pr`,
-  `task`, `#` ignored), or `all`, `all of it`, `everything`, `both`,
-  `them`, `the rest`. A thing names a block by its task number, a PR
+  targets, or targets then answer words (`17 yes`, `gadgets: no`, `all
+  yes`); "all" may follow answer words without a `to` (`yes all`,
+  `approve everything`). Targets are things joined by `and`/`&`/`,`
+  (filler like `the`, `pr`, `task`, `#` ignored), or `all`, `all of it`,
+  `all of them`, `everything`, `both`, `them`, `the rest`. A thing names a block by its task number, a PR
   number in its question (`#41`, `PR 41`), its project or a dash piece of
   it (`gadgets`), or a word of 4+ letters from its question, title or
   task id; each thing must name exactly one block, or nothing is relayed
   and the manager hears what was ambiguous or unmatched, with the
-  candidates. `ok`, `okay`, `sure` and `please` are dropped and never
-  answer on their own (`ok, thanks` is chat; `ok yes` answers). Otherwise
-  the message is chat, except that with exactly one block in view, a
-  message whose first word (besides those four) is an answer word is the
-  whole answer to it.
+  candidates. `ok`, `okay`, `sure`, `please` and `just` are dropped and
+  never answer on their own (`ok, thanks` is chat; `ok yes` and `just yes
+  to all` answer). Otherwise the message is chat, except that with
+  exactly one block in view, a message whose first word (besides those
+  five) is an answer word is the whole answer to it.
 - **An answer sentence in a longer message** (task 28,
   `relay/route/sentences.rs`). When the message read whole has a `?` or
   answers nothing, crew splits it into sentences (at `.` `!` `?` and line
   breaks; not inside `v0.51.0` or `#274`, not after `e.g.`), drops every
   sentence with a `?`, takes a lead-in off the rest (`my answer is`,
-  `answer:`, `i say`, `so`, `actually`, `okay`, …) and a consequence
-  (`, so they …`, ` so …`, ` - …`), and reads what is left by the same
-  grammar. A sentence counts only when it names its targets (`yes to
-  both`, `no to 27`, `17: yes`, `approve both`); `Yes.` or `Okay, yes.`
-  never answers inside a mixed message. Counting sentences resolve
+  `answer:`, `i say`, `so`, `actually`, `anyway`, `okay`, `just`, …) and
+  a consequence (`, so they …`, ` so …`, ` - …`), and reads what is left
+  by the same grammar. A sentence counts only when it names its targets
+  (`yes to both`, `no to 27`, `17: yes`, `approve both`); `Yes.` or
+  `Okay, yes.` never answers inside a mixed message. A sentence that
+  doesn't read that way may still hold a clause that does (task 35):
+  after a `,` `;`, a `so` or a dash, read to the sentence's end, else
+  alone up to its own `,` (`I don't have copy and paste right now, so
+  please just yes to all.` → `yes to all`; `yes to all, I can't copy the
+  codes`). A no in an earlier clause doesn't reach it, as `approves()`
+  reads clauses; `don't say yes to all`, `not yes to all` and `I can't
+  say yes to all` have no such clause and stay chat. Counting sentences resolve
   together among the blocks in view, and each block gets its own
   sentence from the answer word on (`yes to both, so they may merge
   those`) plus the whole message, so `rules apply --approved` sees a
-  yes. A counting sentence that names no one block in view, or two that
+  yes (its `approves()` skips leading words that say neither yes nor no,
+  `ok`, `please`, `just`, `all`, `both`, `everything`, `of them`, so `ok
+  yes to all` and `all yes` approve and `ok no` doesn't). A counting sentence that names no one block in view, or two that
   give a block a yes and a no, relay nothing and the manager hears why.
 - **In view.** A codeless answer reaches only the blocks whose codes the
   manager's last reply showed (its text since the user's last prompt in
