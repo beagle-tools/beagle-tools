@@ -24,6 +24,7 @@ mod ghapi_run;
 mod ghread;
 mod ghread_run;
 mod identity_cleared;
+mod input;
 mod killswitch;
 mod lead;
 mod manager;

@@ -1052,6 +1052,17 @@ The watcher relays a pending answer only when all of these hold:
 | The lead is running and its input box is empty (waits up to 10 minutes) | Typing over a draft or into a dialog |
 | One clean line, at most 1,500 characters | Keys (newline, escape sequences) pressed in the pane |
 
+"Input box empty" is one check for every line crew types into a session
+(relays, manager lines, nudges, refresh; `lead/input.rs`): the last line
+whose first visible character is `❯` has nothing typed after it. Claude
+Code draws a suggested next prompt there in dim text (SGR 2, its first
+letter inverse as the cursor) and a text capture drops the styling, so
+crew reads the pane with `rex capture --format=vt` and ignores dim text,
+an inverse cell right before it, `─`-style borders and blanks. No `❯`
+line (a dialog, a menu) is never empty. If the VT capture fails (an
+older Rex), crew falls back to the text screen, where a suggestion still
+reads as typed and the line waits.
+
 A lead's permission prompt gets a code too (decision D2 A, task 11):
 every live check the watcher reads each lead's pane (`relay/dialog.rs`:
 `Do you want to proceed?` with numbered options and a `❯` cursor); a

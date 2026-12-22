@@ -18,7 +18,7 @@
 
 use serde_json::json;
 
-use super::manager::{prompt_is_empty, LOCK as MANAGER_LOCK};
+use super::manager::LOCK as MANAGER_LOCK;
 use super::seat::Seat;
 use super::{Actor, Crew, Report};
 use crate::names;
@@ -58,11 +58,7 @@ impl Crew<'_> {
         if since.is_none_or(|s| self.host.now() - s < settle) {
             return Err("mid-turn".to_owned());
         }
-        let screen = self
-            .rex
-            .capture(&rec.rex.session_id, &rec.rex.block_id)
-            .unwrap_or_default();
-        if !prompt_is_empty(&screen) {
+        if !self.input_empty(rec) {
             return Err("its input box isn't empty".to_owned());
         }
         Ok(pid)
@@ -179,11 +175,7 @@ impl Crew<'_> {
             if self.alive(&rec).is_none() {
                 return Refreshed::Failed("it exited before writing its handoff".to_owned());
             }
-            let screen = self
-                .rex
-                .capture(&rec.rex.session_id, &rec.rex.block_id)
-                .unwrap_or_default();
-            if prompt_is_empty(&screen) {
+            if self.input_empty(&rec) {
                 self.type_line(&rec, "refresh", &carry_on_text(), &mut out);
             }
             let limit = self.config.stop_timeout_secs().unwrap_or(300);
