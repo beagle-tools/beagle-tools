@@ -27,6 +27,7 @@ mod lead;
 mod manager;
 mod names;
 mod needs_you;
+mod origin_pin;
 mod pinned;
 mod pr_state;
 mod project_cli;

@@ -32,6 +32,7 @@ mod killswitch;
 mod launch;
 mod limits;
 pub(crate) mod manager;
+mod origin_pin;
 mod pane;
 mod refresh;
 mod retire;

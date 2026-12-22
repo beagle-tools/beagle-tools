@@ -531,6 +531,16 @@ an error. No origin, or no matching file: the default, `never`. (The
 reports below match a `repo` project whose clone doesn't exist yet by its
 `[projects.<slug>] repo`.)
 
+**The repo is pinned.** A lead can rewrite its own `origin`, so every
+launch (start, resume, `--fresh`) checks the origin's `owner/repo` before
+it reads the rules: against `[projects.<slug>] repo` when crew.toml has
+one, else against the repo pinned in the lead's record (`repo`: the
+origin at its first start, `null` when it had none). A mismatch refuses
+the lead in one line ("its folder's origin is X, but crew.toml says Y")
+and audits `limit.refused` with `limit = "origin"`. To move a project to
+another repo, the user changes its `repo` in crew.toml, which wins over
+the pin.
+
 **What each mode changes.**
 
 | | never (default) | when-ready | push-main |
