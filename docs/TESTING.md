@@ -287,3 +287,65 @@ node scripts/ci/affected.mjs rca/desktop/src-tauri --changed rca/tui/src/lib.rs
 - [ ] Tests live in the crate/package that owns the behavior.
 - [ ] `make test-affected` (Rust) and `pnpm test` / `pnpm e2e` (frontend you
       touched) pass locally; then `make check-<app>` and `make standards`.
+
+## 10. Coverage (report only)
+
+The goal is 100% line coverage of every Rust crate, TypeScript app and Swift
+target. CI **measures and reports** it on every run; it **never fails a job**
+over a number and is not part of `gate`. (The one older exception: the Swift
+library floors in `standards/swift/coverage.json`, which predate this and
+still fail `ios` when a library drops below its floor.)
+
+**How it is measured** (the gate scripts, so `make check-*` does the same):
+
+| Language | Where | What counts |
+| --- | --- | --- |
+| Rust | `scripts/ci/rust.sh`: the one test run happens under `cargo llvm-cov show-env` (its own `target/llvm-cov-target`), then `cargo llvm-cov report --lcov` | Executable lines of each package's `src/` from llvm-cov's lcov export, minus marked exclusions. `tests/`, `examples/`, `benches/` and dependencies are not counted. Doc-tests run but are not instrumented (that needs nightly). |
+| TypeScript | each app's vitest config (`coverage`, always on, so `pnpm test` measures too) | v8 line coverage of `src/**` (every file, loaded by a test or not), minus `*.test.*`, `*.d.ts`, `src/e2e/**` (Playwright's IPC mocks) and `src/test/**` (shared fixtures). |
+| Swift | `scripts/ci/ios.sh` (`xcodebuild -enableCodeCoverage YES`, `xccov`) | Libraries (`utils/swift`): their unit tests. The app (`ios`): its unit **and** UI tests, merged. Test bundles are not counted. |
+
+Without `cargo-llvm-cov` installed, `rust.sh` runs the tests uninstrumented
+locally (`cargo install --locked cargo-llvm-cov`; CI pins its version in
+`_rust.yml`). The Rust numbers come from lcov line records, so they can sit a
+little below `cargo llvm-cov --summary-only` (which also counts macro
+expansion lines); CI's table is the number that counts.
+
+**How it is reported.** Each gate writes `target/coverage/<gate>.json`
+(`scripts/ci/coverage.mjs`) and prints a table; in CI
+`.github/actions/coverage-report` writes it to the job summary. Pushes to
+`main` keep that file as an artifact (`coverage-<gate>`, 90 days); a pull
+request downloads main's newest one and adds a "vs main" column. No
+artifact yet: no column. A pull request that tests only the affected cargo
+packages (§7) reports only those packages, and each number counts only that
+package's selected tests, so it can sit below main's full run.
+
+To see one crate's CI number locally:
+
+```sh
+cargo llvm-cov -p beagle-utils --lcov --output-path target/coverage/one.lcov
+node scripts/ci/coverage.mjs rust . target/coverage/one.lcov --packages beagle-utils --out target/coverage/one.json
+```
+
+**What may be excluded**, and only these, each marked in the code so it is
+visible and countable (the tables have an "excluded" column):
+
+- `main()` launchers: the tiny `main.rs` shims that only call into the
+  library.
+- Test mocks and test-only helpers (frontend `src/e2e/`, `src/test/`; these
+  are excluded by the vitest config, no marker needed).
+- The thin real OS/network adapter layer: the functions that call tmux,
+  launchd, GitHub, Tailscale, podman, real HTTP and the like. Keep it tiny;
+  if a function mixes logic and a real call, split it and test the logic with
+  fakes.
+
+Never exclude logic to reach a number. The markers:
+
+| Language | Marker |
+| --- | --- |
+| Rust | `// LCOV_EXCL_LINE` on one line, or `// LCOV_EXCL_START` … `// LCOV_EXCL_STOP` around a block (inclusive). Applied by `scripts/ci/coverage.mjs`. `#[coverage(off)]` is nightly-only, and the toolchain is pinned stable, so it is not used. |
+| TypeScript | v8's comments: `/* v8 ignore next */`, `/* v8 ignore next N */`, `/* v8 ignore start */` … `/* v8 ignore stop */`. |
+| Swift | None yet: xccov has no exclusion marker. Keep adapters tiny and covered by UI tests where they can be. |
+
+Put a one-line reason next to every marker (`// LCOV_EXCL_START real tmux
+calls, logic tested in plan.rs`), so a reviewer can tell an allowed exclusion
+from a hidden gap.

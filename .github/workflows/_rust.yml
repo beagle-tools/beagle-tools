@@ -24,6 +24,8 @@ on:
 
 permissions:
   contents: read
+  # The coverage report reads main's coverage artifact (report only).
+  actions: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -46,9 +48,28 @@ jobs:
             build-essential curl wget file libxdo-dev libssl-dev
       - name: install pinned toolchain (rust-toolchain.toml)
         run: rustup toolchain install
+      # rust.sh runs the tests under cargo-llvm-cov (report-only coverage,
+      # docs/TESTING.md). llvm-tools-preview comes from rust-toolchain.toml.
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-llvm-cov@0.9.4
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ${{ inputs.dir }}
       - run: ./scripts/ci/rust.sh "${{ inputs.dir }}"
         env:
           AFFECTED_BASE: ${{ inputs.affected-base }}
+      - name: coverage slug
+        id: cov
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          slug=rust-$(printf '%s' "${DIR%/}" | sed 's#^\.$#root#; s#/#-#g')
+          echo "slug=$slug" >>"$GITHUB_OUTPUT"
+        env:
+          DIR: ${{ inputs.dir }}
+      - uses: ./.github/actions/coverage-report
+        if: ${{ !cancelled() }}
+        with:
+          file: target/coverage/${{ steps.cov.outputs.slug }}.json
+          name: coverage-${{ steps.cov.outputs.slug }}

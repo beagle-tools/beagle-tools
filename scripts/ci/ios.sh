@@ -87,6 +87,16 @@ if [ -n "${udid:-}" ]; then
   xcrun simctl bootstatus "$udid" -b >/dev/null
 fi
 
+# The report-only coverage table (docs/TESTING.md, Coverage) from
+# $derived/coverage.json; written to target/coverage/ for CI's job summary.
+# Never fails the gate.
+report_coverage() {
+  echo "==> [$dir] coverage (report only, never fails the gate)"
+  node "$root/scripts/ci/coverage.mjs" xccov "$dir" "$derived/coverage.json" \
+    --out "$root/target/coverage/swift-$(printf '%s' "$dir" | tr / -).json" ||
+    echo "    coverage report failed (report only: the gate does not fail on it)"
+}
+
 echo "==> [$dir] build for testing"
 xcodebuild build-for-testing "${common[@]}" -quiet
 
@@ -101,22 +111,36 @@ if [ -n "$package" ]; then
   echo "==> [$dir] coverage floor (standards/swift/coverage.json)"
   xcrun xccov view --report --only-targets --json "$derived/coverage.xcresult" >"$derived/coverage.json"
   node "$root/scripts/ci/swift-coverage.mjs" "$dir" "$derived/coverage.json"
+  report_coverage
 
   # cargo doc -D warnings: a broken doc link or bad doc comment fails.
   echo "==> [$dir] docs (DocC, warnings as errors)"
   xcodebuild docbuild "${what[@]}" -destination "generic/platform=iOS Simulator" \
     -derivedDataPath "$derived" OTHER_DOCC_FLAGS="--warnings-as-errors" -quiet
 else
-  echo "==> [$dir] unit tests (${scheme}Tests)"
+  # Both runs collect coverage; the app's number counts its unit and UI tests
+  # together (docs/TESTING.md, Coverage). No floor here: report only.
+  rm -rf "$derived"/unit.xcresult "$derived"/ui.xcresult "$derived/coverage.xcresult"
+  echo "==> [$dir] unit tests (${scheme}Tests, with coverage)"
   xcodebuild test-without-building "${common[@]}" -only-testing:"${scheme}Tests" \
-    -parallel-testing-enabled NO -quiet
+    -parallel-testing-enabled NO -enableCodeCoverage YES \
+    -resultBundlePath "$derived/unit.xcresult" -quiet
 
   # UI tests drive a real app launch through the simulator's launch services,
   # which flake on CI runners independent of our code. A failing UI test gets
   # one retry; one that fails twice fails the gate. Unit tests never retry.
-  echo "==> [$dir] UI tests (${scheme}UITests, one retry per failing test)"
+  echo "==> [$dir] UI tests (${scheme}UITests, one retry per failing test, with coverage)"
   xcodebuild test-without-building "${common[@]}" -only-testing:"${scheme}UITests" \
-    -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 -quiet
+    -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
+    -enableCodeCoverage YES -resultBundlePath "$derived/ui.xcresult" -quiet
+
+  if xcrun xcresulttool merge "$derived/unit.xcresult" "$derived/ui.xcresult" \
+    --output-path "$derived/coverage.xcresult" >/dev/null &&
+    xcrun xccov view --report --only-targets --json "$derived/coverage.xcresult" >"$derived/coverage.json"; then
+    report_coverage
+  else
+    echo "    coverage report failed (report only: the gate does not fail on it)"
+  fi
 fi
 
 # The static analyzer, warnings fail (it covers C/Objective-C; Swift's checks

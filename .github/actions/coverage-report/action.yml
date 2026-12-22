@@ -1,0 +1,64 @@
+name: coverage report
+description: >-
+  Report only (docs/TESTING.md, Coverage): writes one gate's coverage table
+  to the job summary, with the change vs main when main has a report for the
+  same gate, and keeps main's report as an artifact for later pull requests.
+  Every step is best effort: coverage never fails a job.
+
+# The caller's job needs `actions: read` (to find main's artifact).
+inputs:
+  file:
+    description: >-
+      the coverage JSON a gate script wrote (scripts/ci/coverage.mjs), relative
+      to the workspace, e.g. target/coverage/rust-root.json
+    required: true
+  name:
+    description: artifact name, unique per gate, e.g. coverage-rust-root
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The newest unexpired artifact of this name from a push to main. Absent
+    # (main never ran this gate yet, or it expired) = no change column.
+    - name: coverage from main
+      if: github.event_name == 'pull_request' && hashFiles(inputs.file) != ''
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NAME: ${{ inputs.name }}
+      run: |
+        out="$RUNNER_TEMP/coverage-main/$NAME"
+        id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=50" \
+          --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main")]
+                | sort_by(.created_at) | last | .id // empty')
+        if [ -z "$id" ]; then
+          echo "no coverage artifact from main yet"
+          exit 0
+        fi
+        mkdir -p "$out"
+        gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >"$out.zip"
+        unzip -o -q "$out.zip" -d "$out"
+        ls "$out"
+    - name: coverage table (job summary)
+      if: hashFiles(inputs.file) != ''
+      continue-on-error: true
+      shell: bash
+      env:
+        FILE: ${{ inputs.file }}
+        NAME: ${{ inputs.name }}
+      run: |
+        base="$RUNNER_TEMP/coverage-main/$NAME/$(basename "$FILE")"
+        args=()
+        [ -f "$base" ] && args=(--baseline "$base")
+        node scripts/ci/coverage.mjs summary "$FILE" "${args[@]}" >>"$GITHUB_STEP_SUMMARY"
+    - name: keep main's coverage for pull requests
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles(inputs.file) != ''
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.file }}
+        retention-days: 90
+        if-no-files-found: ignore
