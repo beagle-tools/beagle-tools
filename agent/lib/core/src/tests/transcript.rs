@@ -284,10 +284,12 @@ fn codex_items_without_a_known_type_show_their_json() {
         1,
         "a silent, successful command has no result line"
     );
-    let todo = r#"{"item":{"type":"todo_list","items":[]}}"#;
+    // One key besides `type`, so the JSON reads the same whatever order
+    // serde_json keeps keys in.
+    let todo = r#"{"item":{"type":"todo_list"}}"#;
     assert_eq!(
         one("item.completed", todo),
-        pair("todo_list", r#"{"items":[],"type":"todo_list"}"#)
+        pair("todo_list", r#"{"type":"todo_list"}"#)
     );
     let untyped = r#"{"item":{"x":1}}"#;
     assert_eq!(one("item.completed", untyped), pair("item", r#"{"x":1}"#));
