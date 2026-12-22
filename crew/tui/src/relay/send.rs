@@ -17,7 +17,6 @@ use serde_json::json;
 
 use super::ledger::{self, Entry, Outcome, MAX_ANSWER};
 use super::transcript::Turn;
-use crate::lead::manager::prompt_is_empty;
 use crate::lead::Crew;
 use crate::state::rfc3339;
 
@@ -148,11 +147,7 @@ impl Crew<'_> {
                 "{project}'s lead is not running (`beagle crew lead {project}`)"
             ));
         }
-        let screen = self
-            .rex
-            .capture(&rec.rex.session_id, &rec.rex.block_id)
-            .unwrap_or_default();
-        if prompt_is_empty(&screen) {
+        if self.input_empty(&rec) {
             Step::Send
         } else if age > WAIT_LEAD {
             Step::Refuse(format!("{project}'s lead stayed busy"))

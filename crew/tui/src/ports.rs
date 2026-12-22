@@ -64,6 +64,9 @@ pub trait Rex {
     fn wait_exit(&self, session: &str, block: &str, timeout: Duration) -> Result<Exit, String>;
     /// `block`'s screen as text.
     fn capture(&self, session: &str, block: &str) -> Result<String, String>;
+    /// `block`'s screen with its control sequences (`--format=vt`): what
+    /// was drawn dim, in inverse or in colour, which text drops.
+    fn capture_vt(&self, session: &str, block: &str) -> Result<String, String>;
     /// Makes `window` the session's active window.
     fn focus_window(&self, session: &str, window: &str) -> Result<(), String>;
     /// Switches the Rex app's view to `window` in `session` (the app

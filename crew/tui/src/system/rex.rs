@@ -171,6 +171,18 @@ impl Rex for RexCli {
         self.rex(&["capture", "-s", session, "-b", block, "--trim"])
     }
 
+    fn capture_vt(&self, session: &str, block: &str) -> Result<String, String> {
+        self.rex(&[
+            "capture",
+            "-s",
+            session,
+            "-b",
+            block,
+            "--format=vt",
+            "--trim",
+        ])
+    }
+
     fn focus_window(&self, session: &str, window: &str) -> Result<(), String> {
         self.rex(&["window", "focus", "-s", session, window])
             .map(drop)

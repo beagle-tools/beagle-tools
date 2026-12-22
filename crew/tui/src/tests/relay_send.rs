@@ -182,6 +182,26 @@ fn a_busy_lead_is_waited_for_then_given_up_on() {
 }
 
 #[test]
+fn a_dim_suggestion_in_the_leads_box_does_not_hold_the_answer() {
+    let (h, session, code) = setup();
+    type_in_manager(&h, &session, "p1", &format!("{code} B"), true);
+    let block = h.state().read_lead("alpha").unwrap().unwrap().rex.block_id;
+    let mut w = h.world.borrow_mut();
+    // Text drops the styling: Claude Code's suggestion reads as typed.
+    w.screens
+        .insert(block.clone(), "❯ check the audit".to_owned());
+    w.vt_screens.insert(
+        block,
+        "❯\u{a0}\x1b[0m\x1b[7mc\x1b[0m\x1b[2mheck\x1b[1Cthe\x1b[1Caudit\x1b[0m\r\n".to_owned(),
+    );
+    drop(w);
+    let (log, waiting) = relay(&h);
+    assert!(!waiting, "{log:?}");
+    assert_eq!(typed_relays(&h).len(), 1, "sent over the suggestion");
+    assert_eq!(last(&h).outcome, Outcome::Sent);
+}
+
+#[test]
 fn a_dead_lead_is_refused_with_how_to_resume_it() {
     let (h, session, code) = setup();
     let pid = h.state().read_lead("alpha").unwrap().unwrap().pid.unwrap();
