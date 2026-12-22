@@ -982,12 +982,23 @@ target; routing only decides the targets and each one's words.
   keys closing lines on prompt id and code). `rules apply --approved`
   reads only that target's own answer.
 
+**Peer messages never answer.** Another Claude session's message (a
+lead's `SendMessage`) and crew's own `[crew …]` lines reach the manager's
+pane, and its hook, like typed prompts. Two layers keep them from
+answering a block: the hook skips `[crew` lines and notes a prompt
+headed `Another Claude session sent a message:` or holding a
+`<cross-session-message` tag as `peer`, never routed (`hook::from_peer`);
+the watcher's transcript check below refuses any line the user did not
+type. Leads are told never to put a block's code in a message to the
+manager.
+
 The watcher relays a pending answer only when all of these hold:
 
 | Check | Stops |
 |---|---|
 | The ledger line's session is the manager's recorded session | A line written into the ledger file by anything else |
 | Claude Code saved a prompt with that `promptId` and the same SHA-256 in the manager's own transcript (a user turn, not a tool result) | A model or a `Bash` call running the hook with words the user never typed |
+| That line is the user's typing: not `isMeta`, `origin.kind` `human`, `promptSource` `typed` or `queued`, not starting `[crew` (older Claude Code writes none of these; an unmarked line counts). Otherwise refused at once | Another session's message (a lead's note naming its own block's code) or crew's own line, which reach the manager's pane as prompts |
 | The code names an open block with the same block time | Answers to a block that ended or was asked again (codes are hashes of the block, so a new block gets a new code) |
 | The code was not used yet | Replays |
 | The lead is running and its input box is empty (waits up to 10 minutes) | Typing over a draft or into a dialog |
