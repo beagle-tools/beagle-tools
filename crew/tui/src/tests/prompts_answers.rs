@@ -16,7 +16,8 @@ fn flat(role: Role) -> String {
 fn the_manager_shows_codes_and_offers_plain_answers() {
     let text = flat(Role::Manager);
     for phrase in [
-        "**Tell the user right away, one line each**, always with its code",
+        "**Ask once, in one message**: one plain line per block",
+        "then the codes at the end",
         "\"yes\", \"yes to all of it\", \"yes to 17\", \"no to the merge\"",
         "or with the code anywhere in the message",
         "Tell them so when you show blocks.",

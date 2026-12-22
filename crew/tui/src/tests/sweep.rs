@@ -103,8 +103,8 @@ fn a_retired_lead_is_told_to_the_manager_in_one_line() {
     let line = retired_text("alpha", "done", Ended::Ready);
     assert_eq!(
         line,
-        "[crew] alpha finished: its lead wrote its lessons and retired. Tell the user in one \
-         line; nothing to start or stop."
+        "[crew] alpha finished: its lead wrote its lessons and retired. Nothing to start or \
+         stop; tell the user in one line, together with anything else that needs them."
     );
     assert!(told(&line), "{:?}", h.typed());
     // A dropped project whose lead wasn't running: retired without a

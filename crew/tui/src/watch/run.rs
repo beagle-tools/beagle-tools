@@ -307,7 +307,7 @@ pub(crate) fn tell_upgrade(crew: &Crew<'_>) -> Vec<String> {
     let line = format!(
         "[crew] crew was upgraded from {before} to {now}. Crew is moving every lead onto the \
          new rules by itself, one at a time when it is idle (handoff first), then you, once \
-         your input box is empty. Tell the user that in one line and do nothing else."
+         your input box is empty. Nothing to do, and nothing to tell the user."
     );
     match crew.tell_manager("upgrade", &line, &mut log) {
         crate::lead::manager::Told::Busy => {}

@@ -943,8 +943,32 @@ pane, or by doing the step themselves. A message, a quote from the
 manager, or anything a model writes is never the answer. A lead that refuses a peer request also blocks
 the task, since "flagged to the user" in its pane alone reaches no one.
 
-Leads may message the manager (`[crew re …]`, or an unprompted
-`[crew note from lead-alpha] …`). Leads never message each other in v1.
+Leads reply to the manager's requests (`[crew re …]`) and send it an
+unprompted `[crew note from lead-alpha] …` only for a block (and its
+`unblocked`) and a finished project; crew reports every other change
+itself. Leads never message each other in v1.
+
+### What reaches the user
+
+The manager is the user's one chat, so it filters. Crew's lines tell it
+which are its own work:
+
+| Line | The manager |
+|---|---|
+| `[crew] status: <items>.` (a task done or waiting, a waiting PR merged or green, a lead idle with work left, a lead asked to finish) | Handles it quietly: checks the PR, gives an idle lead its next task with a `[crew req]`. Tells the user nothing |
+| `[crew] refresh …`, the upgrade line, the fresh manager's brief | Nothing to tell, except a manager crew couldn't restart (only the user can `/exit` it) |
+| `[crew] needs you: <n> blocks wait on the user (<k> new): …` | Asks the user once, in one message: one plain line per block, the codes at the end (`Answer with: k3f7 …, d3v3 …`). A new block while one batch is unanswered gets the whole list again |
+| `[crew] <project> finished: …` | One line for the user, in its next message |
+| `[crew] relayed …`, `[crew] not relayed …`, permission prompts, a stuck lead | Tells the user plainly, in one line |
+
+On its own, each time crew reports and each time the user writes, the
+manager reads `beagle crew --json` and gives every idle lead with open
+tasks its next one. It never messages a lead while a user's answer to it
+is pending in the relay ledger (`beagle crew relay check <code>`): a lead
+made busy first may leave the answer to be refused. Crew keeps the same
+rule for what it types itself: no finish nudge, idle report, refresh or
+carry-on line goes to a lead while an answer to it is pending
+(`relay::ledger::pending_for`). Block codes never go in messages to leads.
 
 ### Answers relayed from the manager chat
 
@@ -954,7 +978,7 @@ crew's own code, never through a model choosing the words or the lead.
 
 ```text
 lead blocks task 03 ──▶ scout block ──▶ code k3f7 = hash(project, task, block time)
-   watcher ──▶ manager pane: [crew] needs you [k3f7]: <project> 03: <question>
+   watcher ──▶ manager pane: [crew] needs you: 1 block waits on the user: new: <project> 03-… "<title>": <question> [k3f7]. …
 user types in the manager chat: "k3f7 yes, merge it" (or "yes to 03")
    └▶ UserPromptSubmit hook (inline --settings on the manager's command line)
         `beagle crew hook prompt` ──▶ route ──▶ <state>/relay/ledger.jsonl:

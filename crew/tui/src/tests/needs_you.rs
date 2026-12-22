@@ -1,5 +1,6 @@
-//! The watcher's "needs you" nudges to the manager: once per block, a
-//! summary for many, held while the user types, none without a manager.
+//! The watcher's "needs you" nudges to the manager: once per new block,
+//! one line listing every open block, held while the user types, none
+//! without a manager.
 
 use beagle_utils::events::{append, Record, VERSION};
 
@@ -68,6 +69,10 @@ fn crew(projects: &[&str], manager: bool) -> (H, Watcher<NoHooks>) {
     (h, w)
 }
 
+/// The instructions every `needs you` line ends with.
+const ASK: &str = "Ask the user once, in one message: one plain line per block (project, task, \
+                   question), the codes at the end";
+
 #[test]
 fn a_block_tells_the_manager_once_with_the_question_and_window() {
     let (h, mut w) = crew(&["alpha"], true);
@@ -81,10 +86,12 @@ fn a_block_tells_the_manager_once_with_the_question_and_window() {
     let log = tick(&h, &mut w, 1);
     assert_eq!(
         told(&h),
-        vec![
-            "[crew] needs you: alpha 03-add-retry: PR #12 is green: merge it? (window \
-             \"crew-test · alpha · 03 add-retry\"). Tell the user now, in one line."
-        ]
+        vec![format!(
+            "[crew] needs you: 1 block waits on the user: new: alpha 03-add-retry: PR #12 is \
+             green: merge it? (window \"crew-test · alpha · 03 add-retry\"). {ASK}. Never one \
+             message per block. They answer here in plain words or with the codes; crew \
+             relays each."
+        )]
     );
     assert!(
         log.iter().any(|l| l.contains("told the manager")),
@@ -105,7 +112,7 @@ fn a_block_tells_the_manager_once_with_the_question_and_window() {
 }
 
 #[test]
-fn many_blocks_at_once_are_one_summary_line() {
+fn many_blocks_at_once_are_one_line_listing_them_all() {
     let (h, mut w) = crew(&["alpha", "beta"], true);
     for (p, t) in [
         ("alpha", "03-add-retry"),
@@ -119,11 +126,18 @@ fn many_blocks_at_once_are_one_summary_line() {
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
         lines[0].starts_with(
-            "[crew] needs you: 3 tasks blocked: alpha 03-add-retry, beta 02-merge, beta 05-ship."
+            "[crew] needs you: 3 blocks wait on the user (3 new): new: alpha 03-add-retry: a \
+             question (window"
         ),
         "{lines:?}"
     );
-    assert!(lines[0].contains("/crew-status"), "{lines:?}");
+    for part in [
+        "new: beta 02-merge: a question",
+        "new: beta 05-ship: a question",
+        ASK,
+    ] {
+        assert!(lines[0].contains(part), "{part}: {lines:?}");
+    }
 }
 
 #[test]
@@ -201,9 +215,11 @@ fn the_question_is_one_clean_short_line() {
     assert_eq!(lines.len(), 1);
     let line = &lines[0];
     assert!(!line.chars().any(char::is_control), "{line:?}");
-    assert!(line.chars().count() <= crate::lead::MAX_LINE, "{line:?}");
+    assert!(!line.contains(&"x".repeat(200)), "cut short: {line:?}");
     assert!(
-        line.starts_with("[crew] needs you: alpha 03-add-retry: ok "),
+        line.starts_with(
+            "[crew] needs you: 1 block waits on the user: new: alpha 03-add-retry: ok "
+        ),
         "{line:?}"
     );
 }

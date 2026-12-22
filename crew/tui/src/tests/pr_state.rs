@@ -10,7 +10,7 @@ use crate::lead::gh_user::with_token;
 use crate::lead::Actor;
 use crate::ports::ScoutRow;
 use crate::watch::pr_state::ASK_EVERY;
-use crate::watch::reports::Reports;
+use crate::watch::reports::{status_text, Reports};
 
 const GH: &str = "/opt/fake/bin/gh";
 const GREEN: &str = r#"{"state":"OPEN","mergedAt":null,"statusCheckRollup":[
@@ -105,13 +105,7 @@ fn a_green_then_merged_pr_is_told_once_each() {
         vec![with_token(plain, Some(("your-login".into(), GH.into())))],
         "the first PR number in the newest wait reason, as the repo's login"
     );
-    assert_eq!(
-        told(&h),
-        [
-            "[crew] status: alpha 04-b: PR #12 is green. Tell the user in one line; nudge an \
-          idle lead or check its PR."
-        ]
-    );
+    assert_eq!(told(&h), [status_text("alpha 04-b: PR #12 is green")]);
 
     check(&h, &mut r, &row);
     assert_eq!(asks(&h).len(), 1, "not asked again within 5 minutes");

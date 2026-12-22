@@ -165,8 +165,8 @@ impl Queue {
     pub fn manager_brief(&self) -> String {
         format!(
             "[crew] You are the manager, started fresh because crew was upgraded to {}, so \
-             you run its new rules; crew {}. Tell the user that in one line; nothing else \
-             to do.",
+             you run its new rules; crew {}. Nothing to tell the user about it: run `beagle \
+             crew --json` and carry on as your rules say.",
             self.version,
             self.summary()
         )

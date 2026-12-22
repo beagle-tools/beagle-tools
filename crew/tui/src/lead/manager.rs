@@ -167,6 +167,12 @@ impl Crew<'_> {
     /// and its input box is empty. Audited as `nudge.sent` (kind `kind`).
     /// Warnings go to `out`.
     pub fn tell_manager(&self, kind: &str, line: &str, out: &mut Report) -> Told {
+        self.tell_manager_text(kind, line, super::MAX_LINE, out)
+    }
+
+    /// [`Crew::tell_manager`] for a line of up to `max` characters (the
+    /// batched `needs you` line, which lists every open block).
+    pub fn tell_manager_text(&self, kind: &str, line: &str, max: usize, out: &mut Report) -> Told {
         let rec = match self.state.read_manager() {
             Ok(Some(rec)) => rec,
             Ok(None) => return Told::Absent,
@@ -185,7 +191,7 @@ impl Crew<'_> {
         if !prompt_is_empty(&screen) {
             return Told::Busy;
         }
-        self.type_line(&rec, kind, line, out);
+        self.type_text(&rec, kind, line, max, out);
         Told::Sent
     }
 }

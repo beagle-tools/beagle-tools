@@ -1,11 +1,14 @@
 //! "Needs you" nudges for the manager: when a crew project's task becomes
 //! `blocked` (scout's `blocked` event), the watcher types one fixed line
-//! into the manager's pane, so the manager tells the user right away
-//! instead of waiting to be asked.
+//! into the manager's pane listing every block that waits on the user, so
+//! the manager asks the user once, in one message, instead of once per
+//! block or only when asked.
 //!
 //! ```text
 //! scout `blocked` event (a lead's project) ──▶ new (project, task, time)?
-//!     └▶ pending ──▶ manager alive, input box empty? ──▶ one line typed
+//!     └▶ pending ──▶ manager alive, input box empty?
+//!                      ──▶ one line: every open block (scout list, codes,
+//!                          questions from log.md), the new ones marked
 //!                    busy (user typing, a dialog) ──▶ held, retried
 //!                    no manager ──▶ dropped
 //! ```
@@ -13,11 +16,13 @@
 //! - **Once per block**: a block is its project, task and block time; a
 //!   block seen once is never nudged again (the spool cursor already
 //!   keeps events from being read twice; this also covers a re-read).
-//! - **One line a round**: one block gives `[crew] needs you: <project>
-//!   <task>: <question> (window "<window>")`; several at once give one
-//!   summary line pointing at `/crew-status`.
-//! - **Sanitised**: the question is the lead's text, made one clean line
-//!   (`names::clean`) and cut short. The manager's prompt says it is data.
+//! - **One line, every open block**: `[crew] needs you: <n> blocks wait
+//!   on the user (<k> new): new: <project> <task> "<title>": <question>
+//!   [<code>]; …`. A new block while an earlier batch is unanswered lists
+//!   them all again, so the user always answers one complete list.
+//! - **Sanitised**: questions and titles are the lead's text, made one
+//!   clean line (`names::clean`) and cut short. The manager's prompt says
+//!   they are data.
 //! - **No push**: scout's own "Needs you" banner and phone push already
 //!   cover every block; crew adds none, so there is never a duplicate.
 
@@ -35,11 +40,20 @@ pub const BLOCKED: &str = "blocked";
 /// The `nudge.sent` kind in the audit log.
 pub const KIND: &str = "needs_you";
 
-/// How many blocks a summary line names before `and N more`.
-const SUMMARY_NAMES: usize = 5;
+/// How many blocks the line lists before `and N more`.
+const LIST_MAX: usize = 8;
 
-/// The longest question crew passes on.
+/// The longest question crew keeps.
 const MAX_QUESTION: usize = 200;
+
+/// The longest question one block gets in the line.
+const ITEM_QUESTION: usize = 160;
+
+/// The longest line: eight blocks and the instructions.
+pub const MAX_TEXT: usize = 3600;
+
+/// A block whose lead gave no question.
+const NO_QUESTION: &str = "(no question given)";
 
 /// How many blocks are remembered (oldest forgotten first).
 const REMEMBER: usize = 512;
@@ -89,7 +103,7 @@ impl NeedsYou {
             }
         }
         let question = if event.body.trim().is_empty() {
-            "(no question given)".to_owned()
+            NO_QUESTION.to_owned()
         } else {
             names::clean(&event.body, MAX_QUESTION)
         };
@@ -106,15 +120,20 @@ impl NeedsYou {
         !self.pending.is_empty()
     }
 
-    /// Tells the manager about every pending block in one line. Returns
-    /// lines for the watcher's log.
-    pub fn flush(&mut self, crew: &Crew<'_>, now: i64) -> Vec<String> {
+    /// Tells the manager, in one line, every open block that waits on
+    /// the user in `leads`' projects, the new ones marked. Returns lines
+    /// for the watcher's log.
+    pub fn flush(&mut self, crew: &Crew<'_>, leads: &BTreeSet<String>, now: i64) -> Vec<String> {
         if self.pending.is_empty() {
             return Vec::new();
         }
-        let line = self.line(crew);
+        let Some(line) = self.line(crew, leads) else {
+            // Every new block ended before it was told: nothing to ask.
+            self.clear();
+            return Vec::new();
+        };
         let mut log = Vec::new();
-        match crew.tell_manager(KIND, &line, &mut log) {
+        match crew.tell_manager_text(KIND, &line, MAX_TEXT, &mut log) {
             Told::Sent => {
                 log.push(format!("needs you: told the manager ({})", self.names()));
                 self.clear();
@@ -148,55 +167,129 @@ impl NeedsYou {
             .join(", ")
     }
 
-    /// The line for the manager's pane.
-    pub fn line(&self, crew: &Crew<'_>) -> String {
-        match self.pending.as_slice() {
-            [one] => {
-                let window = window(crew, &one.project);
-                let (tag, answer) = code_of(crew, one).map_or_else(Default::default, |c| {
-                    (
-                        format!(" [{c}]"),
-                        format!(
-                            ", with its code. They answer here in plain words (\"yes\") or with \
-                             {c}; crew relays it"
-                        ),
-                    )
-                });
-                format!(
-                    "[crew] needs you{tag}: {} {}: {} ({window}). Tell the user now, in one \
-                     line{answer}.",
-                    one.project, one.task, one.question
-                )
-            }
-            many => {
-                let mut named: Vec<String> = many
+    /// The line for the manager's pane: every open block, new ones first;
+    /// `None` when no new block is still open.
+    pub fn line(&self, crew: &Crew<'_>, leads: &BTreeSet<String>) -> Option<String> {
+        let asks = self.asks(crew, leads);
+        let new = asks.iter().filter(|a| a.new).count();
+        if new == 0 {
+            return None;
+        }
+        let mut items: Vec<String> = asks.iter().take(LIST_MAX).map(|a| a.item(crew)).collect();
+        if asks.len() > LIST_MAX {
+            items.push(format!(
+                "and {} more (`beagle crew --json` has them all)",
+                asks.len() - LIST_MAX
+            ));
+        }
+        let head = match asks.len() {
+            1 => "1 block waits on the user".to_owned(),
+            n => format!("{n} blocks wait on the user ({new} new)"),
+        };
+        let codes: Vec<String> = asks
+            .iter()
+            .filter_map(|a| a.code.as_deref())
+            .map(|c| format!("{c} <answer>"))
+            .collect();
+        let codes = if codes.is_empty() {
+            String::new()
+        } else {
+            format!(", as \"Answer with: {}\"", codes.join(", "))
+        };
+        Some(format!(
+            "[crew] needs you: {head}: {}. Ask the user once, in one message: one plain line \
+             per block (project, task, question), the codes at the end{codes}. Never one \
+             message per block. They answer here in plain words or with the codes; crew relays \
+             each.",
+            items.join("; ")
+        ))
+    }
+
+    /// Every open block in `leads`' projects (scout's list, with codes and
+    /// the questions from the logs), then any new block scout doesn't show
+    /// yet (no code); new ones first. A new block scout shows unblocked is
+    /// left out: it already ended.
+    fn asks(&self, crew: &Crew<'_>, leads: &BTreeSet<String>) -> Vec<Ask> {
+        let rows = crew.scout.list().unwrap_or_default();
+        let is_new = |p: &str, t: &str| self.pending.iter().find(|b| b.project == p && b.task == t);
+        let mut asks: Vec<Ask> = crate::relay::open_blocks(&rows)
+            .into_iter()
+            .filter(|b| leads.contains(&b.project))
+            .map(|b| {
+                let (question, title) = rows
                     .iter()
-                    .take(SUMMARY_NAMES)
-                    .map(|b| format!("{} {}", b.project, b.task))
-                    .collect();
-                if many.len() > SUMMARY_NAMES {
-                    named.push(format!("and {} more", many.len() - SUMMARY_NAMES));
+                    .find(|r| r.id == b.project)
+                    .map(|r| crate::status::block_text(r, &b.task))
+                    .unwrap_or_default();
+                let pending = is_new(&b.project, &b.task);
+                let question = match (question.trim(), pending) {
+                    ("", Some(p)) => p.question.clone(),
+                    ("", None) => NO_QUESTION.to_owned(),
+                    (q, _) => names::clean(q, MAX_QUESTION),
+                };
+                Ask {
+                    new: pending.is_some(),
+                    title: names::clean(&title, 80),
+                    question,
+                    code: Some(b.code),
+                    project: b.project,
+                    task: b.task,
                 }
-                format!(
-                    "[crew] needs you: {} tasks blocked: {}. Run `beagle crew --json` and tell \
-                     the user now, one line each with its code (they answer here in plain \
-                     words, \"yes to 17\", or with the code) and window (/crew-status has the \
-                     full view).",
-                    many.len(),
-                    named.join(", ")
-                )
+            })
+            .collect();
+        for b in &self.pending {
+            let shown = asks
+                .iter()
+                .any(|a| a.project == b.project && a.task == b.task);
+            let ended = rows
+                .iter()
+                .any(|r| r.id == b.project && !r.blocked.contains(&b.task));
+            if !shown && !ended {
+                asks.push(Ask {
+                    new: true,
+                    title: String::new(),
+                    question: b.question.clone(),
+                    code: None,
+                    project: b.project.clone(),
+                    task: b.task.clone(),
+                });
             }
         }
+        asks.sort_by_key(|a| !a.new);
+        asks
     }
 }
 
-/// The code of `block` (`crate::relay`), from scout's block time.
-fn code_of(crew: &Crew<'_>, block: &Block) -> Option<String> {
-    let rows = crew.scout.list().ok()?;
-    crate::relay::open_blocks(&rows)
-        .into_iter()
-        .find(|b| b.project == block.project && b.task == block.task)
-        .map(|b| b.code)
+/// One block in the manager's line.
+struct Ask {
+    project: String,
+    task: String,
+    title: String,
+    question: String,
+    code: Option<String>,
+    new: bool,
+}
+
+impl Ask {
+    /// `new: alpha 03-add-retry "Add retry": merge PR #12? [k3f7]`; a block
+    /// with no code names its window instead.
+    fn item(&self, crew: &Crew<'_>) -> String {
+        let new = if self.new { "new: " } else { "" };
+        let title = if self.title.is_empty() {
+            String::new()
+        } else {
+            format!(" \"{}\"", self.title)
+        };
+        let question = names::clean(&self.question, ITEM_QUESTION);
+        let tail = self.code.as_ref().map_or_else(
+            || format!("({})", window(crew, &self.project)),
+            |c| format!("[{c}]"),
+        );
+        format!(
+            "{new}{} {}{title}: {question} {tail}",
+            self.project, self.task
+        )
+    }
 }
 
 /// Where the user answers `project`'s block: its lead's window.

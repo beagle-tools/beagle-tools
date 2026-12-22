@@ -67,8 +67,8 @@ pub fn retired_text(project: &str, status: &str, ended: Ended) -> String {
         Ended::NotRunning => "wasn't running, so it retired without a write-up",
     };
     format!(
-        "[crew] {project} {what}: its lead {how}. Tell the user in one line; nothing to start \
-         or stop."
+        "[crew] {project} {what}: its lead {how}. Nothing to start or stop; tell the user in \
+         one line, together with anything else that needs them."
     )
 }
 

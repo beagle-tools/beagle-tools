@@ -7,6 +7,7 @@
 //! ```text
 //! refresh <p> ──▶ watcher or user? STOP? ──▶ leads.lock ▶ <p>.lock
 //!     alive, idle (presence) and its input box empty? no ──▶ Busy (stays queued)
+//!     a user's answer waiting to be relayed to it? ──▶ Busy (stays queued)
 //!     project closed, or every task in it closed? ──▶ Skipped
 //!     handoff nudge ▶ wait for `ready` ([leads] stop_timeout)
 //!         none ──▶ "carry on" line; left running as it was ──▶ Failed
@@ -161,6 +162,9 @@ impl Crew<'_> {
                 Refreshed::Busy(why)
             };
         }
+        if crate::relay::ledger::pending_for(&self.state, project) {
+            return Refreshed::Busy("a user's answer is being relayed to it".to_owned());
+        }
         let scout = match self.scout.project(project) {
             Ok(Some(s)) if !s.is_closed() => s,
             Ok(_) => return Refreshed::Skipped("its project is closed or gone".to_owned()),
@@ -183,7 +187,10 @@ impl Crew<'_> {
                 .rex
                 .capture(&rec.rex.session_id, &rec.rex.block_id)
                 .unwrap_or_default();
-            if prompt_is_empty(&screen) {
+            // A user's answer on its way is the lead's next turn anyway;
+            // a line typed first could keep it out.
+            if prompt_is_empty(&screen) && !crate::relay::ledger::pending_for(&self.state, project)
+            {
                 self.type_line(&rec, "refresh", &carry_on_text(), &mut out);
             }
             let limit = self.config.stop_timeout_secs().unwrap_or(300);

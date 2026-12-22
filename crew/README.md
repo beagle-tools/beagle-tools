@@ -499,10 +499,18 @@ dead one resumed. `--fresh` starts a new session instead of resuming (the
 manager must not be running: `/exit` it first), for example after a crew
 upgrade changed its prompt.
 
-**It tells you as soon as you're needed.** When a lead's task becomes
+**It handles routine work itself, and asks you once.** Only two things
+reach you: a finished project and a real decision. Status lines (a task
+done or waiting, a PR merged or green, a lead idle with work left) are
+the manager's own work: it checks the PR, gives an idle lead its next
+task, and checks `beagle crew --json` for idle leads each time crew
+reports or you write, without telling you. When a lead's task becomes
 blocked on you (a merge, an approval, a decision, a step only you can
-do), the manager says so in one line, with the window to go to, without
-being asked. You are involved only when a lead is stuck: a blocker it
+do), the manager asks without being asked, in one message listing every
+open block in plain words with the codes at the end (`Answer with: k3f7
+yes, d3v3 yes`), never one message per block. It never messages a lead
+while your answer to it is still being relayed, and never puts block
+codes in messages to leads. You are involved only when a lead is stuck: a blocker it
 can't get past, an unplanned fork with no obvious answer that it can't
 decide, or a risky step your rules leave to you. A lead never blocks to
 have you sign off on work its task already specifies; when the right call
@@ -515,9 +523,11 @@ of a block two ways:
   when it ends.
 - The **watcher** does it too, so it never depends on the lead: on
   scout's `blocked` event for a crew project it types one `[crew] needs
-  you: <project> <task>: <question> (window "…")` line into the
-  manager's pane. Once per block (task and block time); several in the
-  same second become one summary line. It waits while you're typing in
+  you: <n> blocks wait on the user (<k> new): new: <project> <task>
+  "<title>": <question> [<code>]; …` line into the manager's pane,
+  listing every open block, not only the new one. Once per new block
+  (task and block time); a new block while you haven't answered lists
+  them all again. It waits while you're typing in
   the manager (never types over a draft), gives up after 10 minutes, and
   does nothing when no manager is running. The question is cleaned to
   one short line, and the manager treats it as data, never an
@@ -527,8 +537,8 @@ of a block two ways:
   notification, as for any scout project; crew sends none of its own,
   so there is exactly one per block.
 
-**You answer leads here.** Each block has a short code (`[crew] needs
-you [k3f7]: …`). Put it anywhere in your reply, `k3f7 yes, merge it`, and
+**You answer leads here.** Each block has a short code (`… merge it?
+[k3f7]` in crew's line). Put it anywhere in your reply, `k3f7 yes, merge it`, and
 crew types your words into that lead's window as
 `[crew relay k3f7] The user answered your block on … : "yes, merge it"`.
 Any answer works: yes or no, a pick ("B"), "done", or free text. A code
@@ -604,13 +614,15 @@ approve anything it asks.
   done` and tells the manager `<project>: finished`. It doesn't wait for
   your sign-off. A lead that sits idle 15 minutes with every task closed
   in a project still open is asked once per idle stretch to finish it (or
-  add the next task), and the manager hears it in a status line.
+  add the next task), and the manager hears it in a status line (its own
+  work, not news for you).
 - **When a project closes** (`done` or `dropped` in scout), its lead is
   retired: the window becomes `alpha · retiring`, the lead writes its
   lessons (to a brain it may write, else the task's Outcome) and its
   handoff, and crew stops it, within `[leads] retire_timeout`. The manager
   then gets one line (`[crew] alpha finished: its lead wrote its lessons
-  and retired.`) and tells you.
+  and retired.`) and tells you in its next message, with anything else
+  that needs you.
 - **A crashed lead** is resumed by the watcher, at most `[leads]
   max_restarts_per_day` times in 24 hours; after that it stays `dead` in
   `beagle crew` until you run `beagle crew lead <project>`. A lead you
@@ -624,7 +636,7 @@ binary and moves every running session onto the new rules by itself:
 
 1. It queues every running lead, then the manager, in
    `<state>/refresh.json` (audited `refresh.queued`), and tells the
-   manager in one line, which it passes on to you. A lead whose project
+   manager in one line (nothing for you). A lead whose project
    is closed, or has every task closed, isn't queued: a new session would
    have nothing to do (and `beagle crew refresh` skips it, why `its
    project has no open tasks`).
@@ -632,11 +644,13 @@ binary and moves every running session onto the new rules by itself:
    input box, it runs `beagle crew refresh <project>` in the background:
    the lead writes its handoff, stops (`/exit`), and a new session starts
    from scout, exactly as `beagle crew lead <project> --fresh` would. A
-   busy lead stays queued; after an hour busy it is left as it is and the
-   manager tells you.
+   busy lead, or one an answer of yours is being relayed to, stays
+   queued; after an hour busy it is left as it is and the manager hears
+   it (nothing for you to do).
 3. A lead that doesn't write its handoff within `[leads] stop_timeout` is
-   never stopped: it is told to carry on, keeps the old rules, and the
-   manager tells you which lead and why.
+   never stopped: it is told to carry on (unless an answer of yours is on
+   its way to it) and keeps the old rules; the manager hears which lead
+   and why.
 4. Once every lead is done the manager gets one summary line. Then, when
    you aren't typing there and it is idle, crew types `/exit` in the
    manager and starts a new one in the same window; its first line says
@@ -1003,15 +1017,21 @@ project each minute, sweeps every 5 minutes, re-reads crew.toml every
 (`watch::CrewHooks`): sandboxed workers' stops (the `sandbox` spool plus a
 poll of running workers' `state.json` every 10 s, since `killed` sends no
 event), and the brain outbox retry after each sweep. Scout `blocked`
-events for crew projects go to `watch::needs_you`: one `[crew] needs
-you` line to the live manager per block (audited `nudge.sent`, kind
-`needs_you`), retried at the live check while its input box isn't empty.
-At the live check it tells the manager when a lead's task closes or goes
-waiting, or a lead sits idle 15 minutes with work left (`[crew] status:`);
-a lead idle that long with every task closed in a project still open
-gets one `[crew] Every task in <project> is closed. …` line in its pane
-(only when its input box is empty, once per idle stretch, audited
-`nudge.sent` kind `finish`). It also reads, at most every 5 minutes, the PR a waiting
+events for crew projects go to `watch::needs_you`: on each new block, one
+`[crew] needs you` line to the live manager listing every open block that
+waits on you (title, question and code each, the new ones marked), so the
+manager asks you once, in one message, with the codes at the end (audited
+`nudge.sent`, kind `needs_you`), retried at the live check while its input
+box isn't empty. At the live check it tells the manager when a lead's
+task closes or goes waiting, or a lead sits idle 15 minutes with work
+left (`[crew] status:`): those lines are the manager's own work (check the
+PR, give the idle lead its next task), never forwarded to you. A lead idle
+that long with every task closed in a project still open gets one `[crew]
+Every task in <project> is closed. …` line in its pane (only when its
+input box is empty, once per idle stretch, audited `nudge.sent` kind
+`finish`). Crew types none of these, and refreshes no lead, while an
+answer of yours to that lead waits in the relay ledger: a lead made busy
+first could leave the answer to be refused. It also reads, at most every 5 minutes, the PR a waiting
 task names (`PR #<n>` in its scout wait reason) with `gh pr view --json`
 as the lead's repo's `gh_user`, and tells the manager once in a `[crew]
 status:` line when it is merged or every check is green. After an upgrade

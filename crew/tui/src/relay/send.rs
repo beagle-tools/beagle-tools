@@ -66,17 +66,7 @@ impl Crew<'_> {
     /// is still waiting.
     pub fn relay_pending(&self, now: i64) -> (Vec<String>, bool) {
         let entries = ledger::read(&self.state);
-        // One prompt may answer several blocks: a line is closed by the
-        // line for its own prompt and code, never by another target's.
-        let open: Vec<&Entry> = entries
-            .iter()
-            .filter(|e| e.outcome == Outcome::Pending)
-            .filter(|e| {
-                !entries
-                    .iter()
-                    .any(|d| is_done(d) && d.prompt_id == e.prompt_id && d.code == e.code)
-            })
-            .collect();
+        let open = ledger::open_pending(&entries);
         if open.is_empty() {
             return (Vec::new(), false);
         }
@@ -248,16 +238,13 @@ impl Crew<'_> {
                 format!("[crew] relayed {code} to {project} {task}: the lead has the user's words.")
             }
             Some(r) => format!(
-                "[crew] not relayed {code} ({project} {task}): {r}. Tell the user in one line."
+                "[crew] not relayed {code} ({project} {task}): {r}. Tell the user plainly, in \
+                 one line, that this answer did not reach the lead and why; they answer again \
+                 only if the block is still open."
             ),
         };
         let mut out = Vec::new();
         self.tell_manager(KIND, &line, &mut out);
         format!("relay: {}", line.trim_start_matches("[crew] "))
     }
-}
-
-/// Whether `e` closes a pending line (sent or refused).
-fn is_done(e: &Entry) -> bool {
-    matches!(e.outcome, Outcome::Sent | Outcome::Refused)
 }
