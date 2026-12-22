@@ -45,6 +45,9 @@ impl Crew<'_> {
         if let Some(step) = self.typed_by_user(e, now) {
             return step;
         }
+        // Unlike a block's answer, this never waits on a busy lead (the
+        // prompt itself is on screen, and it is pressed at once or
+        // refused), so the cap is only for a stale answer: it stays.
         if now - e.unix > WAIT_LEAD {
             return Step::Refuse("the answer is too old".to_owned());
         }

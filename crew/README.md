@@ -554,7 +554,11 @@ Crew relays an answer only if you really typed it in this chat (it checks
 Claude Code's own record of the chat; a message from a lead or another
 Claude session never counts, even with a code in it), the block is still
 open, and the code wasn't used before; the manager is told either way, and `beagle crew
-relay check <code>` shows where an answer stands. The manager never
+relay check <code>` shows where an answer stands. A busy lead (something
+in its input box) doesn't lose your answer: crew types it the moment the
+box is empty. After 10 minutes the manager says once that it is queued
+(nothing for you to do); crew gives up only if the block closes, the lead
+stops, or it has waited 24 hours. The manager never
 passes your words on itself. You can still answer in a lead's own window. It needs the watcher
 running and a manager started by crew 0.45 or later (`beagle crew manager
 --fresh` after an upgrade); leads need `beagle crew lead <project>
@@ -673,8 +677,9 @@ beagle crew worker resume <id> [--plan edited.md]  # run by a lead, its own work
 --detach` reporting into the lead's current scout task: the run's progress
 shows up there as `sbx-<id>:` log lines. At most `[limits]
 max_workers_per_lead` run per lead at once. When a worker stops, the
-watcher types a `[crew] Worker sbx-<id> …` line into the lead's window and
-acts by this table:
+watcher acts by this table and types a `[crew] Worker sbx-<id> …` line into
+the lead's window (once its input box is empty and no answer of yours to
+it is still being relayed; until then the line waits, never dropped):
 
 | The worker stopped | What happens |
 |---|---|
