@@ -1079,7 +1079,9 @@ target; routing only decides the targets and each one's words.
 **Peer messages never answer.** Another Claude session's message (a
 lead's `SendMessage`) and crew's own `[crew …]` lines reach the manager's
 pane, and its hook, like typed prompts. Two layers keep them from
-answering a block: the hook skips `[crew` lines and notes a prompt
+answering a block: the hook skips `[crew` lines (also when Claude Code
+queues a long one, typed while the manager is busy, wrapped in
+`<pasted_content>` tags: `relay::crews_own`) and notes a prompt
 headed `Another Claude session sent a message:` or holding a
 `<cross-session-message` tag as `peer`, never routed (`hook::from_peer`);
 the watcher's transcript check below refuses any line the user did not

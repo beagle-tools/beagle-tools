@@ -67,8 +67,8 @@ pub fn user_turn_in(text: &str, prompt_id: &str) -> Option<Turn> {
 ///
 /// Not typed: `isMeta`, an `origin.kind` other than `human` (`peer` for
 /// another session's message), a `promptSource` other than `typed` or
-/// `queued` (typed while the manager was busy), or text that starts with
-/// `[crew`. Older Claude Code writes none of these fields, so an unmarked
+/// `queued` (typed while the manager was busy), or crew's own `[crew …]`
+/// line, pasted-content wrapper or not (`relay::crews_own`). Older Claude Code writes none of these fields, so an unmarked
 /// line still counts.
 fn prompt(v: &Value) -> Option<(u8, Turn)> {
     let user =
@@ -82,7 +82,7 @@ fn prompt(v: &Value) -> Option<(u8, Turn)> {
     let not_typed = v.get("isMeta").and_then(Value::as_bool) == Some(true)
         || kind.is_some_and(|k| k != "human")
         || field("promptSource").is_some_and(|s| !matches!(s, "typed" | "queued"))
-        || text.trim_start().starts_with("[crew");
+        || super::crews_own(&text);
     Some(if not_typed {
         (0, Turn::NotTyped)
     } else if kind.is_some() || field("promptSource").is_some() {

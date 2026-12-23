@@ -118,3 +118,19 @@ pub fn answer(prompt: &str) -> &str {
     text.find(char::is_whitespace)
         .map_or("", |i| text[i..].trim())
 }
+
+/// Whether `text` is crew's own `[crew …]` line, as the manager's pane
+/// receives it. Claude Code wraps a long line typed while the manager is
+/// busy in `<pasted_content id="…">` tags (one per chunk), so leading
+/// opening tags are looked through: the line is still crew's, never the
+/// user's answer.
+pub fn crews_own(text: &str) -> bool {
+    let mut rest = text.trim_start();
+    while let Some(tag) = rest.strip_prefix("<pasted_content") {
+        let Some(end) = tag.find('>') else {
+            return false;
+        };
+        rest = tag[end + 1..].trim_start();
+    }
+    rest.starts_with("[crew")
+}
