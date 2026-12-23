@@ -12,7 +12,7 @@ use super::security::denied;
 use super::Fixture;
 use crate::config::load;
 use crate::lead::Actor;
-use crate::repo_rules::{find, parse, repo_of_url, Merge, Policy};
+use crate::repo_rules::{find, host_of_url, parse, repo_of_url, Merge, Policy};
 use crate::rules::{tool_rules_for, Session};
 
 const PATH: &str = "/cfg/crew.toml";
@@ -47,6 +47,30 @@ fn remote_urls_name_owner_and_repo() {
         "https://github.com/acme/..",
     ] {
         assert_eq!(repo_of_url(url), None, "{url}");
+    }
+}
+
+#[test]
+fn remote_urls_name_their_host_for_the_push_guard() {
+    for (url, host) in [
+        ("https://GitHub.com/acme/widgets.git", "github.com"),
+        (
+            "https://x-access-token:secret@github.com:443/acme/widgets",
+            "github.com",
+        ),
+        ("ssh://git@github.com:22/acme/widgets.git", "github.com"),
+        ("git@github.com:acme/widgets.git", "github.com"),
+        ("work:acme/widgets", "work"),
+        ("https://ghe.example.com/acme/widgets", "ghe.example.com"),
+    ] {
+        assert_eq!(host_of_url(url).as_deref(), Some(host), "{url}");
+    }
+    for url in [
+        "/srv/git/acme/widgets.git",
+        "./acme/widgets",
+        "file:///x/acme/widgets",
+    ] {
+        assert_eq!(host_of_url(url), None, "{url}");
     }
 }
 

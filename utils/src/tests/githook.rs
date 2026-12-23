@@ -133,48 +133,117 @@ fn the_policy_is_sanitised_into_the_hook() {
         protected: &["acme".to_owned(), "wid'gets;rm".to_owned()],
         refuse_force: true,
         allow_main: &[
-            "Acme/Widgets".to_owned(),
-            "a'b/c;d".to_owned(),
-            "noslash".to_owned(),
-            "../x".to_owned(),
+            "GitHub.com/Acme/Widgets".to_owned(),
+            "h'x/a'b/c;d".to_owned(),
+            "acme/widgets".to_owned(),
+            "h/../x".to_owned(),
         ],
     });
-    assert!(body.contains("ALLOW_MAIN='acme/widgets ab/cd'"), "{body}");
+    assert!(
+        body.contains("ALLOW_MAIN='github.com/acme/widgets hx/ab/cd'"),
+        "{body}"
+    );
     assert!(body.contains("PROTECTED_ORGS='acme widgetsrm'"), "{body}");
     assert!(body.contains("WHO='x rm -rf '"), "{body}");
     assert!(body.contains("REFUSE_FORCE='1'"));
     assert!(!body.contains("__GUARD_"));
 }
 
+/// Runs the installed pre-push hook in `clone` for a push of `lsha` over
+/// `rsha` to `main` at `url`, as git would.
+fn pre_push(hooks: &Path, clone: &Path, url: &str, lsha: &str, rsha: &str) -> (bool, String) {
+    let mut child = Command::new("sh")
+        .arg(hooks.join("pre-push"))
+        .args(["origin", url])
+        .current_dir(clone)
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let line = format!("refs/heads/main {lsha} refs/heads/main {rsha}\n");
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), line.as_bytes()).unwrap();
+    let out = child.wait_with_output().unwrap();
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+fn sha(hooks: &Path, clone: &Path, rev: &str) -> String {
+    let out = Command::new("git")
+        .args(["rev-parse", rev])
+        .current_dir(clone)
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "core.hooksPath")
+        .env("GIT_CONFIG_VALUE_0", hooks)
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+const NEW: &str = "0000000000000000000000000000000000000000";
+
 #[test]
-fn allow_main_lets_that_repo_push_main_fast_forward_only() {
-    let (_root, hooks, clone) = setup_with(true, &["acme/widgets".to_owned()]);
-    let (ok, _) = git(&hooks, &clone, "checkout -q main");
-    assert!(ok);
-    commit(&hooks, &clone, "two");
-    let (ok, err) = git(&hooks, &clone, "push -q origin main");
-    assert!(ok, "{err}");
-    // Still no force push or delete, even of main.
-    let (ok, _) = git(&hooks, &clone, "reset -q --hard HEAD~1");
-    assert!(ok);
-    commit(&hooks, &clone, "rewritten");
-    let (ok, err) = git(&hooks, &clone, "push -q --force origin main");
+fn allow_main_needs_that_host_and_repo_exactly() {
+    let (_root, hooks, clone) = setup_with(true, &["github.com/acme/widgets".to_owned()]);
+    let main = sha(&hooks, &clone, "main");
+    for url in [
+        "https://github.com/acme/widgets.git",
+        "https://GitHub.com/Acme/Widgets/",
+        "https://x-access-token@github.com/acme/widgets",
+        "git@github.com:acme/widgets.git",
+        "ssh://git@github.com:22/acme/widgets",
+    ] {
+        let (ok, err) = pre_push(&hooks, &clone, url, &main, NEW);
+        assert!(ok, "{url}: {err}");
+    }
+    for url in [
+        "https://git.example.com/acme/widgets.git",
+        "git@git.example.com:acme/widgets.git",
+        "https://github.com.example.com/acme/widgets",
+        "https://git.example.com/github.com/acme/widgets",
+        "https://github.com/acme/widgets/extra",
+        "https://github.com/other/widgets",
+        "work:acme/widgets",
+        "/tmp/github.com/acme/widgets.git",
+        "file:///tmp/github.com/acme/widgets",
+        "https://github.com",
+    ] {
+        let (ok, err) = pre_push(&hooks, &clone, url, &main, NEW);
+        assert!(!ok && err.contains("BLOCKED push to main"), "{url}: {err}");
+    }
+}
+
+#[test]
+fn an_ssh_alias_is_its_own_host() {
+    let (_root, hooks, clone) = setup_with(true, &["work/acme/widgets".to_owned()]);
+    let main = sha(&hooks, &clone, "main");
+    for url in ["work:acme/widgets.git", "git@work:acme/widgets"] {
+        assert!(pre_push(&hooks, &clone, url, &main, NEW).0, "{url}");
+    }
+    let (ok, _) = pre_push(&hooks, &clone, "git@github.com:acme/widgets", &main, NEW);
+    assert!(!ok);
+}
+
+#[test]
+fn allowed_main_is_still_fast_forward_only() {
+    let (_root, hooks, clone) = setup_with(true, &["github.com/acme/widgets".to_owned()]);
+    let url = "https://github.com/acme/widgets";
+    let (main, feature) = (sha(&hooks, &clone, "main"), sha(&hooks, &clone, "feature"));
+    // feature is main plus one: a fast-forward passes, the reverse is a force.
+    assert!(pre_push(&hooks, &clone, url, &feature, &main).0);
+    let (ok, err) = pre_push(&hooks, &clone, url, &main, &feature);
     assert!(!ok && err.contains("BLOCKED non-fast-forward"), "{err}");
-    let (ok, err) = git(&hooks, &clone, "push -q origin :feature");
+    let (ok, err) = pre_push(&hooks, &clone, url, NEW, &main);
     assert!(!ok && err.contains("BLOCKED deleting"), "{err}");
 }
 
 #[test]
-fn allow_main_for_another_repo_changes_nothing() {
-    for other in ["acme/gadgets", "other/widgets", "acme/widgets-x"] {
-        let (_root, hooks, clone) = setup_with(true, &[other.to_owned()]);
-        let (ok, _) = git(&hooks, &clone, "checkout -q main");
-        assert!(ok);
-        commit(&hooks, &clone, "two");
-        let (ok, err) = git(&hooks, &clone, "push -q origin main");
-        assert!(
-            !ok && err.contains("BLOCKED push to main"),
-            "{other}: {err}"
-        );
-    }
+fn allow_main_never_covers_a_local_remote() {
+    let (_root, hooks, clone) = setup_with(true, &["github.com/acme/widgets".to_owned()]);
+    let (ok, _) = git(&hooks, &clone, "checkout -q main");
+    assert!(ok);
+    commit(&hooks, &clone, "two");
+    let (ok, err) = git(&hooks, &clone, "push -q origin main");
+    assert!(!ok && err.contains("BLOCKED push to main"), "{err}");
 }

@@ -277,8 +277,35 @@ pub fn repo_of_url(url: &str) -> Option<String> {
 /// The `owner/repo` of `dir`'s `origin` remote, when it has one crew can
 /// read.
 pub fn origin(dir: &Path) -> Option<String> {
-    let url = crate::brain::git::git(dir, &["config", "--get", "remote.origin.url"]).ok()?;
-    repo_of_url(&url)
+    repo_of_url(&origin_url(dir)?)
+}
+
+/// `host/owner/repo` of `dir`'s `origin` ([`host_of_url`]): what the
+/// push guard lets a `push-main` lead push `main` to.
+pub fn origin_key(dir: &Path) -> Option<String> {
+    let url = origin_url(dir)?;
+    Some(format!("{}/{}", host_of_url(&url)?, repo_of_url(&url)?))
+}
+
+fn origin_url(dir: &Path) -> Option<String> {
+    crate::brain::git::git(dir, &["config", "--get", "remote.origin.url"]).ok()
+}
+
+/// The host of a git remote URL, lower-cased, without user or port
+/// (`https://x@github.com:443/o/r` and `git@github.com:o/r` are both
+/// `github.com`; an SSH alias `work:o/r` is `work`). `None` for a local
+/// path. The push guard reads URLs the same way (`url_key`).
+pub fn host_of_url(url: &str) -> Option<String> {
+    let url = url.trim().to_ascii_lowercase();
+    let host = match url.split_once("://") {
+        Some(("file", _)) => return None,
+        Some((_, rest)) => rest.split_once('/')?.0,
+        None if url.starts_with(['/', '.']) => return None,
+        None => url.split_once(':')?.0,
+    };
+    let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
+    let host = host.split_once(':').map_or(host, |(h, _)| h);
+    (!host.is_empty() && !host.contains('/')).then(|| host.to_owned())
 }
 
 /// The file for `repo` (`owner/repo`, lower-cased): the exact one, else

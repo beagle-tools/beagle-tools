@@ -599,9 +599,12 @@ folder).
 - `rules.applied` is audited at every lead start and resume: project,
   repo, file and resulting mode (never the body).
 - Push guards per mode: a `push-main` lead gets its own hook folder,
-  `<state>/githooks-main/<owner>/<repo>/`, whose hook allows `main` and
-  `master` only for a remote URL ending in `<owner>/<repo>(.git)`; every
-  other lead shares `<state>/githooks/`.
+  `<state>/githooks-main/<host>/<owner>/<repo>/` (its clone's `origin`
+  at launch), whose hook allows `main` and `master` only for a push URL
+  on that host (user and port ignored; an SSH alias such as `work:` is its
+  own host, so aliases keep working) with exactly the path
+  `<owner>/<repo>(.git)`. Another host, a deeper path or a local path is
+  refused. Every other lead shares `<state>/githooks/`.
 
 **Applying a lead's draft (`beagle crew rules apply`).** Decided
 2026-12-18 (answer `q9w5`): a lead may write a rule file's **body** and its
