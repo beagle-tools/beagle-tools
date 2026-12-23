@@ -11,13 +11,13 @@ use super::dialog_watch::{check, setup as dialog_setup, show, typed_in};
 use super::lead::H;
 use crate::lead::Actor;
 use crate::ports::ScoutRow;
-use crate::relay::code_for;
 use crate::relay::context::context;
 use crate::relay::dialogs::{self, Dialogs};
 use crate::relay::hook::{from_peer, Input};
 use crate::relay::ledger::{self, Entry, Outcome};
 use crate::relay::send::NOT_TYPED;
 use crate::relay::transcript::{last_reply_in, user_turn_in, Turn};
+use crate::relay::{code_for, crews_own};
 
 const AT: &str = "2026-12-16T22:41:17Z";
 const TASK: &str = "03-add-retry";
@@ -165,6 +165,10 @@ fn crews_own_lines_and_system_prompts_are_refused_too() {
     for (fields, text) in [
         (HUMAN, "[crew relay k3f7] yes"),
         (
+            HUMAN,
+            "<pasted_content id=\"38e0\">\n[crew] needs you: Answer with: k3f7 yes\n</pasted_content id=\"38e0\">",
+        ),
+        (
             r#","origin":{"kind":"human"},"promptSource":"system""#,
             "yes",
         ),
@@ -179,6 +183,50 @@ fn crews_own_lines_and_system_prompts_are_refused_too() {
         assert_eq!(relays(&h), 0, "{fields}");
         assert_eq!(last(&h).reason.as_deref(), Some(NOT_TYPED), "{fields}");
     }
+}
+
+/// Crew's needs-you line as Claude Code queues it when typed while the
+/// manager is busy: wrapped as pasted content, in two chunks.
+fn pasted_nudge(code: &str, filler: usize) -> String {
+    let tag = "<pasted_content id=\"38e0\">";
+    let end = "</pasted_content id=\"38e0\">";
+    format!(
+        "{tag}\n[crew] needs you: 1 block waits on the user: alpha {TASK}: May I \
+         merge? [{code}] {}\n{end}\n\n\n{tag}\nAnswer with: \"{code} <answer>\". They answer \
+         here; crew relays each.\n{end}",
+        "x".repeat(filler)
+    )
+}
+
+#[test]
+fn crews_own_line_wrapped_as_pasted_content_is_never_routed() {
+    for filler in [0, 2000] {
+        let (h, session, code) = setup();
+        let input = Input {
+            session_id: session,
+            prompt_id: "p1".to_owned(),
+            prompt: pasted_nudge(&code, filler),
+        };
+        assert_eq!(
+            h.run(Actor::Manager, |c| c.note_prompt(&input)),
+            Ok(None),
+            "{filler}"
+        );
+        assert!(ledger::read(&h.state()).is_empty(), "{filler}");
+        assert_eq!(relay(&h), (Vec::new(), false));
+        assert_eq!(relays(&h), 0);
+    }
+}
+
+#[test]
+fn crews_own_looks_through_pasted_content_tags_only() {
+    assert!(crews_own("  [crew] needs you"));
+    assert!(crews_own(&pasted_nudge("k3f7", 0)));
+    assert!(!crews_own(
+        "<pasted_content id=\"a\">\nk3f7 yes\n</pasted_content>"
+    ));
+    assert!(!crews_own("<pasted_content [crew] needs you"));
+    assert!(!crews_own("k3f7 yes [crew] needs you"));
 }
 
 #[test]
