@@ -51,7 +51,7 @@ on a confirmed keypress. The other commands read the Tandem desktop app's \
 store as JSON, or drive the review queue from a script or an agent.
 
 There are TWO review queues, with separate stores:
-  terminal queue  `add`, `list` (+ `claim`/`ingest`/`fail` for the
+  terminal queue  `add`, `list`, `close` (+ `claim`/`ingest`/`fail` for the
                   reviewer). Worked by the config's `kick` command or a
                   scheduled reviewer job; read in the review TUI.
   desktop queue   `app-review`, `app-queue`. Worked by the Tandem desktop
@@ -159,7 +159,7 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
-    /// The review TUI's queue: `add`, `claim`, `ingest`, `fail`, `list`.
+    /// The review TUI's queue: `add`, `claim`, `ingest`, `fail`, `close`, `list`.
     #[command(flatten)]
     ReviewQueue(tandem_tui::Command),
 }

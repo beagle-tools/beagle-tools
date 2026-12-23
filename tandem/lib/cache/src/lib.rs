@@ -10,6 +10,7 @@
 
 mod agent_env;
 mod archive;
+mod dismissals;
 mod queue;
 #[cfg(test)]
 mod review_runs_tests;
@@ -26,6 +27,7 @@ mod summaries;
 mod triage;
 
 pub use archive::{purge_deadline, ArchiveStore, PurgedRuns};
+pub use dismissals::{Dismissal, Dismissals};
 pub use queue::{ReviewJob, ReviewQueue};
 pub use review_store::ReviewStore;
 pub use reviewed::ReviewedPrs;

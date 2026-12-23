@@ -121,6 +121,17 @@ pub const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (repo, number)
     );
     ",
+    // 007: reviews closed from the queue without going through them
+    // (`beagle tandem close`), with why and when.
+    "
+    CREATE TABLE pr_dismissals (
+        repo         TEXT NOT NULL,
+        number       INTEGER NOT NULL,
+        dismissed_at TEXT NOT NULL,
+        reason       TEXT,
+        PRIMARY KEY (repo, number)
+    );
+    ",
 ];
 
 /// Run any migrations newer than the connection's `user_version`.

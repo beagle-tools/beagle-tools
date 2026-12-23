@@ -294,6 +294,10 @@ reviews one PR (add `,dry_run=true` to post nothing;
 `kick = ["beagle", "agent", "run", "pr-review/pr-review"]` makes `add`
 start it).
 
+A script can tidy the queue too: `beagle tandem close acme/widgets#123
+--reason merged` takes a review out of it (it shows as `dismissed`), and
+`beagle tandem list --json` prints every PR's stage and close reason.
+
 In the TUI: `j`/`k` to move, `Enter` to open a PR, `1`/`2`/`3` for Summary,
 Diff and Comments, `P` posts the selected comment, `A` approves (both ask
 first and name the gh account), `x` dismisses, `m` marks it done, `a` queues
