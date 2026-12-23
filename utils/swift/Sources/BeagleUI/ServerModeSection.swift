@@ -46,9 +46,7 @@ public struct ServerModeSection: View {
     if let mode = remote.value {
       VStack(alignment: .leading, spacing: 4) {
         if mode.canExtend && !unreachable {
-          Button {
-            status.extendShown = true
-          } label: {
+          Button(action: status.showExtend) {
             HStack {
               summary(mode, id: nil)
               Spacer()

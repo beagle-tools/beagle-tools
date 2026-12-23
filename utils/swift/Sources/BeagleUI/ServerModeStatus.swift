@@ -18,6 +18,9 @@ import SwiftUI
   /// Nothing loaded yet.
   public init() {}
 
+  /// Opens the extend sheet (the card's Extend button).
+  func showExtend() { extendShown = true }
+
   /// The Mac (its id) the status is about; a different one starts it over.
   private(set) var mac: String?
 
@@ -63,9 +66,8 @@ private struct ExtendSheetPresenter: ViewModifier {
 
   func body(content: Content) -> some View {
     content.sheet(isPresented: $status.extendShown) {
-      ServerModeExtendSheet(mode: status.remote.value, api: pairing.api) { mode in
-        status.extended(mode)
-      }
+      ServerModeExtendSheet(
+        mode: status.remote.value, api: pairing.api, onExtended: status.extended)
     }
   }
 }
