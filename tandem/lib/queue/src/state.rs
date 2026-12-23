@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use tandem_cache::{Cache, ReviewStore, ReviewTriage, SummaryStore};
+use tandem_cache::{Cache, Dismissal, Dismissals, ReviewStore, ReviewTriage, SummaryStore};
 use tandem_core::agent::{AgentRun, RunStatus};
 use tandem_core::github::{PrState, RepoRef};
 use tandem_core::review::{CommentStatus, LocalComment};
@@ -24,6 +24,9 @@ pub enum Stage {
     Failed,
     /// You have gone through it.
     Done,
+    /// Closed from the queue without being gone through
+    /// (`beagle tandem close`), e.g. by a cleanup script.
+    Dismissed,
     /// Merged on GitHub (seen by the background check or a fetch).
     Merged,
     /// Closed on GitHub without merging.
@@ -38,6 +41,7 @@ impl Stage {
             Self::Queued => "queued",
             Self::Failed => "failed",
             Self::Done => "done",
+            Self::Dismissed => "dismissed",
             Self::Merged => "merged",
             Self::Closed => "closed",
         }
@@ -63,6 +67,11 @@ pub struct Row {
     pub started_at: Option<DateTime<Utc>>,
     pub approved: bool,
     pub error: Option<String>,
+    /// When the review was closed from the queue, if it was (and not
+    /// queued again since).
+    pub dismissed_at: Option<DateTime<Utc>>,
+    /// Why it was closed, if a reason was given.
+    pub dismiss_reason: Option<String>,
 }
 
 /// A review still running after this long has died (the agentd reviewer
@@ -76,6 +85,11 @@ pub fn rows(cache: &Cache) -> Result<Vec<Row>> {
         .list_marks()?
         .into_iter()
         .map(|m| ((m.repo.clone(), m.number), m))
+        .collect();
+    let dismissals: HashMap<(String, u64), Dismissal> = cache
+        .list_dismissals()?
+        .into_iter()
+        .map(|d| ((d.repo.clone(), d.number), d))
         .collect();
     let mut seen = HashSet::new();
     let mut out: Vec<Row> = Vec::new();
@@ -105,6 +119,15 @@ pub fn rows(cache: &Cache) -> Result<Vec<Row>> {
             },
             (Some(_), None, None) => Stage::Reviewing,
         };
+        // Closing it ends the review flow, until it is queued again.
+        let dismissal = dismissals
+            .get(&(job.repo.clone(), job.number))
+            .filter(|d| d.dismissed_at >= job.requested_at);
+        let stage = if dismissal.is_some() {
+            Stage::Dismissed
+        } else {
+            stage
+        };
         let detail = cache.get_pr_detail(&repo, job.number)?;
         // GitHub's word beats the review flow: a merged PR is finished
         // whatever its review stage was.
@@ -130,6 +153,8 @@ pub fn rows(cache: &Cache) -> Result<Vec<Row>> {
             started_at: run.as_ref().map(|r| r.started_at),
             approved: mark.is_some_and(|m| m.approved_at.is_some()),
             error: job.error.or_else(|| run.and_then(failure)),
+            dismissed_at: dismissal.map(|d| d.dismissed_at),
+            dismiss_reason: dismissal.and_then(|d| d.reason.clone()),
         });
     }
     out.sort_by(|a, b| {

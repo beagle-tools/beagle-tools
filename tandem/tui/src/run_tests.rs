@@ -73,12 +73,27 @@ fn the_review_queue_commands_join_the_cli() {
         &["ingest", "--run", "r", "--file", "f"],
         &["fail", "--run", "r", "--error", "e"],
         &["list"],
+        &["list", "--json"],
+        &["close", "acme/widgets#7", "--reason", "merged"],
     ] {
         assert!(
             matches!(parse(args).command, Some(Command::ReviewQueue(_))),
             "{args:?}"
         );
     }
+    assert!(matches!(
+        parse(&["close", "https://github.com/acme/widgets/pull/7"]).command,
+        Some(Command::ReviewQueue(tandem_tui::Command::Close {
+            reason: None,
+            ..
+        }))
+    ));
+    assert!(matches!(
+        parse(&["list", "--json"]).command,
+        Some(Command::ReviewQueue(tandem_tui::Command::List {
+            json: true
+        }))
+    ));
     // The existing commands are unchanged.
     assert!(matches!(parse(&["paths"]).command, Some(Command::Paths)));
 }

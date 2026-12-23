@@ -47,6 +47,8 @@ fn row(r: &Row) -> Value {
         "started_at": r.started_at.map(timestamp),
         "approved": r.approved,
         "error": r.error,
+        "dismissed_at": r.dismissed_at.map(timestamp),
+        "dismiss_reason": r.dismiss_reason,
     })
 }
 
