@@ -77,13 +77,10 @@ fn env_or(name: &str, default: &str) -> String {
 /// The id the runner gave the container's first process, when it can be
 /// read: the agent can change its own environment, not PID 1's.
 fn pid1_id() -> Option<String> {
-    let raw = std::fs::read("/proc/1/environ").ok()?;
-    raw.split(|b| *b == 0).find_map(|kv| {
-        std::str::from_utf8(kv)
-            .ok()?
-            .strip_prefix("BEAGLE_SANDBOX_ID=")
-            .map(str::to_owned)
-    })
+    std::fs::read("/proc/1/environ")
+        .ok()
+        .as_deref()
+        .and_then(stack::id_in_environ)
 }
 
 struct Ctx {
@@ -100,13 +97,7 @@ impl Ctx {
         if !stack::valid_id(&id) {
             return Err("BEAGLE_SANDBOX_ID is not set to a sandbox id".to_owned());
         }
-        if let Some(real) = pid1_id() {
-            if real != id {
-                return Err(format!(
-                    "BEAGLE_SANDBOX_ID is {id}, but this sandbox is {real}"
-                ));
-            }
-        }
+        stack::check_pid1(&id, pid1_id())?;
         let plan_path = env_or("BEAGLE_SANDBOX_PLAN", "/sandbox/plan.md");
         let text = std::fs::read_to_string(&plan_path)
             .map_err(|e| format!("can't read the plan {plan_path}: {e}"))?;

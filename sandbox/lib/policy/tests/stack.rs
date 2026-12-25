@@ -3,7 +3,9 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)] // panicking is the correct failure mode in tests
 
-use beagle_sandbox_policy::stack::{body, branch, pr_number, valid_id, Plan, Pr, Record};
+use beagle_sandbox_policy::stack::{
+    body, branch, check_pid1, id_in_environ, pr_number, valid_id, valid_name, Plan, Pr, Record,
+};
 
 const PLAN: &str = include_str!("../../../examples/plan.md");
 
@@ -137,4 +139,49 @@ fn table_cells_stay_one_cell() {
     let b = body(&plan, &Record::default(), "x", 1);
     assert!(b.contains("| 01 | not opened yet | a \\| b |"));
     assert_eq!(Pr::default().number, None);
+}
+
+#[test]
+fn a_name_needs_its_number_and_slug() {
+    assert!(valid_name("01-retry"));
+    assert!(!valid_name("01"));
+    assert!(!valid_name("1-retry"));
+    assert!(!valid_name("01-"));
+}
+
+#[test]
+fn an_untitled_plan_is_named_by_its_sandbox_in_the_body() {
+    let plan = Plan::parse(&PLAN.replace("title = \"fix-retry\"\n", "")).unwrap();
+    assert_eq!(plan.title, "");
+    let text = body(&plan, &Record::default(), "fix-3f9a", 0);
+    assert!(
+        text.starts_with("**Plan:** fix-3f9a (sandbox `fix-3f9a`)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_entry_outside_the_plan_gets_a_sandbox_branch_on_the_base() {
+    let plan = Plan::parse(PLAN).unwrap();
+    let mut record = Record::default();
+    let pr = record.entry(&plan, "fix-3f9a", "09-extra").clone();
+    assert_eq!(pr.branch, "sandbox/fix-3f9a/09-extra");
+    assert_eq!(pr.base, "main");
+}
+
+#[test]
+fn reads_the_id_from_an_environment_block() {
+    let raw = b"PATH=/bin\0BEAGLE_SANDBOX_ID=fix-3f9a\0\xff\xfe\0HOME=/root";
+    assert_eq!(id_in_environ(raw), Some("fix-3f9a".to_owned()));
+    assert_eq!(id_in_environ(b"PATH=/bin\0HOME=/root"), None);
+}
+
+#[test]
+fn the_id_must_match_pid_1s() {
+    assert_eq!(check_pid1("fix-3f9a", None), Ok(()));
+    assert_eq!(check_pid1("fix-3f9a", Some("fix-3f9a".to_owned())), Ok(()));
+    assert_eq!(
+        check_pid1("fix-3f9a", Some("other-0000".to_owned())),
+        Err("BEAGLE_SANDBOX_ID is fix-3f9a, but this sandbox is other-0000".to_owned())
+    );
 }

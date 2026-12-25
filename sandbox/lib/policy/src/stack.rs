@@ -113,6 +113,26 @@ pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && !id.contains('/') && valid_branch(id)
 }
 
+/// `BEAGLE_SANDBOX_ID` from a NUL-separated environment block (PID 1's).
+pub fn id_in_environ(raw: &[u8]) -> Option<String> {
+    raw.split(|b| *b == 0)
+        .filter_map(|kv| std::str::from_utf8(kv).ok())
+        .find_map(|kv| kv.strip_prefix("BEAGLE_SANDBOX_ID="))
+        .map(str::to_owned)
+}
+
+/// # Errors
+///
+/// When PID 1 was started with another id than `id` (`None`: unknown).
+pub fn check_pid1(id: &str, pid1: Option<String>) -> Result<(), String> {
+    match pid1 {
+        Some(real) if real != id => Err(format!(
+            "BEAGLE_SANDBOX_ID is {id}, but this sandbox is {real}"
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// `sandbox/<id>/<name>`.
 pub fn branch(id: &str, name: &str) -> String {
     format!("sandbox/{id}/{name}")
