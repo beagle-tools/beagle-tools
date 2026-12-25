@@ -11,6 +11,7 @@ use crossterm::event::KeyCode;
 use ratatui::text::Line;
 
 use crate::clipboard;
+use crate::error::ToolError;
 use crate::wrap::{self, DocLine};
 
 /// How far `h` / `l` pan, in columns.
@@ -249,11 +250,19 @@ impl DocView {
     /// `y`: copies the selection (or the cursor line) to the clipboard and
     /// ends the selection. Returns the status line to show.
     pub fn yank(&mut self) -> String {
+        self.yank_with(&mut clipboard::copy)
+    }
+
+    /// [`DocView::yank`] through `copy` (the clipboard in [`DocView::yank`]).
+    pub fn yank_with(
+        &mut self,
+        copy: &mut dyn FnMut(&str) -> Result<&'static str, ToolError>,
+    ) -> String {
         let (first, last) = self.selection();
         let text = self.selection_text();
         self.anchor = None;
         let rows = last - first + 1;
-        match clipboard::copy(&text) {
+        match copy(&text) {
             Ok(_) if rows == 1 => "copied 1 line".to_owned(),
             Ok(_) => format!("copied {rows} lines"),
             Err(e) => e.to_string(),

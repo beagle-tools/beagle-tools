@@ -5,7 +5,7 @@
 //! sequence, which modern terminals (`iTerm2`, `kitty`, `WezTerm`,
 //! `Alacritty`) turn into a clipboard write — including over SSH.
 
-use std::io::{self, Write as _};
+use std::io::{self, Write};
 use std::process::Command;
 use std::time::Duration;
 
@@ -33,16 +33,30 @@ const COPY_TIMEOUT: Duration = Duration::from_secs(5);
 /// [`ToolError`] only if every command fails *and* writing the OSC 52
 /// sequence to stdout fails.
 pub fn copy(text: &str) -> Result<&'static str, ToolError> {
-    for cmd in COMMANDS {
-        if pipe_to(cmd, text) {
-            return Ok(cmd[0]);
-        }
+    copy_with(COMMANDS, text, &mut io::stdout().lock())
+}
+
+/// [`copy`] with the commands to try and the terminal to write the OSC 52
+/// fallback to.
+///
+/// # Errors
+/// [`ToolError`] only if every command fails *and* writing to `terminal`
+/// fails.
+pub fn copy_with(
+    commands: &[&[&'static str]],
+    text: &str,
+    terminal: &mut dyn Write,
+) -> Result<&'static str, ToolError> {
+    if let Some(cmd) = commands.iter().find(|cmd| pipe_to(cmd, text)) {
+        return Ok(cmd[0]);
     }
-    osc52(text).map_err(|e| ToolError {
-        tool: "clipboard",
-        message: format!("no working pbcopy/wl-copy/xclip/xsel, and OSC 52 failed: {e}"),
-    })?;
-    Ok("osc 52")
+    match osc52(text, terminal) {
+        Ok(()) => Ok("osc 52"),
+        Err(e) => Err(ToolError {
+            tool: "clipboard",
+            message: format!("no working pbcopy/wl-copy/xclip/xsel, and OSC 52 failed: {e}"),
+        }),
+    }
 }
 
 /// Pipes `text` into a spawned command; false if the binary is missing,
@@ -57,10 +71,9 @@ fn pipe_to(cmd: &[&str], text: &str) -> bool {
         .is_ok_and(|out| out.status.success())
 }
 
-/// Writes the OSC 52 clipboard sequence to stdout. Works from inside the
-/// alternate screen; the terminal interprets it rather than displaying it.
-fn osc52(text: &str) -> io::Result<()> {
-    let mut out = io::stdout().lock();
+/// Writes the OSC 52 clipboard sequence to the terminal. Works from inside
+/// the alternate screen; the terminal interprets it rather than displaying it.
+fn osc52(text: &str, out: &mut dyn Write) -> io::Result<()> {
     write!(out, "\u{1b}]52;c;{}\u{7}", base64(text.as_bytes()))?;
     out.flush()
 }

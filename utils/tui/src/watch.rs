@@ -3,7 +3,7 @@
 //! becomes one reload.
 
 use std::path::Path;
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 
@@ -14,14 +14,19 @@ use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 /// [`notify::Error`] when the watcher can't be created or attached.
 pub fn watch_dir(dir: &Path) -> notify::Result<(RecommendedWatcher, Receiver<()>)> {
     let (tx, rx) = mpsc::channel::<()>();
-    let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+    let mut watcher = notify::recommended_watcher(signal_on(tx))?;
+    watcher.watch(dir, RecursiveMode::Recursive)?;
+    Ok((watcher, rx))
+}
+
+/// The watcher's event handler: one `()` on `tx` per successful event.
+fn signal_on(tx: Sender<()>) -> impl FnMut(notify::Result<notify::Event>) {
+    move |res| {
         if res.is_ok() {
             // A send error means the receiver is gone: we are shutting down.
             let _ = tx.send(());
         }
-    })?;
-    watcher.watch(dir, RecursiveMode::Recursive)?;
-    Ok((watcher, rx))
+    }
 }
 
 /// Empties the channel; `true` if anything arrived.
@@ -34,3 +39,7 @@ pub fn drain(rx: &Receiver<()>) -> bool {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/watch.rs"]
+mod tests;

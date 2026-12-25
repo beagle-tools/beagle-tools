@@ -36,3 +36,45 @@ fn html_comments_are_hidden_and_unbalanced_markers_stay() {
     assert_eq!(lines.len(), 1);
     assert_eq!(line_text(&lines[0].line), "a ** b `c");
 }
+
+#[test]
+fn a_third_level_heading_is_blue_bold_and_not_underlined() {
+    let lines = to_lines("### Details");
+    let line = &lines[0].line;
+    assert_eq!(line_text(line), "Details");
+    assert_eq!(line.style.fg, Some(Color::Blue));
+    assert!(line.style.add_modifier.contains(Modifier::BOLD));
+    assert!(!line.style.add_modifier.contains(Modifier::UNDERLINED));
+}
+
+/// The keyword-coloured words of one highlighted code line.
+fn keywords_in(lang: &str, code: &str) -> Vec<String> {
+    let lines = to_lines(&format!("```{lang}\n{code}\n```"));
+    lines[1]
+        .line
+        .spans
+        .iter()
+        .filter(|s| s.style.fg == Some(Color::Magenta))
+        .map(|s| s.content.to_string())
+        .collect()
+}
+
+#[test]
+fn bash_and_rust_keywords_are_highlighted() {
+    assert_eq!(
+        keywords_in("bash", "if true; then echo hi; fi"),
+        ["if", "then", "echo", "fi"]
+    );
+    assert_eq!(
+        keywords_in("rs", "pub fn main() { let x = 1; }"),
+        ["pub", "fn", "let"]
+    );
+    assert_eq!(keywords_in("text", "if fn let"), [] as [String; 0]);
+}
+
+#[test]
+fn an_empty_code_line_keeps_its_gutter() {
+    let lines = to_lines("```rust\n\n```");
+    assert_eq!(line_text(&lines[1].line), "│ ");
+    assert_eq!(lines[1].line.spans.len(), 2);
+}

@@ -74,3 +74,104 @@ fn malformed_input_never_panics() {
     let text = to_text("\u{1b}[31 lost\nkept");
     assert_eq!(line_text(&text.lines[1]), "kept");
 }
+
+#[test]
+fn every_modifier_turns_on_and_off() {
+    let on = [
+        (1, Modifier::BOLD),
+        (2, Modifier::DIM),
+        (3, Modifier::ITALIC),
+        (4, Modifier::UNDERLINED),
+        (7, Modifier::REVERSED),
+        (9, Modifier::CROSSED_OUT),
+    ];
+    for (code, modifier) in on {
+        let text = to_text(&format!("\u{1b}[{code}mx"));
+        assert!(
+            text.lines[0].spans[0].style.add_modifier.contains(modifier),
+            "{code}"
+        );
+    }
+    let off = [
+        (22, Modifier::BOLD | Modifier::DIM),
+        (23, Modifier::ITALIC),
+        (24, Modifier::UNDERLINED),
+        (27, Modifier::REVERSED),
+        (29, Modifier::CROSSED_OUT),
+    ];
+    for (code, modifier) in off {
+        let text = to_text(&format!("\u{1b}[1;2;3;4;7;9m\u{1b}[{code}mx"));
+        let style = text.lines[0].spans[0].style;
+        assert!(!style.add_modifier.intersects(modifier), "{code}");
+    }
+}
+
+#[test]
+fn every_basic_and_bright_color_maps() {
+    let basic = [
+        Color::Black,
+        Color::Red,
+        Color::Green,
+        Color::Yellow,
+        Color::Blue,
+        Color::Magenta,
+        Color::Cyan,
+        Color::Gray,
+    ];
+    let bright = [
+        Color::DarkGray,
+        Color::LightRed,
+        Color::LightGreen,
+        Color::LightYellow,
+        Color::LightBlue,
+        Color::LightMagenta,
+        Color::LightCyan,
+        Color::White,
+    ];
+    for (i, (b, l)) in basic.iter().zip(bright).enumerate() {
+        let style = |code: usize| to_text(&format!("\u{1b}[{code}mx")).lines[0].spans[0].style;
+        assert_eq!(style(30 + i).fg, Some(*b), "fg {i}");
+        assert_eq!(style(40 + i).bg, Some(*b), "bg {i}");
+        assert_eq!(style(90 + i).fg, Some(l), "bright fg {i}");
+        assert_eq!(style(100 + i).bg, Some(l), "bright bg {i}");
+    }
+}
+
+#[test]
+fn defaults_reset_one_side_and_bare_m_resets_all() {
+    let text = to_text("\u{1b}[31;42mA\u{1b}[39mB\u{1b}[49mC\u{1b}[1;31mD\u{1b}[mE");
+    let spans = &text.lines[0].spans;
+    assert_eq!(
+        (spans[0].style.fg, spans[0].style.bg),
+        (Some(Color::Red), Some(Color::Green))
+    );
+    assert_eq!(
+        (spans[1].style.fg, spans[1].style.bg),
+        (None, Some(Color::Green))
+    );
+    assert_eq!((spans[2].style.fg, spans[2].style.bg), (None, None));
+    assert_eq!(spans[4].style, Style::default());
+}
+
+#[test]
+fn extended_backgrounds_and_bad_colors() {
+    let text =
+        to_text("\u{1b}[48;5;21mA\u{1b}[0;48;2;1;2;3mB\u{1b}[0;38;2;300;0;0mC\u{1b}[0;38;5;999mD");
+    let spans = &text.lines[0].spans;
+    assert_eq!(spans[0].style.bg, Some(Color::Indexed(21)));
+    assert_eq!(spans[1].style.bg, Some(Color::Rgb(1, 2, 3)));
+    // Out-of-range components are dropped, not wrapped.
+    assert_eq!(spans[2].style.fg, None);
+    assert_eq!(spans[3].style.fg, None);
+}
+
+#[test]
+fn unknown_codes_are_ignored() {
+    let text = to_text("\u{1b}[5;31;58mx");
+    assert_eq!(text.lines[0].spans[0].style.fg, Some(Color::Red));
+}
+
+#[test]
+fn strip_drops_bare_escapes() {
+    assert_eq!(strip("a\u{1b}b\u{1b}[31"), "ab");
+}

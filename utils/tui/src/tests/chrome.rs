@@ -71,3 +71,36 @@ fn the_footer_shows_status_over_hints_and_the_resize_hint_over_both() {
     assert!(resizing.starts_with(&format!(" {}", pane_resize::HINT)));
     assert!(resizing.ends_with("   widest"));
 }
+
+#[test]
+fn a_typed_filter_highlights_the_matched_characters() {
+    let spans = row_spans("r", "reload from disk", 4, Some("rel"));
+    let bold: String = spans
+        .iter()
+        .filter(|s| s.style.add_modifier.contains(Modifier::BOLD))
+        .map(|s| s.content.as_ref())
+        .collect();
+    assert_eq!(bold, "rel");
+    let s = screen(HelpFilter::Typing("reld"));
+    assert!(s.contains("reload from disk") && !s.contains("quit"), "{s}");
+}
+
+#[test]
+fn an_info_status_is_plain_yellow_and_draws_into_the_footer() {
+    let line = footer_line("j/k move", Some(("note", Tone::Info)), false);
+    assert_eq!(text(&line), " note");
+    assert_eq!(line.style.fg, Some(Color::Yellow));
+
+    let mut terminal = Terminal::new(TestBackend::new(20, 1)).unwrap();
+    terminal
+        .draw(|f| draw_footer(f, f.area(), "j/k move", None, false))
+        .unwrap();
+    let row: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect();
+    assert_eq!(row.trim_end(), " j/k move");
+}
