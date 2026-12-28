@@ -80,12 +80,13 @@ pub struct Noted {
 
 impl Crew<'_> {
     /// Notes `input` in the ledger and returns its lines; `None` for crew's
-    /// own `[crew …]` lines, which arrive as prompts too. Another
+    /// own `[crew …]` lines, which arrive as prompts too, even wrapped as
+    /// pasted content (`relay::crews_own`). Another
     /// session's message is noted as [`Outcome::Peer`] and never routed.
     /// Anything about a code or an answer is also audited as
     /// `relay.noted`, without the words.
     pub fn note_prompt(&self, input: &Input) -> Result<Option<Noted>, String> {
-        if input.prompt.trim_start().starts_with("[crew") {
+        if super::crews_own(&input.prompt) {
             return Ok(None);
         }
         let now = self.host.now();
