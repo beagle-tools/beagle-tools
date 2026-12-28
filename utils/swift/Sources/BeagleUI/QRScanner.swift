@@ -10,6 +10,8 @@ public struct QRScanner: UIViewControllerRepresentable {
   /// Calls `onScan` once, with the first QR code's text.
   public init(onScan: @escaping (String) -> Void) { self.onScan = onScan }
 
+  // coverage: excluded (real OS adapter). The simulator has no camera, so the second half never
+  // runs in tests.
   /// True when this device can scan (a camera, and camera access not refused).
   public static var isAvailable: Bool {
     DataScannerViewController.isSupported && DataScannerViewController.isAvailable
@@ -49,20 +51,27 @@ public struct QRScanner: UIViewControllerRepresentable {
 
     init(onScan: @escaping (String) -> Void) { self.onScan = onScan }
 
+    // coverage: excluded (real OS adapter). The camera's results: a `RecognizedItem` can't be
+    // made outside VisionKit. The logic is `report(_:)`, tested.
     /// Reports the first QR code's text, once.
     public func dataScanner(
       _ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem],
       allItems: [RecognizedItem]
     ) {
-      guard !done else { return }
-      for item in addedItems {
-        if case .barcode(let code) = item, let text = code.payloadStringValue {
-          done = true
-          dataScanner.stopScanning()
-          onScan(text)
-          return
-        }
+      let texts = addedItems.map { item -> String? in
+        guard case .barcode(let code) = item else { return nil }
+        return code.payloadStringValue
       }
+      if report(texts) { dataScanner.stopScanning() }
+    }
+
+    /// Calls `onScan` with the first text in `texts` (nil for an item that isn't a readable QR
+    /// code), unless it already did; true when it did now.
+    func report(_ texts: [String?]) -> Bool {
+      guard !done, let text = texts.lazy.compactMap({ $0 }).first else { return false }
+      done = true
+      onScan(text)
+      return true
     }
   }
 }

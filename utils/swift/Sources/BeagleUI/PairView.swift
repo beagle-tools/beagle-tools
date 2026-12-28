@@ -9,24 +9,31 @@ public struct PairView: View {
 
   /// A link that opened the app (`beagle://pair?…`), shown for confirmation.
   var initialLink: String
+  /// This device can scan QR codes (``QRScanner/isAvailable``; never in the simulator).
+  let canScan: Bool
+
+  @State private var form = PairForm()
 
   /// The pair screen, pre-filled with `initialLink` when a link opened the app.
-  public init(initialLink: String = "") { self.initialLink = initialLink }
+  public init(initialLink: String = "") {
+    self.init(initialLink: initialLink, canScan: QRScanner.isAvailable)
+  }
 
-  @State private var link = ""
-  @State private var server = ""
-  @State private var token = ""
-  @State private var scanning = false
-  @State private var working = false
-  @State private var problem: String?
+  /// The pair screen, saying whether the device can scan (tests draw both).
+  init(initialLink: String, canScan: Bool) {
+    self.initialLink = initialLink
+    self.canScan = canScan
+  }
 
   /// The view's content.
   public var body: some View {
-    NavigationStack {
+    @Bindable var form = form
+    return NavigationStack {
       Form {
         Section {
-          if QRScanner.isAvailable {
-            Button("Scan the QR code", systemImage: "qrcode.viewfinder") { scanning = true }
+          if canScan {
+            Button("Scan the QR code", systemImage: "qrcode.viewfinder") { form.scanning = true }
+              .accessibilityIdentifier("pair.scan")
           } else {
             Label("Scanning needs the camera. Paste the link instead.", systemImage: "camera")
               .foregroundStyle(.secondary)
@@ -36,26 +43,26 @@ public struct PairView: View {
         }
 
         Section("Or paste the link") {
-          TextField("beagle://pair?url=…&token=…", text: $link, axis: .vertical)
+          TextField("beagle://pair?url=…&token=…", text: $form.link, axis: .vertical)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .accessibilityIdentifier("pair.link")
         }
 
         Section("Or type the server and token") {
-          TextField("https://mac.example.ts.net:<port>", text: $server)
+          TextField("https://mac.example.ts.net:<port>", text: $form.server)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .accessibilityIdentifier("pair.server")
           // Not a password: keep iOS from offering to save it to Passwords
           // (the app keeps it in its own Keychain item).
-          SecureField("Token", text: $token)
+          SecureField("Token", text: $form.token)
             .textContentType(.oneTimeCode)
             .accessibilityIdentifier("pair.token")
         }
 
-        if let problem {
+        if let problem = form.problem {
           Section {
             Label(problem, systemImage: "exclamationmark.triangle")
               .foregroundStyle(.red)
@@ -66,29 +73,62 @@ public struct PairView: View {
       .navigationTitle("Pair with your Mac")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Cancel") { dismiss() }.accessibilityIdentifier("pair.cancel")
+        }
         ToolbarItem(placement: .confirmationAction) {
-          if working {
+          if form.working {
             ProgressView()
           } else {
             Button("Pair") { Task { await pair() } }
-              .disabled(link.isEmpty && (server.isEmpty || token.isEmpty))
+              .disabled(!form.canSubmit)
               .accessibilityIdentifier("pair.submit")
           }
         }
       }
-      .fullScreenCover(isPresented: $scanning) {
-        ScannerSheet { scanned in
-          scanning = false
-          link = scanned
-          Task { await pair() }
-        }
+      // The camera: only on a device (never in tests); the app's UI tests can't scan either.
+      .fullScreenCover(isPresented: $form.scanning) {
+        ScannerSheet { scanned in Task { await pair(scanned: scanned) } }
       }
-      .onAppear { if link.isEmpty { link = initialLink } }
+      .onAppear { form.start(with: initialLink) }
     }
   }
 
-  private func pair() async {
+  private func pair(scanned: String? = nil) async {
+    if await form.pair(with: pairing, scanned: scanned) { dismiss() }
+  }
+}
+
+/// What the pair screen holds and does, apart from drawing it.
+@Observable @MainActor final class PairForm {
+  /// The pasted (or scanned) link.
+  var link = ""
+  /// The typed server address.
+  var server = ""
+  /// The typed token.
+  var token = ""
+  /// The camera is showing.
+  var scanning = false
+  /// A pairing is being checked.
+  private(set) var working = false
+  /// Why the last try failed.
+  private(set) var problem: String?
+
+  /// There is a link, or a server and a token, to pair with.
+  var canSubmit: Bool { !link.isEmpty || (!server.isEmpty && !token.isEmpty) }
+
+  /// Fills in the link that opened the app, unless one is already there.
+  func start(with initialLink: String) {
+    if link.isEmpty { link = initialLink }
+  }
+
+  /// Pairs with the link (`scanned`, else the one entered), or else the server and token typed;
+  /// true when paired, else ``problem`` says why.
+  func pair(with pairing: Pairing, scanned: String? = nil) async -> Bool {
+    if let scanned {
+      scanning = false
+      link = scanned
+    }
     problem = nil
     working = true
     defer { working = false }
@@ -97,15 +137,16 @@ public struct PairView: View {
         link.isEmpty
         ? try PairingLink(server: server, token: token) : try PairingLink.parse(link)
       try await pairing.pair(parsed)
-      dismiss()
+      return true
     } catch {
       problem = error.localizedDescription
+      return false
     }
   }
 }
 
 /// The camera with a close button over it.
-private struct ScannerSheet: View {
+struct ScannerSheet: View {
   let onScan: (String) -> Void
   @Environment(\.dismiss) private var dismiss
 
@@ -114,6 +155,7 @@ private struct ScannerSheet: View {
       .ignoresSafeArea()
       .overlay(alignment: .topTrailing) {
         Button("Close", systemImage: "xmark.circle.fill") { dismiss() }
+          .accessibilityIdentifier("scanner.close")
           .labelStyle(.iconOnly)
           .font(.largeTitle)
           .padding()

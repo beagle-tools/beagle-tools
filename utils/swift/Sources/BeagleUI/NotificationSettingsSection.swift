@@ -11,6 +11,7 @@ import UIKit
 /// Reads the `Push` from the environment. Use it inside a `Form`.
 public struct NotificationSettingsSection: View {
   @Environment(Push.self) private var push
+  @Environment(\.openURL) private var openURL
   @State private var testResult: String?
   @State private var testing = false
 
@@ -56,9 +57,7 @@ public struct NotificationSettingsSection: View {
     case .denied:
       Text("Notifications are off for Beagle in iOS Settings.").foregroundStyle(.secondary)
       Button("Open iOS Settings") {
-        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-          UIApplication.shared.open(url)
-        }
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
       }
       .accessibilityIdentifier("notifications.openSettings")
     case .authorized:
@@ -80,6 +79,7 @@ public struct NotificationSettingsSection: View {
         Text(message).foregroundStyle(.red).multilineTextAlignment(.trailing)
       }
       Button("Try again") { Task { await push.sync() } }
+        .accessibilityIdentifier("notifications.retry")
     }
   }
 

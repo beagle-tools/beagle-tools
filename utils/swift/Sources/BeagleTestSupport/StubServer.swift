@@ -56,6 +56,12 @@ public final class StubServer: Sendable {
     StubProtocol.routes.set(host, route)
   }
 
+  /// Fails every request without an HTTP answer, as a Mac that refuses the connection
+  /// (`.cannotConnectToHost`) or is asleep (`.timedOut`) does.
+  public func fail(_ code: URLError.Code) {
+    StubProtocol.routes.fail(host, code)
+  }
+
   /// Answers each path in `files` with its data; anything else is a 404.
   public func serve(_ files: [String: Data], status: Int = 200) {
     route { request in
@@ -77,13 +83,25 @@ public final class StubServer: Sendable {
 final class Routes: @unchecked Sendable {
   private let lock = NSLock()
   private var routes: [String: StubServer.Route] = [:]
+  private var failures: [String: URLError.Code] = [:]
 
   func set(_ host: String, _ route: @escaping StubServer.Route) {
-    lock.withLock { routes[host] = route }
+    lock.withLock {
+      routes[host] = route
+      failures[host] = nil
+    }
+  }
+
+  func fail(_ host: String, _ code: URLError.Code) {
+    lock.withLock { failures[host] = code }
   }
 
   func get(_ host: String) -> StubServer.Route? {
     lock.withLock { routes[host] }
+  }
+
+  func failure(_ host: String) -> URLError.Code? {
+    lock.withLock { failures[host] }
   }
 }
 
@@ -95,6 +113,10 @@ public final class StubProtocol: URLProtocol {
   override public class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
   override public func startLoading() {
+    if let code = Self.routes.failure(request.url?.host() ?? "") {
+      client?.urlProtocol(self, didFailWithError: URLError(code))
+      return
+    }
     guard let url = request.url, let route = Self.routes.get(url.host() ?? "") else {
       client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
       return
