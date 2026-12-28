@@ -29,7 +29,8 @@ impl Crew<'_> {
     }
 
     /// [`Crew::type_line`] for a line of up to `max` characters (a relayed
-    /// answer). Whether it left the input box.
+    /// answer). Whether it left the input box. A line for the manager is
+    /// noted first (`relay::typed`), so a piece of it is never the user's.
     pub(crate) fn type_text(
         &self,
         rec: &LeadRecord,
@@ -40,6 +41,12 @@ impl Crew<'_> {
     ) -> bool {
         let line = &crate::names::clean(line, max);
         let (s, b) = (&rec.rex.session_id, &rec.rex.block_id);
+        let manager = self.state.read_manager().ok().flatten();
+        if manager.is_some_and(|m| m.session_id == rec.session_id) {
+            if let Err(e) = crate::relay::typed::record(&self.state, line, self.host.now()) {
+                out.push(format!("warning: {e}"));
+            }
+        }
         let sent = self.rex.send_text(s, b, line).and_then(|()| {
             self.host.sleep(self.timing.poll);
             self.rex.send_key(s, b, "enter")
