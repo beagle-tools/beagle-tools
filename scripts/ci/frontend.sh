@@ -24,8 +24,13 @@ echo "==> [$dir] eslint (zero warnings)"
 "${pnpm[@]}" lint
 echo "==> [$dir] typecheck"
 "${pnpm[@]}" typecheck
-echo "==> [$dir] unit tests (vitest)"
+echo "==> [$dir] unit tests (vitest, with coverage)"
 "${pnpm[@]}" test
+# Report only (docs/TESTING.md, Coverage): the app's vitest config always
+# measures; this keeps its total for CI's job summary and never fails.
+node "$root/scripts/ci/coverage.mjs" vitest "$dir" coverage/coverage-summary.json \
+  --out "$root/target/coverage/vitest-$(printf '%s' "${dir%/}" | tr / -).json" >/dev/null ||
+  echo "    coverage report failed (report only: the gate does not fail on it)"
 echo "==> [$dir] production build"
 "${pnpm[@]}" build
 echo "==> [$dir] e2e (playwright, chromium)"

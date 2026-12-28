@@ -25,5 +25,17 @@ export default defineConfig({
     environment: "jsdom",
     // e2e/*.spec.ts are Playwright's (`pnpm e2e`), not vitest's.
     include: ["src/**/*.test.{ts,tsx}"],
+    coverage: {
+      // Always on, so `pnpm test` and CI measure the same thing; report only,
+      // never a threshold (docs/TESTING.md, Coverage). `include` matters:
+      // without it vitest counts only the files some test happened to load.
+      enabled: true,
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      // Test-only code: unit tests, type declarations, Playwright's IPC
+      // mocks (src/e2e) and shared test fixtures (src/test).
+      exclude: ["src/**/*.test.{ts,tsx}", "src/**/*.d.ts", "src/e2e/**", "src/test/**"],
+      reporter: ["text-summary", "json-summary"],
+    },
   },
 });

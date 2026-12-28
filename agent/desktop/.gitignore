@@ -13,3 +13,6 @@ src-tauri/gen
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# vitest coverage reports (pnpm test)
+/coverage/

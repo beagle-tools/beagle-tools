@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: read
+  # The coverage report reads main's coverage artifact (report only).
+  actions: read
 
 jobs:
   frontend:
@@ -54,3 +56,15 @@ jobs:
         working-directory: ${{ inputs.dir }}
         run: pnpm exec playwright install --with-deps chromium
       - run: ./scripts/ci/frontend.sh "${{ inputs.dir }}"
+      - name: coverage slug
+        id: cov
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: echo "slug=vitest-$(printf '%s' "${DIR%/}" | tr / -)" >>"$GITHUB_OUTPUT"
+        env:
+          DIR: ${{ inputs.dir }}
+      - uses: ./.github/actions/coverage-report
+        if: ${{ !cancelled() }}
+        with:
+          file: target/coverage/${{ steps.cov.outputs.slug }}.json
+          name: coverage-${{ steps.cov.outputs.slug }}

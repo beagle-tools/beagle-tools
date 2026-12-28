@@ -4,3 +4,4 @@ src-tauri
 pnpm-lock.yaml
 test-results
 playwright-report
+coverage

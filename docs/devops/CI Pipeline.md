@@ -2,7 +2,7 @@
 title: CI Pipeline
 tags: [devops, ci]
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-22
 ---
 
 # CI Pipeline
@@ -63,13 +63,29 @@ real steps live in shell scripts so `make` can run them too.
 
 | Workflow | Script | Steps |
 | --- | --- | --- |
-| `_rust.yml` | `scripts/ci/rust.sh <dir>` | rustfmt check, clippy with `-D warnings`, tests, rustdoc with `-D warnings`, all `--locked`. Installs Tauri's Linux libraries when `tauri: true`. |
-| `_frontend.yml` | `scripts/ci/frontend.sh <dir>` | frozen pnpm install, prettier, eslint, typecheck, vitest, production build, Playwright e2e (Chromium). |
+| `_rust.yml` | `scripts/ci/rust.sh <dir>` | rustfmt check, clippy with `-D warnings`, tests (run once, under `cargo llvm-cov`, which `_rust.yml` installs at a pinned version), rustdoc with `-D warnings`, all `--locked`. Installs Tauri's Linux libraries when `tauri: true`. |
+| `_frontend.yml` | `scripts/ci/frontend.sh <dir>` | frozen pnpm install, prettier, eslint, typecheck, vitest (with coverage), production build, Playwright e2e (Chromium). |
 
 On pull requests `_rust.yml` gets `affected-base: origin/<base>`, so
 `rust.sh` tests only the cargo packages the diff reaches. Pushes to `main`
 test everything. fmt, clippy and doc always cover the whole workspace.
 Details in [[Change Detection#Inside a Rust gate]].
+
+## Coverage report
+
+Every Rust, frontend and `ios` job ends with
+`.github/actions/coverage-report`: it writes the gate's coverage table
+(`target/coverage/<gate>.json`, from `scripts/ci/coverage.mjs`) to the job
+summary. On a push to `main` it uploads that file as the artifact
+`coverage-<gate>` (kept 90 days). On a pull request it first downloads the
+newest unexpired `coverage-<gate>` from `main` (via the API, which is why
+the workflows grant `actions: read`) and adds a "vs main" column; if there
+is none, the column is left out.
+
+It is report only: every step is `continue-on-error`, and nothing about a
+number can turn `gate` red. A partial Rust run (only the affected packages)
+reports only the packages that ran. What counts and what may be excluded:
+[[TESTING]] §10.
 
 ## The `standards` job
 
