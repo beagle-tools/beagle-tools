@@ -11,6 +11,19 @@ public enum PushPermission: Sendable, Equatable {
   case authorized
 }
 
+extension PushPermission {
+  /// What the notification center's `status` means here: provisional and ephemeral
+  /// authorizations count as allowed, and a status newer than this app as never asked.
+  public init(_ status: UNAuthorizationStatus) {
+    switch status {
+    case .authorized, .provisional, .ephemeral: self = .authorized
+    case .denied: self = .denied
+    case .notDetermined: self = .notDetermined
+    @unknown default: self = .notDetermined
+    }
+  }
+}
+
 /// The system calls push needs: the permission prompt and APNs registration.
 ///
 /// Apps use ``SystemPushAuthorizer``; tests and the demo server use a fake.
@@ -25,6 +38,9 @@ public protocol PushAuthorizer: AnyObject {
   func registerForRemoteNotifications()
 }
 
+// coverage: excluded (real OS adapter). UNUserNotificationCenter and UIApplication need an app;
+// a package test bundle has none. Keep each call one line: the logic is
+// `PushPermission.init(_:)`, tested.
 /// The real thing: `UNUserNotificationCenter` and `UIApplication`.
 public final class SystemPushAuthorizer: PushAuthorizer {
   /// The system authorizer.
@@ -32,12 +48,8 @@ public final class SystemPushAuthorizer: PushAuthorizer {
 
   /// The current permission, from the notification center.
   public func permission() async -> PushPermission {
-    switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
-    case .authorized, .provisional, .ephemeral: return .authorized
-    case .denied: return .denied
-    case .notDetermined: return .notDetermined
-    @unknown default: return .notDetermined
-    }
+    PushPermission(
+      await UNUserNotificationCenter.current().notificationSettings().authorizationStatus)
   }
 
   /// Asks for alerts and sounds (never badges: v1 has none).

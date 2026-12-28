@@ -32,12 +32,14 @@ public struct Mac: Codable, Hashable, Identifiable, Sendable {
   }
 
   /// What it is called without a name of yours: the Mac's own name, else its address's first
-  /// label (`studio.example.ts.net` → `studio`; an IP address as it is).
+  /// label (`studio.example.ts.net` → `studio`; an IP address, or a host starting with a dot, as it
+  /// is).
   public var defaultLabel: String {
     if let host = machine?.host, !host.isEmpty { return host }
     guard let host = server.host(), !host.isEmpty else { return server.absoluteString }
     let isAddress = host.contains(":") || host.allSatisfy { $0.isNumber || $0 == "." }
     if isAddress { return host }
-    return host.split(separator: ".").first.map(String.init) ?? host
+    let label = host.prefix { $0 != "." }
+    return label.isEmpty ? host : String(label)
   }
 }

@@ -1,8 +1,8 @@
 {
   "utils/swift": {
-    "BeagleAPI": 80,
-    "BeaglePairing": 60,
-    "BeaglePush": 70,
+    "BeagleAPI": 99,
+    "BeaglePairing": 97,
+    "BeaglePush": 92,
     "BeagleUI": 15
   }
 }
