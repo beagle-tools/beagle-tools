@@ -33,6 +33,7 @@ pub mod send;
 pub mod stuck;
 pub mod stuck_watch;
 pub mod transcript;
+pub mod typed;
 
 use sha2::{Digest, Sha256};
 
