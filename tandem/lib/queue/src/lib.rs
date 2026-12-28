@@ -10,6 +10,7 @@
 //! `tandem-cli` / `beagle tandem` opens the TUI ([`open`]), and [`Command`]
 //! is flattened into its subcommands ([`run`]).
 
+mod close;
 mod config;
 mod context;
 mod gh;
@@ -79,8 +80,22 @@ pub enum Command {
         #[arg(long)]
         error: String,
     },
+    /// Close a PR's review in the queue without going through it: it shows
+    /// as `dismissed` (with the reason) until it is queued again. Closing a
+    /// closed one changes nothing; a PR never queued is an error.
+    Close {
+        /// The PR, as `https://github.com/o/r/pull/n` or `o/r#n`.
+        pr: String,
+        /// Why, shown by `list`.
+        #[arg(long)]
+        reason: Option<String>,
+    },
     /// Every PR in the review TUI's queue and where it stands.
-    List,
+    List {
+        /// One JSON object, `{"prs": [...]}` (the rows `beagle serve` serves).
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Opens the review TUI on its store. Returns when you quit.
@@ -146,16 +161,18 @@ pub fn run(command: Command, program: &str) -> Result<ExitCode> {
         Command::Fail { run, error } => {
             jobs::fail(&cache, &run, &error, beagle_utils::events::dir().as_deref())?;
         }
-        Command::List => {
+        Command::Close { pr, reason } => {
+            let pr =
+                PrRef::parse(&pr).ok_or_else(|| TandemError::Config(format!("not a PR: {pr}")))?;
+            match close::close(&cache, &pr, reason.as_deref())? {
+                close::Closed::Now => println!("closed {}", pr.label()),
+                close::Closed::Already => println!("already closed {}", pr.label()),
+            }
+        }
+        Command::List { json: true } => println!("{}", read::queue(&cache)?),
+        Command::List { json: false } => {
             for row in state::rows(&cache)? {
-                let verdict = row.verdict.map_or("", verdict::Verdict::badge);
-                println!(
-                    "{:<9} {:<7} {:<40} {}",
-                    row.stage.label(),
-                    verdict,
-                    row.pr.label(),
-                    row.title.unwrap_or_default()
-                );
+                println!("{}", list_line(&row));
             }
         }
     }
@@ -184,6 +201,22 @@ fn ingest(cache: &Cache, run: &str, file: &std::path::Path, program: &str) -> Re
         }
         Err(jobs::IngestError::Store(e)) => return Err(e),
     })
+}
+
+/// One `list` line: stage, verdict, PR, title, and why it was closed.
+pub(crate) fn list_line(row: &state::Row) -> String {
+    let verdict = row.verdict.map_or("", verdict::Verdict::badge);
+    let reason = row
+        .dismiss_reason
+        .as_deref()
+        .map_or_else(String::new, |r| format!(" ({r})"));
+    format!(
+        "{:<9} {:<7} {:<40} {}{reason}",
+        row.stage.label(),
+        verdict,
+        row.pr.label(),
+        row.title.as_deref().unwrap_or_default()
+    )
 }
 
 /// Where the review TUI keeps its data, as JSON for `paths`: the store,

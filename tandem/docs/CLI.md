@@ -27,7 +27,7 @@ the one whose worker is running:
 
 | Queue                 | Commands                                                 | Store                                 | Worked by                                               |
 | --------------------- | -------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------- |
-| Terminal (review TUI) | `add`, `list` (`claim`/`ingest`/`fail` for the reviewer) | `<data dir>/tandem-tui/cache.sqlite3` | the config's `kick` command or a scheduled reviewer job |
+| Terminal (review TUI) | `add`, `list`, `close` (`claim`/`ingest`/`fail` for the reviewer) | `<data dir>/tandem-tui/cache.sqlite3` | the config's `kick` command or a scheduled reviewer job |
 | Desktop app           | `app-review`, `app-queue`                                | the app's `cache.sqlite3`             | the Tandem app, every 20 s, only while it runs          |
 
 `add` warns when nothing looks set to work the terminal queue: no `kick`
@@ -71,7 +71,8 @@ tandem-cli update [--check]
 
 # the review TUI's queue (its own store; see "The review TUI")
 tandem-cli add <pr>... [--by who] [--no-kick]
-tandem-cli list
+tandem-cli list [--json]
+tandem-cli close <pr> [--reason why]             # take a review out of the queue
 tandem-cli claim --out <dir> [--agent name]      # for the reviewer
 tandem-cli ingest --run <id> --file <jsonl>      # for the reviewer
 tandem-cli fail --run <id> --error <why>         # for the reviewer
@@ -79,6 +80,30 @@ tandem-cli fail --run <id> --error <why>         # for the reviewer
 
 `<pr>` is `owner/repo#123` or a `https://github.com/owner/repo/pull/123`
 URL. `add` runs the config's `kick` command afterwards unless `--no-kick`.
+
+`close` takes a PR's review out of the queue without going through it (a
+cleanup script closing reviews of PRs that merged, or that others
+approved): it shows as `dismissed`, with the reason and when, until it is
+queued again, and a job no reviewer has claimed yet is ended so none does.
+Closing a closed review changes nothing (exit 0, `already closed`); a PR
+that was never queued is an error (exit 1).
+
+`list` prints one line per PR (stage, verdict, PR, title, and the close
+reason in parentheses). `list --json` prints one object, the same rows
+`beagle serve` gives the phone:
+
+```json
+{"prs": [{"repo": "acme/widgets", "number": 123, "title": "Cap retries",
+          "stage": "dismissed", "verdict": "mergeable", "open_comments": 0,
+          "requested_at": "2026-01-02T10:00:00Z", "started_at": "2026-01-02T10:01:00Z",
+          "approved": false, "error": null,
+          "dismissed_at": "2026-01-03T09:00:00Z", "dismiss_reason": "merged"}]}
+```
+
+`stage` is one of `ready`, `reviewing`, `queued`, `failed`, `done`,
+`dismissed`, `merged`, `closed` (in the order `list` sorts them; `merged`
+and `closed` are GitHub's word and win over `dismissed`).
+`dismissed_at` and `dismiss_reason` are `null` unless it was closed.
 
 The app-store commands print JSON on stdout (`--pretty` to indent), so it pipes
 into `jq` or straight into another agent's context. Errors go to
@@ -163,6 +188,8 @@ what you choose.
 add / `a` ──▶ queued ──claim──▶ reviewing ──ingest──▶ ready ──`m`──▶ done
                                     ├──ingest (LGTM)──────────────▶ done
                                     └──fail──▶ failed
+
+any stage but merged/closed ──close──▶ dismissed ──add──▶ queued
 ```
 
 An **LGTM** review (verdict `mergeable` and no comment above `info`) skips
@@ -171,7 +198,8 @@ comments stay on it) and the phone gets a short "LGTM" push instead of
 "review ready".
 
 - **Left:** every queued PR and where it stands (`queued`, `reviewing`,
-  `ready`, `failed`, `done`, or `merged` / `closed` once GitHub says so)
+  `ready`, `failed`, `done`, `dismissed` after `close`, or `merged` /
+  `closed` once GitHub says so)
   with the verdict as a badge.
 - **Right:** the selected PR in three tabs — **Summary** (the verdict
   first), **Diff** (your own `delta --side-by-side` when it is
